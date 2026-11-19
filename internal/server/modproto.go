@@ -196,7 +196,11 @@ func (s *Server) innerMux() *http.ServeMux {
 		for _, rt := range s.agentRoutes() {
 			h := rt.h
 			mux.HandleFunc(rt.pattern, func(w http.ResponseWriter, r *http.Request) {
-				h(w, r, r.Context().Value(sessCtxKey{}).(*store.Session))
+				sess := r.Context().Value(sessCtxKey{}).(*store.Session)
+				if idleProgressCall(r.Method, r.URL.Path) {
+					s.idleProgress(sess.ID) // a tool call of a protocol-1 integration (agentTool)
+				}
+				h(w, r, sess)
 			})
 		}
 		s.inner = mux
@@ -541,6 +545,9 @@ func (s *Server) agentEvent(w http.ResponseWriter, r *http.Request, sess *store.
 	case "session.compact":
 		s.proxyUpdate(sess.ID, func(p *proxyState) { p.threadsNext = true })
 	case "prompt":
+		if req.Origin == "composer" {
+			s.idleProgress(sess.ID) // the person typed in its terminal: the nudges start over
+		}
 		out["context"] = s.promptContext(ctx, sess, names, req.Origin == "composer")
 	case "bash":
 		// Shell call outcomes: integrations of before the "Run yourself" offer was retired still send

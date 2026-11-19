@@ -24,6 +24,7 @@ func idleEnv(t *testing.T) (*env, *fakeClock) {
 	clk := &fakeClock{t: time.Now()}
 	e.srv.clock = clk.now
 	e.srv.idleNudgeAfter = 30 * time.Minute
+	e.srv.stuckTail = func(context.Context, *store.Session) ([]byte, error) { return nil, nil }
 	return e, clk
 }
 
@@ -383,5 +384,145 @@ func TestIdleNudgeTextNamesTheTasks(t *testing.T) {
 	// Pi / OpenCode: the tool names carry the agent's prefix.
 	if p := localNames("minbox_", got); !strings.Contains(p, "minbox_update_task") || !strings.Contains(p, "minbox_send_message") {
 		t.Fatalf("prefixed: %s", p)
+	}
+}
+
+// stuckOfAgent runs a pass of the stuck watch and answers the agent's stuck kind and quiet seconds.
+func stuckOfAgent(a *idleAgent) (string, float64) {
+	a.e.t.Helper()
+	a.e.srv.stuckPass(context.Background())
+	m := sessionJSON(a.e, a.sess.ID)
+	kind, _ := m["stuck"].(string)
+	quiet, _ := m["stuck_quiet_s"].(float64)
+	return kind, quiet
+}
+
+// nudgedTurn: the agent takes the nudge and runs a turn that does nothing (no real progress).
+func (a *idleAgent) nudgedTurn(n []map[string]any) {
+	a.e.t.Helper()
+	if len(n) != 1 {
+		a.e.t.Fatalf("nudges %v", n)
+	}
+	a.e.deliverMsg(a.sess, n[0]["id"].(string))
+	a.status("working")
+	a.status("idle")
+}
+
+// nudgeToCap runs three nudged turns without progress, then another quiet stretch: no fourth nudge,
+// the agent is flagged unresponsive.
+func nudgeToCap(t *testing.T, a *idleAgent, clk *fakeClock) {
+	t.Helper()
+	for i := 1; i <= idleNudgeMax; i++ {
+		n := pass(a, clk, 31*time.Minute)
+		if len(n) != 1 {
+			t.Fatalf("nudge %d: %v", i, n)
+		}
+		a.nudgedTurn(n)
+		if k, _ := stuckOfAgent(a); k != "" {
+			t.Fatalf("after nudge %d: stuck %q", i, k)
+		}
+	}
+	if n := pass(a, clk, 31*time.Minute); len(n) != 0 {
+		t.Fatalf("a nudge past the cap: %v", n)
+	}
+	if k, q := stuckOfAgent(a); k != stuckUnresponsive || q != 3*30*60 {
+		t.Fatalf("after the cap: stuck %q quiet %v", k, q)
+	}
+	if n := pass(a, clk, 2*time.Hour); len(n) != 0 {
+		t.Fatalf("flagged: nudged %v", n)
+	}
+}
+
+// Three nudges in a row with no real progress: no more nudges, the banner says unresponsive. Real
+// progress (a write of the agent, its tasks changing, the person writing to it) starts over.
+func TestIdleNudgeCapUnresponsive(t *testing.T) {
+	e, clk := idleEnv(t)
+	a := newIdleAgent(e)
+	tid := a.task("Wait for the subagents", "working")
+	a.status("idle")
+	nudgeToCap(t, a, clk)
+
+	// A write of the agent: send_message.
+	if code, obj, _ := e.do("POST", "/api/agent/messages", map[string]any{"body": "Still waiting on CI.", "task_id": tid, "task_status": "working"}, bearer(a.sess)); code != 201 {
+		t.Fatalf("send: %d %v", code, obj)
+	}
+	a.status("idle")
+	if k, _ := stuckOfAgent(a); k != "" {
+		t.Fatalf("after send_message: stuck %q", k)
+	}
+	nudgeToCap(t, a, clk)
+
+	// Its tasks changed (here the person sets the status).
+	b := store.TaskBlocked
+	if _, err := e.st.UpdateTask(context.Background(), tid, "", store.TaskFields{Status: &b}); err != nil {
+		t.Fatal(err)
+	}
+	e.srv.idlePass(context.Background())
+	if k, _ := stuckOfAgent(a); k != "" {
+		t.Fatalf("after the task changed: stuck %q", k)
+	}
+	w := store.TaskWorking
+	if _, err := e.st.UpdateTask(context.Background(), tid, "", store.TaskFields{Status: &w}); err != nil {
+		t.Fatal(err)
+	}
+	nudgeToCap(t, a, clk)
+
+	// The person writes to it (delivered).
+	e.personSays(a.sess, "how is it going?")
+	a.status("idle")
+	if k, _ := stuckOfAgent(a); k != "" {
+		t.Fatalf("after the person's message: stuck %q", k)
+	}
+	if n := pass(a, clk, 31*time.Minute); len(n) != 1 {
+		t.Fatalf("after the reset: nudges %v", n)
+	}
+}
+
+// In a turn with no activity for 30 minutes: the banner says silent (nothing is sent); it clears on
+// activity or when the turn ends; an idle agent is never silent.
+func TestIdleSilentInATurn(t *testing.T) {
+	e, clk := idleEnv(t)
+	a := newIdleAgent(e)
+	a.task("Run the migration", "working")
+	a.status("working")
+	step := func(d time.Duration) (string, float64) {
+		clk.add(d)
+		a.beat("working")
+		e.srv.idlePass(context.Background())
+		return stuckOfAgent(a)
+	}
+	if k, _ := step(29 * time.Minute); k != "" {
+		t.Fatalf("29 min in a turn: stuck %q", k)
+	}
+	if k, q := step(2 * time.Minute); k != stuckSilent || q != 30*60 {
+		t.Fatalf("31 min in a turn: stuck %q quiet %v", k, q)
+	}
+	if n := a.nudges(); len(n) != 0 {
+		t.Fatalf("silent: a prompt was sent %v", n)
+	}
+	// Activity (a minbox tool call, e.g. a subagent reading its tasks) clears it.
+	e.do("GET", "/api/agent/tasks", nil, bearer(a.sess))
+	if k, _ := stuckOfAgent(a); k != "" {
+		t.Fatalf("after activity: stuck %q", k)
+	}
+	if k, _ := step(31 * time.Minute); k != stuckSilent {
+		t.Fatalf("31 quiet min again: stuck %q", k)
+	}
+	// The turn ends: cleared, and an idle agent is not silent however long it stays.
+	a.status("idle")
+	if k, _ := stuckOfAgent(a); k != "" {
+		t.Fatalf("after the turn: stuck %q", k)
+	}
+	clk.add(3 * time.Hour)
+	a.beat("idle")
+	if k, _ := stuckOfAgent(a); k == stuckSilent {
+		t.Fatal("idle agent flagged silent")
+	}
+	// Off: never silent.
+	e.srv.idleNudgeAfter = 0
+	a.status("working")
+	clk.add(3 * time.Hour)
+	if k, _ := stuckOfAgent(a); k != "" {
+		t.Fatalf("off: stuck %q", k)
 	}
 }

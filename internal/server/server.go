@@ -204,6 +204,7 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	s.sessions.spawned = func(id string) {
 		s.stuckSpawned(id)
 		s.idleActive(id)
+		s.idleProgress(id)
 	}
 	s.stuckTail = s.sessions.tail
 	s.lin = newLinearSvc(s)

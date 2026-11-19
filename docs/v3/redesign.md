@@ -370,9 +370,33 @@ calls (also from its subagents), deliveries — and a (re)start of its process. 
 used: an idle Claude Code repaints its footer while the work it waits on hangs. One nudge per quiet
 stretch: the next only after new activity (the nudged turn is some) and another 30 quiet minutes. A
 turn the person stopped (`turn.complete` `aborted`) holds nudges off until the agent moves again. The
-times are in memory: after a restart the quiet counts from the server's start. An agent that is silent
-inside a turn (a hung tool) cannot take a prompt and is not covered (nor by the stuck watch, which
-leaves "working but no progress" out on purpose).
+times are in memory: after a restart the quiet counts from the server's start.
+
+**The cap.** After 3 nudges in a row with no real progress between them, minbox stops nudging and
+flags the agent to the person instead: the stuck-agent banner (and the sidebar mark), kind
+`unresponsive` — "<name> hasn't moved after 3 nudges (90 min). Check its terminal." with Open terminal.
+Real progress is more than the nudged turn starting and ending:
+- a write of the agent: `send_message`, `create_task`, `update_task` (agent API `POST messages`,
+  `POST tasks`, `PATCH tasks/{id}`, directly or through a protocol-1 tool call), its subagents' too;
+- its tasks changed: the ids, statuses or ticked steps / criteria of its tasks differ from what they
+  were at the last nudge (whoever changed them, the agent or the person);
+- the person stepped in: a message of theirs delivered to it, a prompt typed in its terminal
+  (`prompt` with origin `composer`), a (re)start of its process.
+
+Any of them sets the count back to 0, clears the flag and starts a new quiet stretch.
+
+**Silent in a turn.** An agent in a turn cannot take a prompt. One that has had no activity (same
+definition) for the same period (`MINBOX_IDLE_NUDGE_S`, 30 min) while in a turn (stored status working,
+or its mod's heartbeat says so) gets the banner with kind `silent` — "<name> has been in a turn for
+30 min with no activity. A tool may be hung: check its terminal." Nothing is sent to it; the banner
+clears as soon as there is activity or the turn ends. Subagents and background work that call minbox
+tools count as activity; a long command that calls none shows the banner after 30 minutes (accepted:
+it is only a banner).
+
+Both flags go only where the other stuck warnings go: the banner under the agent's header (and above
+its task in All agents) and the mark on its sidebar row (`GET /api/sessions` `stuck`, `stuck_since`,
+`stuck_quiet_s`). The stuck warnings are not sent to Slack or the notification destinations, and
+these are not either.
 
 ---
 

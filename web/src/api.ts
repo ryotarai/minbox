@@ -118,9 +118,12 @@ export type Session = {
   /** What the agent runs (plugin id and instructions hash): a dismissed stale notice stays hidden for it. */
   run_version?: string
   /** The agent seems to wait for input in its terminal (internal/server/stuck.go): 'startup' (no hello since
-   *  its start), 'message' (a message not taken), 'error' (its last turn ended on an API error). */
-  stuck?: 'startup' | 'message' | 'error'
+   *  its start), 'message' (a message not taken), 'error' (its last turn ended on an API error),
+   *  'unresponsive' (minbox's idle nudges brought no progress), 'silent' (in a turn with no activity). */
+  stuck?: 'startup' | 'message' | 'error' | 'unresponsive' | 'silent'
   stuck_since?: string
+  /** For 'unresponsive' and 'silent': how long it has gone without progress / activity (seconds). */
+  stuck_quiet_s?: number
   /** The matching line of its terminal (a prompt or an error), when one is known. */
   stuck_hint?: string
   last_activity?: string

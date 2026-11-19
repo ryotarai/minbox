@@ -668,6 +668,9 @@ func (s *Server) agent(h agentHandler) http.HandlerFunc {
 		if idleActivityCall(r.Method, r.URL.Path) {
 			s.idleActive(sess.ID)
 		}
+		if idleProgressCall(r.Method, r.URL.Path) {
+			s.idleProgress(sess.ID)
+		}
 		h(w, r, sess)
 		s.touchMod(sess.ID)
 	}
@@ -1133,6 +1136,9 @@ func (s *Server) agentDelivered(w http.ResponseWriter, r *http.Request, sess *st
 	// quiet agent are no messages of the person to answer.
 	if m, err := s.store.GetMessage(r.Context(), r.PathValue("id")); err == nil && m.Kind != store.KindPlace && m.Kind != store.KindRunResult && m.Kind != KindIdleNudge {
 		s.noteDelivered(sess.ID, m.ThreadID)
+		if m.Kind != KindContinue {
+			s.idleProgress(sess.ID) // the person wrote to it: the nudges start over
+		}
 	}
 	s.publishMessageChange(r.Context(), sess.ID, r.PathValue("id"))
 	writeJSON(w, 200, map[string]bool{"ok": true})

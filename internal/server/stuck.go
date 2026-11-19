@@ -26,13 +26,18 @@ import (
 //	message  a message to the agent has not been taken (delivered) for stuckMessageAfter, counted
 //	         from when it was written or the agent last became idle, whichever is later, while the
 //	         agent is not in a turn
+//	unresponsive  the idle nudges hit their cap: idleNudgeMax nudges in a row brought no real
+//	         progress (idlenudge.go)
+//	silent   the agent is in a turn and has had no activity (idlenudge.go) for the idle nudges' quiet
+//	         period: a tool may be hung (or a long command calls no minbox tool); nothing is sent
 //	error    the agent's last turn ended on an API error (turn.complete reason "error", or Claude
 //	         Code's StopFailure forwarded as turn.error) and it has not completed a turn normally or
 //	         posted a message since
 //
-// A third rule, "working but no progress", is left out on purpose: nothing the server sees tells a
-// long tool run apart from a hung one (the heartbeat is a timer of the mod's, and tool calls of the
-// agent's own tools never reach minbox), so it would raise false alarms during legitimate work.
+// "Working but no progress" is judged only coarsely ("silent", above, after the idle nudges' 30
+// minutes): nothing the server sees tells a long tool run apart from a hung one (the heartbeat is a
+// timer of the mod's, and tool calls of the agent's own tools never reach minbox), so a long command
+// that calls no minbox tool shows the banner too. It is only a banner: nothing is sent to the agent.
 //
 // Shells and ended agents are never stuck. The state clears as soon as what it waits for happens:
 // a hello, a delivered message, a normal turn, a posted message. While stuck, the last screen of the
@@ -62,6 +67,10 @@ const (
 	stuckStartup = "startup"
 	stuckMessage = "message"
 	stuckError   = "error"
+	// From the idle watch (idlenudge.go): no real progress after the last nudges; in a turn with no
+	// activity for the quiet period.
+	stuckUnresponsive = "unresponsive"
+	stuckSilent       = "silent"
 )
 
 // stuckState is what the server keeps per agent for the stuck judgement.
@@ -206,6 +215,24 @@ func (s *Server) stuckOf(sess *store.Session, oldest, now time.Time) (kind strin
 	if !st.errAt.IsZero() {
 		return stuckError, st.errAt
 	}
+	s.idleMu.Lock()
+	var ist idleState
+	if p := s.idle[sess.ID]; p != nil {
+		ist = *p
+	}
+	s.idleMu.Unlock()
+	if !ist.unresponsive.IsZero() {
+		return stuckUnresponsive, ist.unresponsive
+	}
+	if s.idleNudgeAfter > 0 && (sess.Status == store.StatusWorking || modWorking) {
+		active := ist.active
+		if active.Before(s.startedAt) {
+			active = s.startedAt
+		}
+		if at := active.Add(s.idleNudgeAfter); !now.Before(at) {
+			return stuckSilent, at
+		}
+	}
 	if oldest.IsZero() || sess.Status == store.StatusWorking || modWorking {
 		return "", time.Time{}
 	}
@@ -311,6 +338,12 @@ func (s *Server) withStuck(sess *store.Session) {
 	t := st.since
 	sess.StuckSince = &t
 	sess.StuckHint = st.hint
+	switch st.kind {
+	case stuckSilent:
+		sess.StuckQuietS = int(s.idleNudgeAfter / time.Second)
+	case stuckUnresponsive:
+		sess.StuckQuietS = int(idleNudgeMax * s.idleNudgeAfter / time.Second)
+	}
 }
 
 // tail reads the end of the agent's terminal output from its host ("" when the host cannot say).

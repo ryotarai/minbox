@@ -1,7 +1,9 @@
 // An agent that seems to wait for input in its terminal (the server's stuck / stuck_hint, see
 // internal/server/stuck.go): Claude Code asking to trust the folder, to log in, for an API key, an
 // update or an error screen at its start; a message it never takes; a turn that died on an API error
-// (a model that does not exist, a refused key). A banner under the agent's header (and above a task
+// (a model that does not exist, a refused key); an agent minbox nudged 3 times without progress
+// (unresponsive) or one in a turn with no activity for 30 min (silent; internal/server/idlenudge.go).
+// A banner under the agent's header (and above a task
 // of it picked in All agents) with Open terminal, and a small mark on its sidebar row. Dismiss hides
 // both for this occurrence (the kind and since): the next one shows again.
 import { useEffect, useState } from 'react'
@@ -50,10 +52,33 @@ export function useStuckShown(s: Session | undefined): boolean {
   return !!s && !!s.stuck && s.kind !== 'shell' && s.status !== 'ended' && dismissed[s.id] !== occurrence(s)
 }
 
+/** A quiet period in words: "90 min", or seconds under a minute. */
+function quietText(sec: number | undefined): string {
+  const n = sec ?? 0
+  return n >= 60 ? `${Math.round(n / 60)} min` : `${n} s`
+}
+
 /** What the banner says. who: "This agent" in its own page, its name elsewhere. */
 function text(s: Session, who: string): string {
   if (s.stuck === 'error') return `${who} hit an error and didn't reply. Check its terminal.`
+  if (s.stuck === 'unresponsive') return `${who} hasn't moved after 3 nudges (${quietText(s.stuck_quiet_s)}). Check its terminal.`
+  if (s.stuck === 'silent') return `${who} has been in a turn for ${quietText(s.stuck_quiet_s)} with no activity. A tool may be hung: check its terminal.`
   return `${who} seems to be waiting for input in its terminal.`
+}
+
+/** The sidebar mark's label. */
+function markLabel(s: Session): string {
+  if (s.stuck === 'error') return 'Hit an error'
+  if (s.stuck === 'unresponsive') return "Hasn't moved after 3 nudges"
+  if (s.stuck === 'silent') return 'In a turn with no activity'
+  return 'Waiting for input'
+}
+
+/** The sidebar mark's tooltip. */
+function markTitle(s: Session): string {
+  if (s.stuck === 'error') return "Hit an error and didn't reply: check its terminal"
+  if (s.stuck === 'unresponsive' || s.stuck === 'silent') return text(s, 'It')
+  return 'Seems to be waiting for input in its terminal'
 }
 
 /**
@@ -115,8 +140,8 @@ export function StuckMark({ session }: { session: Session }) {
       className="v-stuck-mark"
       data-testid="agent-stuck-mark"
       role="img"
-      aria-label={session.stuck === 'error' ? 'Hit an error' : 'Waiting for input'}
-      title={(session.stuck === 'error' ? "Hit an error and didn't reply: check its terminal" : 'Seems to be waiting for input in its terminal') + (session.stuck_hint ? ` (${session.stuck_hint})` : '')}
+      aria-label={markLabel(session)}
+      title={markTitle(session) + (session.stuck_hint ? ` (${session.stuck_hint})` : '')}
     >
       !
     </span>

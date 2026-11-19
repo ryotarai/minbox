@@ -212,10 +212,14 @@ type Session struct {
 	ModOutdated bool `json:"mod_outdated,omitempty"`
 	// Stuck (filled by the server, internal/server/stuck.go): the agent seems to wait for input in its
 	// terminal ("startup": no hello since its start; "message": a message not taken; "error": its
-	// last turn ended on an API error). StuckHint: the matching line of its screen, when one is known.
-	Stuck        string     `json:"stuck,omitempty"`
-	StuckSince   *time.Time `json:"stuck_since,omitempty"`
-	StuckHint    string     `json:"stuck_hint,omitempty"`
+	// last turn ended on an API error; "unresponsive": idle nudges brought no progress; "silent": in a
+	// turn with no activity for 30 min). StuckHint: the matching line of its screen, when one is known.
+	Stuck      string     `json:"stuck,omitempty"`
+	StuckSince *time.Time `json:"stuck_since,omitempty"`
+	StuckHint  string     `json:"stuck_hint,omitempty"`
+	// StuckQuietS: for "silent" and "unresponsive", how long the agent has gone without activity /
+	// progress (seconds), for the banner's words.
+	StuckQuietS  int        `json:"stuck_quiet_s,omitempty"`
 	LastActivity time.Time  `json:"last_activity"`
 	TopThread    *TopThread `json:"top_thread"`
 }
