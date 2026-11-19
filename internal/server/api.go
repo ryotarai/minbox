@@ -665,6 +665,9 @@ func (s *Server) agent(h agentHandler) http.HandlerFunc {
 			return
 		}
 		s.touchMod(sess.ID)
+		if idleActivityCall(r.Method, r.URL.Path) {
+			s.idleActive(sess.ID)
+		}
 		h(w, r, sess)
 		s.touchMod(sess.ID)
 	}
@@ -1126,8 +1129,9 @@ func (s *Server) agentDelivered(w http.ResponseWriter, r *http.Request, sess *st
 	s.modDelivery(sess.ID, "delivered", r.PathValue("id"))
 	s.stuckKick()
 	// The next turn answers the delivered message's thread; minbox's own request to place messages in
-	// tasks (KindPlace, no longer sent; older ones stay stored) is no message of the person to answer.
-	if m, err := s.store.GetMessage(r.Context(), r.PathValue("id")); err == nil && m.Kind != store.KindPlace && m.Kind != store.KindRunResult {
+	// tasks (KindPlace, no longer sent; older ones stay stored), a command's results and the nudge of a
+	// quiet agent are no messages of the person to answer.
+	if m, err := s.store.GetMessage(r.Context(), r.PathValue("id")); err == nil && m.Kind != store.KindPlace && m.Kind != store.KindRunResult && m.Kind != KindIdleNudge {
 		s.noteDelivered(sess.ID, m.ThreadID)
 	}
 	s.publishMessageChange(r.Context(), sess.ID, r.PathValue("id"))

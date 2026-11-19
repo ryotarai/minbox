@@ -13,7 +13,7 @@ import { AttachmentTiles } from '../components/AttachmentTiles'
 import { ActionItems, QuestionCard, answerIsEmpty } from '../components/QuestionCard'
 import { CommandMessage } from '../components/CommandMessage'
 import { RunCommandsCard } from '../components/RunCommandsCard'
-import { IconBack, IconCheck, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb } from '../components/icons'
+import { IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
 import { TaskMenu, messageLink } from './TaskMenu'
@@ -593,6 +593,16 @@ export function MessageView({
       <div className="v-msg cont" data-testid="v3-message" data-kind="continue" data-message-id={m.id}>
         <div className="v-bd">
           <IconRefresh size={12} /> Goal run continued {name} ({hhmm(m.created_at)})</div>
+      </div>
+    )
+  }
+  if (m.kind === 'idle_nudge') {
+    // minbox poked an agent that was quiet with working tasks (idlenudge.go); the text is in the title.
+    return (
+      <div className="v-msg cont" data-testid="v3-message" data-kind="idle_nudge" data-message-id={m.id}>
+        <div className="v-bd" title={m.body}>
+          <IconClock size={12} /> No activity: minbox nudged {name} ({hhmm(m.created_at)}){m.delivery && m.delivery !== 'delivered' ? ' · waiting to be delivered' : ''}
+        </div>
       </div>
     )
   }

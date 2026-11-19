@@ -464,7 +464,7 @@ func runHelperEnv(ctx context.Context, name string, argv, env []string, prompt s
 func helpMessages(ms []store.Message) []store.Message {
 	out := make([]store.Message, 0, len(ms))
 	for _, m := range ms {
-		if m.Kind == store.KindPlace || m.Kind == KindContinue || m.Kind == store.KindRunResult {
+		if m.Kind == store.KindPlace || m.Kind == KindContinue || m.Kind == KindIdleNudge || m.Kind == store.KindRunResult {
 			continue
 		}
 		out = append(out, m)

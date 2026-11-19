@@ -222,7 +222,7 @@ func (v *v3View) boardTask(t store.Task, tasks []store.Task) BoardTask {
 				break
 			}
 		}
-		if !has || m.Kind == store.KindPlace || m.Kind == store.KindRunResult {
+		if !has || m.Kind == store.KindPlace || m.Kind == store.KindRunResult || m.Kind == KindIdleNudge {
 			continue
 		}
 		b.MessageCount++

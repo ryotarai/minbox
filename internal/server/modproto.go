@@ -525,6 +525,9 @@ func (s *Server) agentEvent(w http.ResponseWriter, r *http.Request, sess *store.
 			p.nudging = false
 		})
 		status(store.StatusIdle)
+		if req.Aborted {
+			s.idleStopped(sess.ID) // the person stopped it: no idle nudge until it moves again
+		}
 		if nudge != "" {
 			out["submit_when_idle"] = nudge
 		}

@@ -370,8 +370,9 @@ func doneTaskLine(sendTool string) string {
 // wakeText is the turn text of one of the person's messages.
 func wakeText(p wakeMsg, sendTool, readTool string) string {
 	if p.Stream {
-		// A goal's run ("continue") and a command's results are minbox's own words: as they are.
-		if p.Kind == "continue" || p.Kind == "run_result" {
+		// A goal's run ("continue"), a command's results and the nudge of a quiet agent are
+		// minbox's own words: as they are.
+		if p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge {
 			return strings.TrimSpace(p.Body)
 		}
 		tl := tasksLine(p)

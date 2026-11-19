@@ -349,6 +349,31 @@ limit (default 4 h) runs out, or when the person stops it. "Met" is the agent's 
   agent in a turn is left alone until it reports idle. That idle is no turn's end for the guards (the
   restart is never a fast turn); the turn count, recent continuations and progress mark carry over.
 
+
+### Quiet agents (idle nudge)
+An agent sometimes ends its turn while work it started is still out (background subagents, a long
+command) and that work hangs: it waits for nothing, its tasks still say working, nobody notices.
+minbox pokes it (`internal/server/idlenudge.go`): when an agent is alive and idle (stored status idle,
+nothing queued, its mod not stale and not saying it works, not flagged stuck, no open question to the
+person), owns at least one open task with status `working` (assigned; needs_you, blocked and done do
+not count; no goal of its is running or paused), and has had no activity for 30 minutes
+(`MINBOX_IDLE_NUDGE_S`; `0` or `off` turns it off), minbox adds one message of its own (kind
+`idle_nudge`) to the agent's stream, in its first working task, delivered verbatim like a goal's
+continuation. It names the working tasks (up to five) and asks the agent to check background work,
+carry on, or set the tasks' real status. The stream shows it as a small line ("No activity: minbox
+nudged …"); it is no message to answer (no reply reminder) and does not count as the task's activity
+on the Board.
+
+Activity is what the agent does through minbox: every agent API call except the periodic ones
+(heartbeat, the pending poll, instructions, tool set) — turns starting and ending, prompts, minbox tool
+calls (also from its subagents), deliveries — and a (re)start of its process. Terminal output is not
+used: an idle Claude Code repaints its footer while the work it waits on hangs. One nudge per quiet
+stretch: the next only after new activity (the nudged turn is some) and another 30 quiet minutes. A
+turn the person stopped (`turn.complete` `aborted`) holds nudges off until the agent moves again. The
+times are in memory: after a restart the quiet counts from the server's start. An agent that is silent
+inside a turn (a hung tool) cannot take a prompt and is not covered (nor by the stuck watch, which
+leaves "working but no progress" out on purpose).
+
 ---
 
 ## 13. Decisions taken, and what v3 implements

@@ -110,6 +110,12 @@ type Server struct {
 	stuckStop         chan struct{} // closed: the watch returns (tests that run the passes themselves)
 	stuckDone         chan struct{} // closed when the watch has returned
 	stuckTail         func(ctx context.Context, sess *store.Session) ([]byte, error)
+	// Quiet agents (idlenudge.go): per-agent activity, the quiet period (0: off), the watch's stop.
+	idleMu         sync.Mutex
+	idle           map[string]*idleState
+	idleNudgeAfter time.Duration
+	idleStop       chan struct{} // closed: the watch returns (tests that run the passes themselves)
+	idleDone       chan struct{} // closed when the watch has returned
 	// The mod protocol (modproto.go): the in-process agent API and the sessions' turn state.
 	innerOnce sync.Once
 	inner     *http.ServeMux
@@ -177,6 +183,10 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 		stuckWake:           make(chan struct{}, 1),
 		stuckStop:           make(chan struct{}),
 		stuckDone:           make(chan struct{}),
+		idle:                map[string]*idleState{},
+		idleNudgeAfter:      idleNudgeAfterFromEnv(),
+		idleStop:            make(chan struct{}),
+		idleDone:            make(chan struct{}),
 		closing:             make(chan struct{}),
 		files:               newFileState(),
 		devAuth:             newDeviceAuth(),
@@ -191,7 +201,10 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 		},
 	}
 	s.sessions.modLog, s.sessions.modForget = s.modLog, s.modForget
-	s.sessions.spawned = s.stuckSpawned
+	s.sessions.spawned = func(id string) {
+		s.stuckSpawned(id)
+		s.idleActive(id)
+	}
 	s.stuckTail = s.sessions.tail
 	s.lin = newLinearSvc(s)
 	s.slack = newSlackSvc(s)
@@ -235,6 +248,7 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	s.handler = s.routes()
 	go s.runGoals(2 * time.Second)
 	go s.runStuck()
+	go s.runIdleNudge()
 	return s
 }
 

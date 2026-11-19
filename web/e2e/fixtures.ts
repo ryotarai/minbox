@@ -312,7 +312,7 @@ export class Minbox {
 
 }
 
-export const test = base.extend<{ minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox }>({
+export const test = base.extend<{ minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
   // The test's own browser is this machine's paired browser (contexts made with browser.newContext() are not).
   context: async ({ context }, use) => {
     await trustBrowser(context)
@@ -373,6 +373,17 @@ export const test = base.extend<{ minbox: Minbox; connMinbox: Minbox; piMinbox: 
   stuckMinbox: async ({ context }, use, testInfo) => {
     const dir = mkdtempSync(join(tmpdir().length > 40 ? '/tmp' : tmpdir(), 'mbx-'))
     const m = new Minbox(dir, await freePort(), undefined, undefined, { MINBOX_STUCK_STARTUP_S: '3', MINBOX_STUCK_MESSAGE_S: '3' })
+    m.browserContext = context
+    await m.start()
+    await use(m)
+    if (testInfo.status !== testInfo.expectedStatus) console.log(`--- minbox log (${testInfo.title}) ---\n${m.log.slice(-4000)}`)
+    await m.cleanup()
+  },
+  // A minbox that nudges an agent quiet for 3 s with a working task (30 min by default;
+  // internal/server/idlenudge.go).
+  idleMinbox: async ({ context }, use, testInfo) => {
+    const dir = mkdtempSync(join(tmpdir().length > 40 ? '/tmp' : tmpdir(), 'mbx-'))
+    const m = new Minbox(dir, await freePort(), undefined, undefined, { MINBOX_IDLE_NUDGE_S: '3' })
     m.browserContext = context
     await m.start()
     await use(m)
