@@ -4,9 +4,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, type Answer, type Attachment, type Question, type Session, type Thread } from '../api'
 import { backTarget, isPhoneWidth, useApp, type Route } from '../lib/app'
-import { ContextMenu, useContextMenu } from '../components/ContextMenu'
+import { ContextMenu, copyText, useContextMenu } from '../components/ContextMenu'
 import { ForkDialog } from '../components/ForkDialog'
-import { Kbd, MenuItem } from '../components/ui'
+import { Kbd, MenuItem, MenuSep } from '../components/ui'
 import { proseOf, splitQuestions } from '../lib/markdown'
 import { MessageBody } from '../components/MessageBody'
 import { AttachmentTiles } from '../components/AttachmentTiles'
@@ -16,6 +16,7 @@ import { RunCommandsCard } from '../components/RunCommandsCard'
 import { IconBack, IconCheck, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
+import { TaskMenu, messageLink } from './TaskMenu'
 import {
   STATUS_LABEL,
   answerChoice,
@@ -147,8 +148,11 @@ export function agentHint(all: Session[], a: Session): string {
 /** A task as a plain link (its title), to open it. */
 export function TaskChip({ task, shortN = 40, goal, onRemove }: { task: { task_id: string; title: string; status?: string }; shortN?: number; goal?: boolean; onRemove?: () => void }) {
   const nav = useNav()
+  // Right-click: the task's menu (open, open in a new tab, copy its title, link or ID).
+  const menu = useContextMenu()
   return (
-    <span className="v-task" data-testid="task-link" data-task={task.task_id} title={task.title} style={{ ['--c' as string]: tagColor(task.task_id) }}>
+    <span className="v-task" data-testid="task-link" data-task={task.task_id} title={task.title} {...menu.props} style={{ ...menu.props.style, ['--c' as string]: tagColor(task.task_id) }}>
+      {menu.at && <TaskMenu t={{ id: task.task_id, title: task.title }} at={menu.at} onClose={menu.close} onOpen={() => nav.task(task.task_id)} testid="task-chip-menu" />}
       <button type="button" className="v-task-t" onClick={() => nav.task(task.task_id)}>
         {goal && <IconGoal size={14} className="v-goal" />}
         {short(task.title, shortN)}
@@ -673,6 +677,13 @@ export function MessageView({
             Mark unread from here
           </MenuItem>
         )}
+        <MenuItem testid="message-copy-link" disabled={!!m.pending} onClick={() => (ctxMenu.close(), copyText(messageLink(m.session_id, m.id), toast, 'Link copied'))}>
+          Copy link
+        </MenuItem>
+        <MenuSep />
+        <MenuItem testid="message-move-ctx" disabled={!!m.pending} onClick={() => (ctxMenu.close(), setPick({ mode: 'move' }))}>
+          {about.length ? 'Move to another task…' : 'Put in a task…'}
+        </MenuItem>
       </ContextMenu>
       {fork && <ForkDialog thread={fork.thread} message={m} seq={fork.seq} onClose={() => setFork(null)} />}
       <div className="v-w">

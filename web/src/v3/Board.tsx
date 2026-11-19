@@ -6,9 +6,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../lib/app'
 import { useSelectedProject } from '../lib/projects'
 import { ago, short, standing, unreadCls, v3, type Board, type BoardTask } from './data'
-import { TaskRowMenu } from './RenameTask'
+import { TaskMenu } from './TaskMenu'
+import { useListContextMenu } from '../components/ContextMenu'
 import { IconGoal, IconMore, IconPlus } from '../components/icons'
-import { type MenuAt } from '../components/ui'
+import { isTyping } from '../lib/hotkeys'
 import { Bar, StatusDot, agentName, useNav, useSessionsById } from './parts'
 
 export type BoardFocus = { key: string | null }
@@ -87,12 +88,29 @@ export function BoardView({
   /** Rename a task (its row menu): the dialog is the app's, as for E / F2 on the focused row. */
   onRename?: (t: BoardTask) => void
 }) {
-  const { setOverlay, error, toast } = useApp()
+  const { setOverlay, error } = useApp()
   const { project } = useSelectedProject()
   const byId = useSessionsById()
   const nav = useNav()
   const [dropping, setDropping] = useState<string | null>(null)
-  const [menu, setMenu] = useState<{ t: BoardTask; at: MenuAt } | null>(null)
+  // A row's menu (right-click, long press, ⋯, Shift+F10 / the context-menu key on the focused row):
+  // opening it moves the Board's focus to that row.
+  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id, onOpen: (t) => setFocus('t:' + t.id) })
+  const openMenu = menu.open
+  useEffect(() => {
+    if (!focus?.startsWith('t:')) return
+    const on = (e: KeyboardEvent) => {
+      if (!((e.shiftKey && e.key === 'F10') || e.key === 'ContextMenu') || e.defaultPrevented || isTyping(e.target)) return
+      if (document.querySelector('[role="dialog"], [role="menu"]')) return
+      const el = document.querySelector<HTMLElement>(`[data-testid="task-row"][data-key="${CSS.escape(focus)}"]`)
+      const t = board?.tasks.find((x) => 't:' + x.id === focus)
+      if (!el || !t) return
+      e.preventDefault()
+      openMenu(t, { el })
+    }
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [focus, board, openMenu])
   if (!board) return <div className="v-col"><div className="v-empty">Loading…</div></div>
   const g = groups(board)
   const needsN = needsCount(board)
@@ -119,12 +137,7 @@ export function BoardView({
           data-kind={t.kind || 'task'}
           draggable
           onDragStart={(e) => e.dataTransfer.setData('text/plain', t.id)}
-          onContextMenu={(e) => {
-            if ((e.target as Element).closest('a[href], input, textarea, select') || e.defaultPrevented) return
-            e.preventDefault()
-            setFocus(k)
-            setMenu({ t, at: { el: e.currentTarget, x: e.clientX, y: e.clientY } })
-          }}
+          {...menu.props(t)}
         >
           <div
             className="v-line"
@@ -178,8 +191,7 @@ export function BoardView({
                 title="Rename, open, done (right-click)"
                 onClick={(e) => {
                   e.stopPropagation()
-                  setFocus(k)
-                  setMenu({ t, at: { el: e.currentTarget } })
+                  menu.open(t, { el: e.currentTarget })
                 }}
               >
                 <IconMore size={14} />
@@ -278,23 +290,15 @@ export function BoardView({
         )}
         <div style={{ height: 60 }} />
       </div>
-      {menu && (
-        <TaskRowMenu
-          t={menu.t}
+      {menu.item && (
+        <TaskMenu
+          t={board.tasks.find((x) => x.id === menu.item!.id) ?? menu.item}
           at={menu.at}
-          onClose={() => setMenu(null)}
-          onRename={() => onRename?.(menu.t)}
-          onOpen={() => nav.task(menu.t.id)}
-          onToggleDone={() => setStatus(menu.t, menu.t.status === 'done' ? 'working' : 'done')}
-          onMakeGoal={() =>
-            v3
-              .patchTask(menu.t.id, { kind: 'goal' })
-              .then(() => {
-                toast('Made it a goal · add its criteria on the goal')
-                reload()
-              })
-              .catch(error)
-          }
+          keys
+          onClose={menu.close}
+          onRename={onRename ? () => onRename(menu.item!) : undefined}
+          onOpen={() => nav.task(menu.item!.id)}
+          onChanged={reload}
         />
       )}
     </div>

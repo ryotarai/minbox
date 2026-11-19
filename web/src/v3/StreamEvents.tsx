@@ -5,6 +5,8 @@
 import { hhmm, short, tagColor, type TaskStatus } from './data'
 import { useNav } from './parts'
 import { IconGoal, IconPlus } from '../components/icons'
+import { useContextMenu } from '../components/ContextMenu'
+import { TaskMenu } from './TaskMenu'
 
 export type StreamTaskEvent = {
   id: string
@@ -44,8 +46,11 @@ export function groupTaskEvents(messages: { id: string; created_at: string; auth
 export function StreamTaskEventLine({ ev }: { ev: StreamTaskEvent }) {
   const nav = useNav()
   const goal = ev.task_kind === 'goal'
+  // Right-click on the title: the task's menu (as on a message's task badge).
+  const menu = useContextMenu()
   const title = (
-    <span className="v-task" style={{ ['--c' as string]: tagColor(ev.task_id), maxWidth: 360 }} title={ev.title}>
+    <span className="v-task" {...menu.props} style={{ ...menu.props.style, ['--c' as string]: tagColor(ev.task_id), maxWidth: 360 }} title={ev.title}>
+      {menu.at && <TaskMenu t={{ id: ev.task_id, title: ev.title }} at={menu.at} onClose={menu.close} onOpen={() => nav.task(ev.task_id)} testid="task-chip-menu" />}
       <button type="button" className="v-task-t" data-testid="stream-event-task" onClick={() => nav.task(ev.task_id)}>
         {goal && <IconGoal size={14} className="v-goal" />}
         {short(ev.title, 60)}

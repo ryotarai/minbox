@@ -16,7 +16,9 @@ import { Composer, type Outgoing } from './Composer'
 import { NewPill, markUnreadFrom, useConversationKeys, useFirstNew, useFollow } from './conversation'
 import { QuoteBubble } from './quote'
 import { CriteriaEditor } from './Criteria'
-import { TaskTitle } from './RenameTask'
+import { RENAME_TASK_EVENT, TaskTitle } from './RenameTask'
+import { TaskMenu } from './TaskMenu'
+import { useContextMenu } from '../components/ContextMenu'
 import { StuckAgentBanners } from './StuckAgent'
 import { DeliveryLine } from '../components/ThreadView'
 import { IconAskStatus, IconCheck, IconChevronDown } from '../components/icons'
@@ -42,6 +44,8 @@ export function TaskView({
   const [ctx, setCtx] = useState<Record<string, V3Message[] | 'loading'>>({})
   const [to, setTo] = useState<string | null>(null)
   const [pending, setPending] = useState<V3Message[]>([])
+  // Right-click on the card's title row: the task's menu (rename in place, done, goal, copy…).
+  const headMenu = useContextMenu({ longPress: false })
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     setTo(null)
@@ -166,7 +170,8 @@ export function TaskView({
   const head = (
     <div className="v-head v-colhead v-taskcard" data-testid="task-card">
       <div className="v-taskcard-main">
-        <div className="v-r1">
+        <div className="v-r1" data-testid="task-card-title" {...headMenu.props}>
+          {headMenu.at && <TaskMenu t={t} at={headMenu.at} onClose={headMenu.close} onRename={() => window.dispatchEvent(new Event(RENAME_TASK_EVENT))} onChanged={reload} testid="task-head-menu" />}
           <StatusDot t={t} live={working} />
           <TaskTitle t={t} goal={t.kind === 'goal'} onShow={(title) => setD((x) => (x ? { ...x, task: { ...x.task, title } } : x))} onSaved={reload} />
         </div>

@@ -5,6 +5,11 @@ import { hhmm, short, v3, STATUS_LABEL, type SearchResult } from './data'
 import { useApp } from '../lib/app'
 import { BackButton, StatusDot, TaskLinks, agentName, useNav, useSessionsById } from './parts'
 import { IconGoal } from '../components/icons'
+import { ContextMenu, copyText, useListContextMenu } from '../components/ContextMenu'
+import { MenuItem, MenuSep } from '../components/ui'
+import { TaskMenu, messageLink } from './TaskMenu'
+
+type Hit = SearchResult['messages'][number]
 
 function Hl({ s, q }: { s: string; q: string }) {
   const i = q ? s.toLowerCase().indexOf(q.toLowerCase()) : -1
@@ -24,9 +29,13 @@ export function SearchView() {
   const { id: project } = useSelectedProject()
   const byId = useSessionsById()
   const nav = useNav()
-  const { goBack } = useApp()
+  const { goBack, toast } = useApp()
   const [q, setQ] = useState('')
   const [res, setRes] = useState<SearchResult | null>(null)
+  // A change made from a result's menu (done, renamed…) shows: the search runs again.
+  const [again, setAgain] = useState(0)
+  const taskMenu = useListContextMenu<SearchResult['tasks'][number]>({ key: (t) => t.id })
+  const msgMenu = useListContextMenu<Hit>({ key: (m) => m.id })
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
   useEffect(() => {
@@ -37,7 +46,7 @@ export function SearchView() {
     }
     const t = setTimeout(() => void v3.search(qq, project).then(setRes).catch(() => {}), 150)
     return () => clearTimeout(t)
-  }, [q, project])
+  }, [q, project, again])
   const qq = q.trim()
   return (
     <div className="v-col" data-testid="search-view">
@@ -70,7 +79,7 @@ export function SearchView() {
               TASKS <span className="v-x">{res.tasks.length}</span>
             </div>
             {res.tasks.map((t) => (
-              <button type="button" key={t.id} className="v-res" data-testid="search-task" onClick={() => nav.task(t.id)}>
+              <button type="button" key={t.id} className="v-res" data-testid="search-task" {...taskMenu.props(t)} onClick={() => nav.task(t.id)}>
                 <div>
                   <StatusDot t={t} /> {t.kind === 'goal' && <IconGoal size={14} className="v-goal" />}
                   <Hl s={t.title} q={qq} />
@@ -84,7 +93,7 @@ export function SearchView() {
               MESSAGES <span className="v-x">{res.messages.length}</span>
             </div>
             {res.messages.map((m) => (
-              <button type="button" key={m.id} className="v-res" data-testid="search-message" onClick={() => nav.agent(m.session_id, m.id)}>
+              <button type="button" key={m.id} className="v-res" data-testid="search-message" {...msgMenu.props(m)} onClick={() => nav.agent(m.session_id, m.id)}>
                 <div>
                   <Hl s={m.text.replace(/\s+/g, ' ')} q={qq} />
                 </div>
@@ -98,6 +107,24 @@ export function SearchView() {
           </>
         )}
       </div>
+      {taskMenu.item && <TaskMenu t={taskMenu.item} at={taskMenu.at} onClose={taskMenu.close} onOpen={() => nav.task(taskMenu.item!.id)} onChanged={() => setAgain((n) => n + 1)} />}
+      {msgMenu.item && (
+        <ContextMenu at={msgMenu.at} onClose={msgMenu.close} testid="search-message-menu" className="w-[220px]">
+          <MenuItem testid="menu-open-message" onClick={() => (msgMenu.close(), nav.agent(msgMenu.item!.session_id, msgMenu.item!.id))}>
+            Open
+          </MenuItem>
+          <MenuItem testid="menu-open-message-tab" onClick={() => (msgMenu.close(), window.open(messageLink(msgMenu.item!.session_id, msgMenu.item!.id), '_blank', 'noopener'))}>
+            Open in new tab
+          </MenuItem>
+          <MenuSep />
+          <MenuItem testid="menu-copy-message-text" onClick={() => (msgMenu.close(), copyText(msgMenu.item!.text, toast))}>
+            Copy text
+          </MenuItem>
+          <MenuItem testid="menu-copy-message-link" onClick={() => (msgMenu.close(), copyText(messageLink(msgMenu.item!.session_id, msgMenu.item!.id), toast, 'Link copied'))}>
+            Copy link
+          </MenuItem>
+        </ContextMenu>
+      )}
     </div>
   )
 }

@@ -185,6 +185,8 @@ export function Popover({
   // Context menu: one at a time, focus on the first item, close on scroll / resize / blur.
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  const anchorRef = useRef(anchor)
+  anchorRef.current = anchor
   const openedAt = useRef(0)
   // Opened by a touch hold: when that finger lifts, the browser may send a mouse press and click on the item.
   const releasedAt = useRef(0)
@@ -210,6 +212,9 @@ export function Popover({
     const onScroll = (e: Event) => {
       const t = e.target as Element | null
       if (t instanceof Element && (ref.current?.contains(t) || t.closest('[role="menu"]'))) return
+      // Only a scroll that moves the item the menu belongs to: another pane following its own content
+      // (the stream scrolling to a new line) leaves the menu open.
+      if (t instanceof Element && anchorRef.current && !t.contains(anchorRef.current)) return
       onClose()
     }
     const onResize = () => {

@@ -11,6 +11,8 @@ import { ago, standing, STATUS_LABEL, unreadCls, type BoardTask } from './data'
 import { Bar, StatusDot, agentHint, taskOwner, useNav } from './parts'
 import type { Session } from '../api'
 import { IconCheck, IconFoldLeft, IconGoal, IconTasks } from '../components/icons'
+import { useListContextMenu } from '../components/ContextMenu'
+import { TaskMenu } from './TaskMenu'
 
 /** The tasks an agent works on (or any of several agents: the All agents view): open first, then done. */
 export function agentTasks(tasks: BoardTask[], sessionId: string | string[]) {
@@ -67,7 +69,9 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
       </span>
     ) : null
   }
-  const sel = (t: BoardTask) => (selected === t.id ? { 'aria-current': true as const, className: 'v-mt sel' } : { className: 'v-mt' })
+  // Right-click / long press / Shift+F10 on a row: the task's menu (the row is not selected by it).
+  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
+  const sel = (t: BoardTask) => ({ ...menu.props(t), ...(selected === t.id ? { 'aria-current': true as const, className: 'v-mt sel' } : { className: 'v-mt' }) })
   return (
     <div className="v-agtasks" data-testid="agent-tasks">
       <div className="v-sec">
@@ -126,6 +130,7 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
           ))}
         </details>
       )}
+      {menu.item && <TaskMenu t={tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} onOpen={() => menu.item!.id !== selected && go(menu.item!.id)} />}
     </div>
   )
 }

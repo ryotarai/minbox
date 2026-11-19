@@ -7,12 +7,12 @@ import { useApp } from '../lib/app'
 import { ModConnection } from '../components/ModConnection'
 import { SessionMenu } from '../components/Sidebar'
 import { IconMore } from '../components/icons'
-import { MenuSep, Modal } from '../components/ui'
+import { MenuSep, Modal, type MenuAt } from '../components/ui'
 import { agentKindLabel } from '../lib/agents'
 import { AgentEnvDialog } from './AgentEnvDialog'
 
 /** One element for StreamView's header row. */
-export function AgentActions({ session }: { session: Session }) {
+export function AgentActions({ session, ctx }: { session: Session; ctx?: { at: MenuAt | null; close: () => void } }) {
   const { error } = useApp()
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
@@ -40,6 +40,10 @@ export function AgentActions({ session }: { session: Session }) {
         onEditEnv={() => setEditingEnv(true)}
         top={<AgentInfo session={session} onEditEnv={() => (setMenu(null), setEditingEnv(true))} />}
       />
+      {/* The same menu, opened by a right-click on the header's agent name. */}
+      {ctx?.at && (
+        <SessionMenu s={session} anchor={null} at={ctx.at} onClose={ctx.close} onRename={() => setRenaming(true)} onEditEnv={() => setEditingEnv(true)} top={<AgentInfo session={session} onEditEnv={() => (ctx.close(), setEditingEnv(true))} />} />
+      )}
       {renaming && <RenameAgentDialog session={session} onClose={() => setRenaming(false)} />}
       {editingEnv && <AgentEnvDialog session={session} onClose={() => setEditingEnv(false)} />}
     </span>

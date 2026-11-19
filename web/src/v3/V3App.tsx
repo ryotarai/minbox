@@ -31,7 +31,8 @@ import { AllAgentsView } from './AllAgents'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { AgentOptions, NewGoalDialog, NewModeToggle, type NewMode } from './NewGoal'
-import { v3, type BoardTask, type V3Message } from './data'
+import { v3, type BoardTask, type Task, type V3Message } from './data'
+import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
 import { BackButton, SendKey, rememberTasks, agentHint, taskOwner, useNav, useSessionsById } from './parts'
 import { quoteIntoComposer, selectedInConversation } from './quote'
 import { ComposeFileTiles, clearFiles, fileInputHandlers, uploadIds, useComposeFiles } from '../lib/uploads'
@@ -49,7 +50,13 @@ export function V3App() {
   const { route, isPhone, isTablet, overlay, setOverlay, sessions, settings, layout, setLayout } = app
   const { id: projectId, project } = useSelectedProject()
   const [board, reloadBoard, setBoard] = useBoard()
-  const [renamingTask, setRenamingTask] = useState<BoardTask | null>(null)
+  const [renamingTask, setRenamingTask] = useState<Task | null>(null)
+  // A task's menu outside the Board (the Tasks pane, search) renames in the same dialog.
+  useEffect(() => {
+    const on = (e: Event) => setRenamingTask((e as CustomEvent<Task>).detail)
+    window.addEventListener(RENAME_TASK_DIALOG_EVENT, on)
+    return () => window.removeEventListener(RENAME_TASK_DIALOG_EVENT, on)
+  }, [])
   const nav = useNav()
   const [focus, setFocus] = useState<string | null>(null)
   const [showDone, setShowDone] = useState(false)

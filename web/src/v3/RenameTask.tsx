@@ -1,10 +1,10 @@
 // Renaming a task by hand: inline in the task view's header (double-click the title, the pencil, E / F2),
-// and a dialog from the Board row's menu (⋯, right-click) or E / F2 on the focused row. The new title
+// and a dialog from a task's menu (the Board row's ⋯, right-click on a task: see TaskMenu) or E / F2 on the focused row. The new title
 // shows at once (optimistic); the server records "Renamed: old → new" in the timeline and tells the
 // other views. A task the person named keeps their name: the agent's later renames are not applied.
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
-import { Modal, MenuItem, Popover, type MenuAt } from '../components/ui'
+import { Modal } from '../components/ui'
 import { IconGoal, IconPencil } from '../components/icons'
 import { v3, type Task } from './data'
 
@@ -135,48 +135,5 @@ export function RenameTaskDialog({ task, onClose, onShow, onSaved }: { task: Tas
         </button>
       </div>
     </Modal>
-  )
-}
-
-/** A Board row's menu (⋯ or right-click): rename, open, done / reopen, make a task a goal. */
-export function TaskRowMenu({
-  t,
-  at,
-  onClose,
-  onRename,
-  onOpen,
-  onToggleDone,
-  onMakeGoal,
-}: {
-  t: Task
-  at: MenuAt | null
-  onClose: () => void
-  onRename: () => void
-  onOpen: () => void
-  onToggleDone: () => void
-  /** Make the task a goal (its criteria are then added on the goal). */
-  onMakeGoal?: () => void
-}) {
-  const pick = (f: () => void) => () => {
-    onClose()
-    f()
-  }
-  return (
-    <Popover anchor={null} at={at} open={!!at} onClose={onClose} testid="task-row-menu">
-      <MenuItem testid="menu-rename-task" hint="E" onClick={pick(onRename)}>
-        Rename
-      </MenuItem>
-      <MenuItem testid="menu-open-task" hint="↵" onClick={pick(onOpen)}>
-        Open
-      </MenuItem>
-      <MenuItem testid="menu-done-task" hint="X" onClick={pick(onToggleDone)}>
-        {t.status === 'done' ? 'Reopen' : 'Mark done'}
-      </MenuItem>
-      {onMakeGoal && t.kind !== 'goal' && (
-        <MenuItem testid="menu-make-goal" onClick={pick(onMakeGoal)}>
-          <IconGoal size={14} /> Make it a goal
-        </MenuItem>
-      )}
-    </Popover>
   )
 }

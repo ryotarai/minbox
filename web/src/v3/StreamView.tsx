@@ -27,6 +27,7 @@ import { LinearLinkButton } from '../components/LinearLink'
 import { ArtifactsGrid } from '../components/AttachmentTiles'
 import { IconFold, IconGrid, IconMore, IconUnfold } from '../components/icons'
 import { AgentActions } from './AgentActions'
+import { useContextMenu } from '../components/ContextMenu'
 import { AgentTaskList, agentTasks } from './AgentTasks'
 import { TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
@@ -81,6 +82,8 @@ export function StreamView({
   const [foldAll, setFoldAll] = useState(false)
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
+  // Right-click on the agent's name in the header: its ⋯ menu.
+  const nameMenu = useContextMenu()
   const scroller = useRef<HTMLDivElement>(null)
   const loadingOlder = useRef(false)
   useEffect(() => {
@@ -222,7 +225,7 @@ export function StreamView({
           <div className="v-r1">
             <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
             <span className={'v-dot ' + (sess.status === 'working' ? 'd-work v-live' : sess.status === 'ended' ? 'd-done' : 'd-idle')} data-testid="agent-state" data-state={state} title={state} aria-label={state} role="img" />
-            <h2 data-testid="agent-name" className="v-tline" title={sess.title || undefined}>
+            <h2 data-testid="agent-name" className="v-tline" title={sess.title || undefined} {...nameMenu.props}>
               <span>{sess.name}</span>
               {hint && <small className="v-hint">· {hint}</small>}
             </h2>
@@ -230,7 +233,7 @@ export function StreamView({
               {agentKindLabel(sess.agent)}
               {sess.host_name ? ' · ' + sess.host_name : ''}
             </span>
-            <AgentActions session={sess} />
+            <AgentActions session={sess} ctx={nameMenu} />
             {isPhone && (
               <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open), terminal, shell and files`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
                 Tasks <b>{openTasks.length}</b> <IconChevronRight size={12} />
