@@ -494,6 +494,8 @@ func (s *Server) v3New(w http.ResponseWriter, r *http.Request) {
 		Name      string   `json:"name"`
 		Words     string   `json:"words"`
 		Env       agentEnv `json:"env"` // to "new": the new agent's environment variables (see agentEnv)
+		// to "new": start it from this custom agent (customagents.go).
+		CustomAgent string `json:"custom_agent"`
 	}
 	body, ok := peekJSON(w, r, &req)
 	if !ok {
@@ -514,7 +516,7 @@ func (s *Server) v3New(w http.ResponseWriter, r *http.Request) {
 		}
 		to = sess.ID
 	case "new":
-		sess, err := s.sessions.CreateAgentEnv(ctx, store.KindClaude, strings.TrimSpace(req.Agent), strings.TrimSpace(req.Name), "", "", strings.TrimSpace(req.ProjectID), req.Env)
+		sess, err := s.sessions.CreateAgentFrom(ctx, store.KindClaude, strings.TrimSpace(req.Agent), strings.TrimSpace(req.Name), "", "", strings.TrimSpace(req.ProjectID), req.Env, strings.TrimSpace(req.CustomAgent))
 		if err != nil {
 			httpError(w, 400, err.Error())
 			return

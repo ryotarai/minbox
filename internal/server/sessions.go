@@ -206,8 +206,24 @@ func (m *sessionManager) CreateAgent(ctx context.Context, kind, agentKind, name,
 // CreateAgentEnv is CreateAgent with the person's environment variables for the agent (see
 // agentEnv): checked, stored with the session and added at every start.
 func (m *sessionManager) CreateAgentEnv(ctx context.Context, kind, agentKind, name, cwd, hostID, projectID string, env map[string]string) (*store.Session, error) {
+	return m.CreateAgentFrom(ctx, kind, agentKind, name, cwd, hostID, projectID, env, "")
+}
+
+// CreateAgentFrom is CreateAgentEnv from a custom agent (customagents.go; "" for none): the agent
+// runs the custom agent's kind (agentKind must be "" or the same) with its variables and arguments.
+func (m *sessionManager) CreateAgentFrom(ctx context.Context, kind, agentKind, name, cwd, hostID, projectID string, env map[string]string, customAgentID string) (*store.Session, error) {
 	if err := validateAgentEnv(env); err != nil {
 		return nil, err
+	}
+	if customAgentID != "" {
+		ca, err := m.store.GetCustomAgent(ctx, customAgentID)
+		if err != nil {
+			return nil, fmt.Errorf("no such custom agent: %s", customAgentID)
+		}
+		if agentKind != "" && agentKind != ca.Agent {
+			return nil, fmt.Errorf("custom agent %s runs %s, not %s", ca.Name, agent.Must(ca.Agent).Label(), agentKind)
+		}
+		agentKind = ca.Agent
 	}
 	switch kind {
 	case "":
@@ -274,6 +290,12 @@ func (m *sessionManager) CreateAgentEnv(ctx context.Context, kind, agentKind, na
 			return nil, err
 		}
 		sess.Env, sess.EnvKeys = env, store.EnvKeys(env)
+	}
+	if customAgentID != "" {
+		if err := m.store.SetSessionCustomAgent(ctx, sess.ID, customAgentID); err != nil {
+			return nil, err
+		}
+		sess.CustomAgentID = customAgentID
 	}
 	if err := m.spawn(ctx, sess, false); err != nil {
 		_ = m.store.SetSessionEnded(ctx, sess.ID, -1)
@@ -367,6 +389,12 @@ func projectDirName(cwd string) string { return hostfs.ProjectDirName(cwd) }
 // conversation id (a new one, or --resume of the existing one). On another
 // machine the host fills in its own mod folder.
 func (m *sessionManager) argv(ctx context.Context, sess *store.Session, resume bool) []string {
+	return m.argvWith(ctx, sess, resume, m.customAgent(ctx, sess))
+}
+
+// argvWith is argv with the session's custom agent (nil for none): its arguments come last, after
+// everything minbox puts on the command line (customagents.go).
+func (m *sessionManager) argvWith(ctx context.Context, sess *store.Session, resume bool, ca *store.CustomAgent) []string {
 	if sess.Kind == store.KindShell {
 		return shellArgv
 	}
@@ -416,7 +444,11 @@ func (m *sessionManager) argv(ctx context.Context, sess *store.Session, resume b
 	if !m.liveInstructions(sess) {
 		req.Instructions = m.instructions(ctx, sess)
 	}
-	return a.Argv(req)
+	argv := a.Argv(req)
+	if ca != nil {
+		argv = append(argv, ca.Args...)
+	}
+	return argv
 }
 
 // piConversationExists reports whether Pi has a session file for the session's conversation on the
@@ -752,6 +784,12 @@ exec "$s" -l`}
 // the host starts from its own environment (InheritEnv) and fills in its
 // server file (its relay).
 func (m *sessionManager) sessionEnv(sess *store.Session) []string {
+	return m.sessionEnvWith(sess, m.customAgent(context.Background(), sess))
+}
+
+// sessionEnvWith is sessionEnv with the session's custom agent (nil for none): its variables go
+// under the agent's own (startEnv).
+func (m *sessionManager) sessionEnvWith(sess *store.Session, ca *store.CustomAgent) []string {
 	var env []string
 	serverFile := m.cfg.ServerFile
 	if m.remote(sess.HostID) || sess.Kind == store.KindShell {
@@ -760,9 +798,10 @@ func (m *sessionManager) sessionEnv(sess *store.Session) []string {
 	} else {
 		env = termhost.CleanEnv(os.Environ())
 	}
-	// The person's variables, on top of the inherited environment (here, or the host's own one);
-	// minbox's own below come after them and are never among them (validateAgentEnv).
-	env = append(env, envPairs(sess.Env)...)
+	// The person's variables (the custom agent's, the agent's own on top), on top of the inherited
+	// environment (here, or the host's own one); minbox's own below come after them and are never
+	// among them (validateAgentEnv).
+	env = append(env, envPairs(agentStartEnv(sess, ca))...)
 	env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
 	if sess.Kind == store.KindShell {
 		return env // no mod: nothing of minbox's to hand on
@@ -807,14 +846,17 @@ func (m *sessionManager) spawn(ctx context.Context, sess *store.Session, resume 
 	if m.modLog != nil {
 		m.modLog(sess.ID, "spawn", "resume=%v agent=%s host=%q cwd=%q", resume, sess.Agent, sess.HostID, sess.Cwd)
 	}
-	env := m.sessionEnv(sess)
+	// The custom agent's definition, read once for this start (its variables and arguments, and the
+	// record of what the start got).
+	ca := m.customAgent(ctx, sess)
+	env := m.sessionEnvWith(sess, ca)
 	trust := m.trustClaudeFolder(ctx, sess)
 	if trust && !m.remote(sess.HostID) {
 		// This machine: here, in the environment the session gets. A remote host does it on its own
 		// machine (TrustClaudeFolder).
 		claudetrust.EnsureLogged(sess.Cwd, env, "session "+sess.ID)
 	}
-	argv := m.argv(ctx, sess, resume)
+	argv := m.argvWith(ctx, sess, resume, ca)
 	// What this start loads, for telling later whether a restart would load something newer
 	// (stale.go). Read right after argv, from the same settings and folders.
 	runPlugin, runPrompt := m.runVersion(ctx, sess)
@@ -843,6 +885,9 @@ func (m *sessionManager) spawn(ctx context.Context, sess *store.Session, resume 
 	}
 	if err := m.store.SetSessionRunEnv(ctx, sess.ID, envID(sess)); err != nil {
 		log.Printf("session %s (%s): record the started environment: %v", sess.ID, sess.Name, err)
+	}
+	if err := m.store.SetSessionRunAgent(ctx, sess.ID, customAgentRunID(sess, ca)); err != nil {
+		log.Printf("session %s (%s): record the started custom agent: %v", sess.ID, sess.Name, err)
 	}
 	return m.store.SetSessionStatus(ctx, sess.ID, store.StatusStarting)
 }

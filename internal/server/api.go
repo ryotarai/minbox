@@ -54,11 +54,13 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		ProjectID string `json:"project_id"`
 		// Env: environment variables for the agent ({"KEY": "value"} or a list of pairs, see agentEnv).
 		Env agentEnv `json:"env"`
+		// CustomAgent: start from this custom agent (its kind, variables and arguments; customagents.go).
+		CustomAgent string `json:"custom_agent"`
 	}
 	if !decode(w, r, &req) {
 		return
 	}
-	sess, err := s.sessions.CreateAgentEnv(r.Context(), strings.TrimSpace(req.Kind), strings.TrimSpace(req.Agent), strings.TrimSpace(req.Name), strings.TrimSpace(req.Cwd), strings.TrimSpace(req.HostID), strings.TrimSpace(req.ProjectID), req.Env)
+	sess, err := s.sessions.CreateAgentFrom(r.Context(), strings.TrimSpace(req.Kind), strings.TrimSpace(req.Agent), strings.TrimSpace(req.Name), strings.TrimSpace(req.Cwd), strings.TrimSpace(req.HostID), strings.TrimSpace(req.ProjectID), req.Env, strings.TrimSpace(req.CustomAgent))
 	if err != nil {
 		httpError(w, 400, err.Error())
 		return

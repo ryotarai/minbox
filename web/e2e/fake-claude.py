@@ -320,6 +320,11 @@ out(f"fake-claude {mode} session={session_id} cwd={os.getcwd()}")
 if os.environ.get("E2E_ENV_DUMP"):
     with open(os.environ["E2E_ENV_DUMP"], "w") as f:
         json.dump({k: v for k, v in os.environ.items() if k.startswith("E2E_")}, f)
+# E2E_ARGS_DUMP=<file>: write the command-line arguments it was started with there (custom-agents.spec:
+# a custom agent's additional arguments come after minbox's).
+if os.environ.get("E2E_ARGS_DUMP"):
+    with open(os.environ["E2E_ARGS_DUMP"], "w") as f:
+        json.dump(args, f)
 if os.environ.get("FAKE_TRUST_PROMPT") == "1":
     # Claude Code's first screen in a folder it was never told to trust: nothing goes on until answered.
     out("\x1b[1m\u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e\x1b[0m")

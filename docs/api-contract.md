@@ -1411,3 +1411,44 @@ reason `env`: each start records a hash of its variables salted with the agent's
 different current set adds `env` to `stale_reasons` (an agent started before the record is not counted). The agent's
 ⋯ menu has "Environment variables…": the keys with masked values, Replace value / Remove per row, Add as
 `KEY=value` lines, and Save or Save and restart.
+
+## Custom coding agents (Settings › Coding agents)
+
+A custom coding agent is one of the agents minbox runs (`claude`, `pi`, `opencode`) with the person's environment
+variables and additional command-line arguments (`internal/server/customagents.go`, `internal/store/customagents.go`).
+Table `custom_agents(id "cag_…", name, agent, env JSON, args JSON list, created_at, updated_at)`. The variables follow the
+rules of the agent's own (above: names, minbox's keys refused, no NUL, at most 200 / 64 KB); their values are never
+returned nor logged (JSON carries `env_keys`). Every route is the browser's (a paired device; never an agent's token).
+
+- `GET /api/custom-agents` -> `{custom_agents: [{id, name, agent, env_keys, args, created_at, updated_at, session_count}]}`
+  (by name; `session_count`: the agents started from it, archived ones too).
+- `POST /api/custom-agents` `{name, agent, env?, args?}` -> 201 the custom agent. `name`: 1–60 characters, one line, unique
+  ignoring case (409 otherwise). `agent`: one of the kinds (400). `env`: as `POST /api/sessions` `env`. `args`: a list of
+  strings, each passed as ONE argv element (no shell); at most 100 / 16 KB, no NUL; the flags with which minbox chooses
+  the conversation are refused (400): Claude Code `--session-id --resume --continue --fork-session`, Pi `--session-id
+  --session --continue --resume`, OpenCode `--session --continue` (also as `--flag=value`).
+- `PATCH /api/custom-agents/{id}` `{name?, agent?, env_set?, env_unset?, args?}` -> the custom agent. The variables change
+  like `PATCH /api/sessions/{id}/env` (`env_set` adds or replaces, `env_unset` removes, the rest keep their stored values;
+  a key in both: 400); `args` replaces the list. `agent` can change only while no agent was started from it (409).
+- `DELETE /api/custom-agents/{id}` -> `{ok, kept}`: each agent started from it keeps a frozen copy of its definition
+  (`sessions.custom_agent_frozen`, the link `sessions.custom_agent` is cleared; `kept` counts them) and starts the same way
+  as before; nothing is refused.
+- SSE `custom_agents` on every change (and `sessions` after an edit or a delete that touched agents).
+
+Starting from one: `POST /api/sessions` and `POST /api/v3/new` (`to: "new"`) take `custom_agent: <id>` (400 for an unknown
+id, or an `agent` other than its kind; `agent` may be omitted). The session records it (`custom_agent_id`; the list adds
+`custom_agent_name` and, for a deleted one, `custom_agent_deleted: true`). Every start (create, restart, resume, the
+companion shell) reads the custom agent's current definition:
+
+- environment: the custom agent's variables, then the agent's own (`env` of New agent, the ⋯ › Environment variables
+  editor) on top: a key in both takes the agent's own value; minbox's own variables come after both. The New agent
+  dialog keeps its Advanced › Environment variables field; picking a custom agent names its keys there and says the field
+  is added on top.
+- arguments: appended after everything minbox puts on the command line (`--plugin-dir`, `--session-id`/`--resume`,
+  `--append-system-prompt` for Claude Code; `-e`, `--session-id`, `--append-system-prompt` for Pi; `--standalone --auto
+  --session` for OpenCode). On a remote host they travel in the spawn request's `argv` / `env` like the agent's own
+  variables (the host fills in its placeholders and puts its own environment underneath).
+
+Each start records a hash of the definition it got (kind, variables, arguments; not the name), salted with the agent's
+token (`sessions.run_agent`); another current definition adds `custom_agent` to `stale_reasons` (the restart banner:
+"running … with the previous settings of <name>"). Renaming does not; deleting does not (the frozen copy is the same).

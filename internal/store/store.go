@@ -174,9 +174,19 @@ type Session struct {
 	// RunEnv: a salted hash of the person's variables the agent's last start had (SetSessionRunEnv);
 	// empty for a start before minbox recorded it. Compared with the current Env for Stale ("env").
 	RunEnv string `json:"-"`
+	// CustomAgentID: the custom coding agent (Settings) the agent was started from; "" for none or
+	// one since deleted (then customAgentFrozen keeps its definition, see DeleteCustomAgent).
+	// CustomAgentName and CustomAgentDeleted are filled by the server.
+	CustomAgentID      string `json:"custom_agent_id,omitempty"`
+	CustomAgentName    string `json:"custom_agent_name,omitempty"`
+	CustomAgentDeleted bool   `json:"custom_agent_deleted,omitempty"`
+	customAgentFrozen  string
+	// RunAgent: a salted hash of the custom agent's definition the agent's last start had
+	// (SetSessionRunAgent); "" for none or a start before the record. Compared for Stale ("custom_agent").
+	RunAgent string `json:"-"`
 	// Stale (filled by the server): the running agent loaded an older minbox plugin or older
 	// instructions, or other environment variables, than a restart would give it; StaleReasons says
-	// which ("plugin", "prompt", "env", or
+	// which ("plugin", "prompt", "env", "custom_agent", or
 	// "unknown" for an agent started before the record). RunVersion names what it runs (for "dismiss
 	// for this version"; "unrecorded" when nothing is recorded).
 	Stale        bool     `json:"stale,omitempty"`
@@ -505,6 +515,9 @@ var addedColumns = []struct{ table, column, def string }{
 	{"sessions", "run_plugin", "TEXT NOT NULL DEFAULT ''"},             // the plugin the running agent was started with (Session.RunPlugin)
 	{"sessions", "run_prompt", "TEXT NOT NULL DEFAULT ''"},             // the hash of the instructions it was started with (Session.RunPrompt)
 	{"sessions", "run_env", "TEXT NOT NULL DEFAULT ''"},                // the salted hash of the variables it was started with (Session.RunEnv)
+	{"sessions", "custom_agent", "TEXT NOT NULL DEFAULT ''"},           // the custom agent it was started from (Session.CustomAgentID)
+	{"sessions", "custom_agent_frozen", "TEXT NOT NULL DEFAULT ''"},    // JSON: a deleted custom agent's definition (DeleteCustomAgent)
+	{"sessions", "run_agent", "TEXT NOT NULL DEFAULT ''"},              // the salted hash of the custom agent it was started with (Session.RunAgent)
 	{"projects", "main_session_id", "TEXT"},
 	{"projects", "default_agent", "TEXT NOT NULL DEFAULT ''"}, // '' = the settings' default agent
 	{"projects", "icon_kind", "TEXT NOT NULL DEFAULT ''"},     // '' | 'emoji' | 'image'
@@ -566,6 +579,9 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 	if _, err := db.Exec(topicSchema); err != nil {
+		return err
+	}
+	if _, err := db.Exec(customAgentSchema); err != nil {
 		return err
 	}
 	if err := addColumns(db, append(addedColumns[:len(addedColumns):len(addedColumns)], topicAddedColumns...)); err != nil {
@@ -756,14 +772,14 @@ func (s *Store) CreateSessionAgent(ctx context.Context, projectID, kind, agentKi
 	return sess, nil
 }
 
-const sessionCols = `id, name, cwd, status, claude_session_id, token, exit_code, created_at, updated_at, archived_at, host_id, kind, title, COALESCE(project_id,''), relocate_to, prev_dir, prev_claude_session_id, prev_chain, agent, env, run_plugin, run_prompt, run_env`
+const sessionCols = `id, name, cwd, status, claude_session_id, token, exit_code, created_at, updated_at, archived_at, host_id, kind, title, COALESCE(project_id,''), relocate_to, prev_dir, prev_claude_session_id, prev_chain, agent, env, run_plugin, run_prompt, run_env, custom_agent, custom_agent_frozen, run_agent`
 
 func scanSession(row interface{ Scan(...any) error }) (*Session, error) {
 	var sess Session
 	var exit, archived sql.NullInt64
 	var created, updated int64
 	var chain, env string
-	if err := row.Scan(&sess.ID, &sess.Name, &sess.Cwd, &sess.Status, &sess.ClaudeSessionID, &sess.Token, &exit, &created, &updated, &archived, &sess.HostID, &sess.Kind, &sess.Title, &sess.ProjectID, &sess.RelocateTo, &sess.PrevDir, &sess.PrevClaudeSessionID, &chain, &sess.Agent, &env, &sess.RunPlugin, &sess.RunPrompt, &sess.RunEnv); err != nil {
+	if err := row.Scan(&sess.ID, &sess.Name, &sess.Cwd, &sess.Status, &sess.ClaudeSessionID, &sess.Token, &exit, &created, &updated, &archived, &sess.HostID, &sess.Kind, &sess.Title, &sess.ProjectID, &sess.RelocateTo, &sess.PrevDir, &sess.PrevClaudeSessionID, &chain, &sess.Agent, &env, &sess.RunPlugin, &sess.RunPrompt, &sess.RunEnv, &sess.CustomAgentID, &sess.customAgentFrozen, &sess.RunAgent); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -925,6 +941,11 @@ func (s *Store) SetSessionRun(ctx context.Context, id, plugin, prompt string) er
 // SetSessionRunEnv records the (salted) hash of the variables the agent's start had.
 func (s *Store) SetSessionRunEnv(ctx context.Context, id, envHash string) error {
 	return s.exec(ctx, `UPDATE sessions SET run_env=? WHERE id=?`, envHash, id)
+}
+
+// SetSessionRunAgent records the (salted) hash of the custom agent definition the agent's start had.
+func (s *Store) SetSessionRunAgent(ctx context.Context, id, agentHash string) error {
+	return s.exec(ctx, `UPDATE sessions SET run_agent=? WHERE id=?`, agentHash, id)
 }
 
 // EnvKeys are env's keys, sorted.

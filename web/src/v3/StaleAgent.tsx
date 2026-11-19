@@ -59,18 +59,27 @@ function whatMinbox(r: string[]): string {
   return r.includes('prompt') ? 'older minbox instructions' : ''
 }
 
+/** The agent's own settings that are older (its variables, its custom agent's), in words. */
+function whatOwn(s: Session): string {
+  const r = s.stale_reasons ?? []
+  const parts: string[] = []
+  if (r.includes('env')) parts.push('its previous environment variables')
+  if (r.includes('custom_agent')) parts.push(`the previous settings of ${s.custom_agent_name || 'its custom agent'}`)
+  return parts.length ? `with ${parts.join(' and ')}` : ''
+}
+
 /** What is older, in words. */
 function what(s: Session): string {
-  const r = s.stale_reasons ?? []
-  const m = whatMinbox(r)
-  if (!r.includes('env')) return m
-  return m ? `${m}, with its previous environment variables` : 'with its previous environment variables'
+  const m = whatMinbox(s.stale_reasons ?? [])
+  const own = whatOwn(s)
+  if (!own) return m
+  return m ? `${m}, ${own}` : own
 }
 
 /** The banner's sentence. */
 function sentence(s: Session): string {
   const r = s.stale_reasons ?? []
-  if (r.includes('env') && !whatMinbox(r)) return 'This agent is running with its previous environment variables. Restart it to apply the new environment variables.'
+  if (r.includes('env') && !r.includes('custom_agent') && !whatMinbox(r)) return 'This agent is running with its previous environment variables. Restart it to apply the new environment variables.'
   return `This agent is running ${what(s)}. Restart it to pick up the changes.`
 }
 

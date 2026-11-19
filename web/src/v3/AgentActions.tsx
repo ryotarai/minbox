@@ -61,6 +61,15 @@ function AgentInfo({ session, onEditEnv }: { session: Session; onEditEnv: () => 
         <dd className="m-0 select-text break-all font-mono" title={session.cwd}>
           {session.cwd}
         </dd>
+        {session.custom_agent_name && (
+          <>
+            <dt className="text-subtle">Custom</dt>
+            <dd className="m-0" data-testid="agent-info-custom-agent" title="The custom coding agent (Settings › Coding agents) it was started from">
+              {session.custom_agent_name}
+              {session.custom_agent_deleted ? ' (deleted: a copy of its settings is kept)' : ''}
+            </dd>
+          </>
+        )}
         {!!session.env_keys?.length && (
           <>
             <dt className="text-subtle">Env</dt>

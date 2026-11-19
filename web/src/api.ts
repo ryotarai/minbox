@@ -54,6 +54,19 @@ export type AgentInfo = {
   supported?: boolean
   reason?: string
 }
+/** A custom coding agent (Settings › Coding agents): a kind with environment variables and extra arguments. Values of the variables never come back: env_keys names them. */
+export type CustomAgent = {
+  id: string
+  name: string
+  agent: AgentKind
+  env_keys: string[]
+  args: string[]
+  created_at: string
+  updated_at: string
+  /** The agents started from it (archived ones too). */
+  session_count: number
+}
+
 export type AgentsInfo = { agents: AgentInfo[]; default: AgentKind; host_id?: string; error?: string }
 
 export type Session = {
@@ -73,6 +86,10 @@ export type Session = {
   prev_claude_session_id?: string
   /** The names of the agent's environment variables (never their values; edited with patchSessionEnv). */
   env_keys?: string[]
+  /** The custom coding agent (Settings › Coding agents) it was started from, and its name; deleted: it keeps a frozen copy. */
+  custom_agent_id?: string
+  custom_agent_name?: string
+  custom_agent_deleted?: boolean
   exit_code: number | null
   created_at: string
   updated_at: string
@@ -903,7 +920,7 @@ export type About = {
   data_dir: string
 }
 
-export type ServerEvent = { type: 'sessions' | 'threads' | 'thread' | 'topics' | 'tasks' | 'settings' | 'hosts' | 'devices' | 'projects' | 'notifications' | 'linear' | 'slack' | 'open'; session_id?: string; thread_id?: string; url?: string }
+export type ServerEvent = { type: 'sessions' | 'threads' | 'thread' | 'topics' | 'tasks' | 'settings' | 'hosts' | 'devices' | 'projects' | 'notifications' | 'custom_agents' | 'linear' | 'slack' | 'open'; session_id?: string; thread_id?: string; url?: string }
 
 export class ApiError extends Error {
   constructor(
@@ -976,11 +993,17 @@ export type ReplyRequest = {
 
 export const api = {
   sessions: () => call<Session[]>('GET', '/api/sessions'),
-  createSession: (cwd: string, name: string, host_id?: string, kind?: SessionKind, agent?: AgentKind, env?: Record<string, string>) =>
-    call<Session>('POST', '/api/sessions', { cwd, name, host_id, kind, agent, env }),
-  /** A session inside a project: its host and folder. env: the agent's environment variables. */
-  createSessionIn: (project_id: string, name: string, kind?: SessionKind, agent?: AgentKind, env?: Record<string, string>) =>
-    call<Session>('POST', '/api/sessions', { project_id, name, kind, agent, env }),
+  createSession: (cwd: string, name: string, host_id?: string, kind?: SessionKind, agent?: AgentKind, env?: Record<string, string>, custom_agent?: string) =>
+    call<Session>('POST', '/api/sessions', { cwd, name, host_id, kind, agent, env, custom_agent }),
+  /** A session inside a project: its host and folder. env: the agent's environment variables; custom_agent: start from that custom agent. */
+  createSessionIn: (project_id: string, name: string, kind?: SessionKind, agent?: AgentKind, env?: Record<string, string>, custom_agent?: string) =>
+    call<Session>('POST', '/api/sessions', { project_id, name, kind, agent, env, custom_agent }),
+  customAgents: () => call<{ custom_agents: CustomAgent[] }>('GET', '/api/custom-agents'),
+  createCustomAgent: (body: { name: string; agent: AgentKind; env?: Record<string, string>; args?: string[] }) => call<CustomAgent>('POST', '/api/custom-agents', body),
+  /** env_set adds or replaces, env_unset removes, the other variables keep their values; args replaces the list. */
+  patchCustomAgent: (id: string, body: { name?: string; agent?: AgentKind; env_set?: Record<string, string>; env_unset?: string[]; args?: string[] }) =>
+    call<CustomAgent>('PATCH', `/api/custom-agents/${id}`, body),
+  deleteCustomAgent: (id: string) => call<{ ok: boolean; kept: number }>('DELETE', `/api/custom-agents/${id}`),
   agents: (hostId?: string, fresh?: boolean) =>
     call<AgentsInfo>('GET', `/api/agents${hostId ? `?host_id=${encodeURIComponent(hostId)}${fresh ? '&fresh=1' : ''}` : ''}`),
   setProjectEmoji: (id: string, emoji: string) => call<Project>('PUT', `/api/projects/${id}/icon`, { emoji }),

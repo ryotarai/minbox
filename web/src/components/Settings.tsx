@@ -14,9 +14,11 @@ import { HostsSection } from './Hosts'
 import { DevicesSection } from './Devices'
 import { NotificationsSection } from './Notifications'
 import { IntegrationsSection } from './Integrations'
+import { CustomAgentsSection } from './CustomAgents'
 
 const NAV: { id: string; label: string }[] = [
   { id: 'general', label: 'General' },
+  { id: 'agents', label: 'Coding agents' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'hosts', label: 'Hosts' },
@@ -79,6 +81,7 @@ export function SettingsPage() {
         </div>
         <SectionBoundary key={section}>
         {section === 'general' && <General />}
+        {section === 'agents' && <CustomAgentsSection />}
         {section === 'notifications' && <NotificationsSection />}
         {section === 'integrations' && <IntegrationsSection />}
         {section === 'hosts' && <HostsSection />}

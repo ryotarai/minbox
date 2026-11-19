@@ -6,6 +6,8 @@ import { useApp } from '../lib/app'
 import { selectProject, shortDir } from '../lib/projects'
 import { homeRelative, isMac } from '../lib/format'
 import { parseEnvLines } from '../lib/agentEnv'
+import { joinArgs } from '../lib/shellArgs'
+import { useCustomAgents } from './CustomAgents'
 import { Button, HostTag, IconButton, MenuItem, Modal, Popover, cx } from './ui'
 import { IconArrowUp, IconChevronDown, IconChevronRight, IconClose, IconFiles, IconSearch } from './icons'
 
@@ -114,17 +116,34 @@ export function NewSessionDialog({
   // The agents of the machine the session runs on (a project's host, else the picked host).
   const agentsInfo = useAgents((proj ? proj.host_id : hostId) || undefined)
   const installed = installedAgents(agentsInfo)
-  const showAgentPicker = (allAgents && mode === 'session' && !!agentsInfo?.agents.length) || (installed.length > 1 && (mode === 'session' || mode === 'project-edit'))
+  // Custom coding agents (Settings › Coding agents), offered after the built-in ones for a new agent.
+  const customAgents = useCustomAgents()
+  const customList = mode === 'session' ? customAgents ?? [] : []
+  const showAgentPicker =
+    (allAgents && mode === 'session' && !!agentsInfo?.agents.length) || (installed.length > 1 && (mode === 'session' || mode === 'project-edit')) || customList.length > 0
   const [agentPick, setAgentPick] = useState<AgentKind | ''>(() => (mode === 'project-edit' ? editing?.default_agent ?? '' : ''))
+  // The custom agent picked ('' for a built-in one); agentPick is then its kind.
+  const [customPick, setCustomPick] = useState('')
+  const custom = customList.find((c) => c.id === customPick)
   // A pick the newly chosen host cannot run falls back to that host's default.
   useEffect(() => {
-    if (agentPick && agentsInfo && mode === 'session' && !installed.some((a) => a.kind === agentPick)) setAgentPick('')
+    if (agentPick && agentsInfo && mode === 'session' && !installed.some((a) => a.kind === agentPick)) {
+      setAgentPick('')
+      setCustomPick('')
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agentsInfo])
+  // A custom agent deleted meanwhile is no longer picked.
+  useEffect(() => {
+    if (customPick && customAgents && !custom) {
+      setCustomPick('')
+      setAgentPick('')
+    }
+  }, [customPick, customAgents, custom])
   const preferred = [proj?.default_agent, agentsInfo?.default].find((k) => k && installed.some((a) => a.kind === k)) as AgentKind | undefined
   const agentKind: AgentKind = (mode === 'session' && agentPick) || preferred || 'claude'
   const agentCmd = agentsInfo?.agents.find((a) => a.kind === agentKind)?.command || claudeCmd
-  const startLabel = mode === 'project' ? 'Create project' : mode === 'project-edit' ? 'Save' : `Start ${agentLabel(agentsInfo, agentKind)}`
+  const startLabel = mode === 'project' ? 'Create project' : mode === 'project-edit' ? 'Save' : `Start ${custom ? custom.name : agentLabel(agentsInfo, agentKind)}`
   // A project fixes host and folder: the browser is only for a new folder or a project.
   const showFolder = !proj
   const title = mode === 'project' ? 'New project' : mode === 'project-edit' ? 'Edit project' : 'New agent'
@@ -192,8 +211,8 @@ export function NewSessionDialog({
       }
       const env = envParsed.keys.length ? envParsed.env : undefined
       const s = proj
-        ? await api.createSessionIn(proj.id, name.trim(), 'claude', agentPick || undefined, env)
-        : await api.createSession(cwd.trim(), name.trim(), hostId || undefined, 'claude', agentPick || undefined, env)
+        ? await api.createSessionIn(proj.id, name.trim(), 'claude', agentPick || undefined, env, custom?.id)
+        : await api.createSession(cwd.trim(), name.trim(), hostId || undefined, 'claude', agentPick || undefined, env, custom?.id)
       if (!proj) rememberCwd(cwd.trim(), hostId)
       reloadProjects()
       setSessions((p) => (p && !p.some((x) => x.id === s.id) ? [s, ...p] : p))
@@ -409,7 +428,7 @@ export function NewSessionDialog({
       <span className={cx('text-muted', isPhone ? 'text-[13px]' : 'text-[12.5px]')}>{mode === 'session' ? 'Coding agent' : 'Default coding agent'}</span>
       <div role="radiogroup" aria-label="Coding agent" data-testid="new-session-agent" className="flex flex-wrap gap-2">
         {([...(mode === 'project-edit' ? [{ kind: '' as const, label: 'Default' }] : []), ...(allAgents ? agentsInfo?.agents ?? [] : installed)]).map((a) => {
-          const on = mode === 'session' ? agentKind === a.kind : agentPick === a.kind
+          const on = mode === 'session' ? !custom && agentKind === a.kind : agentPick === a.kind
           // allAgents: one this machine cannot run is listed, disabled, with why.
           const why = !('installed' in a) ? '' : !a.installed ? 'not installed' : a.supported === false ? a.reason || 'not supported' : ''
           return (
@@ -423,7 +442,10 @@ export function NewSessionDialog({
               data-testid="new-session-agent-option"
               data-agent={a.kind}
               data-unavailable={why ? 'true' : undefined}
-              onClick={() => setAgentPick(a.kind as AgentKind | '')}
+              onClick={() => {
+                setAgentPick(a.kind as AgentKind | '')
+                setCustomPick('')
+              }}
               className={cx('flex h-9 items-center gap-1.5 rounded-[9px] border px-3 text-[13px] font-semibold', on ? 'border-wait/55 bg-wait/10' : 'border-line2 bg-transparent', why && 'opacity-55')}
             >
               {a.label}
@@ -431,7 +453,51 @@ export function NewSessionDialog({
             </button>
           )
         })}
+        {customList.map((c) => {
+          // One whose agent type this machine cannot run is listed, disabled, with why.
+          const info = agentsInfo?.agents.find((a) => a.kind === c.agent)
+          const why = !agentsInfo ? '' : !installed.some((a) => a.kind === c.agent) ? `${agentLabel(agentsInfo, c.agent)} ${info && info.installed ? 'not supported' : 'not installed'}` : ''
+          return (
+            <button
+              key={c.id}
+              type="button"
+              role="radio"
+              aria-checked={customPick === c.id}
+              disabled={!!why}
+              title={why ? `${c.name}: ${why} on this machine` : `${agentLabel(agentsInfo, c.agent)} with your variables and arguments`}
+              data-testid="new-session-custom-agent-option"
+              data-custom-agent={c.id}
+              data-agent={c.agent}
+              data-unavailable={why ? 'true' : undefined}
+              onClick={() => {
+                setAgentPick(c.agent)
+                setCustomPick(c.id)
+              }}
+              className={cx('flex h-9 items-center gap-1.5 rounded-[9px] border px-3 text-[13px] font-semibold', customPick === c.id ? 'border-wait/55 bg-wait/10' : 'border-dashed border-line2 bg-transparent', why && 'opacity-55')}
+            >
+              {c.name}
+              <span className="text-[11.5px] font-normal text-subtle">· {why || agentLabel(agentsInfo, c.agent)}</span>
+            </button>
+          )
+        })}
       </div>
+      {custom && (
+        <span data-testid="new-session-custom-agent-note" className="text-[12px] leading-snug text-subtle">
+          {agentLabel(agentsInfo, custom.agent)}
+          {custom.env_keys.length > 0 && (
+            <>
+              {' '}
+              with <span className="mono">{custom.env_keys.join(', ')}</span>
+            </>
+          )}
+          {custom.args.length > 0 && (
+            <>
+              {custom.env_keys.length > 0 ? ' and ' : ' with '}arguments <span className="mono">{joinArgs(custom.args)}</span>
+            </>
+          )}
+          . Variables under Advanced are added on top (a key in both takes the value given there).
+        </span>
+      )}
       {allAgents && installed.length === 0 && (
         <span data-testid="new-session-no-agent" className="text-[12px] text-dangerfg">
           No coding agent found on this machine. Install Claude Code, Pi or OpenCode, then come back.
@@ -610,7 +676,8 @@ export function NewSessionDialog({
               </ul>
             )}
             <p id="new-session-env-help" className="m-0 text-[12px] leading-snug text-subtle">
-              One <span className="mono">KEY=value</span> per line, added to the agent&apos;s environment every time it starts, whichever coding agent runs it.
+              One <span className="mono">KEY=value</span> per line, added to the agent&apos;s environment every time it starts, whichever coding agent runs it
+              {custom ? `, on top of ${custom.name}'s variables (a key in both takes the value here)` : ''}.
               Blank lines and lines starting with # are skipped; the value is everything after the first =. MINBOX_*, TERM, COLORTERM and
               OPENCODE_CONFIG_CONTENT are set by minbox and cannot be overridden. Values are not shown again after the agent starts.
             </p>

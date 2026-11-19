@@ -29,6 +29,10 @@ import (
 // it started with (Session.RunEnv, envID); another set makes the agent stale for "env". An agent
 // started before that record is not counted for it.
 //
+// The custom agent an agent was started from (customagents.go) is a fourth: spawn records a salted
+// hash of its definition (Session.RunAgent, customAgentRunID); a changed definition makes the agent
+// stale for "custom_agent".
+//
 // The tool manifest is not among them: the integrations fetch it again whenever a heartbeat's
 // answer names another tools_version, so new tools reach a running agent without a restart.
 //
@@ -49,6 +53,8 @@ const (
 	staleReasonPrompt = "prompt"
 	// staleReasonEnv: the person changed the agent's environment variables since it started.
 	staleReasonEnv = "env"
+	// staleReasonCustomAgent: the custom agent it was started from changed since (customagents.go).
+	staleReasonCustomAgent = "custom_agent"
 	// staleReasonUnknown: started by a minbox from before the record; what it loaded is not known.
 	staleReasonUnknown = "unknown"
 )
@@ -109,12 +115,19 @@ func (m *sessionManager) staleReasons(stored map[string]json.RawMessage, sess *s
 	if sess.RunEnv != "" && envID(sess) != sess.RunEnv {
 		out = append(out, staleReasonEnv)
 	}
+	// "" on both sides: no custom agent then nor now.
+	if customAgentRunID(sess, m.customAgent(context.Background(), sess)) != sess.RunAgent {
+		out = append(out, staleReasonCustomAgent)
+	}
 	return out
 }
 
 // withStale fills Stale, StaleReasons and RunVersion of a session for the browser. stored: the
 // settings (read once for a list).
 func (s *Server) withStale(stored map[string]json.RawMessage, sess *store.Session) {
+	if ca, _ := s.store.SessionCustomAgent(context.Background(), sess); ca != nil {
+		sess.CustomAgentName, sess.CustomAgentDeleted = ca.Name, ca.Deleted
+	}
 	sess.StaleReasons = s.sessions.staleReasons(stored, sess, s.liveInstructions(sess.ID))
 	sess.Stale = len(sess.StaleReasons) > 0
 	if sess.RunPlugin != "" || sess.RunPrompt != "" {

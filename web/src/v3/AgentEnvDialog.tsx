@@ -164,6 +164,11 @@ export function AgentEnvDialog({ session, onClose }: { session: Session; onClose
           One <span className="mono">KEY=value</span> per line; a key that exists already gets the new value. MINBOX_*, TERM, COLORTERM and OPENCODE_CONFIG_CONTENT are set by
           minbox. Values are never shown again. Variables you do not change keep their values.
         </p>
+        {session.custom_agent_name && (
+          <p className="m-0 text-[12px] leading-snug text-subtle" data-testid="agent-env-custom-note">
+            Started from {session.custom_agent_name}: its variables apply too, and a key set here takes this value instead.
+          </p>
+        )}
         <p className="m-0 text-[12.5px] leading-snug text-fg2" data-testid="agent-env-when">
           {ended
             ? 'The changes take effect when the agent is resumed.'
