@@ -7,13 +7,20 @@
  *   children keep running after the tool returns and after Pi's turn ends, so the main agent stays
  *   free for the person's messages. When a subagent finishes, its result is queued and delivered to
  *   the main agent as a new user turn (pi.sendUserMessage) once Pi is idle and quiet; results that
- *   finish close together go in one message. action "status" lists them, "wait" blocks until some
- *   finish (their results then come back in the tool result instead), "cancel" stops them.
- * - Each run is a child process: `pi --mode json -p --session-dir <state>/sessions --session-id <id>
- *   -ne -nc --offline --tools <list> [--model] [--thinking] [--append-system-prompt <role file>]
- *   "Task: ..."`. The child loads no extension (so no minbox_* tools, and no recursion) and no
- *   AGENTS.md/CLAUDE.md unless the task sets `context: true`. The parent reads the child's JSON lines
- *   (message_end, tool_result_end) for the answer and the usage.
+ *   finish close together go in one message. action "status" lists them (with the progress of the
+ *   running ones: turns, usage, recent tool calls, the tail of the latest text; bounded, in memory
+ *   only), "wait" blocks until some finish (their results then come back in the tool result
+ *   instead), "cancel" stops them, "send" gives a running one a message (steer or followUp).
+ * - Each run is a child process in Pi's RPC mode: `pi --mode rpc --session-dir <state>/sessions
+ *   --session-id <id> -ne -nc --offline --tools <list> [--model] [--thinking]
+ *   [--append-system-prompt <role file>]`, stdin and stdout piped. The task is its first `prompt`
+ *   command ("Task: ..."); action "send" writes more `prompt` commands with streamingBehavior steer or
+ *   followUp. The run is done at Pi's `agent_settled` once every message sent has been answered: then
+ *   stdin is closed and Pi exits (SIGTERM after SETTLE_EXIT_MS if it does not). A child that exits
+ *   before settling did not finish (error). The child loads no extension (so no minbox_* tools, and
+ *   no recursion; any extension dialog is answered "cancelled") and no AGENTS.md/CLAUDE.md unless the
+ *   task sets `context: true`. The parent reads the child's event lines (message_end, tool_execution_*,
+ *   message_update) for the answer, the usage and the progress.
  * - Resume: the child's Pi session is kept under <state>/sessions (not the person's ~/.pi session
  *   list), so `{resume: "<id>", task: "<follow-up>"}` runs the same session again in the same folder
  *   (Pi keys sessions by folder): the subagent keeps its context. A write subagent gets its worktree
@@ -77,12 +84,12 @@ const KNOWN_TOOLS = new Set(WRITE_TOOLS)
 /** Tools that can change something: never given to a child without write: true. */
 const MUTATING = new Set(['edit', 'write', 'bash'])
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
-export const ACTIONS = ['start', 'status', 'wait', 'cancel']
+export const ACTIONS = ['start', 'status', 'wait', 'cancel', 'send']
 
 // ---- types ----
 
 export type Task = { task: string; role?: string; model?: string; thinking?: string; tools?: string[]; cwd?: string; write?: boolean; context?: boolean; resume?: string }
-export type Params = { action?: string; tasks?: Task[]; max_concurrency?: number; ids?: string[]; timeout_s?: number }
+export type Params = { action?: string; tasks?: Task[]; max_concurrency?: number; ids?: string[]; timeout_s?: number; id?: string; message?: string; mode?: string }
 
 export type AgentDef = { name: string; description: string; tools?: string[]; model?: string; systemPrompt: string; source: 'builtin' | 'user' | 'project'; filePath: string }
 
@@ -137,6 +144,8 @@ export type SubRecord = {
   stopReason?: string
   errorMessage?: string
   notes: string[]
+  /** Messages the main agent sent to it (action "send") during the latest run. */
+  sent?: number
   /** The main agent has the latest result (delivered, or returned by wait/status/cancel). */
   reported: boolean
   /** The Pi process that runs it (a record left running by another, dead process is lost). */
@@ -372,6 +381,18 @@ export function validateParams(p: any, roles: Map<string, AgentDef>, known: (id:
   if (!ACTIONS.includes(action)) return `action must be one of ${ACTIONS.join(', ')}.`
   if (p.ids !== undefined && (!Array.isArray(p.ids) || p.ids.some((x: unknown) => typeof x !== 'string'))) return 'ids must be a list of subagent ids.'
   if (p.timeout_s !== undefined && !(typeof p.timeout_s === 'number' && p.timeout_s > 0)) return 'timeout_s must be a positive number of seconds.'
+  if (action !== 'send') {
+    for (const k of ['id', 'message', 'mode']) if (p[k] !== undefined) return `${k} belongs to action "send", not "${action}".`
+  } else {
+    if (p.tasks !== undefined) return 'tasks belongs to action "start" (the default), not "send".'
+    const id = p.id ?? (Array.isArray(p.ids) && p.ids.length === 1 ? p.ids[0] : undefined)
+    if (typeof id !== 'string' || !id) return 'send needs id: the running subagent to message.'
+    if (!known(id)) return `no subagent ${id} in this conversation (action "status" lists them).`
+    if (typeof p.message !== 'string' || !p.message.trim()) return 'send needs message: what to tell the subagent.'
+    if (p.message.length > SEND_MAX_CHARS) return `message is too long (${p.message.length} characters, at most ${SEND_MAX_CHARS}).`
+    if (p.mode !== undefined && !SEND_MODES.includes(p.mode)) return `mode must be one of ${SEND_MODES.join(', ')}.`
+    return null
+  }
   if (action !== 'start') {
     if (p.tasks !== undefined) return `tasks belongs to action "start" (the default), not "${action}".`
     if (action === 'cancel' && (!p.ids || p.ids.length === 0)) return 'cancel needs ids: the subagents to stop.'
@@ -391,7 +412,7 @@ export function validateParams(p: any, roles: Map<string, AgentDef>, known: (id:
       if (typeof t.resume !== 'string' || !t.resume) return `${at}.resume must be a subagent id.`
       const r = known(t.resume)
       if (!r) return `${at}.resume: no subagent ${t.resume} in this conversation (action "status" lists them).`
-      if (ACTIVE.includes(r.status)) return `${at}.resume: subagent ${t.resume} is still ${r.status}; wait for its result (or cancel it) first.`
+      if (ACTIVE.includes(r.status)) return `${at}.resume: subagent ${t.resume} is still ${r.status}; message it with action "send" instead, or wait for its result (or cancel it) first.`
       if (resumed.has(t.resume)) return `${at}.resume: subagent ${t.resume} is resumed twice in this call.`
       resumed.add(t.resume)
       for (const k of RESUME_FIXED) if (t[k] !== undefined) return `${at}.${k} cannot be set with resume: a resumed subagent keeps the ${k} of its first run.`
@@ -429,11 +450,13 @@ export function resolveTools(task: Task, role: AgentDef | undefined): { tools: s
 }
 
 /**
- * A child's command line. With a session (dir and id) the child's conversation is kept there and a
- * later run with the same id continues it; without one it is not saved (--no-session).
+ * A child's command line: Pi in RPC mode (JSONL commands on stdin, events on stdout); the task goes
+ * in as the first `prompt` command (childPrompt), not on the command line. With a session (dir and
+ * id) the child's conversation is kept there and a later run with the same id continues it; without
+ * one it is not saved (--no-session).
  */
-export function buildChildArgs(o: { tools: string[]; model?: string; thinking?: string; promptFile?: string; context?: boolean; task: string; session?: { dir: string; id: string }; resume?: boolean }): string[] {
-  const args = ['--mode', 'json', '-p']
+export function buildChildArgs(o: { tools: string[]; model?: string; thinking?: string; promptFile?: string; context?: boolean; session?: { dir: string; id: string } }): string[] {
+  const args = ['--mode', 'rpc']
   if (o.session) args.push('--session-dir', o.session.dir, '--session-id', o.session.id)
   else args.push('--no-session')
   args.push('-ne', '--offline')
@@ -442,9 +465,40 @@ export function buildChildArgs(o: { tools: string[]; model?: string; thinking?: 
   if (o.model) args.push('--model', o.model)
   if (o.thinking) args.push('--thinking', o.thinking)
   if (o.promptFile) args.push('--append-system-prompt', o.promptFile)
-  args.push(`${o.resume ? 'Follow-up task' : 'Task'}: ${o.task}`)
   return args
 }
+
+/** The first prompt of a run. */
+export const childPrompt = (task: string, resume: boolean) => `${resume ? 'Follow-up task' : 'Task'}: ${task}`
+
+/** action "send": how Pi delivers the message. steer: after the current tool calls, before the next model call; followUp: once the child would stop. */
+export const SEND_MODES = ['steer', 'followUp'] as const
+export type SendMode = (typeof SEND_MODES)[number]
+export const SEND_MAX_CHARS = 20_000
+/** Sends held for a child that has not started yet (or not yet accepted its task). */
+export const SEND_MAX_PENDING = 16
+/** How long action "send" waits for the child to accept a message. */
+export const SEND_ACK_MS = 15_000
+/** After its run settled the child's stdin is closed; it must be gone this long after (else SIGTERM). */
+export const SETTLE_EXIT_MS = 10_000
+
+/**
+ * The line to a running child, shared by its run (runChild) and action "send". Messages sent before
+ * the child accepted its task wait in `pending` and go out right after.
+ */
+export type Channel = {
+  pending: { message: string; mode: SendMode }[]
+  /** Set while the child runs and takes messages: writes one, resolves with Pi's answer. */
+  send?: (message: string, mode: SendMode) => Promise<{ ok: boolean; disposition?: string; error?: string }>
+  /** The run is over (settled, stopped or exited): no more messages. */
+  closed: boolean
+  /** The child's progress (set when it starts). */
+  state?: ChildState
+  /** Messages sent during this run. */
+  sent: number
+}
+
+export const newChannel = (): Channel => ({ pending: [], closed: false, sent: 0 })
 
 /** The environment of a child: the parent's without MINBOX_* and PI_SESSION_*. */
 export function scrubEnv(env: Record<string, string | undefined>): Record<string, string> {
@@ -481,9 +535,49 @@ export function addUsage(a: Usage, b: Usage): Usage {
 
 type Msg = { role?: string; content?: any[]; usage?: any; model?: string; stopReason?: string; errorMessage?: string }
 
-export type ChildState = { messages: Msg[]; usage: Usage; model?: string; stopReason?: string; errorMessage?: string }
+/** A tool call of a running child, for the progress shown by status and wait. */
+export type ToolCallInfo = { name: string; args: string; at: number; done?: boolean; error?: boolean }
 
-export const newChildState = (): ChildState => ({ messages: [], usage: emptyUsage() })
+export type ChildState = {
+  messages: Msg[]
+  usage: Usage
+  model?: string
+  stopReason?: string
+  errorMessage?: string
+  /** The latest assistant text (its last TEXT_TAIL characters), also while it streams. */
+  liveText: string
+  /** The latest tool calls (at most RECENT_TOOLS, oldest first). */
+  tools: ToolCallInfo[]
+  /** When the child last reported anything. */
+  lastEventAt?: number
+  /** Messages Pi holds in its steering/follow-up queue (its queue_update). */
+  queued: number
+  /** agent_settled came: Pi will not continue by itself (the run is over unless a send restarts it). */
+  settled: boolean
+  aborted?: boolean
+}
+
+/** Progress kept per running child: bounded, in memory only (never persisted). */
+export const TEXT_TAIL = 800
+export const RECENT_TOOLS = 5
+const ARGS_SUMMARY = 120
+
+export const newChildState = (): ChildState => ({ messages: [], usage: emptyUsage(), liveText: '', tools: [], queued: 0, settled: false })
+
+const keepTail = (s: string, n: number) => (s.length > n ? s.slice(-n) : s)
+
+/** A tool call's arguments in one short line: the telling field (command, path, pattern…) or the JSON. */
+export function summarizeArgs(args: unknown): string {
+  let s = ''
+  if (args && typeof args === 'object' && !Array.isArray(args)) {
+    const a = args as Record<string, unknown>
+    const key = ['command', 'pattern', 'path', 'file_path', 'query', 'url'].find((k) => typeof a[k] === 'string')
+    s = key ? String(a[key]) : JSON.stringify(a)
+    if (key === 'pattern' && typeof a.path === 'string') s += ` in ${a.path}`
+  } else if (args !== undefined) s = typeof args === 'string' ? args : (JSON.stringify(args) ?? '')
+  s = s.replace(/\s+/g, ' ').trim()
+  return s.length > ARGS_SUMMARY ? s.slice(0, ARGS_SUMMARY) + '…' : s
+}
 
 export function finalText(messages: Msg[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -496,8 +590,8 @@ export function finalText(messages: Msg[]): string {
   return ''
 }
 
-/** Applies one line of the child's stdout; true if it was an event that changed the state. */
-export function applyLine(state: ChildState, line: string): boolean {
+/** Applies one line of the child's stdout; true if it was an event that changed the answer or the usage. */
+export function applyLine(state: ChildState, line: string, now = Date.now()): boolean {
   if (!line.trim()) return false
   let ev: any
   try {
@@ -505,7 +599,45 @@ export function applyLine(state: ChildState, line: string): boolean {
   } catch {
     return false
   }
-  if (ev?.type === 'message_end' && ev.message) {
+  return applyEvent(state, ev, now)
+}
+
+/** Applies one event of the child (the JSON event stream, shared by RPC mode); true if it changed the answer or the usage. */
+export function applyEvent(state: ChildState, ev: any, now = Date.now()): boolean {
+  if (!ev || typeof ev !== 'object') return false
+  state.lastEventAt = now
+  switch (ev.type) {
+    case 'agent_start':
+      state.settled = false
+      return false
+    case 'agent_settled':
+      state.settled = true
+      state.aborted = ev.aborted === true
+      return false
+    case 'queue_update': {
+      const n = (v: unknown) => (Array.isArray(v) ? v.length : 0)
+      state.queued = n(ev.steering) + n(ev.followUp)
+      return false
+    }
+    case 'message_start':
+      if (ev.message?.role === 'assistant') state.liveText = ''
+      return false
+    case 'message_update': {
+      const u = ev.assistantMessageEvent
+      if (u?.type === 'text_delta' && typeof u.delta === 'string') state.liveText = keepTail(state.liveText + u.delta, TEXT_TAIL)
+      return false
+    }
+    case 'tool_execution_start':
+      state.tools.push({ name: typeof ev.toolName === 'string' ? ev.toolName.slice(0, 60) : '?', args: summarizeArgs(ev.args), at: now })
+      if (state.tools.length > RECENT_TOOLS) state.tools.splice(0, state.tools.length - RECENT_TOOLS)
+      return false
+    case 'tool_execution_end': {
+      const t = [...state.tools].reverse().find((x) => !x.done && x.name === ev.toolName)
+      if (t) Object.assign(t, { done: true, error: ev.isError === true })
+      return false
+    }
+  }
+  if (ev.type === 'message_end' && ev.message) {
     const msg = ev.message as Msg
     state.messages.push(msg)
     if (msg.role === 'assistant') {
@@ -521,6 +653,8 @@ export function applyLine(state: ChildState, line: string): boolean {
       if (!state.model && msg.model) state.model = msg.model
       if (msg.stopReason) state.stopReason = msg.stopReason
       if (msg.errorMessage) state.errorMessage = msg.errorMessage
+      const text = finalText([msg])
+      if (text) state.liveText = keepTail(text, TEXT_TAIL)
     }
     return true
   }
@@ -674,10 +808,11 @@ export type StopWhy = 'cancel' | 'shutdown'
  * One run of a subagent (its first, or a resume): prepares the folder (and worktree), runs the child
  * with the subagent's Pi session, and writes the result into the record.
  */
-export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string; resume: boolean; stop: { signal: AbortSignal; why: () => StopWhy | undefined } }): Promise<SubRecord> {
+export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string; resume: boolean; stop: { signal: AbortSignal; why: () => StopWhy | undefined }; channel?: Channel }): Promise<SubRecord> {
   const { deps } = ctx
   const started = deps.now()
-  Object.assign(rec, { status: 'running' as const, startedAt: started, endedAt: undefined, runs: rec.runs + 1, exitCode: null, output: '', truncated: false, stderr: '', stopReason: undefined, errorMessage: undefined, usage: emptyUsage() })
+  const channel = o.channel ?? newChannel()
+  Object.assign(rec, { status: 'running' as const, startedAt: started, endedAt: undefined, runs: rec.runs + 1, exitCode: null, output: '', truncated: false, stderr: '', stopReason: undefined, errorMessage: undefined, usage: emptyUsage(), sent: 0 })
   const fail = (msg: string): SubRecord => Object.assign(rec, { status: 'error' as const, exitCode: 1, errorMessage: msg, output: msg, endedAt: deps.now() })
   const role = rec.role ? ctx.roles.get(rec.role) : undefined
   if (rec.role && !role) rec.notes.push(`role ${rec.role} is not defined any more; ran without its prompt`)
@@ -743,10 +878,13 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
 
   let promptDir: string | null = null
   const state = newChildState()
+  channel.state = state
   let stderr = ''
   let timedOut = false
   let stopped: StopWhy | undefined
   let exitCode: number | null = null
+  /** Why Pi refused the task itself (the first prompt). */
+  let promptError: string | undefined
   try {
     let promptFile: string | undefined
     if (role?.systemPrompt.trim()) {
@@ -754,23 +892,103 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
       promptFile = join(promptDir, `prompt-${role.name.replace(/[^\w.-]+/g, '_')}.md`)
       writeFileSync(promptFile, role.systemPrompt, { mode: 0o600 })
     }
-    const args = buildChildArgs({ tools: rec.tools, model: rec.model, thinking: rec.thinking, promptFile, context: rec.context, task: o.prompt, session: { dir: ctx.sessionsDir, id: rec.id }, resume: o.resume })
+    const args = buildChildArgs({ tools: rec.tools, model: rec.model, thinking: rec.thinking, promptFile, context: rec.context, session: { dir: ctx.sessionsDir, id: rec.id } })
     const inv = deps.piInvocation(args)
 
     exitCode = await new Promise<number | null>((done) => {
-      const proc = spawn(inv.command, inv.args, { cwd: runCwd, env: scrubEnv(deps.env), shell: false, stdio: ['ignore', 'pipe', 'pipe'] })
+      // RPC mode: the task and every later message are `prompt` commands on stdin; the run is over
+      // at agent_settled (with no message of ours still unanswered), then stdin is closed and Pi exits.
+      const proc = spawn(inv.command, inv.args, { cwd: runCwd, env: scrubEnv(deps.env), shell: false, stdio: ['pipe', 'pipe', 'pipe'] })
       let exited = false
+      let closing = false
       let buf = ''
       let killTimer: ReturnType<typeof setTimeout> | null = null
-      const stop = (why: StopWhy | 'timeout') => {
+      let exitTimer: ReturnType<typeof setTimeout> | null = null
+      let seq = 0
+      /** Commands written and not answered yet: id -> handler (run synchronously, in stream order). */
+      const waiting = new Map<string, (r: any) => void>()
+      let accepted = false
+      let inFlight = 0
+      const term = () => {
         if (exited) return
-        if (why === 'timeout') timedOut = true
-        else stopped ??= why
         proc.kill('SIGTERM')
         killTimer ??= setTimeout(() => {
           if (!exited) proc.kill('SIGKILL')
         }, deps.killGraceMs)
       }
+      const stop = (why: StopWhy | 'timeout') => {
+        if (exited) return
+        if (why === 'timeout') timedOut = true
+        else stopped ??= why
+        shut()
+        term()
+      }
+      /** No more messages to this run; answers still owed are failed. */
+      const shut = () => {
+        channel.closed = true
+        channel.send = undefined
+        for (const h of [...waiting.values()]) h({ success: false, gone: true, error: 'the subagent is no longer running' })
+        waiting.clear()
+      }
+      /** The run is over: close stdin so Pi shuts down in order (and make sure it does). */
+      const close = () => {
+        shut()
+        if (closing || exited) return
+        closing = true
+        try {
+          proc.stdin!.end()
+        } catch {
+          /* gone */
+        }
+        exitTimer = setTimeout(term, SETTLE_EXIT_MS)
+      }
+      const maybeDone = () => {
+        if (accepted && state.settled && inFlight === 0) close()
+      }
+      proc.stdin!.on('error', () => {
+        /* the child is gone; its exit is handled by 'close' */
+      })
+      const command = (cmd: Record<string, unknown>, onAnswer: (r: any) => void) => {
+        const id = `m${++seq}`
+        if (exited || closing) return onAnswer({ success: false, gone: true, error: 'the subagent is no longer running' })
+        waiting.set(id, onAnswer)
+        try {
+          proc.stdin!.write(JSON.stringify({ ...cmd, id }) + '\n')
+        } catch (err) {
+          waiting.delete(id)
+          onAnswer({ success: false, error: String(err) })
+        }
+      }
+      const send = (message: string, mode: SendMode) =>
+        new Promise<{ ok: boolean; disposition?: string; error?: string }>((res) => {
+          inFlight++
+          command({ type: 'prompt', message, streamingBehavior: mode }, (r) => {
+            inFlight--
+            if (r?.success) {
+              channel.sent++
+              rec.sent = channel.sent
+              // Sent after the run had settled: Pi started a new one, wait for its end too.
+              if (r.data?.disposition === 'started') state.settled = false
+              res({ ok: true, disposition: typeof r.data?.disposition === 'string' ? r.data.disposition : undefined })
+            } else res({ ok: false, error: String(r?.error ?? 'refused') })
+            maybeDone()
+          })
+        })
+      command({ type: 'prompt', message: childPrompt(o.prompt, o.resume) }, (r) => {
+        if (!r?.success) {
+          // Not answered because the child stopped or exited: its exit and stderr tell why.
+          if (r?.gone) return
+          promptError = `Pi refused the task: ${String(r?.error ?? 'no reason given')}`
+          close()
+          return
+        }
+        accepted = true
+        // An input handler consumed it: no run starts, so none will settle.
+        if (r.data?.disposition === 'handled') state.settled = true
+        channel.send = send
+        for (const p of channel.pending.splice(0)) void send(p.message, p.mode)
+        maybeDone()
+      })
       const untrack = ctx.track(() => {
         if (!exited) proc.kill('SIGKILL')
       })
@@ -779,29 +997,58 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
       if (o.stop.signal.aborted) onAbort()
       else o.stop.signal.addEventListener('abort', onAbort, { once: true })
       const line = (l: string) => {
-        if (applyLine(state, l)) {
+        if (!l.trim()) return
+        let ev: any
+        try {
+          ev = JSON.parse(l)
+        } catch {
+          return
+        }
+        ctx.alive()
+        if (ev?.type === 'response') {
+          const h = typeof ev.id === 'string' ? waiting.get(ev.id) : undefined
+          if (h) {
+            waiting.delete(ev.id)
+            h(ev)
+          }
+          return
+        }
+        if (ev?.type === 'extension_ui_request') {
+          // No one can answer a dialog here (a child loads no extension, so this should not come).
+          if (['select', 'confirm', 'input', 'editor'].includes(ev.method) && typeof ev.id === 'string' && !exited && !closing) {
+            try {
+              proc.stdin!.write(JSON.stringify({ type: 'extension_ui_response', id: ev.id, cancelled: true }) + '\n')
+            } catch {
+              /* gone */
+            }
+          }
+          return
+        }
+        if (applyEvent(state, ev, deps.now())) {
           rec.usage = { ...state.usage }
           rec.output = finalText(state.messages)
         }
-        if (l.trim()) ctx.alive()
+        if (ev?.type === 'agent_settled') maybeDone()
       }
       proc.stdout!.on('data', (d) => {
         buf += d.toString()
         const lines = buf.split('\n')
         buf = lines.pop() ?? ''
-        for (const l of lines) line(l)
+        for (const l of lines) line(l.endsWith('\r') ? l.slice(0, -1) : l)
       })
       proc.stderr!.on('data', (d) => {
         stderr = tail(stderr + d.toString(), 8192)
       })
       const end = (code: number | null) => {
         if (exited) return
+        if (buf.trim()) line(buf)
         exited = true
+        shut()
         clearTimeout(timer)
         if (killTimer) clearTimeout(killTimer)
+        if (exitTimer) clearTimeout(exitTimer)
         o.stop.signal.removeEventListener('abort', onAbort)
         untrack()
-        if (buf.trim()) line(buf)
         done(code)
       }
       proc.on('close', end)
@@ -811,17 +1058,21 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
       })
     })
   } finally {
+    channel.closed = true
+    channel.send = undefined
     if (promptDir) rmSync(promptDir, { recursive: true, force: true })
   }
 
   const final = finalText(state.messages)
-  const failed = exitCode !== 0 || state.stopReason === 'error' || state.stopReason === 'aborted'
+  // Done means Pi said so (agent_settled); a child that exits before that did not finish its task.
+  const failed = !!promptError || !state.settled || state.aborted === true || state.stopReason === 'error' || state.stopReason === 'aborted'
   const status: Status = timedOut ? 'timeout' : stopped === 'cancel' ? 'cancelled' : stopped ? 'aborted' : failed ? 'error' : 'ok'
   let text = final
   if (status === 'timeout') text = `timed out after ${Math.round(ctx.timeoutMs / 1000)} s${final ? `\nlast message:\n${final}` : ''}`
   else if (status === 'cancelled') text = `cancelled${final ? `\nlast message:\n${final}` : ''}`
   else if (status === 'aborted') text = `stopped: Pi shut down${final ? `\nlast message:\n${final}` : ''}`
-  else if (failed) text = state.errorMessage || stderr.trim() || final || '(no output)'
+  else if (failed && !promptError && !state.errorMessage && !state.settled) text = `the subagent's Pi exited (code ${exitCode}) before its task was done${stderr.trim() ? `:\n${stderr.trim()}` : ''}${final ? `\nlast message:\n${final}` : ''}`
+  else if (failed) text = promptError || state.errorMessage || stderr.trim() || final || '(no output)'
   else if (!text) text = '(no output)'
   const cut = truncateOutput(text)
   Object.assign(rec, {
@@ -870,13 +1121,53 @@ const firstLine = (s: string, n: number) => {
   return l.length > n ? l.slice(0, n) + '…' : l
 }
 
-/** One subagent's result: heading, notes, output, worktree. */
-export function recordText(r: SubRecord, now: number): string {
+/** What a running child is doing, for status and wait: bounded (TEXT_TAIL characters, RECENT_TOOLS calls). */
+export type Progress = { state?: ChildState; pending: number; sent: number }
+export type ProgressOf = (id: string) => Progress | undefined
+
+const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+/** One short line of progress (status lists): turns, the last tool call, the start of the latest text. */
+export function progressBrief(p: Progress | undefined, now: number): string {
+  const s = p?.state
+  if (!s) return p?.pending ? `${p.pending} message(s) waiting for it to start` : ''
+  const parts = [`turn ${s.usage.turns}`]
+  const t = s.tools[s.tools.length - 1]
+  if (t) parts.push(`last tool ${t.name}(${t.args.slice(0, 60)}) ${duration(now - t.at)} ago`)
+  if (s.liveText.trim()) parts.push(`"…${oneLine(s.liveText).slice(-120)}"`)
+  return parts.join(', ')
+}
+
+/** The progress block of a running subagent (action status with ids, and wait that returns early). */
+export function progressText(p: Progress | undefined, now: number): string[] {
+  const s = p?.state
+  const out: string[] = []
+  if (p?.pending) out.push(`${p.pending} message(s) sent with action "send" wait for it to start.`)
+  if (!s) return out
+  const u = s.usage
+  out.push(
+    `progress: ${u.turns} turn${u.turns === 1 ? '' : 's'}, in ${u.input}, out ${u.output}, $${u.cost.toFixed(4)}${s.lastEventAt !== undefined ? `; last activity ${duration(now - s.lastEventAt)} ago` : ''}${p!.sent ? `; ${p!.sent} message(s) sent` : ''}${s.queued ? `; ${s.queued} queued in Pi` : ''}`,
+  )
+  if (s.tools.length) {
+    out.push('recent tool calls (oldest first):')
+    for (const t of s.tools) out.push(`- ${t.name}(${t.args})${t.done ? (t.error ? ' failed' : ' done') : ' running'}, ${duration(now - t.at)} ago`)
+  }
+  if (s.liveText.trim()) out.push(`latest text${s.liveText.length >= TEXT_TAIL ? ` (last ${TEXT_TAIL} characters)` : ''}:`, s.liveText.length >= TEXT_TAIL ? `…${s.liveText}` : s.liveText)
+  return out
+}
+
+/** One subagent's result: heading, notes, output, worktree; for a running one, its progress. */
+export function recordText(r: SubRecord, now: number, progressOf?: ProgressOf): string {
   const took = r.startedAt !== undefined && r.endedAt !== undefined ? ` after ${duration(r.endedAt - r.startedAt)}` : ''
   const lines = [`## ${r.id}${r.role ? ` (${r.role})` : ''}: ${r.status}${took}${r.runs > 1 ? ` (run ${r.runs})` : ''}`, `task: ${firstLine(r.task, 120)}`]
   if (r.notes.length) lines.push(`[${r.notes.join('; ')}]`)
-  if (ACTIVE.includes(r.status)) lines.push(r.status === 'running' && r.startedAt !== undefined ? `(running for ${duration(now - r.startedAt)})` : '(queued)')
-  else lines.push(r.output)
+  if (ACTIVE.includes(r.status)) {
+    lines.push(r.status === 'running' && r.startedAt !== undefined ? `(running for ${duration(now - r.startedAt)})` : '(queued)')
+    lines.push(...progressText(progressOf?.(r.id), now))
+  } else {
+    if (r.sent) lines.push(`[${r.sent} message(s) were sent to it during this run]`)
+    lines.push(r.output)
+  }
   const w = r.worktree
   if (w && !ACTIVE.includes(r.status)) {
     if (w.removed) lines.push('\n[worktree: no changes; the worktree and its branch were removed (a resume recreates them)]')
@@ -906,18 +1197,19 @@ export function deliveryText(done: SubRecord[], active: SubRecord[], now: number
 }
 
 /** Results of several subagents, as a tool result. */
-export function resultText(recs: SubRecord[], now: number): string {
+export function resultText(recs: SubRecord[], now: number, progressOf?: ProgressOf): string {
   const total = recs.reduce((u, r) => addUsage(u, r.usage), emptyUsage())
   const ok = recs.filter((r) => r.status === 'ok').length
   const footer = recs.length > 1 ? `\n\n${ok}/${recs.length} ok. usage: ${total.turns} turns, in ${total.input}, out ${total.output}, cache r${total.cacheRead}/w${total.cacheWrite}, $${total.cost.toFixed(4)}` : ''
-  return recs.map((r) => recordText(r, now)).join('\n\n') + footer
+  return recs.map((r) => recordText(r, now, progressOf)).join('\n\n') + footer
 }
 
-/** One line per subagent for action "status". */
-export function statusLine(r: SubRecord, now: number): string {
+/** One line per subagent for action "status" (with a short progress line under a running one). */
+export function statusLine(r: SubRecord, now: number, progressOf?: ProgressOf): string {
   const when = ACTIVE.includes(r.status) ? (r.status === 'running' && r.startedAt !== undefined ? `running ${duration(now - r.startedAt)}` : 'queued') : `${r.status}${r.startedAt !== undefined && r.endedAt !== undefined ? ` after ${duration(r.endedAt - r.startedAt)}` : ''}${r.reported ? '' : ', result not delivered yet'}`
   const wt = r.worktree ? (r.worktree.removed ? ' [worktree: none]' : ` [worktree ${r.worktree.branch}]`) : ''
-  return `- ${r.id}${r.role ? ` (${r.role})` : ''}: ${when}${r.runs > 1 ? `, run ${r.runs}` : ''}${wt}: ${firstLine(r.task, 80)}`
+  const brief = ACTIVE.includes(r.status) ? progressBrief(progressOf?.(r.id), now) : ''
+  return `- ${r.id}${r.role ? ` (${r.role})` : ''}: ${when}${r.runs > 1 ? `, run ${r.runs}` : ''}${wt}: ${firstLine(r.task, 80)}${brief ? `\n    ${brief}` : ''}`
 }
 
 // ---- the run log: the subagents of one Pi conversation, kept across restarts ----
@@ -955,6 +1247,7 @@ export function validateRecord(raw: any, worktreeRoot: string): { rec: SubRecord
   if (!Number.isInteger(raw.ownerPid) || raw.ownerPid < 0) return bad('bad ownerPid')
   if (!num(raw.createdAt) || !optNum('startedAt') || !optNum('endedAt')) return bad('bad times')
   if (raw.exitCode !== null && !Number.isInteger(raw.exitCode)) return bad('bad exitCode')
+  if (raw.sent !== undefined && !(Number.isInteger(raw.sent) && raw.sent >= 0)) return bad('bad sent')
   if (!Array.isArray(raw.notes) || raw.notes.some((n: unknown) => typeof n !== 'string')) return bad('notes must be a list of strings')
   const u = raw.usage
   if (!u || typeof u !== 'object' || !['input', 'output', 'cacheRead', 'cacheWrite', 'cost', 'turns'].every((k) => num(u[k]))) return bad('bad usage')
@@ -980,7 +1273,7 @@ export function validateRecord(raw: any, worktreeRoot: string): { rec: SubRecord
     // Where the child runs: inside its worktree for a writer, the task's own folder for a reader.
     if (write ? !worktree || !isInside(raw.runCwd, worktree.path) : resolve(raw.runCwd) !== resolve(raw.cwd)) return bad(write ? 'runCwd must be inside its worktree' : 'runCwd must be its cwd')
   }
-  const keys = ['id', 'batch', 'task', 'role', 'model', 'thinking', 'context', 'write', 'cwd', 'runCwd', 'status', 'runs', 'createdAt', 'startedAt', 'endedAt', 'exitCode', 'output', 'truncated', 'stderr', 'stopReason', 'errorMessage', 'reported', 'ownerPid']
+  const keys = ['id', 'batch', 'task', 'role', 'model', 'thinking', 'context', 'write', 'cwd', 'runCwd', 'status', 'runs', 'createdAt', 'startedAt', 'endedAt', 'exitCode', 'output', 'truncated', 'stderr', 'stopReason', 'errorMessage', 'sent', 'reported', 'ownerPid']
   const rec = Object.fromEntries(keys.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])) as SubRecord
   rec.tools = [...new Set<string>(raw.tools)]
   rec.usage = { input: u.input, output: u.output, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, cost: u.cost, turns: u.turns }
@@ -1046,7 +1339,8 @@ export const DESCRIPTION = [
   'A call returns at once with an id per subagent; end your turn unless other work needs you. Each result arrives later as a new message starting "minbox_subagent:" (results that finish together come in one message). Do not poll.',
   'Each task: {task, role?, model?, thinking?, tools?, cwd?, write?, context?}. A child sees nothing of this conversation, so put everything it needs into `task`.',
   'Follow-ups: {resume: "<id>", task: "<follow-up>"} continues that subagent\'s conversation in the same folder (and worktree/branch), so it keeps its context.',
-  'action "status" lists the subagents (ids: full results), "wait" blocks until the given (or all running) subagents finish, at most timeout_s, and returns their results; "cancel" stops the given ids.',
+  'action "status" lists the subagents with a short progress line for running ones (ids: full results, or for a running one its progress: turns, usage, recent tool calls, the tail of its latest text); "wait" blocks until the given (or all running) subagents finish, at most timeout_s, and returns their results (and the progress of those still running); "cancel" stops the given ids.',
+  'action "send" {id, message, mode?} tells a RUNNING (or queued) subagent something without stopping it: mode "steer" (default) is delivered after its current tool calls, before its next model call (to correct course); "followUp" once it would otherwise finish (to add work). A finished subagent cannot be sent to: resume it instead.',
   'role picks a prepared system prompt: scout (recon), planner, reviewer (read-only), worker; the user may add roles in ~/.pi/agent/agents and the project in .pi/agents.',
   'Children are read-only (read, grep, find, ls) by default and have no minbox_* tools.',
   'write: true lets the child change files and run commands, only inside its own git worktree on a new branch minbox-sub/<id> (needs a git repository). Its changes are committed on that branch and the result names the branch, path and diffstat for you to review and merge.',
@@ -1056,7 +1350,7 @@ export const DESCRIPTION = [
 export const SCHEMA = {
   type: 'object',
   properties: {
-    action: { type: 'string', enum: ACTIONS, description: 'start (default: run tasks in the background), status, wait or cancel.' },
+    action: { type: 'string', enum: ACTIONS, description: 'start (default: run tasks in the background), status, wait, cancel, or send (a message to a running subagent).' },
     tasks: {
       type: 'array',
       minItems: 1,
@@ -1082,6 +1376,9 @@ export const SCHEMA = {
     max_concurrency: { type: 'integer', minimum: 1, maximum: MAX_CONCURRENCY, description: `start: how many children of this call at once (default and maximum ${MAX_CONCURRENCY}).` },
     ids: { type: 'array', items: { type: 'string' }, description: 'status: whose full results to show; wait: whom to wait for (default: all running); cancel: whom to stop.' },
     timeout_s: { type: 'number', description: `wait: the longest wait in seconds (default ${WAIT_DEFAULT_S}, at most ${WAIT_MAX_S}).` },
+    id: { type: 'string', description: 'send: the running (or queued) subagent to message.' },
+    message: { type: 'string', maxLength: SEND_MAX_CHARS, description: 'send: what to tell it, in full (it sees nothing of this conversation).' },
+    mode: { type: 'string', enum: [...SEND_MODES], description: 'send: steer (default: delivered after its current tool calls, before its next model call) or followUp (delivered once it would otherwise finish).' },
   },
   additionalProperties: false,
 } as const
@@ -1169,6 +1466,9 @@ export type Installed = {
   idle(): Promise<void>
 }
 
+/** A run started by this Pi: how to stop it, when it has ended, and its line for action "send". */
+type Slot = { ac: AbortController; why?: StopWhy; done: Promise<void>; channel: Channel }
+
 export function install(pi: any, deps: Deps): Installed {
   const G = shared()
   if (!G.exitHooked) {
@@ -1181,7 +1481,11 @@ export function install(pi: any, deps: Deps): Installed {
   let conversation: string | null = null
   let file: string | null = null
   let records = new Map<string, SubRecord>()
-  const live = new Map<string, { ac: AbortController; why?: StopWhy; done: Promise<void> }>()
+  const live = new Map<string, Slot>()
+  const progressOf: ProgressOf = (id) => {
+    const c = live.get(id)?.channel
+    return c && { state: c.state, pending: c.pending.length, sent: c.sent }
+  }
   let outbox: string[] = []
   let timer: ReturnType<typeof setTimeout> | null = null
   let stopped = false
@@ -1346,7 +1650,7 @@ export function install(pi: any, deps: Deps): Installed {
       const ac = new AbortController()
       let resolveDone!: () => void
       const done = new Promise<void>((r) => (resolveDone = r))
-      const slot: { ac: AbortController; why?: StopWhy; done: Promise<void> } = { ac, done }
+      const slot: Slot = { ac, done, channel: newChannel() }
       live.set(e.rec.id, slot)
       G.live.add(e.rec.id)
       background(1)
@@ -1360,7 +1664,7 @@ export function install(pi: any, deps: Deps): Installed {
         if (!slot.ac.signal.aborted) {
           await acquire()
           try {
-            await runChild(run, rec, { prompt: e.prompt, resume: e.resume, stop: { signal: slot.ac.signal, why: () => slot.why } })
+            await runChild(run, rec, { prompt: e.prompt, resume: e.resume, stop: { signal: slot.ac.signal, why: () => slot.why }, channel: slot.channel })
           } finally {
             release()
           }
@@ -1438,8 +1742,8 @@ export function install(pi: any, deps: Deps): Installed {
         const shown = params.ids?.length ? params.ids.map((id) => records.get(id)!) : []
         for (const r of shown) if (!ACTIVE.includes(r.status)) r.reported = true
         if (shown.length) save()
-        const list = all.length ? all.slice(0, 30).map((r) => statusLine(r, now)).join('\n') + (all.length > 30 ? `\n… and ${all.length - 30} older` : '') : 'No subagents in this conversation yet.'
-        const text = storageError ? `Subagents are unavailable: ${storageError}` : `Subagents (${active().length} running or queued, newest first):\n${list}${shown.length ? `\n\n${resultText(shown, now)}` : ''}${refusedNote(true)}`
+        const list = all.length ? all.slice(0, 30).map((r) => statusLine(r, now, progressOf)).join('\n') + (all.length > 30 ? `\n… and ${all.length - 30} older` : '') : 'No subagents in this conversation yet.'
+        const text = storageError ? `Subagents are unavailable: ${storageError}` : `Subagents (${active().length} running or queued, newest first):\n${list}${shown.length ? `\n\n${resultText(shown, now, progressOf)}` : ''}${refusedNote(true)}`
         return textResult(text, { subagents: all })
       }
 
@@ -1458,7 +1762,9 @@ export function install(pi: any, deps: Deps): Installed {
         const beat = setInterval(() => {
           touchBusy()
           const left = ids.filter((id) => ACTIVE.includes(records.get(id)!.status))
-          onUpdate?.(textResult(`waiting for ${left.length} of ${ids.length} subagents`))
+          const t = deps.now()
+          const briefs = left.map((id) => `- ${id}: ${progressBrief(progressOf(id), t) || records.get(id)!.status}`)
+          onUpdate?.(textResult([`waiting for ${left.length} of ${ids.length} subagents`, ...briefs].join('\n')))
         }, deps.heartbeatMs)
         try {
           await waitFor(ids, ms, signal)
@@ -1470,7 +1776,40 @@ export function install(pi: any, deps: Deps): Installed {
         for (const r of recs) if (!ACTIVE.includes(r.status)) r.reported = true
         save()
         const head = ids.length === 0 ? 'No subagent is running.' : left.length ? `Waited ${Math.round(ms / 1000)} s; ${left.length} still running (their results arrive as a message later).` : 'All finished.'
-        return textResult(`${head}${recs.length ? `\n\n${resultText(recs, deps.now())}` : ''}`, { subagents: recs })
+        return textResult(`${head}${recs.length ? `\n\n${resultText(recs, deps.now(), progressOf)}` : ''}`, { subagents: recs })
+      }
+
+      if (action === 'send') {
+        const id = (params.id ?? params.ids![0]) as string
+        const rec = records.get(id)!
+        const mode = (params.mode ?? 'steer') as SendMode
+        const message = params.message!
+        const slot = live.get(id)
+        if (!ACTIVE.includes(rec.status)) throw new Error(`subagent ${id} is not running (${rec.status}); a message cannot reach it. To continue it, resume it: tasks: [{resume: "${id}", task: "…"}].`)
+        if (!slot) throw new Error(`subagent ${id} is ${rec.status} in another Pi process; only that one can send to it.`)
+        const ch = slot.channel
+        if (ch.closed) throw new Error(`subagent ${id} has just finished its task; its result arrives shortly. To continue it, resume it once the result is in: tasks: [{resume: "${id}", task: "…"}].`)
+        if (!ch.send) {
+          // Not started yet (queued, or preparing its folder): held and sent right after it takes its task.
+          if (ch.pending.length >= SEND_MAX_PENDING) throw new Error(`subagent ${id} has not started yet and already holds ${ch.pending.length} messages; wait for it to start, or cancel it and start it again with the full task.`)
+          ch.pending.push({ message, mode })
+          return textResult(`Subagent ${id} has not started yet (${rec.status}); the message (${mode}) is held and sent as soon as it takes its task.`, { id, mode, held: true })
+        }
+        let ackTimer: ReturnType<typeof setTimeout> | undefined
+        const ack = await Promise.race([ch.send(message, mode), new Promise<null>((r) => (ackTimer = setTimeout(() => r(null), SEND_ACK_MS)))]).finally(() => clearTimeout(ackTimer))
+        touchBusy()
+        save()
+        if (!ack) return textResult(`Sent to subagent ${id}, but it has not confirmed within ${SEND_ACK_MS / 1000} s; check action "status" (ids: ["${id}"]).`, { id, mode })
+        if (!ack.ok) throw new Error(`subagent ${id} did not take the message: ${ack.error}${ch.closed ? ` (it has finished; resume it to continue: tasks: [{resume: "${id}", task: "…"}])` : ''}`)
+        const how =
+          ack.disposition === 'started'
+            ? 'it had just finished its last step, so the message started a new turn'
+            : ack.disposition === 'handled'
+              ? 'Pi handled it as a command'
+              : mode === 'steer'
+                ? 'queued: it is delivered after its current tool calls, before its next model call'
+                : 'queued: it is delivered once the subagent would otherwise finish'
+        return textResult(`Sent to subagent ${id} (${mode}): ${how}. Its result still arrives as a message when it is done; action "status" (ids: ["${id}"]) shows its progress.`, { id, mode, disposition: ack.disposition })
       }
 
       // start

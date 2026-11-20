@@ -145,18 +145,35 @@ setting off the section is left out. Either way Pi's instructions end with `serv
 (`# minbox: subagents (minbox_subagent)`). `Caps.Subagents` gates only these two texts (the instructions and the hello's
 `orchestrator` field); nothing Claude-specific depends on it.
 
-**How it works.** `minbox_subagent({action?, tasks?, max_concurrency?, ids?, timeout_s?})`:
+**How it works.** `minbox_subagent({action?, tasks?, max_concurrency?, ids?, timeout_s?, id?, message?, mode?})`:
 
 * `action: "start"` (the default) with `tasks: [{task, role?, model?, thinking?, tools?, cwd?, write?, context?}]` or
   `[{resume: "<id>", task, model?, thinking?}]` starts one child per task **in the background** and returns at once with an id per
   subagent (`<batch>-<n>`; `details: {batch, ids}`). The children keep running after the tool returns and after Pi's turn ends.
-* `action: "status"` lists the conversation's subagents (newest first; `ids` adds their full results); `action: "wait"` blocks
-  until the given subagents (default: all running) finish or `timeout_s` (default 120 s, at most 900 s) runs out, and returns their
-  results; `action: "cancel"` with `ids` stops them (SIGTERM, then SIGKILL) and returns what they had.
-* A run is `pi --mode json -p --session-dir <state>/sessions --session-id <id> -ne -nc --offline --tools <list> [--model]
-  [--thinking] [--append-system-prompt <role file>] "Task: …"` (same Pi binary as the parent: `process.execPath` +
-  `process.argv[1]`). The parent reads the child's JSON lines (`message_end`, `tool_result_end`) for the answer and the usage.
-  Children inherit the parent's model and thinking level unless the role or task sets them.
+* `action: "status"` lists the conversation's subagents (newest first; a running one gets a short progress line: turn count,
+  last tool call, the end of its latest text; `ids` adds their full results, or for a running one its progress block: turns,
+  usage, last activity, the last 5 tool calls with a one-line argument summary, the last 800 characters of its latest assistant
+  text); `action: "wait"` blocks until the given subagents (default: all running) finish or `timeout_s` (default 120 s, at most
+  900 s) runs out, and returns their results (and the progress block of those still running); `action: "cancel"` with `ids`
+  stops them (SIGTERM, then SIGKILL) and returns what they had. Progress is pull only (nothing is pushed), bounded, and kept in
+  memory only (not in the run log).
+* `action: "send"` with `id`, `message` (at most 20 000 characters) and `mode` (`steer`, the default, or `followUp`) gives a
+  running subagent a message without stopping it: Pi delivers a steer after the current tool calls, before the next model call,
+  and a follow-up once the child would otherwise stop. The tool waits (at most 15 s) for Pi's answer and says whether the
+  message was queued or, if the run had just settled, started a new turn. A subagent that has not taken its task yet (queued,
+  or preparing its worktree) holds up to 16 messages and sends them right after its task is accepted. A finished subagent is
+  refused with a pointer to `resume`; one running in another Pi process is refused too. `sent` (messages taken during the
+  latest run) is kept in the run log and validated like the other fields.
+* A run is `pi --mode rpc --session-dir <state>/sessions --session-id <id> -ne -nc --offline --tools <list> [--model]
+  [--thinking] [--append-system-prompt <role file>]` with stdin, stdout and stderr piped (same Pi binary as the parent:
+  `process.execPath` + `process.argv[1]`). The task is the first RPC `prompt` command (`Task: …` / `Follow-up task: …`); `send`
+  writes further `prompt` commands with `streamingBehavior`. The run is over at Pi's `agent_settled` once every message sent has
+  been answered (a send answered `started` reopens it): then stdin is closed, Pi shuts down in order, and gets SIGTERM if it is
+  still there 10 s later. A child that exits before `agent_settled`, or whose task Pi refuses (`success: false`), is an error
+  that says so. Extension dialogs (`extension_ui_request` select/confirm/input/editor; a child loads no extension, so none
+  should come) are answered `cancelled`. The parent reads the child's event lines (`message_end`, `tool_execution_*`,
+  `message_update`, `queue_update`) for the answer, the usage and the progress. Children inherit the parent's model and
+  thinking level unless the role or task sets them.
 
 **Results come back as turns.** When a subagent finishes, its result is queued and delivered to the main agent with
 `pi.sendUserMessage(text, {deliverAs: "followUp"})`, a message starting `minbox_subagent: subagent <id> finished` (or `N subagents
@@ -186,7 +203,7 @@ activity too. The "silent" banner only concerns an agent in a turn, which a back
 `~/.pi/agent/sessions`, so it never shows up in their `pi --resume` list. `{resume: "<id>", task}` runs the same session again in
 the same folder (Pi finds a session by id only for the folder it was created in) with `Follow-up task: …`, so the subagent keeps
 its context. The role, tools, folder, `write` and `context` stay those of the first run (setting them with `resume` is an
-error); `model` and `thinking` may change. A running subagent cannot be resumed until it ends. A `write: true` subagent gets
+error); `model` and `thinking` may change. A running subagent cannot be resumed until it ends (`send` reaches it meanwhile). A `write: true` subagent gets
 its worktree and branch back: the same path if it is still there; if it is gone (removed because it had no changes, or merged and
 removed by the main agent) it is created again at the same path, on its branch if the branch still exists, else on a new branch of
 that name at its last commit (or its base). The child commits again at the end; the result's diffstat is from the base.

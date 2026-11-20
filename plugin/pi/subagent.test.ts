@@ -12,6 +12,12 @@ import { fileURLToPath } from 'node:url'
 import { backgroundCount } from './busy.ts'
 import {
   buildChildArgs,
+  childPrompt,
+  applyLine,
+  newChildState,
+  progressText,
+  statusLine,
+  summarizeArgs,
   createWorktree,
   deliveryText,
   discoverAgents,
@@ -57,39 +63,77 @@ function repo(): string {
   return dir
 }
 
-// A fake pi: what it does is chosen by words in the task. It logs "start"/"end" lines to $FAKE_LOG.
-// With --session-dir/--session-id it keeps a "session" like Pi does: a <ts>_<id>.jsonl file in that
-// folder, found again only from the same cwd; each run appends its task, and the answer says how
-// many earlier entries the session had (history=N).
+// A fake pi in RPC mode (JSONL commands on stdin, events and responses on stdout): what it does is
+// chosen by words in the task (its first `prompt` command). It logs "start"/"end" lines to
+// $FAKE_LOG (start at the task, end when the process exits). Each run ends with agent_end and
+// agent_settled and the process stays until stdin closes, like Pi. With --session-dir/--session-id it
+// keeps a "session" like Pi does: a <ts>_<id>.jsonl file in that folder, found again only from the
+// same cwd; each run appends its task, and the answer says how many earlier entries the session had
+// (history=N). A prompt with streamingBehavior while a run streams is queued (response "queued") and
+// handed to the run: LISTEN shows a tool call and streaming text, then waits for a message containing
+// FINISH and answers "got: <messages>"; a prompt after the run settled starts a new run (FOLLOW).
 const FAKE = `#!/usr/bin/env node
 const fs = require('fs')
 const path = require('path')
 const args = process.argv.slice(2)
-const task = args[args.length - 1]
 const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined }
 const log = (s) => process.env.FAKE_LOG && fs.appendFileSync(process.env.FAKE_LOG, s + '\\n')
-const emit = (text, extra = {}) => console.log(JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }], model: 'fake/m', stopReason: 'stop', usage: { input: 10, output: 5, cacheRead: 1, cacheWrite: 2, cost: { total: 0.01 } }, ...extra } }))
-let history = 0
+const out = (o) => process.stdout.write(JSON.stringify(o) + '\\n')
+const emit = (text, extra = {}) => out({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }], model: 'fake/m', stopReason: 'stop', usage: { input: 10, output: 5, cacheRead: 1, cacheWrite: 2, cost: { total: 0.01 } }, ...extra } })
+let file = null
 const dir = opt('--session-dir'), id = opt('--session-id')
 if (dir && id) {
-  let file = fs.readdirSync(dir).map((n) => path.join(dir, n)).find((f) => f.endsWith('_' + id + '.jsonl') && JSON.parse(fs.readFileSync(f, 'utf8').split('\\n')[0]).cwd === process.cwd())
+  file = fs.readdirSync(dir).map((n) => path.join(dir, n)).find((f) => f.endsWith('_' + id + '.jsonl') && JSON.parse(fs.readFileSync(f, 'utf8').split('\\n')[0]).cwd === process.cwd())
   if (!file) { file = path.join(dir, Date.now() + '_' + id + '.jsonl'); fs.writeFileSync(file, JSON.stringify({ type: 'session', id, cwd: process.cwd() }) + '\\n') }
-  history = fs.readFileSync(file, 'utf8').trim().split('\\n').length - 1
-  fs.appendFileSync(file, JSON.stringify({ task }) + '\\n')
 }
-log('start ' + task)
-const finish = (code) => { log('end ' + task); process.stdout.write('', () => process.exit(code)) }
-if (task.includes('HANG')) { process.on('SIGTERM', () => { if (!task.includes('STUBBORN')) finish(143) }); emit('thinking'); setInterval(() => {}, 1000) }
-else if (task.includes('SLOW')) setTimeout(() => { emit('slow done: ' + task); finish(0) }, 150)
-else {
+let first = null
+let current = null
+const exit = (code) => { log('end ' + first); process.stdout.write('', () => process.exit(code)) }
+const settle = () => { out({ type: 'agent_end', messages: [], willRetry: false }); out({ type: 'agent_settled', aborted: false }); current = null }
+function run(task) {
+  let history = 0
+  if (file) { history = fs.readFileSync(file, 'utf8').trim().split('\\n').length - 1; fs.appendFileSync(file, JSON.stringify({ task }) + '\\n') }
+  current = { got: [] }
+  out({ type: 'agent_start' })
+  if (task.includes('HANG')) { process.on('SIGTERM', () => { if (!task.includes('STUBBORN')) exit(143) }); emit('thinking'); return }
+  if (task.includes('EXITEARLY')) { emit('half way'); return exit(0) }
+  if (task.includes('SLOW')) return setTimeout(() => { emit('slow done: ' + task + (current.got.length ? ' got=' + current.got.join('|') : '')); settle() }, 150)
+  if (task.includes('LISTEN')) {
+    out({ type: 'tool_execution_start', toolCallId: 'c1', toolName: 'bash', args: { command: 'ls   -la\\nsrc' } })
+    out({ type: 'tool_execution_end', toolCallId: 'c1', toolName: 'bash', result: {}, isError: false })
+    out({ type: 'message_start', message: { role: 'assistant', content: [] } })
+    out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'working ' } })
+    out({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'on it' } })
+    current.onSend = (m) => { if (m.includes('FINISH')) { emit('got: ' + current.got.join(' | ')); settle() } }
+    return
+  }
   if (task.includes('WRITE')) fs.writeFileSync('written.txt', task + '\\n')
   if (task.includes('ENVKEYS')) emit(Object.keys(process.env).filter((k) => /^(MINBOX_|PI_SESSION_)/.test(k)).join(',') || 'none')
   else if (task.includes('ARGS')) emit(JSON.stringify(args) + ' cwd=' + process.cwd())
   else if (task.includes('BIG')) emit('x'.repeat(100000))
-  else if (task.includes('FAIL')) { emit('', { stopReason: 'error', errorMessage: 'model said no' }); finish(1) }
+  else if (task.includes('FAIL')) emit('', { stopReason: 'error', errorMessage: 'model said no' })
   else emit('done: ' + task + ' history=' + history + ' cwd=' + process.cwd())
-  finish(0)
+  settle()
 }
+function handle(c) {
+  const reply = (ok, extra) => out({ type: 'response', id: c.id, command: c.type, success: ok, ...extra })
+  if (c.type !== 'prompt') return reply(false, { error: 'Unknown command: ' + c.type })
+  if (c.message.includes('REFUSE')) return reply(false, { error: 'no model for ' + c.message })
+  if (current) {
+    if (!c.streamingBehavior) return reply(false, { error: 'Agent is already processing.' })
+    current.got.push(c.streamingBehavior + ':' + c.message)
+    reply(true, { data: { disposition: 'queued' } })
+    out({ type: 'queue_update', steering: [], followUp: [] })
+    if (current.onSend) current.onSend(c.message)
+    return
+  }
+  if (first === null) { first = c.message; log('start ' + first) }
+  reply(true, { data: { disposition: 'started' } })
+  run(c.message)
+}
+let buf = ''
+process.stdin.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); if (l.trim()) handle(JSON.parse(l)) } })
+process.stdin.on('end', () => exit(0))
 `
 
 type Setup = ReturnType<typeof setup>
@@ -207,15 +251,17 @@ test('tools: read-only by default, mutating tools dropped without write, all for
   assert.deepEqual(resolveTools({ task: 't', tools: ['bash'] }, undefined).tools, ['read', 'grep', 'find', 'ls'])
 })
 
-test('child argv: json, no session, no extensions, offline, tool list, task last', () => {
-  const a = buildChildArgs({ tools: ['read', 'ls'], model: 'p/m', thinking: 'high', promptFile: '/tmp/p.md', task: '-weird task' })
-  assert.deepEqual(a, ['--mode', 'json', '-p', '--no-session', '-ne', '--offline', '-nc', '--tools', 'read,ls', '--model', 'p/m', '--thinking', 'high', '--append-system-prompt', '/tmp/p.md', 'Task: -weird task'])
-  const b = buildChildArgs({ tools: ['read'], context: true, task: 't' })
+test('child argv: rpc mode, no session, no extensions, offline, tool list; the task is a prompt command, not an argument', () => {
+  const a = buildChildArgs({ tools: ['read', 'ls'], model: 'p/m', thinking: 'high', promptFile: '/tmp/p.md' })
+  assert.deepEqual(a, ['--mode', 'rpc', '--no-session', '-ne', '--offline', '-nc', '--tools', 'read,ls', '--model', 'p/m', '--thinking', 'high', '--append-system-prompt', '/tmp/p.md'])
+  const b = buildChildArgs({ tools: ['read'], context: true })
   assert.equal(b.includes('-nc'), false)
   assert.equal(b.includes('--model'), false)
   // With a session: kept in its own folder under its id, and a resume says it is a follow-up.
-  const c = buildChildArgs({ tools: ['read'], task: 'more', session: { dir: '/s', id: 'abc-1' }, resume: true })
-  assert.deepEqual(c, ['--mode', 'json', '-p', '--session-dir', '/s', '--session-id', 'abc-1', '-ne', '--offline', '-nc', '--tools', 'read', 'Follow-up task: more'])
+  const c = buildChildArgs({ tools: ['read'], session: { dir: '/s', id: 'abc-1' } })
+  assert.deepEqual(c, ['--mode', 'rpc', '--session-dir', '/s', '--session-id', 'abc-1', '-ne', '--offline', '-nc', '--tools', 'read'])
+  assert.equal(childPrompt('-weird task', false), 'Task: -weird task')
+  assert.equal(childPrompt('more', true), 'Follow-up task: more')
 })
 
 test('the child environment has no MINBOX_* and no PI_SESSION_*', () => {
@@ -321,6 +367,8 @@ withSetup('a read-only task: child argv (own session dir and id), scrubbed envir
   const text = r.output
   assert.equal(r.status, 'ok')
   assert.match(text, /"--tools","read,grep,find,ls"/)
+  assert.match(text, /"--mode","rpc"/)
+  assert.doesNotMatch(text, /Task: ARGS/, "the task is not on the command line")
   assert.match(text, /"-ne"/)
   assert.match(text, /"-nc"/)
   assert.match(text, /"--offline"/)
@@ -794,4 +842,112 @@ test('task tools must be Pi built-ins; unknown role tools are dropped with a not
   const r = resolveTools({ task: 't' }, { name: 'w', description: 'd', tools: ['read', 'mcp_thing'], systemPrompt: '', source: 'project', filePath: '' })
   assert.deepEqual(r.tools, ['read'])
   assert.match(r.notes.join(), /unknown tools dropped: mcp_thing/)
+})
+
+// ---- progress and action "send" (RPC mode) ----
+
+/** Polls `fn` until it returns something truthy (or fails after ms). */
+async function until<T>(fn: () => Promise<T> | T, ms = 5000): Promise<T> {
+  const t0 = Date.now()
+  for (;;) {
+    const v = await fn()
+    if (v) return v
+    if (Date.now() - t0 > ms) throw new Error(`condition not met after ${ms} ms`)
+    await sleep(15)
+  }
+}
+
+test('progress from the event stream: tool calls in a bounded ring, the text tail bounded, settled tracked', () => {
+  const s = newChildState()
+  const ev = (o: any) => applyLine(s, JSON.stringify(o), 1000)
+  for (let i = 0; i < 9; i++) ev({ type: 'tool_execution_start', toolCallId: `c${i}`, toolName: 'read', args: { path: `/f${i}.ts` } })
+  ev({ type: 'tool_execution_end', toolCallId: 'c8', toolName: 'read', isError: true })
+  assert.equal(s.tools.length, 5)
+  assert.deepEqual(s.tools.map((t) => t.args), ['/f4.ts', '/f5.ts', '/f6.ts', '/f7.ts', '/f8.ts'])
+  assert.equal(s.tools[4].error, true)
+  ev({ type: 'message_start', message: { role: 'assistant', content: [] } })
+  for (let i = 0; i < 50; i++) ev({ type: 'message_update', assistantMessageEvent: { type: 'text_delta', delta: 'y'.repeat(40) } })
+  assert.equal(s.liveText.length, 800)
+  ev({ type: 'agent_start' })
+  assert.equal(s.settled, false)
+  ev({ type: 'queue_update', steering: ['a'], followUp: ['b', 'c'] })
+  assert.equal(s.queued, 3)
+  ev({ type: 'agent_settled', aborted: false })
+  assert.equal(s.settled, true)
+  assert.equal(summarizeArgs({ command: 'ls\n  -la' }), 'ls -la')
+  assert.equal(summarizeArgs({ pattern: 'foo', path: 'src' }), 'foo in src')
+  assert.ok(summarizeArgs({ content: 'z'.repeat(500) }).length <= 121)
+  const text = progressText({ state: s, pending: 0, sent: 2 }, 3000).join('\n')
+  assert.match(text, /progress: 0 turns, .*last activity 2s ago; 2 message\(s\) sent; 3 queued in Pi/)
+  assert.match(text, /- read\(\/f8\.ts\) failed, 2s ago/)
+  assert.ok(text.length < 1600, `bounded: ${text.length}`)
+})
+
+withSetup('status and wait show what a running subagent is doing; send steers it and its result arrives as before', async (t) => {
+  const res = await t.call({ tasks: [{ task: 'LISTEN to me' }] })
+  const id: string = res.details.ids[0]
+  const full = await until(async () => {
+    const s = await t.call({ action: 'status', ids: [id] })
+    const text: string = s.content[0].text
+    return text.includes('working on it') && text
+  })
+  assert.match(full, /: running/)
+  assert.match(full, /recent tool calls \(oldest first\):\n- bash\(ls -la src\) done/)
+  assert.match(full, /latest text:\nworking on it/)
+  const list = (await t.call({ action: 'status' })).content[0].text
+  assert.match(list, new RegExp(`${id}: running .*\\n {4}turn 0, last tool bash\\(ls -la src\\) \\d+s ago, "…working on it"`))
+  const w = await t.call({ action: 'wait', ids: [id], timeout_s: 0.2 })
+  assert.match(w.content[0].text, /1 still running/)
+  assert.match(w.content[0].text, /working on it/)
+
+  const sent = await t.call({ action: 'send', id, message: 'FINISH please' })
+  assert.match(sent.content[0].text, new RegExp(`Sent to subagent ${id} \\(steer\\): queued: it is delivered after its current tool calls`))
+  const done = await t.call({ action: 'wait', ids: [id], timeout_s: 10 })
+  assert.match(done.content[0].text, /All finished/)
+  assert.match(done.content[0].text, /got: steer:FINISH please/)
+  assert.match(done.content[0].text, /\[1 message\(s\) were sent to it during this run\]/)
+  const rec = t.ext.records().find((r) => r.id === id)!
+  assert.equal(rec.status, 'ok')
+  assert.equal(rec.sent, 1)
+  // The run log keeps it, and it passes validation.
+  const log = readLog(logFile(t.deps.stateRoot, 'conv-1'), t.deps.worktreeRoot)
+  assert.equal(log.rejected.length, 0)
+  assert.equal(log.records.find((r) => r.id === id)!.sent, 1)
+  assert.match(validateRecord(goodRec({ sent: -1 }), '/wt').error ?? '', /bad sent/)
+})
+
+withSetup('send: held for a queued subagent, refused for a finished one (pointing to resume), and bad parameters', async (t) => {
+  const v = (p: any) => t.call(p)
+  const { recs } = await t.run({ tasks: [{ task: 'quick' }] })
+  const doneId = recs[0].id
+  await assert.rejects(v({ action: 'send', message: 'x' }), /send needs id/)
+  await assert.rejects(v({ action: 'send', id: 'ghost', message: 'x' }), /no subagent ghost/)
+  await assert.rejects(v({ action: 'send', id: doneId }), /send needs message/)
+  await assert.rejects(v({ action: 'send', id: doneId, message: 'x', mode: 'later' }), /mode must be one of steer, followUp/)
+  await assert.rejects(v({ action: 'send', id: doneId, message: 'x'.repeat(20_001) }), /too long/)
+  await assert.rejects(v({ action: 'status', message: 'x' }), /message belongs to action "send"/)
+  await assert.rejects(v({ action: 'send', id: doneId, message: 'more please' }), new RegExp(`${doneId} is not running \\(ok\\).*resume it: tasks: \\[\\{resume: "${doneId}"`))
+  // Resume while running points to send.
+  const h = await t.call({ tasks: [{ task: 'HANG' }, { task: 'SLOW queued' }], max_concurrency: 1 })
+  const [hang, queued] = h.details.ids as string[]
+  await assert.rejects(t.call({ tasks: [{ resume: hang, task: 'x' }] }), /message it with action "send"/)
+  // The second waits for the first (max_concurrency 1): a message to it is held, then sent once it took its task.
+  const held = await t.call({ action: 'send', id: queued, message: 'hello', mode: 'followUp' })
+  assert.match(held.content[0].text, /has not started yet \(queued\); the message \(followUp\) is held/)
+  const s = await t.call({ action: 'status', ids: [queued] })
+  assert.match(s.content[0].text, /1 message\(s\) sent with action "send" wait for it to start/)
+  // A running child takes a follow-up while it works (once it has taken its task).
+  await until(() => t.ext.records().find((r) => r.id === hang)!.output === 'thinking')
+  const q = await t.call({ action: 'send', id: hang, message: 'also this', mode: 'followUp' })
+  assert.match(q.content[0].text, /\(followUp\): queued: it is delivered once the subagent would otherwise finish/)
+  await t.call({ action: 'cancel', ids: [hang] })
+  const w = await t.call({ action: 'wait', ids: [queued], timeout_s: 10 })
+  assert.match(w.content[0].text, /slow done: Task: SLOW queued got=followUp:hello/)
+})
+
+withSetup('a task Pi refuses, and a child that exits before its run settled, are errors that say so', async (t) => {
+  const { recs } = await t.run({ tasks: [{ task: 'REFUSE this' }, { task: 'EXITEARLY' }] })
+  assert.deepEqual(recs.map((r) => r.status), ['error', 'error'])
+  assert.match(recs[0].output, /Pi refused the task: no model for Task: REFUSE this/)
+  assert.match(recs[1].output, /exited \(code 0\) before its task was done\nlast message:\nhalf way/)
 })
