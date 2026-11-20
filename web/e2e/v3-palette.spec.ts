@@ -238,6 +238,36 @@ test('a click on a row runs it', async ({ page, minbox }) => {
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', alpha.id)
 })
 
+test('sidebar: Quick actions sits at the foot, directly above Settings, icons on one line; its hint is the bound key', async ({ page, minbox }) => {
+  await startAgent(minbox, 'alpha')
+  await page.addInitScript(() => localStorage.setItem('minbox:shortcuts', JSON.stringify({ palette: { code: 'KeyJ', alt: true } })))
+  await page.goto(minbox.url)
+  await expect(page.getByTestId('board')).toBeVisible()
+  const sidebar = page.getByTestId('sidebar')
+  const qa = sidebar.getByTestId('open-palette')
+  const settings = sidebar.getByTestId('open-settings')
+  // In the foot, after the agents, before Settings (DOM order).
+  await expect(sidebar.getByTestId('sidebar-foot').getByTestId('open-palette')).toHaveCount(1)
+  const order = await sidebar.evaluate((el) =>
+    [...el.querySelectorAll('[data-testid="nav-search"], [data-testid="agents"], [data-testid="open-palette"], [data-testid="open-settings"]')].map((e) => e.getAttribute('data-testid')),
+  )
+  expect(order).toEqual(['nav-search', 'agents', 'open-palette', 'open-settings'])
+  // Directly above Settings, at the bottom of the sidebar; its icon on Board's and Settings' vertical line.
+  const q = (await qa.boundingBox())!
+  const s = (await settings.boundingBox())!
+  const sb = (await sidebar.boundingBox())!
+  expect(q.y + q.height).toBeLessThanOrEqual(s.y + 1)
+  expect(s.y - (q.y + q.height)).toBeLessThan(4)
+  expect(s.y + s.height).toBeGreaterThan(sb.y + sb.height - 60)
+  const iconX = async (id: string) => (await sidebar.getByTestId(id).locator('svg').first().boundingBox())!.x
+  expect(Math.abs((await iconX('open-palette')) - (await iconX('nav-board')))).toBeLessThan(1)
+  expect(Math.abs((await iconX('open-palette')) - (await iconX('open-settings')))).toBeLessThan(1)
+  // The hint shows the key as bound now (⌥J / Alt+J), not the default ⌘K.
+  await expect(qa.locator('.v-kbd')).toHaveText(process.platform === 'darwin' ? '⌥J' : 'Alt+J')
+  await qa.click()
+  await expect(page.getByTestId('palette')).toBeVisible()
+})
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
   test('the Agents tab’s ⌘ button opens a full-width sheet; a task opens from it', async ({ page, minbox }) => {

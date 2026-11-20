@@ -55,18 +55,16 @@
 .v-sbbtn { border: 0; background: none; color: var(--mb-fg2); width: 32px; height: 32px; margin: -4px 0 -4px -8px; border-radius: 6px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
 .v-sbbtn:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
 
-/* The sidebar's foot: Settings, Decide. */
-.v-sb-foot { flex: none; border-top: 1px solid var(--mb-line); padding: 4px 0; display: flex; }
-.v-sb-foot .v-sb-item { width: auto; flex: 1; }
+/* The sidebar's foot: Quick actions (a full row, its icon on the same line as Board's), then Settings and Decide side by side. */
+.v-sb-foot { flex: none; border-top: 1px solid var(--mb-line); padding: 4px 0; display: flex; flex-direction: column; }
+.v-sb-foot-row { display: flex; }
+.v-sb-foot-row .v-sb-item { width: auto; flex: 1; }
 
-/* A project heading in the agent list: grip (drag), fold, ＋, …. Everything is flush left, no indent (it
-   costs width): the heading's chevron, its agents' dots, Board, Search and AGENTS all on one line at 14px.
-   A thin line above each project (and SHELLS) after the first tells the sections apart. The grip takes no
-   room: on a mouse it sits in the 14px left gutter and shows on hover; on touch it is the last thing at
-   the right. */
+/* A project heading in the agent list: fold, ＋, … and no drag handle (a mouse drags the heading itself;
+   touch reorders from its menu). Everything is flush left, no indent (it costs width): the heading's
+   chevron, its agents' dots, Board, Search and AGENTS all on one line at 14px. A thin line above each
+   project (and SHELLS) after the first tells the sections apart. */
 .v-pg-h { position: relative; padding: 8px 8px 2px 14px; gap: 2px; }
-.v-pg-grip { position: absolute; left: 0; top: 8px; bottom: 2px; width: 14px; display: inline-flex; align-items: center; justify-content: center; color: var(--mb-faint); opacity: 0; cursor: grab; touch-action: none; }
-.v-pg-h:hover .v-pg-grip { opacity: 1; }
 .v-pg-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; border: 0; background: none; padding: 2px; margin-left: -2px; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; border-radius: 5px; cursor: default; }
 .v-pg-fold:disabled { cursor: default; }
 .v-pg-fold:focus-visible { outline: 2px solid var(--mb-accent, currentColor); outline-offset: 1px; }
@@ -85,7 +83,6 @@
 .v-pg.flash > .v-pg-h { animation: v-pg-flash 1.6s ease-out; border-radius: 6px; }
 @keyframes v-pg-flash { 0%, 40% { background: var(--mb-rowsel); } 100% { background: transparent; } }
 @media (hover: none), (pointer: coarse) {
-  .v-pg-grip { position: static; order: 1; flex: none; opacity: 1; width: 28px; height: 32px; margin: -8px -4px -8px 0; }
   .v-pg-more { opacity: 1; }
 }
 

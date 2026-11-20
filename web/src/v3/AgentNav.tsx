@@ -2,14 +2,14 @@
 // Agents tab. There is no project list or project scope: the agent list is the one place to go, and
 // projects are its headings. Each heading folds (remembered in this browser; folded, it sums its
 // needs-you and unread counts), carries the project's icon and status dot, a ＋ (a new agent in it) and
-// a … (the project menu, also on right-click / long press / Shift+F10), and drags to reorder the
-// projects (saved on the server, so every device shows the same order). Pinned projects stay in their
-// own block at the top: a heading drags within its block, and pinning moves it between blocks.
+// a … (the project menu, also on right-click / long press / Shift+F10). A mouse drags a heading to
+// reorder the projects; touch (no handle) uses Move up / Move down in its menu. The order is saved on
+// the server, so every device shows the same one. Pinned projects stay in their own block at the top: a heading drags within its block, and pinning moves it between blocks.
 // Every live project is a heading, also one with no agents (its ＋ starts the first).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type Project, type Session } from '../api'
 import { useApp } from '../lib/app'
-import { isMac } from '../lib/format'
+import { shortcutLabel, useShortcuts } from '../lib/shortcuts'
 import { useLinearStatus } from '../lib/issues'
 import { useSlackStatus } from '../lib/slack'
 import { projectHueStyle } from '../lib/projectColor'
@@ -19,7 +19,7 @@ import { SessionMenu } from '../components/Sidebar'
 import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { ProjectBadges, ProjectDot, ProjectIcon, ProjectMenu, RenameProject } from '../components/ProjectMenu'
 import { MenuItem, Popover } from '../components/ui'
-import { IconBoard, IconBolt, IconChevronRight, IconCommand, IconGrip, IconLinear, IconMenu, IconMore, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
+import { IconBoard, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
 import { StaleMark } from './StaleAgent'
 import { StuckMark } from './StuckAgent'
@@ -95,8 +95,8 @@ export function SidebarButton() {
 
 // ---- the sidebar ----
 
-/** The sidebar: Board, Search, Slack, My issues, Quick actions; the agents under their projects; Settings
- *  and Decide at the foot. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
+/** The sidebar: Board, Search, Slack, My issues; the agents under their projects; Quick actions (its key as
+ *  bound now), then Settings and Decide at the foot. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
 export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { view: string; board: Board | null; selAgent: string | null; onRename?: (s: Session) => void; onNewAgent?: (projectId?: string) => void }) {
   const { setOverlay, projects } = useApp()
   const nav = useNav()
@@ -110,6 +110,7 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
   const [renaming, setRenaming] = useState<Session | null>(null)
   const rename = onRename ?? setRenaming
   const onBoard = view === 'board'
+  useShortcuts() // the Quick actions key, re-read when it is rebound
   return (
     <>
       <div style={{ height: 8 }} />
@@ -127,12 +128,6 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
           <e.icon size={15} /> {e.label}
         </button>
       ))}
-      <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
-        <IconCommand /> Quick actions{' '}
-        <span className="v-cnt">
-          <span className="v-kbd">{isMac() ? '⌘K' : 'Ctrl+K'}</span>
-        </span>
-      </button>
       <div className="v-sb-h">
         AGENTS
         <button type="button" className="v-proj-new" style={{ marginLeft: 'auto' }} data-testid="sidebar-new-agent" aria-label="New agent" title="New agent (pick a project or a folder)" onClick={() => newAgent()}>
@@ -145,11 +140,19 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
         {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={newAgent} />}
       </div>
       <div className="v-sb-foot" data-testid="sidebar-foot">
-        {globals.map((e) => (
-          <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} title={e.title} onClick={e.run}>
-            <e.icon size={15} /> {e.label}
-          </button>
-        ))}
+        <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
+          <IconCommand /> Quick actions{' '}
+          <span className="v-cnt">
+            <span className="v-kbd">{shortcutLabel('palette')}</span>
+          </span>
+        </button>
+        <div className="v-sb-foot-row">
+          {globals.map((e) => (
+            <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} title={e.title} onClick={e.run}>
+              <e.icon size={15} /> {e.label}
+            </button>
+          ))}
+        </div>
       </div>
       {renaming && !onRename && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
     </>
@@ -277,19 +280,9 @@ function AgentGroups({ agents, shells, sel, counts, onRename, onNewAgent }: { ag
       return r.top + r.height / 2 < y
     }).length
   }
-  const startDrag = (g: Group, e: React.PointerEvent<HTMLElement>, immediate: boolean) => {
+  const startDrag = (g: Group, e: React.PointerEvent<HTMLElement>) => {
     if (!g.project || e.button !== 0) return
-    const d: Drag = { id: g.id, pinned: g.pinned, startY: e.clientY, active: false, over: 0, pointerId: e.pointerId }
-    if (immediate) {
-      d.active = true
-      d.over = overIndex(d, e.clientY)
-      try {
-        ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-      } catch {
-        /* the pointer is gone */
-      }
-    }
-    setDragBoth(d)
+    setDragBoth({ id: g.id, pinned: g.pinned, startY: e.clientY, active: false, over: 0, pointerId: e.pointerId })
   }
   useEffect(() => {
     if (!drag) return
@@ -372,26 +365,11 @@ function AgentGroups({ agents, shells, sel, counts, onRename, onNewAgent }: { ag
               {...props}
               onPointerDown={(e) => {
                 ;(props as { onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void }).onPointerDown?.(e)
-                // A mouse drags the whole heading (from a few pixels' move, so a click still folds it); a
-                // finger drags it by its handle only (a press elsewhere scrolls, or opens the menu when held).
-                if (e.pointerType === 'mouse' && !(e.target as HTMLElement).closest('button:not(.v-pg-fold)')) startDrag(g, e, false)
+                // A mouse drags the whole heading (from a few pixels' move, so a click still folds it). A
+                // finger does not drag (a press scrolls, or opens the menu when held: Move up / Move down).
+                if (e.pointerType === 'mouse' && !(e.target as HTMLElement).closest('button:not(.v-pg-fold)')) startDrag(g, e)
               }}
             >
-              {p && (
-                <span
-                  className="v-pg-grip"
-                  data-testid="project-drag-handle"
-                  aria-hidden="true"
-                  onPointerDown={(e) => {
-                    if (e.pointerType === 'mouse') return
-                    e.stopPropagation()
-                    e.preventDefault()
-                    startDrag(g, e, true)
-                  }}
-                >
-                  <IconGrip size={12} />
-                </span>
-              )}
               <button
                 type="button"
                 className="v-pg-fold"

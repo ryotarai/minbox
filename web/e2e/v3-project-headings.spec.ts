@@ -246,11 +246,11 @@ test('desktop: headings and their agents flush left with Board / Search / AGENTS
   const label = (await page.locator('.v-sb-h').first().boundingBox())!
   const chev = (await heading(page, a.project_id).locator('.v-pg-chev').boundingBox())!
   expect(Math.abs(label.x + 14 - chev.x)).toBeLessThanOrEqual(2)
-  // The grip takes no room: hovering shows it in the left gutter, nothing moves.
+  // No drag handle (the heading itself drags); hovering moves nothing.
   const before = (await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!
   await heading(page, a.project_id).hover()
-  const grip = (await heading(page, a.project_id).getByTestId('project-drag-handle').boundingBox())!
-  expect(grip.x + grip.width).toBeLessThanOrEqual(chev.x + 1)
+  await expect(page.getByTestId('project-drag-handle')).toHaveCount(0)
+  await expect(page.locator('.v-pg-h .lucide-grip-vertical')).toHaveCount(0)
   expect((await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!.x).toBe(before.x)
   await shot(page, 'desktop-flush')
   // Folded: the lines still separate the headings.
@@ -292,7 +292,7 @@ test.describe('tablet', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('Agents tab: headings and their agents flush left with All agents, a line between projects; the grip at the right', async ({ page, minbox }) => {
+  test('Agents tab: headings and their agents flush left with All agents, a line between projects; no grip, … last; Move down from the menu', async ({ page, minbox }) => {
     const { a, d } = await three(minbox)
     await page.goto(minbox.url)
     await page.getByTestId('tab-agents').tap()
@@ -301,12 +301,19 @@ test.describe('phone', () => {
     await expectFlush(page, a.project_id, top)
     await expectFlush(page, d.project_id, top)
     await expectDividers(page)
-    // The touch grip is at the right end of the heading, after ＋ and ….
+    // No drag handle: … is the last thing at the right of the heading.
     const head = heading(page, a.project_id)
-    const grip = (await head.getByTestId('project-drag-handle').boundingBox())!
+    await expect(page.getByTestId('project-drag-handle')).toHaveCount(0)
+    await expect(page.locator('.v-pg-h .lucide-grip-vertical')).toHaveCount(0)
     const more = (await head.getByTestId('project-menu').boundingBox())!
-    expect(grip.x).toBeGreaterThanOrEqual(more.x + more.width - 1)
+    const hb = (await head.boundingBox())!
+    expect(hb.x + hb.width - (more.x + more.width)).toBeLessThan(12)
     await shot(page, 'phone-flush')
+    // Touch reorders from the heading's menu: Move down.
+    const before = await headingNames(page)
+    await page.getByTestId('agent-group-head').first().getByTestId('project-menu').tap()
+    await page.getByTestId('project-move-down').tap()
+    await expect.poll(() => headingNames(page)).toEqual([before[1], before[0], ...before.slice(2)])
   })
 
   test('Agents tab: headings, no project sheet; ⋯ reaches Settings and Slack', async ({ page, minbox }) => {
@@ -322,7 +329,8 @@ test.describe('phone', () => {
     await expect(page.getByTestId('project-switch')).toHaveCount(0)
     await expect(page.getByTestId('agent-group-head')).toHaveCount(3)
     await expect(group(page, e.id).getByTestId('project-empty')).toBeVisible()
-    await expect(heading(page, e.id).getByTestId('project-drag-handle')).toBeVisible()
+    await expect(heading(page, e.id).getByTestId('project-menu')).toBeVisible()
+    await expect(heading(page, e.id).getByTestId('project-drag-handle')).toHaveCount(0)
     await shot(page, 'phone-agents')
     await page.getByTestId('phone-more').tap()
     await expect(page.getByTestId('phone-more-menu')).toBeVisible()
