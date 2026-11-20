@@ -59,10 +59,11 @@
 .v-sb-foot { flex: none; border-top: 1px solid var(--mb-line); padding: 4px 0; display: flex; }
 .v-sb-foot .v-sb-item { width: auto; flex: 1; }
 
-/* A project heading in the agent list: grip (drag), fold, ＋, …. The heading is the parent level: flush
-   left with Board, Search and AGENTS (its chevron at 14px, where their icons are); its agents are indented
-   under it (their dot under its icon, their name right of its name). The grip takes no room: on a mouse it
-   sits in the 14px left gutter and shows on hover; on touch it is the last thing at the right. */
+/* A project heading in the agent list: grip (drag), fold, ＋, …. Everything is flush left, no indent (it
+   costs width): the heading's chevron, its agents' dots, Board, Search and AGENTS all on one line at 14px.
+   A thin line above each project (and SHELLS) after the first tells the sections apart. The grip takes no
+   room: on a mouse it sits in the 14px left gutter and shows on hover; on touch it is the last thing at
+   the right. */
 .v-pg-h { position: relative; padding: 8px 8px 2px 14px; gap: 2px; }
 .v-pg-grip { position: absolute; left: 0; top: 8px; bottom: 2px; width: 14px; display: inline-flex; align-items: center; justify-content: center; color: var(--mb-faint); opacity: 0; cursor: grab; touch-action: none; }
 .v-pg-h:hover .v-pg-grip { opacity: 1; }
@@ -75,8 +76,8 @@
 .v-pg-h .v-proj-new { margin-left: 0; }
 .v-pg-more { opacity: 0; }
 .v-pg-h:hover .v-pg-more, .v-pg-more:focus-visible, .v-pg-h[data-menu-open] .v-pg-more { opacity: 1; }
-.v-pg .v-ag, .v-shells .v-ag { padding-left: 34px; }
-.v-pg-empty { padding: 2px 14px 6px 53px; font-size: 12px; color: var(--mb-faint); }
+.v-pg + .v-pg, .v-pg + .v-shells { border-top: 1px solid var(--mb-line); margin-top: 6px; padding-top: 2px; }
+.v-pg-empty { padding: 2px 14px 6px; font-size: 12px; color: var(--mb-faint); }
 .v-pg.dragging { opacity: .45; }
 .v-pg.drop-before > .v-pg-h::before, .v-pg.drop-after::after { content: ''; display: block; height: 2px; background: var(--mb-accent, #e8a33d); border-radius: 1px; margin: 0 8px; }
 .v-pg.drop-before > .v-pg-h::before { position: absolute; left: 0; right: 0; top: 2px; }
