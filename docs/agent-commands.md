@@ -36,12 +36,29 @@ message with each command and Allow / Deny, plus Allow all / Deny all. Nothing r
 - 10 minutes at most; the output is kept up to 64 KB (head and tail, with a marker where the middle was cut).
 - States: `pending → allowed → running → done` (exit code, timed out, error, output, duration) or `pending → denied`. A
   server restart ends allowed and running ones as interrupted and reports them at the next start.
+- The process group gets SIGTERM on timeout or stop, then SIGKILL after 3 s while any of it is left (children too).
+
+## Stopping (`POST /api/v3/messages/{id}/commands/{cmd}/stop`)
+
+- Only the person, from a paired browser, as for deciding (the agent's token gets 401; the handler checks the device).
+- A running command is stopped: `done` with `stop: "stopped"` and `stopped_by`, its output so far and its exit status
+  (-1 when killed by the signal) kept. The message's allowed commands that have not started are skipped with it
+  (`done`, `stop: "skipped"`, not run): they ran one after another, so the later ones may count on it. Pending ones stay
+  pending.
+- An allowed command that has not started is skipped alone (the card's Skip).
+- A command that already ended: 200 with `changed: false` ("already finished"); a pending one: 409 (deny it instead).
+- The card shows Stop on the running command (with its elapsed time; "Stop · skip N queued" when others wait) and Skip on
+  queued ones; the result says "N stopped by the person, M skipped" and each command's state.
+- On another host the server asks the host to stop it (`POST /exec/{id}/stop`, the exec's `id` is the command's id): the
+  host kills the group the same way and answers the output so far. A host older than this answers 404; the server then
+  cancels its exec request: such a host kills the `sh` only (children it started may keep running) and the output is
+  lost. A host of this version or later also kills the whole group when the request goes away.
 
 ## The result
 
 When the decided commands are final, minbox adds one message (author the person's side, kind `run_result`) to the agent's
 stream, in the task of the commands' message, and it is delivered like the person's replies (not into a running turn:
-after it ends). Its Markdown lists each command: its state (exit code and duration, failed, timed out, or denied by the
-person), its description and folder, the command in a fenced block and its output (cut to 16 KB, head and tail) in
+after it ends). Its Markdown lists each command: its state (exit code and duration, failed, timed out, stopped or skipped
+by the person, or denied by the person), its description and folder, the command in a fenced block and its output (cut to 16 KB, head and tail) in
 another. Commands decided later are reported in a later message. The UI shows the exit code and the output (collapsed)
 on the card, "Results sent to the agent", and the result message as a small note.

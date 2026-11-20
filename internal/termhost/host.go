@@ -427,7 +427,9 @@ func (t *terminal) pump() {
 
 // Host holds terminals and serves the host protocol.
 type Host struct {
-	mu        sync.Mutex
+	mu sync.Mutex
+	// execs: the running execs that have an ID, to stop (exec.go), id → context.CancelCauseFunc.
+	execs     sync.Map
 	terminals map[string]*terminal
 	listeners map[chan Event]struct{}
 	shutdown  func()
@@ -678,6 +680,7 @@ func (h *Host) Handler() http.Handler {
 		mux.HandleFunc("DELETE /pair/self", h.pairForget)
 	}
 	mux.HandleFunc("POST /exec", h.execRoute)
+	mux.HandleFunc("POST /exec/{id}/stop", h.execStopRoute)
 	mux.HandleFunc("POST /lookpath", h.lookPathRoute)
 	mux.HandleFunc("GET /terminals", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, h.List())

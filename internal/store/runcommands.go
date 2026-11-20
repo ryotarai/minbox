@@ -15,6 +15,9 @@ import (
 //	pending → allowed → running → done
 //	pending → denied
 //
+// The person can stop a running command (done, Stop "stopped": its output so far is kept) and skip
+// allowed ones that have not started (done, Stop "skipped": not run).
+//
 // When the commands the person decided on are finished, minbox sends the agent one message with
 // their results (KindRunResult); Reported marks the commands that message carried.
 
@@ -37,11 +40,21 @@ CREATE TABLE IF NOT EXISTS message_commands (
   decided_by TEXT NOT NULL DEFAULT '',
   decided_at INTEGER,
   finished_at INTEGER,
-  result_message_id TEXT NOT NULL DEFAULT ''
+  result_message_id TEXT NOT NULL DEFAULT '',
+  started_at INTEGER,
+  stop TEXT NOT NULL DEFAULT '',
+  stopped_by TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS message_commands_message ON message_commands(message_id);
 CREATE INDEX IF NOT EXISTS message_commands_thread ON message_commands(thread_id);
 `
+
+// runCommandAddedColumns: columns added to message_commands after it was first released.
+var runCommandAddedColumns = []struct{ table, column, def string }{
+	{"message_commands", "started_at", "INTEGER"},
+	{"message_commands", "stop", "TEXT NOT NULL DEFAULT ''"},
+	{"message_commands", "stopped_by", "TEXT NOT NULL DEFAULT ''"},
+}
 
 // KindRunResult: minbox's message to the agent with the results of the commands it asked to run
 // (a message from the person's side, delivered like theirs, shown as a small note).
@@ -54,6 +67,12 @@ const (
 	RunDenied  = "denied"
 	RunRunning = "running"
 	RunDone    = "done"
+)
+
+// How a done command ended when the person stopped it (RunCommand.Stop).
+const (
+	RunStopped = "stopped" // it was running: killed, its output so far kept
+	RunSkipped = "skipped" // it was allowed but had not started: not run
 )
 
 // RunCommandSpec is a command as the agent asks for it.
@@ -81,7 +100,11 @@ type RunCommand struct {
 	DurationMs  int64      `json:"duration_ms"`
 	DecidedBy   string     `json:"decided_by,omitempty"`
 	DecidedAt   *time.Time `json:"decided_at,omitempty"`
+	StartedAt   *time.Time `json:"started_at,omitempty"`
 	FinishedAt  *time.Time `json:"finished_at,omitempty"`
+	// Stop: RunStopped or RunSkipped when the person stopped it (a done command), by StoppedBy.
+	Stop      string `json:"stop,omitempty"`
+	StoppedBy string `json:"stopped_by,omitempty"`
 	// Reported: the agent was sent this command's result (in ResultMessageID).
 	Reported        bool   `json:"reported"`
 	ResultMessageID string `json:"result_message_id,omitempty"`
@@ -90,18 +113,18 @@ type RunCommand struct {
 // Final: the command will not change any more (it ran, or the person denied it).
 func (c *RunCommand) Final() bool { return c.State == RunDone || c.State == RunDenied }
 
-const runCommandCols = `id, message_id, thread_id, idx, command, cwd, description, state, exit_code, timed_out, truncated, error, output, duration_ms, decided_by, decided_at, finished_at, result_message_id`
+const runCommandCols = `id, message_id, thread_id, idx, command, cwd, description, state, exit_code, timed_out, truncated, error, output, duration_ms, decided_by, decided_at, finished_at, result_message_id, started_at, stop, stopped_by`
 
 func scanRunCommand(row interface{ Scan(...any) error }) (*RunCommand, error) {
 	var c RunCommand
-	var decided, finished sql.NullInt64
-	if err := row.Scan(&c.ID, &c.MessageID, &c.ThreadID, &c.Index, &c.Command, &c.Cwd, &c.Description, &c.State, &c.ExitCode, &c.TimedOut, &c.Truncated, &c.Error, &c.Output, &c.DurationMs, &c.DecidedBy, &decided, &finished, &c.ResultMessageID); err != nil {
+	var decided, finished, started sql.NullInt64
+	if err := row.Scan(&c.ID, &c.MessageID, &c.ThreadID, &c.Index, &c.Command, &c.Cwd, &c.Description, &c.State, &c.ExitCode, &c.TimedOut, &c.Truncated, &c.Error, &c.Output, &c.DurationMs, &c.DecidedBy, &decided, &finished, &c.ResultMessageID, &started, &c.Stop, &c.StoppedBy); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	c.DecidedAt, c.FinishedAt = fromNullMs(decided), fromNullMs(finished)
+	c.DecidedAt, c.FinishedAt, c.StartedAt = fromNullMs(decided), fromNullMs(finished), fromNullMs(started)
 	c.Reported = c.ResultMessageID != ""
 	return &c, nil
 }
@@ -171,7 +194,7 @@ func (s *Store) DecideRunCommand(ctx context.Context, messageID, id string, allo
 
 // StartRunCommand moves an allowed command to running; false when it is not allowed (any more).
 func (s *Store) StartRunCommand(ctx context.Context, id string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE message_commands SET state=? WHERE id=? AND state=?`, RunRunning, id, RunAllowed)
+	res, err := s.db.ExecContext(ctx, `UPDATE message_commands SET state=?, started_at=? WHERE id=? AND state=?`, RunRunning, ms(s.now()), id, RunAllowed)
 	if err != nil {
 		return false, err
 	}
@@ -181,8 +204,33 @@ func (s *Store) StartRunCommand(ctx context.Context, id string) (bool, error) {
 
 // FinishRunCommand records the result of a running (or allowed, when it could not start) command.
 func (s *Store) FinishRunCommand(ctx context.Context, c RunCommand) error {
-	return s.exec(ctx, `UPDATE message_commands SET state=?, exit_code=?, timed_out=?, truncated=?, error=?, output=?, duration_ms=?, finished_at=? WHERE id=? AND state IN (?,?)`,
-		RunDone, c.ExitCode, c.TimedOut, c.Truncated, c.Error, c.Output, c.DurationMs, ms(s.now()), c.ID, RunRunning, RunAllowed)
+	return s.exec(ctx, `UPDATE message_commands SET state=?, exit_code=?, timed_out=?, truncated=?, error=?, output=?, duration_ms=?, finished_at=?, stop=?, stopped_by=? WHERE id=? AND state IN (?,?)`,
+		RunDone, c.ExitCode, c.TimedOut, c.Truncated, c.Error, c.Output, c.DurationMs, ms(s.now()), c.Stop, c.StoppedBy, c.ID, RunRunning, RunAllowed)
+}
+
+// SkipRunCommands ends the message's allowed commands that have not started (only the one named
+// id when it is not empty) as skipped by the person: they will not run. It answers the ids skipped.
+func (s *Store) SkipRunCommands(ctx context.Context, messageID, id, by string) ([]string, error) {
+	q := `UPDATE message_commands SET state=?, stop=?, stopped_by=?, exit_code=-1, finished_at=? WHERE message_id=? AND state=?`
+	args := []any{RunDone, RunSkipped, by, ms(s.now()), messageID, RunAllowed}
+	if id != "" {
+		q += ` AND id=?`
+		args = append(args, id)
+	}
+	rows, err := s.db.QueryContext(ctx, q+` RETURNING id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var x string
+		if err := rows.Scan(&x); err != nil {
+			return nil, err
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
 }
 
 // MarkRunCommandsReported records that resultMessageID carried these commands' results.

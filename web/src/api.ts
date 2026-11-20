@@ -361,7 +361,11 @@ export type RunCommand = {
   duration_ms: number
   decided_by?: string
   decided_at?: string
+  started_at?: string
   finished_at?: string
+  /** A done command the person stopped while it ran (its output so far is kept) or skipped before it started. */
+  stop?: 'stopped' | 'skipped'
+  stopped_by?: string
   /** The agent was sent its result. */
   reported: boolean
 }

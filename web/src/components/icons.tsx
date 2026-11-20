@@ -70,6 +70,7 @@ import LFileCode from 'lucide-react/icons/file-code'
 import LFile from 'lucide-react/icons/file'
 import LFileText from 'lucide-react/icons/file-text'
 import LPlay from 'lucide-react/icons/play'
+import LCircleStop from 'lucide-react/icons/circle-stop'
 import LWorkflow from 'lucide-react/icons/workflow'
 import LInfo from 'lucide-react/icons/info'
 import LTriangleAlert from 'lucide-react/icons/triangle-alert'
@@ -158,6 +159,7 @@ export const IconFileCode = /*#__PURE__*/ lucide(LFileCode)
 export const IconFile = /*#__PURE__*/ lucide(LFile)
 export const IconFileText = /*#__PURE__*/ lucide(LFileText)
 export const IconPlay = /*#__PURE__*/ lucide(LPlay)
+export const IconStop = /*#__PURE__*/ lucide(LCircleStop)
 export const IconDiagram = /*#__PURE__*/ lucide(LWorkflow)
 export const IconInfo = /*#__PURE__*/ lucide(LInfo)
 export const IconWarning = /*#__PURE__*/ lucide(LTriangleAlert)

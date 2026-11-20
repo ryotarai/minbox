@@ -583,6 +583,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(runCommandSchema); err != nil {
 		return err
 	}
+	if err := addColumns(db, runCommandAddedColumns); err != nil {
+		return fmt.Errorf("message_commands: %w", err)
+	}
 	if _, err := db.Exec(topicSchema); err != nil {
 		return err
 	}

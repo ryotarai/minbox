@@ -114,6 +114,8 @@ export const v3 = {
   unignore: (msg: string, keys?: string[]) => call<{ ok: boolean }>('POST', `/api/v3/messages/${msg}/unignore`, { keys: keys ?? [] }),
   /** Allow or deny commands an agent message asks to run, by id (a paired browser only). */
   decideCommands: (msg: string, body: { allow?: string[]; deny?: string[] }) => call<{ run_commands: RunCommand[] }>('POST', `/api/v3/messages/${msg}/commands`, body),
+  stopCommand: (msg: string, cmd: string) =>
+    call<{ result: string; changed: boolean; run_commands: RunCommand[] }>('POST', `/api/v3/messages/${msg}/commands/${cmd}/stop`),
   search: (qs: string, project: string) => call<SearchResult>('GET', '/api/v3/search' + q({ q: qs, project })),
 }
 

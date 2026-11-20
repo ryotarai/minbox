@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -35,6 +38,9 @@ type ExecRequest struct {
 	Stdin string   `json:"stdin,omitempty"`
 	// TimeoutMs bounds the run (default 30 s, at most 10 min).
 	TimeoutMs int `json:"timeout_ms,omitempty"`
+	// ID names the run so that POST /exec/{id}/stop can stop it (optional). A host without that
+	// route answers 404 to the stop; the server then cancels its request instead.
+	ID string `json:"id,omitempty"`
 }
 
 // ExecResult is what the command did. A command that could not start has Error set (NotFound when
@@ -46,6 +52,45 @@ type ExecResult struct {
 	Error    string `json:"error,omitempty"`
 	NotFound bool   `json:"not_found,omitempty"`
 	TimedOut bool   `json:"timed_out,omitempty"`
+	// Stopped: POST /exec/{id}/stop ended it; the output is what it wrote until then.
+	Stopped bool `json:"stopped,omitempty"`
+}
+
+// ExecStopGrace is how long a stopped (or timed out) command's process group has between SIGTERM
+// and SIGKILL.
+var ExecStopGrace = 3 * time.Second
+
+// errExecStopped is the cause of an exec's end by POST /exec/{id}/stop.
+var errExecStopped = errors.New("stopped")
+
+// RunGroup runs cmd (made with exec.CommandContext) in a process group of its own. When its context
+// ends, the whole group gets SIGTERM, and SIGKILL once grace has passed while any of it is left (also
+// children that keep running after the shell exited). Run returns after that.
+func RunGroup(cmd *exec.Cmd, grace time.Duration) error {
+	if cmd.SysProcAttr == nil {
+		cmd.SysProcAttr = &syscall.SysProcAttr{}
+	}
+	cmd.SysProcAttr.Setpgid = true
+	var termAt atomic.Int64
+	cmd.Cancel = func() error {
+		termAt.Store(time.Now().UnixNano())
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+	}
+	// Children holding the output pipes open do not keep Run waiting past the grace.
+	cmd.WaitDelay = grace
+	err := cmd.Run()
+	if t := termAt.Load(); t != 0 && cmd.Process != nil {
+		// While any process of the group is left its id cannot be reused, so killing it is safe.
+		pg := cmd.Process.Pid
+		deadline := time.Unix(0, t).Add(grace)
+		for time.Now().Before(deadline) && syscall.Kill(-pg, 0) == nil {
+			time.Sleep(25 * time.Millisecond)
+		}
+		if syscall.Kill(-pg, 0) == nil {
+			_ = syscall.Kill(-pg, syscall.SIGKILL)
+		}
+	}
+	return err
 }
 
 // execOutputLimit caps what an exec answers per stream.
@@ -164,6 +209,13 @@ func (h *Host) Exec(ctx context.Context, req ExecRequest) ExecResult {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	if req.ID != "" {
+		sctx, stop := context.WithCancelCause(ctx)
+		defer stop(nil)
+		ctx = sctx
+		h.execs.Store(req.ID, stop)
+		defer h.execs.Delete(req.ID)
+	}
 	sub := h.replacer()
 	argv := make([]string, len(req.Argv))
 	for i, a := range req.Argv {
@@ -181,10 +233,12 @@ func (h *Host) Exec(ctx context.Context, req ExecRequest) ExecResult {
 	cmd.Stdin = strings.NewReader(req.Stdin)
 	out, errb := &capped{limit: execOutputLimit}, &capped{limit: execOutputLimit}
 	cmd.Stdout, cmd.Stderr = out, errb
-	cmd.WaitDelay = 2 * time.Second
-	err = cmd.Run()
+	err = RunGroup(cmd, ExecStopGrace)
 	res := ExecResult{Stdout: out.Bytes(), Stderr: errb.String()}
-	if ctx.Err() == context.DeadlineExceeded {
+	switch {
+	case errors.Is(context.Cause(ctx), errExecStopped):
+		res.Stopped = true
+	case ctx.Err() == context.DeadlineExceeded:
 		res.TimedOut = true
 	}
 	if err != nil {
@@ -240,6 +294,26 @@ func (h *Host) execRoute(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, h.Exec(r.Context(), req))
 }
 
+// StopExec stops the running exec named id (its process group: SIGTERM, then SIGKILL after
+// ExecStopGrace); false when none runs by that id.
+func (h *Host) StopExec(id string) bool {
+	v, ok := h.execs.Load(id)
+	if !ok {
+		return false
+	}
+	v.(context.CancelCauseFunc)(errExecStopped)
+	return true
+}
+
+// POST /exec/{id}/stop: the exec answers its output so far, with stopped set.
+func (h *Host) execStopRoute(w http.ResponseWriter, r *http.Request) {
+	if !h.StopExec(r.PathValue("id")) {
+		httpError(w, 404, "no running exec "+r.PathValue("id"))
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"stopped": true})
+}
+
 func (h *Host) lookPathRoute(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Names []string `json:"names"`
@@ -256,6 +330,12 @@ func (c *Client) Exec(ctx context.Context, req ExecRequest) (ExecResult, error) 
 	var out ExecResult
 	err := c.do(ctx, "POST", "/exec", req, &out)
 	return out, err
+}
+
+// StopExec stops the host's running exec named id (an ExecRequest.ID). A host that predates it
+// answers a StatusError 404, as does one with no such exec running.
+func (c *Client) StopExec(ctx context.Context, id string) error {
+	return c.do(ctx, "POST", "/exec/"+url.PathEscape(id)+"/stop", nil, nil)
 }
 
 // LookPath finds executables on the host's PATH (protocol AgentsProtocol or later).
