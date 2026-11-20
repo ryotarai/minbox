@@ -870,6 +870,27 @@ export type NotifyDestination = {
   /** Slack app destinations with "Receive messages from Slack" on. */
   receive_status?: ReceiveStatus
 }
+/** Which messages a push subscription gets: every new message from an agent, or only those that need you. */
+export type PushEvents = 'all' | 'action'
+/** A browser's Web Push subscription (Settings › Notifications › On this device). */
+export type PushSubscriptionInfo = {
+  id: string
+  label: string
+  /** Hex SHA-256 of the endpoint: a browser finds its own subscription with it. */
+  endpoint_sha256: string
+  /** Masked. */
+  endpoint: string
+  device_id: string
+  device_name: string
+  /** It belongs to the paired device of this browser. */
+  current_device: boolean
+  user_agent: string
+  events: PushEvents
+  created_at: string
+  last_ok_at: string | null
+  last_error: string
+  last_error_at: string | null
+}
 export type ReceiveStatus = {
   receiving: boolean
   last_poll_at: string | null
@@ -1122,6 +1143,11 @@ export const api = {
   deleteNotification: (id: string) => call<Ok>('DELETE', `/api/notifications/${id}`),
   checkNotification: (id: string) => call<ReceiveCheck>('POST', `/api/notifications/${id}/check`),
   testNotification: (id: string) => call<{ ok: boolean; error?: string; message?: string }>('POST', `/api/notifications/${id}/test`),
+  push: () => call<{ public_key: string; subscriptions: PushSubscriptionInfo[] }>('GET', '/api/v3/push'),
+  pushSubscribe: (b: { endpoint: string; keys: { p256dh: string; auth: string }; label?: string; events?: PushEvents }) => call<PushSubscriptionInfo>('POST', '/api/v3/push/subscriptions', b),
+  pushSetEvents: (id: string, events: PushEvents) => call<PushSubscriptionInfo>('PATCH', `/api/v3/push/subscriptions/${id}`, { events }),
+  pushUnsubscribe: (id: string) => call<Ok>('DELETE', `/api/v3/push/subscriptions/${id}`),
+  pushTest: (id: string) => call<{ ok: boolean; error?: string; removed?: boolean }>('POST', `/api/v3/push/subscriptions/${id}/test`),
   storage: () => call<Storage>('GET', '/api/storage'),
   clearScratch: () => call<{ removed: number }>('POST', '/api/storage/clear-scratch'),
   about: () => call<About>('GET', '/api/about'),

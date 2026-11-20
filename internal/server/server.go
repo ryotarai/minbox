@@ -142,6 +142,8 @@ type Server struct {
 
 	// notifier sends the notifications of new agent messages.
 	notifier *notify.Dispatcher
+	// push sends the same messages as Web Push notifications to subscribed browsers (push.go).
+	push pushState
 
 	// lin is the Linear integration (see linear.go).
 	lin *linearSvc
@@ -241,6 +243,7 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	}
 	s.notifier = notify.NewDispatcher(st)
 	s.notifier.Changed = func() { h.publish(Event{Type: "notifications"}) }
+	s.push.delays = []time.Duration{2 * time.Second, 10 * time.Second}
 	// A renamed or finished task shows it on the parent of its Slack thread.
 	st.OnTaskChange(func(_, cur store.Task) { s.notifyTaskChanged(cur) })
 	s.watchStartup()
@@ -409,6 +412,11 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/notifications/{id}", s.deleteNotification)
 	mux.HandleFunc("POST /api/notifications/{id}/test", s.testNotification)
 	mux.HandleFunc("POST /api/notifications/{id}/check", s.checkNotification)
+	mux.HandleFunc("GET /api/v3/push", s.pushInfo)
+	mux.HandleFunc("POST /api/v3/push/subscriptions", s.pushSubscribe)
+	mux.HandleFunc("PATCH /api/v3/push/subscriptions/{id}", s.pushPatch)
+	mux.HandleFunc("DELETE /api/v3/push/subscriptions/{id}", s.pushUnsubscribe)
+	mux.HandleFunc("POST /api/v3/push/subscriptions/{id}/test", s.pushTest)
 	mux.HandleFunc("GET /api/storage", s.storage)
 	mux.HandleFunc("POST /api/storage/clear-scratch", s.clearScratch)
 	mux.HandleFunc("GET /api/about", s.about)
@@ -469,8 +477,15 @@ func (s *Server) static() http.Handler {
 		p := strings.TrimPrefix(r.URL.Path, "/")
 		if p != "" {
 			if _, err := fs.Stat(s.web, p); err == nil {
-				if strings.HasPrefix(p, "assets/") {
+				switch {
+				case strings.HasPrefix(p, "assets/"):
 					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				case p == "sw.js":
+					// The service worker: the browser checks it for updates on every load.
+					w.Header().Set("Cache-Control", "no-cache")
+				case p == "manifest.webmanifest":
+					w.Header().Set("Content-Type", "application/manifest+json")
+					w.Header().Set("Cache-Control", "no-cache")
 				}
 				files.ServeHTTP(w, r)
 				return

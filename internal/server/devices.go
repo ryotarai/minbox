@@ -583,6 +583,7 @@ func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 404, "no such device")
 		return
 	}
+	s.forgetDevicePush(id)
 	s.publishDevices()
 	writeJSON(w, 200, map[string]bool{"ok": true})
 	// After the answer: a device revoking itself gets its reply first.

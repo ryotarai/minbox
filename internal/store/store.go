@@ -589,6 +589,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(topicSchema); err != nil {
 		return err
 	}
+	if _, err := db.Exec(pushSchema); err != nil {
+		return fmt.Errorf("push_subscriptions: %w", err)
+	}
 	if _, err := db.Exec(customAgentSchema); err != nil {
 		return err
 	}

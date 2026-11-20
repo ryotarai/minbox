@@ -24,13 +24,27 @@ func validPublicURL(u string) bool {
 	return err == nil && (p.Scheme == "http" || p.Scheme == "https") && p.Host != ""
 }
 
+// threadPath is the same-origin link that opens a thread ("/#s=…&t=…").
+func threadPath(sessionID, threadID string) string {
+	return "/#s=" + url.QueryEscape(sessionID) + "&t=" + url.QueryEscape(threadID)
+}
+
+// taskPath is the same-origin link that opens a task (at a message when messageID is set).
+func taskPath(taskID, messageID string) string {
+	u := "/#v=task&k=" + url.QueryEscape(taskID)
+	if messageID != "" {
+		u += "&m=" + url.QueryEscape(messageID)
+	}
+	return u
+}
+
 // threadLink is the URL that opens a thread, "" when no public URL is set.
 func threadLinkURL(publicURL, sessionID, threadID string) string {
 	base := strings.TrimRight(strings.TrimSpace(publicURL), "/")
 	if base == "" {
 		return ""
 	}
-	return base + "/#s=" + url.QueryEscape(sessionID) + "&t=" + url.QueryEscape(threadID)
+	return base + threadPath(sessionID, threadID)
 }
 
 // taskLinkURL is the URL that opens a task (at a message when messageID is set), "" when no public
@@ -40,11 +54,7 @@ func taskLinkURL(publicURL, taskID, messageID string) string {
 	if base == "" || taskID == "" {
 		return ""
 	}
-	u := base + "/#v=task&k=" + url.QueryEscape(taskID)
-	if messageID != "" {
-		u += "&m=" + url.QueryEscape(messageID)
-	}
-	return u
+	return base + taskPath(taskID, messageID)
 }
 
 func (s *Server) publicURL(ctx context.Context) string {
@@ -74,6 +84,8 @@ func (s *Server) notifyAgentMessage(ctx context.Context, sess *store.Session, th
 	}
 	pub := s.publicURL(ctx)
 	n.Link = threadLinkURL(pub, sess.ID, threadID)
+	// The push notification's link is same-origin: the browser that subscribed opens it.
+	pushLink := threadPath(sess.ID, threadID)
 	if taskID != "" {
 		if t, err := s.store.GetTask(ctx, taskID); err == nil {
 			n.TaskID, n.TaskTitle, n.TaskStatus = t.ID, t.Title, t.Status
@@ -81,9 +93,11 @@ func (s *Server) notifyAgentMessage(ctx context.Context, sess *store.Session, th
 			if l := taskLinkURL(pub, t.ID, messageID); l != "" {
 				n.Link = l
 			}
+			pushLink = taskPath(t.ID, messageID)
 		}
 	}
 	s.notifier.Dispatch(n)
+	s.pushAgentMessage(n, pushLink)
 }
 
 // notifyTaskChanged tells the destinations that showed a task (the parent of its Slack thread)

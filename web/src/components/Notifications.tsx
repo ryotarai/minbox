@@ -3,6 +3,7 @@ import { api, type NotifyDestination, type NotifyField, type NotifyType, type Re
 import { useApp } from '../lib/app'
 import { Button, Modal, Switch, cx } from './ui'
 import { IconWarning } from './icons'
+import { PushSection } from './PushNotifications'
 
 // Settings › Notifications: where minbox tells you about each new message from Claude (Slack
 // incoming webhook first). A destination's form is built from the field schema its type
@@ -128,6 +129,8 @@ export function NotificationsSection() {
           )
         })}
       </div>
+
+      <PushSection />
 
       <section className="flex max-w-[720px] flex-col gap-3">
         <h2 className="m-0 text-[14px] font-[650] text-muted">Link in notifications</h2>
