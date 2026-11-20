@@ -1,5 +1,7 @@
 // An agent's tasks: its open ones (each with where it stands), the ones just done (muted, a line each),
-// and the rest done this week, folded.
+// and the rest done this week, folded. A done task with an unread agent message about it stays among the
+// open ones (its status says Done) so it is not missed; once read it moves to the done ones only when
+// it is no longer looked at (see useStickyDone), never under the person's click.
 // On a desktop or tablet they are a pane of their own between the agents list and the stream (its
 // width dragged and kept, folded to a strip with ⇧T); on a phone they are the first tab of the agent's
 // sheet ("Tasks N ›"). A task picked by its row shows in place of the stream, with the page's one
@@ -19,6 +21,42 @@ export function agentTasks(tasks: BoardTask[], sessionId: string | string[]) {
   const ids = new Set(typeof sessionId === 'string' ? [sessionId] : sessionId)
   const mine = tasks.filter((t) => t.agents.some((a) => ids.has(a.session_id)))
   return { open: mine.filter((t) => t.status !== 'done'), done: mine.filter((t) => t.status === 'done') }
+}
+
+/**
+ * The done tasks the OPEN TASKS list keeps among the open ones: every done task with an unread agent
+ * message about it (unless the person set it done by hand: they moved it themselves), and, once read, each one it listed so (sticky), until it is no longer looked at:
+ * - it was the selected task (open beside the list) and the selection moved to another task or closed;
+ * - the list went away (unmounted: the pane folded, another tab of the phone sheet, another view);
+ * - the list shows another agent (scope);
+ * - the page was hidden (another browser tab, a minimized window).
+ * So reading a task (opening it marks its messages read) never moves its row under the person's click,
+ * and a task read elsewhere (the stream) stays where it was seen until the list is left.
+ */
+/** Set to done by the person (by hand, until the agent sets a status again): nothing moved behind their back. */
+const byPerson = (t: BoardTask) => t.manual_status === 'done'
+
+export function useStickyDone(done: BoardTask[], selected: string | null | undefined, scope: string): Set<string> {
+  const ref = useRef({ scope, sel: selected ?? null, ids: new Set<string>() })
+  const [, bump] = useState(0)
+  const s = ref.current
+  // Idempotent updates during render (a re-render, or StrictMode's double render, changes nothing more).
+  if (s.scope !== scope) Object.assign(s, { scope, sel: selected ?? null, ids: new Set<string>() })
+  if (s.sel !== (selected ?? null)) {
+    if (s.sel) s.ids.delete(s.sel)
+    s.sel = selected ?? null
+  }
+  for (const t of done) if ((t.unread ?? 0) > 0 && !byPerson(t)) s.ids.add(t.id)
+  useEffect(() => {
+    const on = () => {
+      if (document.visibilityState !== 'hidden' || ref.current.ids.size === 0) return
+      ref.current.ids = new Set()
+      bump((n) => n + 1)
+    }
+    document.addEventListener('visibilitychange', on)
+    return () => document.removeEventListener('visibilitychange', on)
+  }, [])
+  return s.ids
 }
 
 /** How long a done task stays in the list as RECENTLY DONE (then it folds into DONE THIS WEEK). */
@@ -52,7 +90,13 @@ function useMinute() {
  *  agent's page, selected: the one shown; clicking it again closes it) instead of the task view. */
 export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, owner }: { tasks: BoardTask[]; sessionId: string | string[]; onOpen?: () => void; onSelect?: (id: string) => void; selected?: string | null; owner?: (t: BoardTask) => string | null }) {
   const nav = useNav()
-  const { open, done: allDone } = agentTasks(tasks, sessionId)
+  const { open: notDone, done: doneAll } = agentTasks(tasks, sessionId)
+  const sticky = useStickyDone(doneAll, selected, typeof sessionId === 'string' ? sessionId : '*all')
+  // The open ones, then the done ones kept among them (unread, or read but still looked at), in the
+  // Board's order (open first, then done), so a row does not jump when it is read.
+  const kept = (t: BoardTask) => sticky.has(t.id) && !byPerson(t)
+  const open = [...notDone, ...doneAll.filter(kept)]
+  const allDone = doneAll.filter((t) => !kept(t))
   const now = useMinute()
   const { recent, older: done } = splitDone(allDone, now)
   const go = (id: string) => {
@@ -78,7 +122,7 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
         OPEN TASKS <span className="v-x">{open.length}</span>
       </div>
       {open.map((t) => (
-        <button type="button" key={t.id} {...sel(t)} data-testid="agent-task" data-task={t.id} onClick={() => go(t.id)}>
+        <button type="button" key={t.id} {...sel(t)} data-testid="agent-task" data-task={t.id} data-status={t.status} onClick={() => go(t.id)}>
           <div className={'v-a' + unreadCls(t)} data-unread={(t.unread ?? 0) > 0 || undefined}>
             <StatusDot t={t} />
             {t.kind === 'goal' && <IconGoal size={14} className="v-goal" />}
