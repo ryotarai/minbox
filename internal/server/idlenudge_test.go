@@ -526,3 +526,33 @@ func TestIdleSilentInATurn(t *testing.T) {
 		t.Fatalf("off: stuck %q", k)
 	}
 }
+
+// Background work the mod reports (Pi's minbox_subagent children, heartbeat `background`) is activity:
+// an idle agent whose subagents still run is not nudged; once they are done the quiet counts again.
+func TestIdleNudgeNotWhileBackgroundWorkRuns(t *testing.T) {
+	e, clk := idleEnv(t)
+	a := newIdleAgent(e)
+	a.task("Investigate the crash", "working")
+	a.status("idle")
+	beatBg := func(n int) {
+		a.seq++
+		if code, obj, _ := e.do("POST", "/api/agent/heartbeat", map[string]any{"seq": a.seq, "state": "idle", "protocol": ModProtocol, "background": n}, bearer(a.sess)); code != 200 {
+			t.Fatalf("heartbeat: %d %v", code, obj)
+		}
+	}
+	for i := 0; i < 6; i++ { // an hour of subagents working while the main agent is idle
+		clk.add(10 * time.Minute)
+		beatBg(2)
+		e.srv.idlePass(context.Background())
+	}
+	if n := a.nudges(); len(n) != 0 {
+		t.Fatalf("nudged while subagents ran: %v", n)
+	}
+	beatBg(0) // they finished (their results start turns of their own, which are activity too)
+	if n := pass(a, clk, 29*time.Minute); len(n) != 0 {
+		t.Fatalf("29 min after the subagents: nudged %v", n)
+	}
+	if n := pass(a, clk, 2*time.Minute); len(n) != 1 {
+		t.Fatalf("31 min after the subagents: nudges %v", n)
+	}
+}

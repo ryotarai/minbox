@@ -1,55 +1,76 @@
 /**
  * The minbox subagent extension for Pi (@earendil-works/pi-coding-agent 1.x): the tool
  * minbox_subagent. Based on Pi's bundled example (examples/extensions/subagent), reduced to what
- * minbox needs and extended with git worktree isolation for children that write.
+ * minbox needs and extended with git worktree isolation, background runs and resume.
  *
- * - Each task runs in its own child process: `pi --mode json -p --no-session -ne -nc --offline
- *   --tools <list> [--model] [--thinking] [--append-system-prompt <role file>] "Task: ..."`. The
- *   child loads no extension (so no minbox_* tools, and no recursion) and no AGENTS.md/CLAUDE.md
- *   unless the task sets `context: true`. The parent reads the child's JSON lines (message_end,
- *   tool_result_end) for the answer and the usage.
+ * - Background: a call starts its subagents and returns at once with an id per subagent; the
+ *   children keep running after the tool returns and after Pi's turn ends, so the main agent stays
+ *   free for the person's messages. When a subagent finishes, its result is queued and delivered to
+ *   the main agent as a new user turn (pi.sendUserMessage) once Pi is idle and quiet; results that
+ *   finish close together go in one message. action "status" lists them, "wait" blocks until some
+ *   finish (their results then come back in the tool result instead), "cancel" stops them.
+ * - Each run is a child process: `pi --mode json -p --session-dir <state>/sessions --session-id <id>
+ *   -ne -nc --offline --tools <list> [--model] [--thinking] [--append-system-prompt <role file>]
+ *   "Task: ..."`. The child loads no extension (so no minbox_* tools, and no recursion) and no
+ *   AGENTS.md/CLAUDE.md unless the task sets `context: true`. The parent reads the child's JSON lines
+ *   (message_end, tool_result_end) for the answer and the usage.
+ * - Resume: the child's Pi session is kept under <state>/sessions (not the person's ~/.pi session
+ *   list), so `{resume: "<id>", task: "<follow-up>"}` runs the same session again in the same folder
+ *   (Pi keys sessions by folder): the subagent keeps its context. A write subagent gets its worktree
+ *   and branch back (recreated at the same path if it was removed) and commits again at the end.
+ * - The subagents of a Pi conversation are recorded in <state>/runs/<conversation id>.json, so a Pi
+ *   that restarts reports the ones that were running as lost (resumable) and delivers results that
+ *   were not delivered yet. Records older than 7 days, delivered, are pruned with their session file.
  * - The child's environment has no MINBOX_* (the session token, the server file) and no PI_SESSION_*.
  * - A task is read-only by default (read, grep, find, ls). `write: true` gives the child edit, write
- *   and bash, but only inside a new git worktree on a new branch minbox-sub/<id> (based on HEAD of the
+ *   and bash, but only inside a git worktree on a new branch minbox-sub/<id> (based on HEAD of the
  *   task's folder, under $MINBOX_SUBAGENT_DIR or <tmp>/minbox-subagents). When the child is done its
  *   changes are COMMITTED on that branch and the worktree is kept; the result names branch, path,
  *   commit and diffstat so the main agent can review and merge. No changes: the worktree and the
- *   branch are removed. Outside a git repository `write: true` is refused. Pi has no permission
- *   prompts: this isolation (and the tool filter) is the only guard; a child with bash can still run
- *   any command as the user.
- * - Limits: 8 tasks per call, 4 at a time (max_concurrency lowers it), 10 minutes per child
- *   (MINBOX_SUBAGENT_TIMEOUT_MS), 40 KB of output per child. Abort (signal) and timeout send SIGTERM,
- *   then SIGKILL after 5 s; a worktree with changes is still kept, an empty one removed.
- * - minbox.ts must not take a long run for an idle Pi: every child event and a heartbeat call
- *   touchBusy() (busy.ts), and the partial updates are Pi tool_execution_update events.
+ *   branch are removed (a resume recreates them). Outside a git repository `write: true` is refused.
+ *   Pi has no permission prompts: this isolation (and the tool filter) is the only guard; a child
+ *   with bash can still run any command as the user.
+ * - Limits: 8 tasks per call, 4 at a time per call (max_concurrency lowers it), 8 children at once in
+ *   all, 30 minutes per run (MINBOX_SUBAGENT_TIMEOUT_MS), 40 KB of output per run. Cancel, timeout and
+ *   Pi shutting down send SIGTERM, then SIGKILL after 5 s; the parent's exit kills any child left.
+ * - While children run, busy.ts carries their count, which minbox.ts reports in its heartbeat
+ *   (`background`): minbox counts it as activity, so an idle main agent waiting on them is not nudged.
  *
  * Everything but the default export is written against small interfaces so node --test can drive it
  * with a fake `pi` executable and a temp git repository (subagent.test.ts).
  */
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { touchBusy } from './busy.ts'
+import { setBackground, touchBusy } from './busy.ts'
 
 export const TOOL_NAME = 'minbox_subagent'
 export const MAX_TASKS = 8
 export const MAX_CONCURRENCY = 4
+/** Children running at once, over all calls. */
+export const MAX_RUNNING = 8
 export const OUTPUT_CAP = 40 * 1024
-export const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
+export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 export const KILL_GRACE_MS = 5000
 const HEARTBEAT_MS = 15_000
+/** action "wait": default and longest wait. */
+export const WAIT_DEFAULT_S = 120
+export const WAIT_MAX_S = 900
+/** Delivered records older than this are pruned (with their child session file). */
+export const PRUNE_AFTER_MS = 7 * 24 * 3600 * 1000
 export const READ_TOOLS = ['read', 'grep', 'find', 'ls']
 export const WRITE_TOOLS = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash']
 /** Tools that can change something: never given to a child without write: true. */
 const MUTATING = new Set(['edit', 'write', 'bash'])
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
+export const ACTIONS = ['start', 'status', 'wait', 'cancel']
 
 // ---- types ----
 
-export type Task = { task: string; role?: string; model?: string; thinking?: string; tools?: string[]; cwd?: string; write?: boolean; context?: boolean }
-export type Params = { tasks: Task[]; max_concurrency?: number }
+export type Task = { task: string; role?: string; model?: string; thinking?: string; tools?: string[]; cwd?: string; write?: boolean; context?: boolean; resume?: string }
+export type Params = { action?: string; tasks?: Task[]; max_concurrency?: number; ids?: string[]; timeout_s?: number }
 
 export type AgentDef = { name: string; description: string; tools?: string[]; model?: string; systemPrompt: string; source: 'builtin' | 'user' | 'project'; filePath: string }
 
@@ -59,30 +80,55 @@ export type WorktreeInfo = {
   path: string
   branch: string
   base: string
+  /** The repository's main folder (where `git worktree` commands run). */
+  repoRoot?: string
+  /** The child's folder inside the worktree. */
+  childCwd?: string
   commit?: string
   diffstat?: string
-  /** true if the worktree and branch were removed because the child changed nothing. */
+  /** true if the worktree and branch were removed because the child changed nothing (a resume recreates them). */
   removed: boolean
 }
 
-export type ChildResult = {
-  index: number
-  role?: string
+export type Status = 'queued' | 'running' | 'ok' | 'error' | 'aborted' | 'timeout' | 'cancelled' | 'lost'
+const ACTIVE: Status[] = ['queued', 'running']
+
+/** One subagent: what it is, where it runs, and its latest run's result. Persisted in the run log. */
+export type SubRecord = {
+  id: string
+  batch: string
+  /** The latest task text (first 200 characters). */
   task: string
-  status: 'ok' | 'error' | 'aborted' | 'timeout'
+  role?: string
+  model?: string
+  thinking?: string
+  context?: boolean
+  write?: boolean
+  tools: string[]
+  /** The folder the task asked for. */
+  cwd: string
+  /** Where the child runs (the worktree's matching folder for write: true): its Pi session belongs to this folder. */
+  runCwd?: string
+  worktree?: WorktreeInfo
+  status: Status
+  /** How many runs started (1, then one more per resume). */
+  runs: number
+  createdAt: number
+  startedAt?: number
+  endedAt?: number
   exitCode: number | null
   output: string
   truncated: boolean
   stderr: string
+  /** The latest run's usage. */
   usage: Usage
-  model?: string
   stopReason?: string
   errorMessage?: string
-  tools: string[]
-  cwd: string
   notes: string[]
-  worktree?: WorktreeInfo
-  durationMs: number
+  /** The main agent has the latest result (delivered, or returned by wait/status/cancel). */
+  reported: boolean
+  /** The Pi process that runs it (a record left running by another, dead process is lost). */
+  ownerPid: number
 }
 
 export type GitResult = { code: number; stdout: string; stderr: string }
@@ -97,10 +143,19 @@ export type Deps = {
   now: () => number
   /** Where worktrees go. */
   worktreeRoot: string
+  /** Where the children's Pi sessions (sessions/) and the run logs (runs/) go. */
+  stateRoot: string
   agentDirs: (cwd: string) => { user: string; project: string | null; builtin: string }
   killGraceMs: number
   heartbeatMs: number
   randomId: () => string
+  /** Pi must have been idle this long (and the person not typing) before a result is delivered. */
+  quietMs: number
+  /** How often a queued result checks again whether Pi is quiet. */
+  retryMs: number
+  /** Whether a process lives (for records left running by an earlier Pi). */
+  pidAlive: (pid: number) => boolean
+  pid: number
 }
 
 // ---- agent definitions ----
@@ -183,16 +238,43 @@ export function discoverAgents(dirs: { builtin: string; user: string; project: s
 
 // ---- parameters, tools, argv, env ----
 
-/** Checks the parameters; returns an error text or null. */
-export function validateParams(p: any, roles: Map<string, AgentDef>): string | null {
-  if (!p || !Array.isArray(p.tasks) || p.tasks.length === 0) return 'tasks is required: a non-empty array of {task, role?, model?, thinking?, tools?, cwd?, write?}.'
+/** Keys a resumed task may not set: it keeps the role, tools, folder and worktree of its first run. */
+const RESUME_FIXED = ['role', 'tools', 'cwd', 'write', 'context'] as const
+
+/**
+ * Checks the parameters; returns an error text or null. `known` looks up a subagent of this
+ * conversation by id (for resume, wait, cancel).
+ */
+export function validateParams(p: any, roles: Map<string, AgentDef>, known: (id: string) => SubRecord | undefined = () => undefined): string | null {
+  if (!p || typeof p !== 'object') return 'parameters are required.'
+  const action = p.action ?? 'start'
+  if (!ACTIONS.includes(action)) return `action must be one of ${ACTIONS.join(', ')}.`
+  if (p.ids !== undefined && (!Array.isArray(p.ids) || p.ids.some((x: unknown) => typeof x !== 'string'))) return 'ids must be a list of subagent ids.'
+  if (p.timeout_s !== undefined && !(typeof p.timeout_s === 'number' && p.timeout_s > 0)) return 'timeout_s must be a positive number of seconds.'
+  if (action !== 'start') {
+    if (p.tasks !== undefined) return `tasks belongs to action "start" (the default), not "${action}".`
+    if (action === 'cancel' && (!p.ids || p.ids.length === 0)) return 'cancel needs ids: the subagents to stop.'
+    for (const id of p.ids ?? []) if (!known(id)) return `no subagent ${id} in this conversation (action "status" lists them).`
+    return null
+  }
+  if (!Array.isArray(p.tasks) || p.tasks.length === 0) return 'tasks is required: a non-empty array of {task, role?, model?, thinking?, tools?, cwd?, write?, context?} or {resume, task}.'
   if (p.tasks.length > MAX_TASKS) return `At most ${MAX_TASKS} tasks per call (got ${p.tasks.length}). Split them over several calls.`
   if (p.max_concurrency !== undefined && !(Number.isInteger(p.max_concurrency) && p.max_concurrency >= 1)) return 'max_concurrency must be a positive integer.'
+  const resumed = new Set<string>()
   for (let i = 0; i < p.tasks.length; i++) {
     const t = p.tasks[i]
     const at = `tasks[${i}]`
     if (!t || typeof t !== 'object') return `${at} must be an object.`
     if (typeof t.task !== 'string' || !t.task.trim()) return `${at}.task is required: say what the child should do, in full (it sees nothing of this conversation).`
+    if (t.resume !== undefined) {
+      if (typeof t.resume !== 'string' || !t.resume) return `${at}.resume must be a subagent id.`
+      const r = known(t.resume)
+      if (!r) return `${at}.resume: no subagent ${t.resume} in this conversation (action "status" lists them).`
+      if (ACTIVE.includes(r.status)) return `${at}.resume: subagent ${t.resume} is still ${r.status}; wait for its result (or cancel it) first.`
+      if (resumed.has(t.resume)) return `${at}.resume: subagent ${t.resume} is resumed twice in this call.`
+      resumed.add(t.resume)
+      for (const k of RESUME_FIXED) if (t[k] !== undefined) return `${at}.${k} cannot be set with resume: a resumed subagent keeps the ${k} of its first run.`
+    }
     if (t.role !== undefined && (typeof t.role !== 'string' || !roles.has(t.role))) return `${at}.role "${t.role}" is unknown. Available: ${[...roles.keys()].join(', ') || 'none'}.`
     if (t.thinking !== undefined && !THINKING_LEVELS.includes(t.thinking)) return `${at}.thinking must be one of ${THINKING_LEVELS.join(', ')}.`
     if (t.model !== undefined && (typeof t.model !== 'string' || !t.model.trim() || t.model.startsWith('-'))) return `${at}.model must be a model pattern such as provider/id.`
@@ -218,14 +300,21 @@ export function resolveTools(task: Task, role: AgentDef | undefined): { tools: s
   return { tools: [...new Set(tools)], notes }
 }
 
-export function buildChildArgs(o: { tools: string[]; model?: string; thinking?: string; promptFile?: string; context?: boolean; task: string }): string[] {
-  const args = ['--mode', 'json', '-p', '--no-session', '-ne', '--offline']
+/**
+ * A child's command line. With a session (dir and id) the child's conversation is kept there and a
+ * later run with the same id continues it; without one it is not saved (--no-session).
+ */
+export function buildChildArgs(o: { tools: string[]; model?: string; thinking?: string; promptFile?: string; context?: boolean; task: string; session?: { dir: string; id: string }; resume?: boolean }): string[] {
+  const args = ['--mode', 'json', '-p']
+  if (o.session) args.push('--session-dir', o.session.dir, '--session-id', o.session.id)
+  else args.push('--no-session')
+  args.push('-ne', '--offline')
   if (!o.context) args.push('-nc')
   args.push('--tools', o.tools.join(','))
   if (o.model) args.push('--model', o.model)
   if (o.thinking) args.push('--thinking', o.thinking)
   if (o.promptFile) args.push('--append-system-prompt', o.promptFile)
-  args.push(`Task: ${o.task}`)
+  args.push(`${o.resume ? 'Follow-up task' : 'Task'}: ${o.task}`)
   return args
 }
 
@@ -361,7 +450,7 @@ const COMMITTER = ['-c', 'user.name=minbox-subagent', '-c', 'user.email=minbox-s
  * committed on the branch and the worktree is kept; otherwise worktree and branch are removed.
  */
 export async function finishWorktree(git: Git, wt: Worktree, message: string): Promise<WorktreeInfo> {
-  const info: WorktreeInfo = { path: wt.path, branch: wt.branch, base: wt.base, removed: false }
+  const info: WorktreeInfo = { path: wt.path, branch: wt.branch, base: wt.base, repoRoot: wt.repoRoot, childCwd: wt.childCwd, removed: false }
   try {
     const st = await git(['status', '--porcelain'], wt.path)
     if (st.code === 0 && st.stdout.trim()) {
@@ -398,21 +487,47 @@ export async function removeWorktree(git: Git, wt: Worktree): Promise<void> {
   await git(['branch', '-D', wt.branch], wt.repoRoot)
 }
 
+/**
+ * A write subagent's worktree for a resume: the same folder and branch as before, so the child's Pi
+ * session (kept per folder) is found again. A worktree that is gone (removed because it had no
+ * changes, or merged and removed by the main agent) is created again at the same path: on its branch
+ * if the branch is still there, else on a new branch of that name at its last commit (or its base).
+ */
+export async function reopenWorktree(git: Git, w: WorktreeInfo): Promise<Worktree> {
+  if (!w.repoRoot || !w.childCwd) throw new Error('this subagent has no complete worktree record; start a new subagent instead.')
+  const wt: Worktree = { path: w.path, childCwd: w.childCwd, branch: w.branch, base: w.base, repoRoot: w.repoRoot }
+  if (existsSync(w.path)) {
+    const top = await git(['rev-parse', '--show-toplevel'], w.path)
+    if (top.code !== 0) throw new Error(`${w.path} exists but is not a git worktree any more; move it away or start a new subagent.`)
+  } else {
+    if (!existsSync(w.repoRoot)) throw new Error(`the repository ${w.repoRoot} is gone.`)
+    await git(['worktree', 'prune'], w.repoRoot)
+    const has = await git(['rev-parse', '--verify', '--quiet', `refs/heads/${w.branch}`], w.repoRoot)
+    let add: GitResult
+    if (has.code === 0) add = await git(['worktree', 'add', '-q', w.path, w.branch], w.repoRoot)
+    else {
+      const from = w.commit ?? w.base
+      add = await git(['worktree', 'add', '-q', '-b', w.branch, w.path, from], w.repoRoot)
+      wt.base = from
+    }
+    if (add.code !== 0) throw new Error(`could not recreate the worktree: ${(add.stderr || add.stdout).trim()}`)
+  }
+  mkdirSync(wt.childCwd, { recursive: true })
+  return wt
+}
+
 // ---- running a child ----
 
 export type Killer = () => void
 
 type RunCtx = {
   deps: Deps
-  signal?: AbortSignal
   timeoutMs: number
-  defaults: { model?: string; thinking?: string }
   roles: Map<string, AgentDef>
-  baseCwd: string
+  /** Where the children's Pi sessions are kept. */
+  sessionsDir: string
   /** Called on every sign of life from a child. */
   alive: () => void
-  /** Called after the child's state changed (for partial updates). */
-  changed: () => void
   /** Registers a function that stops the child hard (parent exit). */
   track: (kill: Killer) => () => void
 }
@@ -421,52 +536,76 @@ function tail(s: string, n: number): string {
   return s.length > n ? '…' + s.slice(-n) : s
 }
 
-export async function runChild(ctx: RunCtx, index: number, t: Task, progress: ChildResult): Promise<ChildResult> {
+/** Why a run was stopped from outside: the main agent cancelled it, or Pi is shutting down. */
+export type StopWhy = 'cancel' | 'shutdown'
+
+/**
+ * One run of a subagent (its first, or a resume): prepares the folder (and worktree), runs the child
+ * with the subagent's Pi session, and writes the result into the record.
+ */
+export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string; resume: boolean; stop: { signal: AbortSignal; why: () => StopWhy | undefined } }): Promise<SubRecord> {
   const { deps } = ctx
   const started = deps.now()
-  const role = t.role ? ctx.roles.get(t.role) : undefined
-  const { tools, notes } = resolveTools(t, role)
-  const cwd = resolve(ctx.baseCwd, t.cwd ?? '.')
-  Object.assign(progress, { tools, notes, cwd, status: 'ok' as const })
-  const fail = (msg: string): ChildResult => Object.assign(progress, { status: 'error' as const, exitCode: 1, errorMessage: msg, output: msg, durationMs: deps.now() - started })
-
-  let st: any
-  try {
-    st = statSync(cwd)
-  } catch {
-    return fail(`cwd does not exist: ${cwd}`)
-  }
-  if (!st.isDirectory()) return fail(`cwd is not a directory: ${cwd}`)
-  if (ctx.signal?.aborted) return Object.assign(progress, { status: 'aborted' as const, exitCode: null, output: 'aborted before it started', durationMs: 0 })
+  Object.assign(rec, { status: 'running' as const, startedAt: started, endedAt: undefined, runs: rec.runs + 1, exitCode: null, output: '', truncated: false, stderr: '', stopReason: undefined, errorMessage: undefined, usage: emptyUsage() })
+  const fail = (msg: string): SubRecord => Object.assign(rec, { status: 'error' as const, exitCode: 1, errorMessage: msg, output: msg, endedAt: deps.now() })
+  const role = rec.role ? ctx.roles.get(rec.role) : undefined
+  if (rec.role && !role) rec.notes.push(`role ${rec.role} is not defined any more; ran without its prompt`)
 
   let wt: Worktree | null = null
-  let promptDir: string | null = null
-  const state = newChildState()
-  let stderr = ''
-  let timedOut = false
-  let aborted = false
-  let exitCode: number | null = null
-  try {
-    let runCwd = cwd
-    if (t.write) {
+  let runCwd: string
+  if (!o.resume) {
+    let st: any
+    try {
+      st = statSync(rec.cwd)
+    } catch {
+      return fail(`cwd does not exist: ${rec.cwd}`)
+    }
+    if (!st.isDirectory()) return fail(`cwd is not a directory: ${rec.cwd}`)
+    runCwd = rec.cwd
+    if (rec.write) {
       try {
-        wt = await createWorktree(deps.git, { cwd, root: deps.worktreeRoot, id: `${deps.randomId()}-${index + 1}` })
+        wt = await createWorktree(deps.git, { cwd: rec.cwd, root: deps.worktreeRoot, id: rec.id })
       } catch (err) {
         return fail(err instanceof Error ? err.message : String(err))
       }
       runCwd = wt.childCwd
-      progress.worktree = { path: wt.path, branch: wt.branch, base: wt.base, removed: false }
+      rec.worktree = { path: wt.path, branch: wt.branch, base: wt.base, repoRoot: wt.repoRoot, childCwd: wt.childCwd, removed: false }
     }
+    rec.runCwd = runCwd
+  } else {
+    if (rec.write && rec.worktree) {
+      try {
+        wt = await reopenWorktree(deps.git, rec.worktree)
+      } catch (err) {
+        return fail(err instanceof Error ? err.message : String(err))
+      }
+      rec.worktree = { ...rec.worktree, base: wt.base, removed: false }
+    }
+    runCwd = rec.runCwd ?? rec.cwd
+    if (!existsSync(runCwd)) return fail(`the subagent's folder is gone: ${runCwd}`)
+  }
+  if (o.stop.signal.aborted) {
+    Object.assign(rec, { status: o.stop.why() === 'cancel' ? ('cancelled' as const) : ('aborted' as const), output: 'stopped before it started' })
+    if (wt) rec.worktree = await finishWorktree(deps.git, wt, `minbox subagent ${rec.id}`).catch(() => rec.worktree)
+    rec.endedAt = deps.now()
+    return rec
+  }
+
+  let promptDir: string | null = null
+  const state = newChildState()
+  let stderr = ''
+  let timedOut = false
+  let stopped: StopWhy | undefined
+  let exitCode: number | null = null
+  try {
     let promptFile: string | undefined
     if (role?.systemPrompt.trim()) {
       promptDir = mkdtempSync(join(tmpdir(), 'minbox-subagent-'))
       promptFile = join(promptDir, `prompt-${role.name.replace(/[^\w.-]+/g, '_')}.md`)
       writeFileSync(promptFile, role.systemPrompt, { mode: 0o600 })
     }
-    const model = t.model ?? role?.model ?? ctx.defaults.model
-    const thinking = t.thinking ?? (t.model || role?.model ? undefined : ctx.defaults.thinking)
-    progress.model = model
-    const args = buildChildArgs({ tools, model, thinking, promptFile, context: t.context, task: t.task })
+    mkdirSync(ctx.sessionsDir, { recursive: true, mode: 0o700 })
+    const args = buildChildArgs({ tools: rec.tools, model: rec.model, thinking: rec.thinking, promptFile, context: rec.context, task: o.prompt, session: { dir: ctx.sessionsDir, id: rec.id }, resume: o.resume })
     const inv = deps.piInvocation(args)
 
     exitCode = await new Promise<number | null>((done) => {
@@ -474,10 +613,10 @@ export async function runChild(ctx: RunCtx, index: number, t: Task, progress: Ch
       let exited = false
       let buf = ''
       let killTimer: ReturnType<typeof setTimeout> | null = null
-      const stop = (why: 'abort' | 'timeout') => {
+      const stop = (why: StopWhy | 'timeout') => {
         if (exited) return
-        if (why === 'abort') aborted = true
-        else timedOut = true
+        if (why === 'timeout') timedOut = true
+        else stopped ??= why
         proc.kill('SIGTERM')
         killTimer ??= setTimeout(() => {
           if (!exited) proc.kill('SIGKILL')
@@ -487,18 +626,15 @@ export async function runChild(ctx: RunCtx, index: number, t: Task, progress: Ch
         if (!exited) proc.kill('SIGKILL')
       })
       const timer = setTimeout(() => stop('timeout'), ctx.timeoutMs)
-      const onAbort = () => stop('abort')
-      if (ctx.signal) {
-        if (ctx.signal.aborted) onAbort()
-        else ctx.signal.addEventListener('abort', onAbort, { once: true })
-      }
+      const onAbort = () => stop(o.stop.why() ?? 'shutdown')
+      if (o.stop.signal.aborted) onAbort()
+      else o.stop.signal.addEventListener('abort', onAbort, { once: true })
       const line = (l: string) => {
         if (applyLine(state, l)) {
-          progress.usage = { ...state.usage }
-          progress.output = finalText(state.messages)
-          ctx.alive()
-          ctx.changed()
-        } else if (l.trim()) ctx.alive()
+          rec.usage = { ...state.usage }
+          rec.output = finalText(state.messages)
+        }
+        if (l.trim()) ctx.alive()
       }
       proc.stdout!.on('data', (d) => {
         buf += d.toString()
@@ -514,7 +650,7 @@ export async function runChild(ctx: RunCtx, index: number, t: Task, progress: Ch
         exited = true
         clearTimeout(timer)
         if (killTimer) clearTimeout(killTimer)
-        ctx.signal?.removeEventListener('abort', onAbort)
+        o.stop.signal.removeEventListener('abort', onAbort)
         untrack()
         if (buf.trim()) line(buf)
         done(code)
@@ -531,33 +667,34 @@ export async function runChild(ctx: RunCtx, index: number, t: Task, progress: Ch
 
   const final = finalText(state.messages)
   const failed = exitCode !== 0 || state.stopReason === 'error' || state.stopReason === 'aborted'
-  const status: ChildResult['status'] = timedOut ? 'timeout' : aborted ? 'aborted' : failed ? 'error' : 'ok'
+  const status: Status = timedOut ? 'timeout' : stopped === 'cancel' ? 'cancelled' : stopped ? 'aborted' : failed ? 'error' : 'ok'
   let text = final
   if (status === 'timeout') text = `timed out after ${Math.round(ctx.timeoutMs / 1000)} s${final ? `\nlast message:\n${final}` : ''}`
-  else if (status === 'aborted') text = `aborted${final ? `\nlast message:\n${final}` : ''}`
+  else if (status === 'cancelled') text = `cancelled${final ? `\nlast message:\n${final}` : ''}`
+  else if (status === 'aborted') text = `stopped: Pi shut down${final ? `\nlast message:\n${final}` : ''}`
   else if (failed) text = state.errorMessage || stderr.trim() || final || '(no output)'
   else if (!text) text = '(no output)'
   const cut = truncateOutput(text)
-  Object.assign(progress, {
+  Object.assign(rec, {
     status,
     exitCode,
     output: cut.text,
     truncated: cut.truncated,
     stderr: failed ? stderr.trim() : '',
     usage: { ...state.usage },
-    model: state.model ?? progress.model,
+    model: state.model ?? rec.model,
     stopReason: state.stopReason,
     errorMessage: state.errorMessage,
-    durationMs: deps.now() - started,
   })
   if (wt) {
     try {
-      progress.worktree = await finishWorktree(deps.git, wt, `minbox subagent: ${t.task.split('\n')[0].slice(0, 72)}`)
+      rec.worktree = await finishWorktree(deps.git, wt, `minbox subagent ${rec.id}: ${o.prompt.split('\n')[0].slice(0, 60)}`)
     } catch (err) {
-      progress.notes.push(`worktree cleanup failed: ${String(err)} (${wt.path}, branch ${wt.branch})`)
+      rec.notes.push(`worktree cleanup failed: ${String(err)} (${wt.path}, branch ${wt.branch})`)
     }
   }
-  return progress
+  rec.endedAt = deps.now()
+  return rec
 }
 
 async function mapLimit<T>(items: T[], limit: number, fn: (item: T, i: number) => Promise<void>): Promise<void> {
@@ -572,74 +709,145 @@ async function mapLimit<T>(items: T[], limit: number, fn: (item: T, i: number) =
   await Promise.all(workers)
 }
 
-// ---- the result text ----
+// ---- the texts ----
 
-export function resultText(results: ChildResult[]): string {
-  const one = results.length === 1
-  const parts = results.map((r) => {
-    const head = `${one ? '' : `## Task ${r.index + 1}${r.role ? ` (${r.role})` : ''}: `}${r.status}`
-    const lines = [head]
-    if (r.notes.length) lines.push(`[${r.notes.join('; ')}]`)
-    lines.push(r.output)
-    const w = r.worktree
-    if (w) {
-      if (w.removed) lines.push('\n[worktree: no changes; the worktree and its branch were removed]')
-      else {
-        lines.push(
-          '',
-          `[worktree kept] branch: ${w.branch}${w.commit ? `  commit: ${w.commit.slice(0, 12)}` : ''}  base: ${w.base.slice(0, 12)}`,
-          `path: ${w.path}`,
-          ...(w.diffstat ? ['diffstat:', w.diffstat] : []),
-          `review: git diff ${w.base.slice(0, 12)}..${w.branch}; merge: git merge ${w.branch}; afterwards: git worktree remove ${w.path} && git branch -d ${w.branch}`,
-        )
-      }
+function duration(ms: number): string {
+  const s = Math.max(0, Math.round(ms / 1000))
+  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m${String(s % 60).padStart(2, '0')}s`
+}
+
+const firstLine = (s: string, n: number) => {
+  const l = s.split('\n')[0]
+  return l.length > n ? l.slice(0, n) + '…' : l
+}
+
+/** One subagent's result: heading, notes, output, worktree. */
+export function recordText(r: SubRecord, now: number): string {
+  const took = r.startedAt !== undefined && r.endedAt !== undefined ? ` after ${duration(r.endedAt - r.startedAt)}` : ''
+  const lines = [`## ${r.id}${r.role ? ` (${r.role})` : ''}: ${r.status}${took}${r.runs > 1 ? ` (run ${r.runs})` : ''}`, `task: ${firstLine(r.task, 120)}`]
+  if (r.notes.length) lines.push(`[${r.notes.join('; ')}]`)
+  if (ACTIVE.includes(r.status)) lines.push(r.status === 'running' && r.startedAt !== undefined ? `(running for ${duration(now - r.startedAt)})` : '(queued)')
+  else lines.push(r.output)
+  const w = r.worktree
+  if (w && !ACTIVE.includes(r.status)) {
+    if (w.removed) lines.push('\n[worktree: no changes; the worktree and its branch were removed (a resume recreates them)]')
+    else {
+      lines.push(
+        '',
+        `[worktree kept] branch: ${w.branch}${w.commit ? `  commit: ${w.commit.slice(0, 12)}` : ''}  base: ${w.base.slice(0, 12)}`,
+        `path: ${w.path}`,
+        ...(w.diffstat ? ['diffstat:', w.diffstat] : []),
+        `review: git diff ${w.base.slice(0, 12)}..${w.branch}; merge: git merge ${w.branch}; afterwards: git worktree remove ${w.path} && git branch -d ${w.branch} (a later resume recreates them)`,
+      )
     }
-    return lines.join('\n')
-  })
-  const total = results.reduce((u, r) => addUsage(u, r.usage), emptyUsage())
-  const ok = results.filter((r) => r.status === 'ok').length
-  const footer = results.length > 1 ? `\n\n${ok}/${results.length} tasks ok. usage: ${total.turns} turns, in ${total.input}, out ${total.output}, cache r${total.cacheRead}/w${total.cacheWrite}, $${total.cost.toFixed(4)}` : ''
-  return parts.join('\n\n') + footer
+  }
+  return lines.join('\n')
+}
+
+const RESUME_HINT = 'Follow up on a subagent (it keeps its context, folder and worktree) with minbox_subagent tasks: [{resume: "<id>", task: "…"}].'
+
+/** The message that brings finished subagents' results to the main agent. */
+export function deliveryText(done: SubRecord[], active: SubRecord[], now: number): string {
+  const n = done.length
+  const head = `minbox_subagent: ${n === 1 ? `subagent ${done[0].id} finished` : `${n} subagents finished`}. Review the result${n === 1 ? '' : 's'} and report to the person with minbox_send_message (with the task_id).`
+  const parts = [head, ...done.map((r) => recordText(r, now))]
+  if (active.length) parts.push(`Still running: ${active.map((r) => `${r.id} (${firstLine(r.task, 50)})`).join(', ')}. Their results arrive by themselves.`)
+  parts.push(RESUME_HINT)
+  return parts.join('\n\n')
+}
+
+/** Results of several subagents, as a tool result. */
+export function resultText(recs: SubRecord[], now: number): string {
+  const total = recs.reduce((u, r) => addUsage(u, r.usage), emptyUsage())
+  const ok = recs.filter((r) => r.status === 'ok').length
+  const footer = recs.length > 1 ? `\n\n${ok}/${recs.length} ok. usage: ${total.turns} turns, in ${total.input}, out ${total.output}, cache r${total.cacheRead}/w${total.cacheWrite}, $${total.cost.toFixed(4)}` : ''
+  return recs.map((r) => recordText(r, now)).join('\n\n') + footer
+}
+
+/** One line per subagent for action "status". */
+export function statusLine(r: SubRecord, now: number): string {
+  const when = ACTIVE.includes(r.status) ? (r.status === 'running' && r.startedAt !== undefined ? `running ${duration(now - r.startedAt)}` : 'queued') : `${r.status}${r.startedAt !== undefined && r.endedAt !== undefined ? ` after ${duration(r.endedAt - r.startedAt)}` : ''}${r.reported ? '' : ', result not delivered yet'}`
+  const wt = r.worktree ? (r.worktree.removed ? ' [worktree: none]' : ` [worktree ${r.worktree.branch}]`) : ''
+  return `- ${r.id}${r.role ? ` (${r.role})` : ''}: ${when}${r.runs > 1 ? `, run ${r.runs}` : ''}${wt}: ${firstLine(r.task, 80)}`
+}
+
+// ---- the run log: the subagents of one Pi conversation, kept across restarts ----
+
+export function logFile(stateRoot: string, conversation: string): string {
+  return join(stateRoot, 'runs', `${conversation.replace(/[^\w.-]+/g, '_') || 'default'}.json`)
+}
+
+export function loadLog(file: string): SubRecord[] {
+  try {
+    const j = JSON.parse(readFileSync(file, 'utf8'))
+    return Array.isArray(j?.subagents) ? j.subagents.filter((r: any) => r && typeof r.id === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+export function saveLog(file: string, recs: SubRecord[]): void {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
+  const tmp = `${file}.${process.pid}.tmp`
+  writeFileSync(tmp, JSON.stringify({ version: 1, subagents: recs }, null, 1), { mode: 0o600 })
+  renameSync(tmp, file)
+}
+
+/** Removes a child's Pi session file(s) (`<timestamp>_<id>.jsonl`). */
+export function removeSessionFiles(sessionsDir: string, id: string): void {
+  let names: string[] = []
+  try {
+    names = readdirSync(sessionsDir)
+  } catch {
+    return
+  }
+  for (const n of names) if (n.endsWith(`_${id}.jsonl`)) rmSync(join(sessionsDir, n), { force: true })
 }
 
 // ---- the tool ----
 
 export const DESCRIPTION = [
-  'Delegate work to subagents: separate Pi processes with their own context, run in parallel (up to 8 tasks, 4 at a time).',
+  'Delegate work to subagents: separate Pi processes with their own context that run in the BACKGROUND (up to 8 tasks per call, 4 at a time).',
+  'A call returns at once with an id per subagent; end your turn unless other work needs you. Each result arrives later as a new message starting "minbox_subagent:" (results that finish together come in one message). Do not poll.',
   'Each task: {task, role?, model?, thinking?, tools?, cwd?, write?, context?}. A child sees nothing of this conversation, so put everything it needs into `task`.',
+  'Follow-ups: {resume: "<id>", task: "<follow-up>"} continues that subagent\'s conversation in the same folder (and worktree/branch), so it keeps its context.',
+  'action "status" lists the subagents (ids: full results), "wait" blocks until the given (or all running) subagents finish, at most timeout_s, and returns their results; "cancel" stops the given ids.',
   'role picks a prepared system prompt: scout (recon), planner, reviewer (read-only), worker; the user may add roles in ~/.pi/agent/agents and the project in .pi/agents.',
   'Children are read-only (read, grep, find, ls) by default and have no minbox_* tools.',
-  'write: true lets the child change files, only inside its own git worktree on a new branch minbox-sub/<id> (needs a git repository). Its changes are committed on that branch and the result names the branch, path and diffstat for you to review and merge; a child that changed nothing leaves no worktree.',
+  'write: true lets the child change files and run commands, only inside its own git worktree on a new branch minbox-sub/<id> (needs a git repository). Its changes are committed on that branch and the result names the branch, path and diffstat for you to review and merge.',
   'Children inherit your model and thinking level unless the role or task sets them. context: true also loads AGENTS.md/CLAUDE.md for the child.',
 ].join(' ')
 
 export const SCHEMA = {
   type: 'object',
   properties: {
+    action: { type: 'string', enum: ACTIONS, description: 'start (default: run tasks in the background), status, wait or cancel.' },
     tasks: {
       type: 'array',
       minItems: 1,
       maxItems: MAX_TASKS,
-      description: `1 to ${MAX_TASKS} tasks, run in parallel (at most max_concurrency at a time).`,
+      description: `start: 1 to ${MAX_TASKS} tasks, run in parallel in the background (at most max_concurrency at a time).`,
       items: {
         type: 'object',
         properties: {
-          task: { type: 'string', description: 'What the child should do, in full: goal, files, constraints, how to verify, what to report.' },
+          task: { type: 'string', description: 'What the child should do, in full: goal, files, constraints, how to verify, what to report. With resume: the follow-up.' },
+          resume: { type: 'string', description: 'The id of a finished subagent to continue with this task, in its own conversation, folder and worktree. role, tools, cwd, write and context then come from its first run.' },
           role: { type: 'string', description: 'A role name: scout, planner, reviewer, worker, or one from ~/.pi/agent/agents or .pi/agents.' },
           model: { type: 'string', description: 'Model pattern (provider/id); default: the role\'s, else this session\'s.' },
           thinking: { type: 'string', enum: THINKING_LEVELS, description: 'Thinking level; default: this session\'s.' },
           tools: { type: 'array', items: { type: 'string' }, description: 'Tool allowlist; default read,grep,find,ls (read-only). Edit, write and bash are dropped unless write is true.' },
           cwd: { type: 'string', description: 'Working folder (default: this session\'s). With write, the worktree is made from this folder\'s repository.' },
-          write: { type: 'boolean', description: 'Let the child change files in its own git worktree on a new branch (committed there; you merge it). Default false.' },
+          write: { type: 'boolean', description: 'Let the child change files and run commands in its own git worktree on a new branch (committed there; you merge it). Default false.' },
           context: { type: 'boolean', description: 'Load AGENTS.md / CLAUDE.md for the child. Default false.' },
         },
         required: ['task'],
         additionalProperties: false,
       },
     },
-    max_concurrency: { type: 'integer', minimum: 1, maximum: MAX_CONCURRENCY, description: `How many children at once (default and maximum ${MAX_CONCURRENCY}).` },
+    max_concurrency: { type: 'integer', minimum: 1, maximum: MAX_CONCURRENCY, description: `start: how many children of this call at once (default and maximum ${MAX_CONCURRENCY}).` },
+    ids: { type: 'array', items: { type: 'string' }, description: 'status: whose full results to show; wait: whom to wait for (default: all running); cancel: whom to stop.' },
+    timeout_s: { type: 'number', description: `wait: the longest wait in seconds (default ${WAIT_DEFAULT_S}, at most ${WAIT_MAX_S}).` },
   },
-  required: ['tasks'],
   additionalProperties: false,
 } as const
 
@@ -661,12 +869,14 @@ function hereDir(): string {
 
 export function realDeps(): Deps {
   const env = process.env
+  const root = env.MINBOX_SUBAGENT_DIR || join(tmpdir(), 'minbox-subagents')
   return {
     env,
     git: realGit(),
     piInvocation,
     now: () => Date.now(),
-    worktreeRoot: env.MINBOX_SUBAGENT_DIR || join(tmpdir(), 'minbox-subagents'),
+    worktreeRoot: root,
+    stateRoot: join(root, '.state'),
     agentDirs: (cwd) => ({
       builtin: join(hereDir(), 'agents'),
       user: join(env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'), 'agents'),
@@ -675,14 +885,29 @@ export function realDeps(): Deps {
     killGraceMs: KILL_GRACE_MS,
     heartbeatMs: HEARTBEAT_MS,
     randomId: () => Date.now().toString(36) + '-' + Array.from(globalThis.crypto.getRandomValues(new Uint8Array(2)), (x) => x.toString(16).padStart(2, '0')).join(''),
+    quietMs: 1500,
+    retryMs: 1000,
+    pidAlive: (pid) => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch (err: any) {
+        return err?.code === 'EPERM'
+      }
+    },
+    pid: process.pid,
   }
 }
 
-/** Hard stops of the running children, for Pi shutting down or this process exiting. */
-const allKillers = new Set<Killer>()
-let exitHooked = false
+/** Process-wide state shared by every install in this Pi process (Pi loads the extension again after /new). */
+type Shared = { killers: Set<Killer>; live: Set<string>; running: number; queue: (() => void)[]; active: number; exitHooked: boolean }
+function shared(): Shared {
+  const g = globalThis as any
+  return (g[Symbol.for('minbox.pi.subagents')] ??= { killers: new Set(), live: new Set(), running: 0, queue: [], active: 0, exitHooked: false })
+}
+
 function killAllChildren(): void {
-  for (const k of [...allKillers]) {
+  for (const k of [...shared().killers]) {
     try {
       k()
     } catch {
@@ -695,14 +920,242 @@ export default function (pi: any): void {
   install(pi, realDeps())
 }
 
-export function install(pi: any, deps: Deps): { killAll(): void } {
-  const killers = allKillers
-  const killAll = killAllChildren
-  if (!exitHooked) {
-    exitHooked = true
+const textResult = (text: string, details?: unknown) => ({ content: [{ type: 'text', text }], details })
+
+export type Installed = {
+  /** Kills the running children hard. */
+  killAll(): void
+  /** Stops everything (children, timers) as Pi shutting down does; resolves when the runs have ended. */
+  stop(): Promise<void>
+  /** The records of the current conversation (tests). */
+  records(): SubRecord[]
+  /** Resolves when every run started so far has ended and been recorded (tests). */
+  idle(): Promise<void>
+}
+
+export function install(pi: any, deps: Deps): Installed {
+  const G = shared()
+  if (!G.exitHooked) {
+    G.exitHooked = true
     process.once('exit', killAllChildren)
   }
-  pi.on?.('session_shutdown', async () => killAll())
+  const sessionsDir = join(deps.stateRoot, 'sessions')
+
+  let ctxRef: any = null
+  let conversation: string | null = null
+  let file: string | null = null
+  let records = new Map<string, SubRecord>()
+  const live = new Map<string, { ac: AbortController; why?: StopWhy; done: Promise<void> }>()
+  let outbox: string[] = []
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let stopped = false
+  let busy = false
+  let settledAt = deps.now()
+  let typedAt = 0
+  const waiters = new Set<() => void>()
+
+  const save = () => {
+    if (!file) return
+    try {
+      saveLog(file, [...records.values()])
+    } catch {
+      /* the log is a convenience: a failed write must not stop a run */
+    }
+  }
+  const active = () => [...records.values()].filter((r) => ACTIVE.includes(r.status))
+
+  /** Loads the run log of the conversation `c` belongs to (once per conversation). */
+  function attach(c: any): void {
+    if (c) ctxRef = c
+    let id = 'default'
+    try {
+      id = String(c?.sessionManager?.getSessionId?.() ?? '') || conversation || 'default'
+    } catch {
+      id = conversation || 'default'
+    }
+    if (id === conversation) return
+    conversation = id
+    file = logFile(deps.stateRoot, id)
+    records = new Map(loadLog(file).map((r) => [r.id, r]))
+    const now = deps.now()
+    for (const r of [...records.values()]) {
+      if (ACTIVE.includes(r.status) && !G.live.has(r.id) && (r.ownerPid === deps.pid || !deps.pidAlive(r.ownerPid))) {
+        const wt = r.worktree && !r.worktree.removed ? ` Its worktree ${r.worktree.path} (branch ${r.worktree.branch}) may hold uncommitted changes; a resume continues there and commits them at the end.` : ''
+        Object.assign(r, { status: 'lost', endedAt: now, reported: false, output: `lost: the Pi process that ran this subagent stopped (exit or restart) before it finished. Its conversation is kept: resume it to continue.${wt}` })
+      }
+      if (!ACTIVE.includes(r.status) && r.reported && (r.endedAt ?? r.createdAt) < now - PRUNE_AFTER_MS) {
+        records.delete(r.id)
+        removeSessionFiles(sessionsDir, r.id)
+      }
+    }
+    outbox = [...records.values()].filter((r) => !ACTIVE.includes(r.status) && !r.reported).map((r) => r.id)
+    save()
+    if (outbox.length) schedule()
+  }
+
+  // ---- delivery of results to the main agent ----
+
+  function piIdle(): boolean {
+    try {
+      if (typeof ctxRef?.isIdle === 'function') return !!ctxRef.isIdle()
+    } catch {
+      /* a stale ctx */
+    }
+    return !busy
+  }
+
+  function schedule(ms = deps.quietMs): void {
+    if (timer || stopped) return
+    timer = setTimeout(flush, ms)
+  }
+
+  function flush(): void {
+    timer = null
+    if (stopped) return
+    const due = outbox.map((id) => records.get(id)).filter((r): r is SubRecord => !!r && !r.reported && !ACTIVE.includes(r.status))
+    if (due.length === 0) {
+      outbox = []
+      return
+    }
+    const now = deps.now()
+    if (busy || !piIdle() || now - settledAt < deps.quietMs || now - typedAt < deps.quietMs) {
+      schedule(deps.retryMs)
+      return
+    }
+    try {
+      // followUp: should a turn start in between, Pi queues it instead of failing.
+      pi.sendUserMessage(deliveryText(due, active(), now), { deliverAs: 'followUp' })
+    } catch {
+      schedule(deps.retryMs)
+      return
+    }
+    for (const r of due) r.reported = true
+    outbox = []
+    save()
+  }
+
+  function finished(rec: SubRecord): void {
+    for (const w of [...waiters]) w()
+    save()
+    if (!rec.reported && !stopped) {
+      outbox.push(rec.id)
+      schedule()
+    }
+  }
+
+  pi.on?.('agent_start', async () => {
+    busy = true
+  })
+  pi.on?.('agent_settled', async () => {
+    busy = false
+    settledAt = deps.now()
+    if (outbox.length) schedule()
+  })
+  pi.on?.('input', async (e: any) => {
+    if (e?.source === 'interactive') typedAt = deps.now()
+    return { action: 'continue' }
+  })
+  pi.on?.('session_start', async (_e: any, c: any) => attach(c))
+
+  // ---- running ----
+
+  function acquire(): Promise<void> {
+    if (G.running < MAX_RUNNING) {
+      G.running++
+      return Promise.resolve()
+    }
+    return new Promise((r) => G.queue.push(r))
+  }
+  function release(): void {
+    const next = G.queue.shift()
+    if (next) next()
+    else G.running--
+  }
+  const background = (delta: number) => {
+    G.active = Math.max(0, G.active + delta)
+    setBackground(G.active)
+  }
+
+  function launch(entries: { rec: SubRecord; prompt: string; resume: boolean }[], limit: number, roles: Map<string, AgentDef>): void {
+    const run: RunCtx = {
+      deps,
+      timeoutMs: timeoutOf(deps.env),
+      roles,
+      sessionsDir,
+      alive: () => touchBusy(),
+      track: (k) => {
+        G.killers.add(k)
+        return () => G.killers.delete(k)
+      },
+    }
+    for (const e of entries) {
+      const ac = new AbortController()
+      let resolveDone!: () => void
+      const done = new Promise<void>((r) => (resolveDone = r))
+      const slot: { ac: AbortController; why?: StopWhy; done: Promise<void> } = { ac, done }
+      live.set(e.rec.id, slot)
+      G.live.add(e.rec.id)
+      background(1)
+      ;(e as any).slot = slot
+      ;(e as any).resolveDone = resolveDone
+    }
+    void mapLimit(entries, limit, async (e: any) => {
+      const slot = e.slot
+      const rec: SubRecord = e.rec
+      try {
+        if (!slot.ac.signal.aborted) {
+          await acquire()
+          try {
+            await runChild(run, rec, { prompt: e.prompt, resume: e.resume, stop: { signal: slot.ac.signal, why: () => slot.why } })
+          } finally {
+            release()
+          }
+        } else Object.assign(rec, { status: slot.why === 'cancel' ? 'cancelled' : 'aborted', output: 'stopped before it started', endedAt: deps.now() })
+      } catch (err) {
+        Object.assign(rec, { status: 'error', exitCode: 1, output: `subagent failed: ${err instanceof Error ? err.message : String(err)}`, endedAt: deps.now() })
+      } finally {
+        live.delete(rec.id)
+        G.live.delete(rec.id)
+        background(-1)
+        touchBusy()
+        finished(rec)
+        e.resolveDone()
+      }
+    })
+  }
+
+  async function stopRuns(ids: string[], why: StopWhy): Promise<void> {
+    const slots = ids.map((id) => live.get(id)).filter((s): s is NonNullable<typeof s> => !!s)
+    for (const s of slots) {
+      s.why ??= why
+      s.ac.abort()
+    }
+    await Promise.all(slots.map((s) => s.done))
+  }
+
+  /** Waits until none of `ids` is active, the time is up, or the call is aborted. */
+  function waitFor(ids: string[], ms: number, signal?: AbortSignal): Promise<void> {
+    return new Promise((res) => {
+      let t: ReturnType<typeof setTimeout> | null = null
+      const finish = () => {
+        waiters.delete(check)
+        if (t) clearTimeout(t)
+        signal?.removeEventListener('abort', finish)
+        res()
+      }
+      const check = () => {
+        if (ids.every((id) => !ACTIVE.includes(records.get(id)?.status ?? 'ok'))) {
+          // Taken here, so the same results are not delivered again as a message.
+          for (const id of ids) records.get(id)!.reported = true
+          finish()
+        }
+      }
+      waiters.add(check)
+      t = setTimeout(finish, ms)
+      signal?.addEventListener('abort', finish, { once: true })
+      check()
+    })
+  }
 
   pi.registerTool({
     name: TOOL_NAME,
@@ -710,86 +1163,139 @@ export function install(pi: any, deps: Deps): { killAll(): void } {
     description: DESCRIPTION,
     parameters: SCHEMA,
     async execute(_id: string, params: Params, signal: AbortSignal | undefined, onUpdate: ((r: any) => void) | undefined, ctx: any) {
+      attach(ctx ?? ctxRef)
       const baseCwd: string = ctx?.cwd || process.cwd()
       const roles = discoverAgents(deps.agentDirs(baseCwd))
-      const bad = validateParams(params, roles)
+      const bad = validateParams(params, roles, (id) => records.get(id))
       if (bad) throw new Error(bad)
+      const action = params.action ?? 'start'
+      const now = deps.now()
 
+      if (action === 'status') {
+        const all = [...records.values()].sort((a, b) => b.createdAt - a.createdAt)
+        const shown = params.ids?.length ? params.ids.map((id) => records.get(id)!) : []
+        for (const r of shown) if (!ACTIVE.includes(r.status)) r.reported = true
+        if (shown.length) save()
+        const list = all.length ? all.slice(0, 30).map((r) => statusLine(r, now)).join('\n') + (all.length > 30 ? `\n… and ${all.length - 30} older` : '') : 'No subagents in this conversation yet.'
+        const text = `Subagents (${active().length} running or queued, newest first):\n${list}${shown.length ? `\n\n${resultText(shown, now)}` : ''}`
+        return textResult(text, { subagents: all })
+      }
+
+      if (action === 'cancel') {
+        const ids = params.ids!
+        await stopRuns(ids, 'cancel')
+        const recs = ids.map((id) => records.get(id)!)
+        for (const r of recs) if (!ACTIVE.includes(r.status)) r.reported = true
+        save()
+        return textResult(resultText(recs, deps.now()), { subagents: recs })
+      }
+
+      if (action === 'wait') {
+        const ids = params.ids?.length ? params.ids : active().map((r) => r.id)
+        const ms = Math.min(WAIT_MAX_S, params.timeout_s ?? WAIT_DEFAULT_S) * 1000
+        const beat = setInterval(() => {
+          touchBusy()
+          const left = ids.filter((id) => ACTIVE.includes(records.get(id)!.status))
+          onUpdate?.(textResult(`waiting for ${left.length} of ${ids.length} subagents`))
+        }, deps.heartbeatMs)
+        try {
+          await waitFor(ids, ms, signal)
+        } finally {
+          clearInterval(beat)
+        }
+        const recs = ids.map((id) => records.get(id)!)
+        const left = recs.filter((r) => ACTIVE.includes(r.status))
+        for (const r of recs) if (!ACTIVE.includes(r.status)) r.reported = true
+        save()
+        const head = ids.length === 0 ? 'No subagent is running.' : left.length ? `Waited ${Math.round(ms / 1000)} s; ${left.length} still running (their results arrive as a message later).` : 'All finished.'
+        return textResult(`${head}${recs.length ? `\n\n${resultText(recs, deps.now())}` : ''}`, { subagents: recs })
+      }
+
+      // start
       const defaults = {
         model: ctx?.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined,
         thinking: (typeof pi.getThinkingLevel === 'function' ? pi.getThinkingLevel() : undefined) ?? ctx?.thinkingLevel,
       }
-      const results: ChildResult[] = params.tasks.map((t, index) => ({
-        index,
-        role: t.role,
-        task: t.task.slice(0, 200),
-        status: 'ok',
-        exitCode: null,
-        output: '',
-        truncated: false,
-        stderr: '',
-        usage: emptyUsage(),
-        tools: [],
-        cwd: baseCwd,
-        notes: [],
-        durationMs: 0,
-      }))
-      const running = new Set<number>()
-      const done = new Set<number>()
-      const snapshot = () => {
-        const total = results.reduce((u, r) => addUsage(u, r.usage), emptyUsage())
-        return {
-          content: [{ type: 'text', text: `subagents: ${done.size}/${results.length} done, ${running.size} running` }],
-          details: { results: results.map((r) => ({ ...r })), usage: total, running: [...running], done: [...done] },
+      const batch = deps.randomId()
+      const entries: { rec: SubRecord; prompt: string; resume: boolean }[] = []
+      params.tasks!.forEach((t, i) => {
+        if (t.resume) {
+          const rec = records.get(t.resume)!
+          Object.assign(rec, {
+            batch,
+            task: t.task.slice(0, 200),
+            model: t.model ?? rec.model,
+            thinking: t.thinking ?? rec.thinking,
+            status: 'queued',
+            reported: false,
+            ownerPid: deps.pid,
+            notes: [],
+          })
+          entries.push({ rec, prompt: t.task, resume: true })
+          return
         }
-      }
-      const alive = () => touchBusy()
-      const changed = () => {
-        alive()
-        onUpdate?.(snapshot())
-      }
-      const heartbeat = setInterval(() => {
-        alive()
-        onUpdate?.(snapshot())
-      }, deps.heartbeatMs)
-      heartbeat.unref?.()
-      const run: RunCtx = {
-        deps,
-        signal,
-        timeoutMs: timeoutOf(deps.env),
-        defaults,
-        roles,
-        baseCwd,
-        alive,
-        changed,
-        track: (k) => {
-          killers.add(k)
-          return () => killers.delete(k)
-        },
-      }
-      const limit = Math.min(MAX_CONCURRENCY, params.max_concurrency ?? MAX_CONCURRENCY)
-      alive()
-      try {
-        await mapLimit(params.tasks, limit, async (t, i) => {
-          running.add(i)
-          changed()
-          try {
-            await runChild(run, i, t, results[i])
-          } catch (err) {
-            Object.assign(results[i], { status: 'error', exitCode: 1, output: `subagent failed: ${err instanceof Error ? err.message : String(err)}` })
-          } finally {
-            running.delete(i)
-            done.add(i)
-            changed()
-          }
-        })
-      } finally {
-        clearInterval(heartbeat)
-        alive()
-      }
-      const total = results.reduce((u, r) => addUsage(u, r.usage), emptyUsage())
-      return { content: [{ type: 'text', text: resultText(results) }], details: { results, usage: total } }
+        const role = t.role ? roles.get(t.role) : undefined
+        const { tools, notes } = resolveTools(t, role)
+        const rec: SubRecord = {
+          id: `${batch}-${i + 1}`,
+          batch,
+          task: t.task.slice(0, 200),
+          role: t.role,
+          model: t.model ?? role?.model ?? defaults.model,
+          thinking: t.thinking ?? (t.model || role?.model ? undefined : defaults.thinking),
+          context: t.context,
+          write: t.write,
+          tools,
+          cwd: resolve(baseCwd, t.cwd ?? '.'),
+          status: 'queued',
+          runs: 0,
+          createdAt: now,
+          exitCode: null,
+          output: '',
+          truncated: false,
+          stderr: '',
+          usage: emptyUsage(),
+          notes,
+          reported: false,
+          ownerPid: deps.pid,
+        }
+        records.set(rec.id, rec)
+        entries.push({ rec, prompt: t.task, resume: false })
+      })
+      save()
+      launch(entries, Math.min(MAX_CONCURRENCY, params.max_concurrency ?? MAX_CONCURRENCY), roles)
+      const lines = entries.map(({ rec, resume }) => `- ${rec.id}${rec.role ? ` (${rec.role})` : ''}${resume ? ` resumed (run ${rec.runs + 1})` : ''}${rec.write ? ', write: own worktree' : ''}: ${firstLine(rec.task, 100)}`)
+      const text = [
+        `Started ${entries.length} subagent${entries.length === 1 ? '' : 's'} in the background:`,
+        ...lines,
+        '',
+        'Each result arrives as a new message ("minbox_subagent: … finished") when it is done. End your turn now unless other work needs you; do not poll or wait. action "status" lists them, "wait" blocks for results, "cancel" stops one.',
+        RESUME_HINT,
+      ].join('\n')
+      return textResult(text, { batch, ids: entries.map((e) => e.rec.id) })
     },
   })
-  return { killAll }
+
+  async function stop(): Promise<void> {
+    if (stopped) return
+    stopped = true
+    if (timer) clearTimeout(timer)
+    timer = null
+    const ids = [...live.keys()]
+    const ended = stopRuns(ids, 'shutdown')
+    // Give the children their grace period to end (and a worktree its commit), but not forever.
+    await Promise.race([ended, new Promise((r) => setTimeout(r, deps.killGraceMs + 1000).unref?.())])
+    save()
+  }
+
+  pi.on?.('session_shutdown', async () => stop())
+
+  return {
+    killAll: killAllChildren,
+    stop,
+    records: () => [...records.values()],
+    idle: async () => {
+      while (live.size) await Promise.all([...live.values()].map((s) => s.done))
+    },
+  }
 }

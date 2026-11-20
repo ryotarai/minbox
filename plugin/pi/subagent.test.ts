@@ -1,37 +1,44 @@
 // Tests of the subagent extension: the pure parts, git worktree handling against a temp repository,
-// and whole tool calls against a fake `pi` executable that prints canned JSON lines.
+// and whole tool calls against a fake `pi` executable that prints canned JSON lines. Nothing here
+// runs the real pi or touches ~/.pi: the fake keeps its "sessions" under the test's temp folder.
 // Run: node --test plugin/pi/subagent.test.ts   (Node 22.18+ strips the types itself)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { busySeq } from './busy.ts'
+import { backgroundCount } from './busy.ts'
 import {
   buildChildArgs,
   createWorktree,
+  deliveryText,
   discoverAgents,
   finishWorktree,
   install,
   loadAgentsFromDir,
+  loadLog,
+  logFile,
   parseAgent,
   parseFrontmatter,
   parseToolList,
   realDeps,
   realGit,
+  reopenWorktree,
   resolveTools,
   scrubEnv,
   timeoutOf,
   truncateOutput,
   validateParams,
   type Deps,
+  type SubRecord,
 } from './subagent.ts'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const tmp = (p: string) => realpathSync(mkdtempSync(join(tmpdir(), p)))
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function repo(): string {
   const dir = tmp('sub-repo-')
@@ -47,29 +54,44 @@ function repo(): string {
 }
 
 // A fake pi: what it does is chosen by words in the task. It logs "start"/"end" lines to $FAKE_LOG.
+// With --session-dir/--session-id it keeps a "session" like Pi does: a <ts>_<id>.jsonl file in that
+// folder, found again only from the same cwd; each run appends its task, and the answer says how
+// many earlier entries the session had (history=N).
 const FAKE = `#!/usr/bin/env node
 const fs = require('fs')
+const path = require('path')
 const args = process.argv.slice(2)
 const task = args[args.length - 1]
+const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined }
 const log = (s) => process.env.FAKE_LOG && fs.appendFileSync(process.env.FAKE_LOG, s + '\\n')
 const emit = (text, extra = {}) => console.log(JSON.stringify({ type: 'message_end', message: { role: 'assistant', content: [{ type: 'text', text }], model: 'fake/m', stopReason: 'stop', usage: { input: 10, output: 5, cacheRead: 1, cacheWrite: 2, cost: { total: 0.01 } }, ...extra } }))
+let history = 0
+const dir = opt('--session-dir'), id = opt('--session-id')
+if (dir && id) {
+  let file = fs.readdirSync(dir).map((n) => path.join(dir, n)).find((f) => f.endsWith('_' + id + '.jsonl') && JSON.parse(fs.readFileSync(f, 'utf8').split('\\n')[0]).cwd === process.cwd())
+  if (!file) { file = path.join(dir, Date.now() + '_' + id + '.jsonl'); fs.writeFileSync(file, JSON.stringify({ type: 'session', id, cwd: process.cwd() }) + '\\n') }
+  history = fs.readFileSync(file, 'utf8').trim().split('\\n').length - 1
+  fs.appendFileSync(file, JSON.stringify({ task }) + '\\n')
+}
 log('start ' + task)
 const finish = (code) => { log('end ' + task); process.stdout.write('', () => process.exit(code)) }
 if (task.includes('HANG')) { process.on('SIGTERM', () => { if (!task.includes('STUBBORN')) finish(143) }); emit('thinking'); setInterval(() => {}, 1000) }
-else if (task.includes('SLOW')) setTimeout(() => { emit('slow done'); finish(0) }, 150)
+else if (task.includes('SLOW')) setTimeout(() => { emit('slow done: ' + task); finish(0) }, 150)
 else {
-  if (task.includes('WRITE')) fs.writeFileSync('written.txt', 'hello\\n')
+  if (task.includes('WRITE')) fs.writeFileSync('written.txt', task + '\\n')
   if (task.includes('ENVKEYS')) emit(Object.keys(process.env).filter((k) => /^(MINBOX_|PI_SESSION_)/.test(k)).join(',') || 'none')
   else if (task.includes('ARGS')) emit(JSON.stringify(args) + ' cwd=' + process.cwd())
   else if (task.includes('BIG')) emit('x'.repeat(100000))
   else if (task.includes('FAIL')) { emit('', { stopReason: 'error', errorMessage: 'model said no' }); finish(1) }
-  else emit('done: ' + task)
+  else emit('done: ' + task + ' history=' + history + ' cwd=' + process.cwd())
   finish(0)
 }
 `
 
-function setup(opts: { env?: Record<string, string>; timeoutMs?: number; killGraceMs?: number; heartbeatMs?: number } = {}) {
-  const root = tmp('sub-root-')
+type Setup = ReturnType<typeof setup>
+
+function setup(opts: { env?: Record<string, string>; killGraceMs?: number; heartbeatMs?: number; root?: string; pid?: number; pidAlive?: (pid: number) => boolean; conversation?: string } = {}) {
+  const root = opts.root ?? tmp('sub-root-')
   const fake = join(root, 'fake-pi.js')
   writeFileSync(fake, FAKE)
   chmodSync(fake, 0o755)
@@ -79,17 +101,57 @@ function setup(opts: { env?: Record<string, string>; timeoutMs?: number; killGra
     env: { PATH: process.env.PATH, HOME: process.env.HOME, FAKE_LOG: log, ...(opts.env ?? {}) },
     piInvocation: (args) => ({ command: process.execPath, args: [fake, ...args] }),
     worktreeRoot: join(root, 'wt'),
+    stateRoot: join(root, 'state'),
     agentDirs: () => ({ builtin: join(here, 'agents'), user: join(root, 'no-user-agents'), project: null }),
     killGraceMs: opts.killGraceMs ?? 200,
     heartbeatMs: opts.heartbeatMs ?? 60_000,
+    quietMs: 30,
+    retryMs: 20,
+    pid: opts.pid ?? process.pid,
+    pidAlive: opts.pidAlive ?? (() => false),
   }
   const tools = new Map<string, any>()
   const handlers = new Map<string, Function>()
-  const pi = { registerTool: (t: any) => tools.set(t.name, t), on: (e: string, h: Function) => handlers.set(e, h) }
+  const sent: { text: string; opts: any }[] = []
+  const state = { idle: true }
+  const ctx = (cwd: string) => ({ cwd, model: { provider: 'fake', id: 'm' }, isIdle: () => state.idle, sessionManager: { getSessionId: () => opts.conversation ?? 'conv-1' } })
+  const pi = {
+    registerTool: (t: any) => tools.set(t.name, t),
+    on: (e: string, h: Function) => handlers.set(e, h),
+    sendUserMessage: (text: string, o: any) => sent.push({ text, opts: o }),
+  }
   const ext = install(pi, deps)
-  const call = (params: any, o: { signal?: AbortSignal; cwd?: string; onUpdate?: (r: any) => void } = {}) =>
-    tools.get('minbox_subagent').execute('id', params, o.signal, o.onUpdate, { cwd: o.cwd ?? root, model: { provider: 'fake', id: 'm' } })
-  return { root, log, deps, tools, handlers, ext, call }
+  const call = (params: any, o: { signal?: AbortSignal; cwd?: string; onUpdate?: (r: any) => void } = {}) => tools.get('minbox_subagent').execute('id', params, o.signal, o.onUpdate, ctx(o.cwd ?? root))
+  /** Starts tasks and waits until all of them have ended (the background runs). */
+  const run = async (params: any, o: { cwd?: string } = {}) => {
+    const r = await call(params, o)
+    await ext.idle()
+    return { started: r, recs: (r.details.ids as string[]).map((id) => ext.records().find((x) => x.id === id)!) }
+  }
+  /** Waits until n messages were delivered to the main agent. */
+  const delivered = async (n: number, ms = 5000) => {
+    const t0 = Date.now()
+    while (sent.length < n) {
+      if (Date.now() - t0 > ms) throw new Error(`only ${sent.length} of ${n} deliveries after ${ms} ms`)
+      await sleep(10)
+    }
+    return sent
+  }
+  return { root, log, deps, tools, handlers, ext, call, run, sent, state, delivered, ctx }
+}
+
+/** A test with a setup that is always stopped (children killed, timers cleared), also when an assert fails. */
+function withSetup(name: string, fn: (t: Setup, made: Setup[]) => Promise<void>, opts: Parameters<typeof setup>[0] = {}) {
+  test(name, async () => {
+    const made: Setup[] = []
+    const t = setup(opts)
+    made.push(t)
+    try {
+      await fn(t, made)
+    } finally {
+      for (const m of made) await m.ext.stop()
+    }
+  })
 }
 
 // ---- pure parts ----
@@ -146,6 +208,9 @@ test('child argv: json, no session, no extensions, offline, tool list, task last
   const b = buildChildArgs({ tools: ['read'], context: true, task: 't' })
   assert.equal(b.includes('-nc'), false)
   assert.equal(b.includes('--model'), false)
+  // With a session: kept in its own folder under its id, and a resume says it is a follow-up.
+  const c = buildChildArgs({ tools: ['read'], task: 'more', session: { dir: '/s', id: 'abc-1' }, resume: true })
+  assert.deepEqual(c, ['--mode', 'json', '-p', '--session-dir', '/s', '--session-id', 'abc-1', '-ne', '--offline', '-nc', '--tools', 'read', 'Follow-up task: more'])
 })
 
 test('the child environment has no MINBOX_* and no PI_SESSION_*', () => {
@@ -162,9 +227,9 @@ test('truncation cuts on a character boundary and says what was omitted', () => 
 })
 
 test('timeout from the environment; parameter validation', () => {
-  assert.equal(timeoutOf({}), 600_000)
+  assert.equal(timeoutOf({}), 1_800_000)
   assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: '1500' }), 1500)
-  assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: 'junk' }), 600_000)
+  assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: 'junk' }), 1_800_000)
   const roles = new Map([['scout', {} as any]])
   assert.match(validateParams({}, roles)!, /tasks is required/)
   assert.match(validateParams({ tasks: Array(9).fill({ task: 'x' }) }, roles)!, /At most 8/)
@@ -173,6 +238,20 @@ test('timeout from the environment; parameter validation', () => {
   assert.match(validateParams({ tasks: [{ task: 'x', thinking: 'wild' }] }, roles)!, /thinking/)
   assert.match(validateParams({ tasks: [{ task: 'x', write: 'yes' }] }, roles)!, /boolean/)
   assert.equal(validateParams({ tasks: [{ task: 'x', role: 'scout', write: true }], max_concurrency: 2 }, roles), null)
+  // actions and resume
+  const done = { id: 'd-1', status: 'ok' } as SubRecord
+  const running = { id: 'r-1', status: 'running' } as SubRecord
+  const known = (id: string) => [done, running].find((r) => r.id === id)
+  assert.match(validateParams({ action: 'fly' }, roles)!, /action must be one of/)
+  assert.equal(validateParams({ action: 'status' }, roles), null)
+  assert.equal(validateParams({ action: 'wait', ids: ['d-1'], timeout_s: 5 }, roles, known), null)
+  assert.match(validateParams({ action: 'wait', ids: ['zz'] }, roles, known)!, /no subagent zz/)
+  assert.match(validateParams({ action: 'wait', timeout_s: -1 }, roles)!, /timeout_s/)
+  assert.match(validateParams({ action: 'cancel', ids: [] }, roles)!, /cancel needs ids/)
+  assert.equal(validateParams({ tasks: [{ resume: 'd-1', task: 'more', model: 'p/m' }] }, roles, known), null)
+  assert.match(validateParams({ tasks: [{ resume: 'r-1', task: 'more' }] }, roles, known)!, /still running/)
+  assert.match(validateParams({ tasks: [{ resume: 'd-1', task: 'more', write: true }] }, roles, known)!, /write cannot be set with resume/)
+  assert.match(validateParams({ tasks: [{ resume: 'd-1', task: 'a' }, { resume: 'd-1', task: 'b' }] }, roles, known)!, /twice/)
 })
 
 // ---- worktrees ----
@@ -224,12 +303,18 @@ test('worktree: created on a new branch at HEAD, committed when changed, removed
 
 // ---- whole tool calls ----
 
-test('a read-only task: child argv, scrubbed environment, usage, role prompt', async () => {
-  const t = setup({ env: { MINBOX_TOKEN: 'secret', MINBOX_SERVER_FILE: '/x', PI_SESSION_ID: 'p' } })
-  const env = await t.call({ tasks: [{ task: 'ENVKEYS' }] })
-  assert.match(env.content[0].text, /^ok\nnone/)
-  const r = await t.call({ tasks: [{ task: 'ARGS', role: 'scout', thinking: 'low' }] })
-  const text: string = r.content[0].text
+withSetup('a read-only task: child argv (own session dir and id), scrubbed environment, usage, role prompt', async (t) => {
+  const t2 = setup({ env: { MINBOX_TOKEN: 'secret', MINBOX_SERVER_FILE: '/x', PI_SESSION_ID: 'p' } })
+  try {
+    const env = await t2.run({ tasks: [{ task: 'ENVKEYS' }] })
+    assert.equal(env.recs[0].output, 'none')
+  } finally {
+    await t2.ext.stop()
+  }
+  const { recs } = await t.run({ tasks: [{ task: 'ARGS', role: 'scout', thinking: 'low' }] })
+  const r = recs[0]
+  const text = r.output
+  assert.equal(r.status, 'ok')
   assert.match(text, /"--tools","read,grep,find,ls"/)
   assert.match(text, /"-ne"/)
   assert.match(text, /"-nc"/)
@@ -237,64 +322,192 @@ test('a read-only task: child argv, scrubbed environment, usage, role prompt', a
   assert.match(text, /"--model","fake\/m"/)
   assert.match(text, /"--thinking","low"/)
   assert.match(text, /"--append-system-prompt","[^"]*prompt-scout\.md"/)
-  assert.deepEqual(r.details.usage, { input: 10, output: 5, cacheRead: 1, cacheWrite: 2, cost: 0.01, turns: 1 })
-  assert.equal(r.details.results[0].status, 'ok')
-  assert.equal(r.details.results[0].worktree, undefined)
+  assert.ok(text.includes(`"--session-dir","${join(t.root, 'state', 'sessions')}","--session-id","${r.id}"`), text)
+  assert.doesNotMatch(text, /--no-session/)
+  assert.deepEqual(r.usage, { input: 10, output: 5, cacheRead: 1, cacheWrite: 2, cost: 0.01, turns: 1 })
+  assert.equal(r.worktree, undefined)
+  // The child's session is in minbox's state folder, not in a ~/.pi session list.
+  assert.ok(readdirSync(join(t.root, 'state', 'sessions')).some((n) => n.endsWith(`_${r.id}.jsonl`)))
 })
 
-test('write: true works in a worktree on a new branch and keeps it with branch, path and diffstat; the checkout is untouched', async () => {
-  const t = setup()
+withSetup('start returns at once with ids while the children run on; each result is delivered as a new turn', async (t) => {
+  const t0 = Date.now()
+  const res = await t.call({ tasks: [{ task: 'HANG' }, { task: 'quick one' }] })
+  assert.ok(Date.now() - t0 < 1000, 'the call does not wait for the children')
+  const ids: string[] = res.details.ids
+  assert.equal(ids.length, 2)
+  assert.match(res.content[0].text, /Started 2 subagents in the background/)
+  for (const id of ids) assert.ok(res.content[0].text.includes(id))
+  assert.match(res.content[0].text, /resume/)
+  // The quick one is delivered by itself while the other still runs.
+  await t.delivered(1)
+  assert.match(t.sent[0].text, new RegExp(`^minbox_subagent: subagent ${ids[1]} finished`))
+  assert.match(t.sent[0].text, /done: Task: quick one/)
+  assert.match(t.sent[0].text, new RegExp(`Still running: ${ids[0]}`))
+  assert.deepEqual(t.sent[0].opts, { deliverAs: 'followUp' })
+  assert.equal(backgroundCount(), 1)
+  // status lists both; cancel stops the hanging one and returns its result (no second delivery).
+  const st = await t.call({ action: 'status' })
+  assert.match(st.content[0].text, new RegExp(`${ids[0]}: running`))
+  assert.match(st.content[0].text, new RegExp(`${ids[1]}: ok`))
+  const c = await t.call({ action: 'cancel', ids: [ids[0]] })
+  assert.match(c.content[0].text, /: cancelled/)
+  assert.equal(backgroundCount(), 0)
+  await sleep(150)
+  assert.equal(t.sent.length, 1)
+})
+
+withSetup('results wait while Pi is in a turn and come together once it is idle', async (t) => {
+  t.state.idle = false
+  await t.handlers.get('agent_start')!()
+  const { recs } = await t.run({ tasks: [{ task: 'one' }, { task: 'two' }] })
+  await sleep(200)
+  assert.equal(t.sent.length, 0, 'nothing is delivered into a running turn')
+  t.state.idle = true
+  await t.handlers.get('agent_settled')!()
+  await t.delivered(1)
+  await sleep(100)
+  assert.equal(t.sent.length, 1, 'one message for both')
+  assert.match(t.sent[0].text, /^minbox_subagent: 2 subagents finished/)
+  for (const r of recs) assert.ok(t.sent[0].text.includes(`## ${r.id}`))
+  assert.ok(t.ext.records().every((r) => r.reported))
+  // The person typing holds a delivery back too.
+  await t.handlers.get('input')!({ source: 'interactive' })
+  await t.run({ tasks: [{ task: 'three' }] })
+  await t.delivered(2)
+})
+
+withSetup('wait returns the results itself (they are not delivered again); status with ids shows a result', async (t) => {
+  t.state.idle = false // the main agent is in its turn, inside the wait
+  const res = await t.call({ tasks: [{ task: 'SLOW a' }, { task: 'SLOW b' }] })
+  const w = await t.call({ action: 'wait', timeout_s: 10 })
+  t.state.idle = true
+  assert.match(w.content[0].text, /All finished/)
+  assert.match(w.content[0].text, /slow done: Task: SLOW a/)
+  assert.match(w.content[0].text, /slow done: Task: SLOW b/)
+  await sleep(150)
+  assert.equal(t.sent.length, 0)
+  const s = await t.call({ action: 'status', ids: [res.details.ids[0]] })
+  assert.match(s.content[0].text, /slow done: Task: SLOW a/)
+  // A wait that runs out says what is still running.
+  const h = await t.call({ tasks: [{ task: 'HANG' }] })
+  const w2 = await t.call({ action: 'wait', ids: h.details.ids, timeout_s: 0.2 })
+  assert.match(w2.content[0].text, /1 still running/)
+  await assert.rejects(t.call({ action: 'wait', ids: ['nope'] }), /no subagent nope/)
+})
+
+withSetup('resume runs the same session again in the same folder with the follow-up', async (t) => {
+  const sub = join(t.root, 'work')
+  mkdirSync(sub)
+  const first = await t.run({ tasks: [{ task: 'look around', role: 'scout', cwd: 'work' }] })
+  const id = first.recs[0].id
+  assert.match(first.recs[0].output, /history=0/)
+  // Resuming a running one, twice, or with a fixed key is refused.
+  await assert.rejects(t.call({ tasks: [{ resume: id, task: 'x', cwd: '.' }] }), /cwd cannot be set with resume/)
+  await assert.rejects(t.call({ tasks: [{ resume: 'ghost', task: 'x' }] }), /no subagent ghost/)
+  const again = await t.run({ tasks: [{ resume: id, task: 'and now this' }] })
+  assert.equal(again.recs[0].id, id)
+  const r = again.recs[0]
+  assert.equal(r.status, 'ok')
+  assert.equal(r.runs, 2)
+  assert.equal(r.role, 'scout')
+  assert.match(r.output, /done: Follow-up task: and now this history=1/)
+  assert.ok(r.output.endsWith(`cwd=${sub}`), r.output)
+  assert.equal(readdirSync(join(t.root, 'state', 'sessions')).filter((n) => n.endsWith(`_${id}.jsonl`)).length, 1)
+  const h = await t.call({ tasks: [{ task: 'HANG' }] })
+  await assert.rejects(t.call({ tasks: [{ resume: h.details.ids[0], task: 'x' }] }), /still running/)
+})
+
+withSetup('write: true works in a worktree on a new branch and keeps it with branch, path and diffstat; the checkout is untouched', async (t) => {
   const r = repo()
-  const res = await t.call({ tasks: [{ task: 'WRITE a file', write: true, role: 'worker' }] }, { cwd: r })
-  const w = res.details.results[0].worktree
-  assert.equal(res.details.results[0].status, 'ok')
+  const { recs } = await t.run({ tasks: [{ task: 'WRITE a file', write: true, role: 'worker' }] }, { cwd: r })
+  const rec = recs[0]
+  const w = rec.worktree!
+  assert.equal(rec.status, 'ok')
   assert.equal(w.removed, false)
-  assert.match(w.branch, /^minbox-sub\//)
-  assert.match(w.diffstat, /written\.txt/)
-  assert.match(res.content[0].text, new RegExp(`branch: ${w.branch}`))
-  assert.match(res.content[0].text, /git merge/)
+  assert.equal(w.branch, `minbox-sub/${rec.id}`)
+  assert.match(w.diffstat!, /written\.txt/)
+  await t.delivered(1)
+  assert.match(t.sent[0].text, new RegExp(`branch: ${w.branch}`))
+  assert.match(t.sent[0].text, /git merge/)
   assert.ok(w.path.startsWith(t.deps.worktreeRoot))
-  assert.equal(sh(r, 'show', `${w.branch}:written.txt`), 'hello\n')
+  assert.equal(sh(r, 'show', `${w.branch}:written.txt`), 'Task: WRITE a file\n')
   assert.equal(existsSync(join(r, 'written.txt')), false)
   assert.equal(sh(r, 'status', '--porcelain'), '')
   assert.equal(sh(r, 'branch', '--show-current').trim(), 'main')
-  assert.match(res.details.results[0].tools.join(','), /edit,write,bash/)
+  assert.match(rec.tools.join(','), /edit,write,bash/)
 })
 
-test('write: true with no change removes the worktree and branch; outside a repository it is refused', async () => {
-  const t = setup()
+withSetup('a resumed write subagent works in the same worktree and branch and commits again; a removed worktree is recreated', async (t) => {
   const r = repo()
-  const res = await t.call({ tasks: [{ task: 'just look', write: true }] }, { cwd: r })
-  assert.equal(res.details.results[0].worktree.removed, true)
-  assert.equal(existsSync(res.details.results[0].worktree.path), false)
+  const first = (await t.run({ tasks: [{ task: 'WRITE one', write: true, cwd: 'sub' }] }, { cwd: r })).recs[0]
+  const w1 = first.worktree!
+  const c1 = w1.commit!
+  const again = (await t.run({ tasks: [{ resume: first.id, task: 'WRITE two' }] }, { cwd: r })).recs[0]
+  const w2 = again.worktree!
+  assert.equal(again.status, 'ok')
+  assert.equal(w2.path, w1.path)
+  assert.equal(w2.branch, w1.branch)
+  assert.notEqual(w2.commit, c1)
+  assert.equal(sh(r, 'rev-parse', `${w2.commit}~1`).trim(), c1, 'the second commit is on top of the first')
+  assert.equal(sh(r, 'show', `${w2.branch}:sub/written.txt`), 'Follow-up task: WRITE two\n')
+  assert.match(again.output, /history=1/)
+  assert.ok(again.output.endsWith(`cwd=${join(w1.path, 'sub')}`))
+
+  // The main agent merges and removes worktree and branch; a resume brings them back at the same path.
+  sh(r, 'merge', '-q', w2.branch)
+  sh(r, 'worktree', 'remove', '--force', w2.path)
+  sh(r, 'branch', '-D', w2.branch)
+  const third = (await t.run({ tasks: [{ resume: first.id, task: 'WRITE three' }] }, { cwd: r })).recs[0]
+  assert.equal(third.status, 'ok', third.output)
+  assert.equal(third.worktree!.path, w1.path)
+  assert.equal(third.worktree!.base, w2.commit, 'the recreated branch starts from its last commit')
+  assert.match(third.worktree!.diffstat!, /written\.txt/)
+  assert.match(third.output, /history=2/)
+
+  // A write subagent that changed nothing leaves no worktree; its resume recreates one.
+  const empty = (await t.run({ tasks: [{ task: 'just look', write: true }] }, { cwd: r })).recs[0]
+  assert.equal(empty.worktree!.removed, true)
+  assert.equal(existsSync(empty.worktree!.path), false)
+  const filled = (await t.run({ tasks: [{ resume: empty.id, task: 'WRITE now' }] }, { cwd: r })).recs[0]
+  assert.equal(filled.status, 'ok', filled.output)
+  assert.equal(filled.worktree!.removed, false)
+  assert.equal(filled.worktree!.path, empty.worktree!.path)
+  assert.match(filled.output, /history=1/)
+})
+
+withSetup('write: true with no change removes the worktree and branch; outside a repository it is refused', async (t) => {
+  const r = repo()
+  const { recs } = await t.run({ tasks: [{ task: 'just look', write: true }] }, { cwd: r })
+  assert.equal(recs[0].worktree!.removed, true)
+  assert.equal(existsSync(recs[0].worktree!.path), false)
   assert.equal(sh(r, 'branch', '--list', 'minbox-sub/*').trim(), '')
-  assert.match(res.content[0].text, /no changes/)
+  await t.delivered(1)
+  assert.match(t.sent[0].text, /no changes/)
 
-  const nogit = await t.call({ tasks: [{ task: 'WRITE x', write: true }] }, { cwd: tmp('sub-nogit-') })
-  assert.equal(nogit.details.results[0].status, 'error')
-  assert.match(nogit.content[0].text, /needs a git repository/)
+  const nogit = await t.run({ tasks: [{ task: 'WRITE x', write: true }] }, { cwd: tmp('sub-nogit-') })
+  assert.equal(nogit.recs[0].status, 'error')
+  assert.match(nogit.recs[0].output, /needs a git repository/)
   // The read-only sibling in the same call still runs.
-  const mixed = await t.call({ tasks: [{ task: 'WRITE x', write: true }, { task: 'plain' }] }, { cwd: tmp('sub-nogit-') })
-  assert.deepEqual(mixed.details.results.map((x: any) => x.status), ['error', 'ok'])
+  const mixed = await t.run({ tasks: [{ task: 'WRITE x', write: true }, { task: 'plain' }] }, { cwd: tmp('sub-nogit-') })
+  assert.deepEqual(mixed.recs.map((x) => x.status), ['error', 'ok'])
 })
 
-test('without write: true even a task asking for bash gets none, so nothing is written', async () => {
-  const t = setup()
-  const res = await t.call({ tasks: [{ task: 'ARGS', tools: ['bash', 'write', 'read'] }] })
-  assert.match(res.content[0].text, /"--tools","read"/)
-  assert.match(res.content[0].text, /read-only/)
+withSetup('without write: true even a task asking for bash gets none, so nothing is written', async (t) => {
+  const { recs } = await t.run({ tasks: [{ task: 'ARGS', tools: ['bash', 'write', 'read'] }] })
+  assert.match(recs[0].output, /"--tools","read"/)
+  assert.match(recs[0].notes.join(), /read-only/)
 })
 
-test('a failing child is an error with its message; big output is cut', async () => {
-  const t = setup()
-  const res = await t.call({ tasks: [{ task: 'FAIL' }, { task: 'BIG' }] })
-  assert.deepEqual(res.details.results.map((x: any) => x.status), ['error', 'ok'])
-  assert.match(res.details.results[0].output, /model said no/)
-  assert.equal(res.details.results[1].truncated, true)
-  assert.ok(Buffer.byteLength(res.details.results[1].output) < 41 * 1024)
+withSetup('a failing child is an error with its message; big output is cut', async (t) => {
+  const { recs } = await t.run({ tasks: [{ task: 'FAIL' }, { task: 'BIG' }] })
+  assert.deepEqual(recs.map((x) => x.status), ['error', 'ok'])
+  assert.match(recs[0].output, /model said no/)
+  assert.equal(recs[1].truncated, true)
+  assert.ok(Buffer.byteLength(recs[1].output) < 41 * 1024)
 })
 
-test('parallel: 8 tasks run at most 4 at a time; max_concurrency lowers it', async () => {
+withSetup('parallel: 8 tasks run at most 4 at a time; max_concurrency lowers it', async (t, made) => {
   const overlap = (log: string) => {
     let cur = 0
     let max = 0
@@ -304,61 +517,95 @@ test('parallel: 8 tasks run at most 4 at a time; max_concurrency lowers it', asy
     }
     return max
   }
-  const t = setup()
-  const res = await t.call({ tasks: Array.from({ length: 8 }, (_, i) => ({ task: `SLOW ${i}` })) })
-  assert.equal(res.details.results.filter((x: any) => x.status === 'ok').length, 8)
+  const { recs } = await t.run({ tasks: Array.from({ length: 8 }, (_, i) => ({ task: `SLOW ${i}` })) })
+  assert.equal(recs.filter((x) => x.status === 'ok').length, 8)
   assert.equal(overlap(t.log), 4)
-  assert.match(res.content[0].text, /8\/8 tasks ok/)
   const t2 = setup()
-  await t2.call({ tasks: Array.from({ length: 4 }, (_, i) => ({ task: `SLOW ${i}` })), max_concurrency: 2 })
+  made.push(t2)
+  await t2.run({ tasks: Array.from({ length: 4 }, (_, i) => ({ task: `SLOW ${i}` })), max_concurrency: 2 })
   assert.equal(overlap(t2.log), 2)
   await assert.rejects(t.call({ tasks: Array(9).fill({ task: 'x' }) }), /At most 8/)
 })
 
-test('abort stops the children (SIGTERM, then SIGKILL) and an empty worktree goes away', async () => {
-  const t = setup({ killGraceMs: 150 })
+withSetup('cancel stops the children (SIGTERM, then SIGKILL) and an empty worktree goes away', async (t) => {
   const r = repo()
-  const ac = new AbortController()
-  setTimeout(() => ac.abort(), 300)
+  const res = await t.call({ tasks: [{ task: 'HANG', write: true }, { task: 'HANG STUBBORN' }] }, { cwd: r })
+  await sleep(300)
   const t0 = Date.now()
-  const res = await t.call({ tasks: [{ task: 'HANG', write: true }, { task: 'HANG STUBBORN' }] }, { signal: ac.signal, cwd: r })
+  const c = await t.call({ action: 'cancel', ids: res.details.ids })
   assert.ok(Date.now() - t0 < 5000)
-  assert.deepEqual(res.details.results.map((x: any) => x.status), ['aborted', 'aborted'])
-  assert.equal(res.details.results[0].worktree.removed, true)
+  assert.deepEqual(c.details.subagents.map((x: SubRecord) => x.status), ['cancelled', 'cancelled'])
+  assert.equal(c.details.subagents[0].worktree.removed, true)
   assert.equal(sh(r, 'branch', '--list', 'minbox-sub/*').trim(), '')
 })
 
-test('a child over MINBOX_SUBAGENT_TIMEOUT_MS is stopped and reported as timeout', async () => {
-  const t = setup({ env: { MINBOX_SUBAGENT_TIMEOUT_MS: '300' }, killGraceMs: 100 })
-  const res = await t.call({ tasks: [{ task: 'HANG' }, { task: 'quick' }] })
-  assert.deepEqual(res.details.results.map((x: any) => x.status), ['timeout', 'ok'])
-  assert.match(res.details.results[0].output, /timed out after/)
-})
+withSetup('a child over MINBOX_SUBAGENT_TIMEOUT_MS is stopped and reported as timeout', async (t) => {
+  const { recs } = await t.run({ tasks: [{ task: 'HANG' }, { task: 'quick' }] })
+  assert.deepEqual(recs.map((x) => x.status), ['timeout', 'ok'])
+  assert.match(recs[0].output, /timed out after/)
+}, { env: { MINBOX_SUBAGENT_TIMEOUT_MS: '300' }, killGraceMs: 100 })
 
-test('killAll (Pi shutting down) kills running children', async () => {
-  const t = setup({ killGraceMs: 100 })
-  const p = t.call({ tasks: [{ task: 'HANG STUBBORN' }] })
-  await new Promise((r) => setTimeout(r, 300))
+withSetup('Pi shutting down stops the children; the next Pi of the conversation reports them, and one left running by a dead Pi as lost', async (t, made) => {
+  const res = await t.call({ tasks: [{ task: 'HANG STUBBORN' }] })
+  const id = res.details.ids[0]
+  await sleep(300)
   await t.handlers.get('session_shutdown')!()
-  const res = await p
-  assert.equal(res.details.results[0].status, 'error')
+  assert.equal(t.ext.records()[0].status, 'aborted')
+  assert.equal(t.sent.length, 0, 'nothing is delivered after shutdown')
+  // A record still "running" from a process that is gone (killed hard).
+  const file = logFile(t.deps.stateRoot, 'conv-1')
+  const log = loadLog(file)
+  log.push({ ...log[0], id: 'ghost-1', status: 'running', reported: false, ownerPid: 999999 })
+  writeFileSync(file, JSON.stringify({ version: 1, subagents: log }))
+
+  const next = setup({ root: t.root })
+  made.push(next)
+  await next.handlers.get('session_start')!({}, next.ctx(t.root))
+  await next.delivered(1)
+  const text = next.sent[0].text
+  assert.match(text, /2 subagents finished/)
+  assert.ok(text.includes(`## ${id}: aborted`))
+  assert.match(text, /## ghost-1: lost/)
+  assert.match(text, /resume it to continue/)
+  // A lost one can be resumed.
+  const again = await next.run({ tasks: [{ resume: 'ghost-1', task: 'carry on' }] })
+  assert.equal(again.recs[0].status, 'ok')
 })
 
-test('a run keeps the busy marker and the partial results coming', async () => {
-  const t = setup({ heartbeatMs: 50 })
-  const seq0 = busySeq()
+withSetup('a record running in another live Pi is left alone', async (t, made) => {
+  const file = logFile(t.deps.stateRoot, 'conv-2')
+  const rec = { id: 'other-1', batch: 'b', task: 't', tools: ['read'], cwd: t.root, status: 'running', runs: 1, createdAt: Date.now(), exitCode: null, output: '', truncated: false, stderr: '', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 }, notes: [], reported: false, ownerPid: 4242 }
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, JSON.stringify({ version: 1, subagents: [rec] }))
+  const s = setup({ root: t.root, conversation: 'conv-2', pidAlive: (p) => p === 4242 })
+  made.push(s)
+  await s.handlers.get('session_start')!({}, s.ctx(t.root))
+  await sleep(100)
+  assert.equal(s.sent.length, 0)
+  assert.equal(s.ext.records()[0].status, 'running')
+})
+
+withSetup('a wait keeps the busy marker and progress coming', async (t) => {
+  await t.call({ tasks: [{ task: 'SLOW a' }, { task: 'SLOW b' }] })
   const updates: any[] = []
-  await t.call({ tasks: [{ task: 'SLOW a' }, { task: 'SLOW b' }] }, { onUpdate: (u) => updates.push(u) })
-  assert.ok(updates.length >= 3)
-  assert.ok(busySeq() - seq0 >= 5)
-  assert.match(updates[0].content[0].text, /subagents: 0\/2 done/)
-  assert.match(updates.at(-1).content[0].text, /2\/2 done, 0 running/)
+  await t.call({ action: 'wait' }, { onUpdate: (u) => updates.push(u) })
+  assert.ok(updates.length >= 1)
+  assert.match(updates[0].content[0].text, /waiting for \d of 2 subagents/)
+}, { heartbeatMs: 20 })
+
+withSetup('bad parameters throw a clear error; an unknown role lists the available ones', async (t) => {
+  await assert.rejects(t.call({ tasks: [{ task: 'x', role: 'ghost' }] }), /Available: .*scout/)
+  await assert.rejects(t.call({ action: 'cancel' }), /cancel needs ids/)
+  await assert.rejects(t.call({ action: 'status', tasks: [{ task: 'x' }] }), /tasks belongs to action "start"/)
+  const { recs } = await t.run({ tasks: [{ task: 'x', cwd: '/definitely/not/here' }] })
+  assert.match(recs[0].output, /cwd does not exist/)
 })
 
-test('bad parameters throw a clear error; an unknown role lists the available ones', async () => {
-  const t = setup()
-  await assert.rejects(t.call({ tasks: [{ task: 'x', role: 'ghost' }] }), /Available: .*scout/)
-  await assert.rejects(t.call({ tasks: [{ task: 'x', cwd: '/definitely/not/here' }] }).then((r: any) => {
-    throw new Error(r.details.results[0].output)
-  }), /cwd does not exist/)
+test('the delivery text names each result, what still runs and how to resume', () => {
+  const rec = (id: string, status: any, output: string): SubRecord => ({ id, batch: 'b', task: 'do it', tools: [], cwd: '/', status, runs: 1, createdAt: 0, startedAt: 0, endedAt: 65_000, exitCode: 0, output, truncated: false, stderr: '', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 }, notes: [], reported: false, ownerPid: 1 })
+  const text = deliveryText([rec('a-1', 'ok', 'answer')], [rec('a-2', 'running', '')], 70_000)
+  assert.match(text, /^minbox_subagent: subagent a-1 finished\./)
+  assert.match(text, /## a-1: ok after 1m05s\ntask: do it\nanswer/)
+  assert.match(text, /Still running: a-2 \(do it\)/)
+  assert.match(text, /resume: "<id>"/)
 })

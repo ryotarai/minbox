@@ -114,6 +114,7 @@ Every 15 s (`HEARTBEAT_MS`; Pi and OpenCode: once per loop round, at most every 
 { seq, agent: "claude"|"pi"|"opencode", ext_version, state: "idle"|"working",
   last_poll_at, last_delivery_at,            // the mod's own timestamps, "" before the first
   protocol,                                  // the mod protocol (docs/mod-protocol.md); absent before protocol 1
+  background,                                // Pi: minbox_subagent children still running (0 if none); non-zero is activity for the idle nudge
   info: { busy_ticks, idle_ticks, polling, poll_ticks, inflight, unacked, offline, fail_streak, owner_prefix, tools_version },
   events: [ { at, kind, msg } ... up to 25 ] } // the tail of the mod's own event log
 ```

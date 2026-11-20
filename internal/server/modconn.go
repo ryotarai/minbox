@@ -248,7 +248,11 @@ type heartbeatReq struct {
 	// (GET /api/agent/instructions); InstructionsVersion: the version it last answered with.
 	LiveInstructions    bool   `json:"live_instructions"`
 	InstructionsVersion string `json:"instructions_version"`
-	Events              []struct {
+	// Background: how many of the agent's own background workers still run (Pi's minbox_subagent
+	// children). Non-zero counts as the agent's activity for the idle nudge (idlenudge.go): an idle
+	// main agent waiting on them is not nudged.
+	Background int `json:"background"`
+	Events     []struct {
 		At   string `json:"at"`
 		Kind string `json:"kind"`
 		Msg  string `json:"msg"`
@@ -319,6 +323,9 @@ func (s *Server) agentHeartbeat(w http.ResponseWriter, r *http.Request, sess *st
 		s.hub.publish(Event{Type: "sessions"}) // liveChanged: the stale "prompt" reason may change
 	}
 	s.modQueueCheck(sess.ID)
+	if req.Background > 0 {
+		s.idleActive(sess.ID)
+	}
 	if req.State == store.StatusIdle {
 		s.goalResumeKick(sess.ID) // after a restart: a running goal may go on (resumeIdle)
 	}

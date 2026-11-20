@@ -8,9 +8,9 @@ test('with two agents installed the dialog offers both and starts a Pi session',
   await page.goto(piMinbox.url)
   await createSession(page, piMinbox.dataDir, 'pi-demo', 'pi')
 
-  // The fake pi got the extension, a conversation id, and Pi's instructions (its tool names, no orchestrator).
+  // The fake pi got the extension, a conversation id, and Pi's instructions (its tool names, and the orchestration: Pi has minbox_subagent).
   await expectTerminal(page, /fake-pi session=[0-9a-f-]{36}[\s\S]*extension=minbox\.ts/)
-  await expectTerminal(page, 'hello agent=pi orchestration=no tools=minbox_')
+  await expectTerminal(page, 'hello agent=pi orchestration=yes tools=minbox_')
   await expect(page.getByTestId('agent-tag').first()).toHaveText('Pi')
   // Mod protocol 1: the tool set is the server's, and the session is not flagged as an old mod.
   await expectTerminal(page, 'tool set 12 tools, send=yes')

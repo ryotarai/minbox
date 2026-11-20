@@ -366,7 +366,9 @@ on the Board.
 
 Activity is what the agent does through minbox: every agent API call except the periodic ones
 (heartbeat, the pending poll, instructions, tool set) — turns starting and ending, prompts, minbox tool
-calls (also from its subagents), deliveries — and a (re)start of its process. Terminal output is not
+calls (also from its subagents), deliveries — a (re)start of its process, and a heartbeat whose
+`background` count is not zero (Pi's `minbox_subagent` children run in the background while the main
+agent is idle; their results come back as turns of their own). Terminal output is not
 used: an idle Claude Code repaints its footer while the work it waits on hangs. One nudge per quiet
 stretch: the next only after new activity (the nudged turn is some) and another 30 quiet minutes. A
 turn the person stopped (`turn.complete` `aborted`) holds nudges off until the agent moves again. The

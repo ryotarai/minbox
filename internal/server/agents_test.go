@@ -75,21 +75,28 @@ func TestPiSessionSpawnsPiWithTheExtension(t *testing.T) {
 		t.Fatalf("argv = %q", req.Argv)
 	}
 	p := lastPrompt(req.Argv)
-	// One instruction text, Pi's tool names, no orchestrator (Pi has no subagents).
-	if !strings.Contains(p, "# minbox: subagents") || !strings.Contains(p, "minbox_subagent") || !strings.Contains(p, "write: true") {
+	// One instruction text, Pi's tool names; the orchestration (on by default) in Pi's variant, and
+	// the minbox_subagent reference.
+	if !strings.Contains(p, "# minbox: subagents (minbox_subagent)") || !strings.Contains(p, "write: true") || !strings.Contains(p, "BACKGROUND") || !strings.Contains(p, `resume: "<id>"`) {
 		t.Fatalf("no subagent section in the Pi prompt: %q", p)
 	}
-	if !strings.Contains(p, "Several minbox tasks") || !strings.Contains(p, "its own minbox_subagent task") || !strings.Contains(p, "task_id") {
-		t.Fatalf("no multi-thread guidance in the Pi prompt: %q", p)
+	if !strings.Contains(p, "Several minbox tasks") || !strings.Contains(p, "task_id") {
+		t.Fatalf("no multi-task guidance in the Pi prompt: %q", p)
+	}
+	for _, w := range []string{"# minbox: orchestration", "ALWAYS start one subagent per task with minbox_subagent", "that includes investigation", "never judge a task too small", "end your turn", "minbox_update_task", "minbox_send_message"} {
+		if !strings.Contains(p, w) {
+			t.Fatalf("Pi prompt lacks %q: %q", w, p)
+		}
+	}
+	// Nothing of Claude's orchestration (its Task tool and background-agent wording) reaches Pi.
+	if strings.Contains(p, OrchestratorPrompt) || strings.Contains(p, "mcp__minbox__") || strings.Contains(p, "Integrating finished work (merge into the main branch, run the full checks, build or deploy, push) is also a subagent's job, one") {
+		t.Fatalf("Claude's orchestration text in the Pi prompt: %q", p)
 	}
 	// Claude's text is exactly what it was: no Pi section.
-	if c := buildInstructionsFor(agent.Must(agent.Claude), true, ""); c != AgentSystemPrompt+"\n\n"+OrchestratorPrompt || strings.Contains(c, "subagent.ts") || strings.Contains(c, "Several minbox tasks") {
+	if c := buildInstructionsFor(agent.Must(agent.Claude), true, ""); c != AgentSystemPrompt+"\n\n"+OrchestratorPrompt || strings.Contains(c, "subagent.ts") || strings.Contains(c, "minbox_subagent") || strings.Contains(c, "Several minbox tasks") {
 		t.Fatal("Claude's instructions changed")
 	}
-	if !strings.Contains(p, "minbox_send_message") || strings.Contains(p, "mcp__minbox__") || strings.Contains(p, "# minbox: orchestration") {
-		t.Fatalf("prompt = %q", p)
-	}
-	if want := buildInstructionsFor(agent.Must(agent.Pi), false, ""); p != want {
+	if want := buildInstructionsFor(agent.Must(agent.Pi), true, ""); p != want {
 		t.Fatalf("prompt differs from buildInstructionsFor")
 	}
 	env := strings.Join(req.Env, "\n")
@@ -101,10 +108,16 @@ func TestPiSessionSpawnsPiWithTheExtension(t *testing.T) {
 	if req.Cwd != e.dir || req.InheritEnv {
 		t.Fatalf("cwd/inherit: %+v", req)
 	}
-	// The orchestrator setting does not turn the orchestration text on for Pi.
+	// The orchestrator_prompt setting turns Pi's orchestration off like the others'; the tool
+	// reference stays.
+	_ = e.st.PutSettings(context.Background(), map[string]json.RawMessage{"orchestrator_prompt": json.RawMessage("false")})
+	off := lastPrompt(e.srv.sessions.argv(context.Background(), sess, true))
+	if strings.Contains(off, "# minbox: orchestration") || !strings.Contains(off, "# minbox: subagents (minbox_subagent)") || off != buildInstructionsFor(agent.Must(agent.Pi), false, "") {
+		t.Fatalf("Pi prompt with the setting off: %q", off)
+	}
 	_ = e.st.PutSettings(context.Background(), map[string]json.RawMessage{"orchestrator_prompt": json.RawMessage("true")})
-	if p := lastPrompt(e.srv.sessions.argv(context.Background(), sess, true)); strings.Contains(p, "orchestration") {
-		t.Fatalf("orchestrator text for Pi: %q", p)
+	if on := lastPrompt(e.srv.sessions.argv(context.Background(), sess, true)); !strings.Contains(on, "# minbox: orchestration") {
+		t.Fatalf("Pi prompt with the setting on: %q", on)
 	}
 }
 
@@ -129,7 +142,7 @@ func TestHelloIsAgentAware(t *testing.T) {
 	withPi(e, "sleep 1")
 	sess, _, _ := e.createAgentSession("pi")
 	code, hello, _ := e.do("POST", "/api/agent/hello", map[string]any{"agent": "pi", "agent_session_id": "conv-2", "session_file": "/x/a_conv-2.jsonl", "ext_version": "0.1.0"}, bearer(sess))
-	if code != 200 || hello["agent"] != "pi" || hello["orchestrator"] != "" {
+	if code != 200 || hello["agent"] != "pi" || hello["orchestrator"] != PiOrchestratorPrompt {
 		t.Fatalf("hello = %v", hello)
 	}
 	if !strings.Contains(hello["instructions"].(string), "minbox_open_url") {

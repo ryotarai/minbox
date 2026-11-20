@@ -18,8 +18,9 @@
  *   turn with pi.sendUserMessage, then acknowledged as delivered. An urgent one (Send now, or one that
  *   waited long) goes into a running turn too, as a steering message. A failed delivery releases the
  *   claim.
- * - A long minbox_subagent run (plugin/pi/subagent.ts) keeps the status working: its partial results
- *   are tool_execution_update events, and busy.ts is a marker the two extensions share.
+ * - minbox_subagent (plugin/pi/subagent.ts) runs its children in the background and brings their
+ *   results back as new turns of its own. busy.ts is a marker the two extensions share: a sign of
+ *   life during a long "wait", and the count of background children, sent with each heartbeat.
  * - The hello at every session start (also after /new or /resume, which restart the extension)
  *   reports the conversation id and file, so minbox resumes the right conversation later.
  *
@@ -32,7 +33,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { guardDeny, manifestOf, pendingOf, PROTOCOL, serverUrlOf, type Manifest, type PendingItem } from '../minbox/hooks/proxy.ts'
-import { busySeq } from './busy.ts'
+import { backgroundCount, busySeq } from './busy.ts'
 
 export const EXT_VERSION = '0.2.0'
 
@@ -173,6 +174,8 @@ export function install(pi: any, deps: Deps): { stop(): void } | null {
       ext_version: EXT_VERSION,
       protocol: PROTOCOL,
       state: busy ? 'working' : 'idle',
+      // Subagents still running in the background (subagent.ts): activity, for the idle nudge.
+      background: backgroundCount(),
       last_poll_at: lastPollAt,
       last_delivery_at: lastDeliveryAt,
       info: { fail_streak: failStreak, tools_version: manifest?.version ?? '' },

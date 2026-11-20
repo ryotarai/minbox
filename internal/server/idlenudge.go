@@ -32,7 +32,9 @@ import (
 // Activity is what the agent does through minbox: every call of the agent API except the periodic
 // ones (heartbeat, the pending poll, the instructions and the tool set), which covers turns starting
 // and ending, prompts, minbox tool calls (send_message, update_task, ...) including those of its
-// subagents, and messages delivered to it; and a (re)start of its process. Terminal output is not
+// subagents, and messages delivered to it; a (re)start of its process; and a heartbeat that reports
+// background work still running (`background` > 0: Pi's minbox_subagent children, which bring their
+// results back as turns of their own, so the main agent is idle while they work). Terminal output is not
 // used: an idle Claude Code repaints its footer (status line, background tasks' timers) while the
 // work it waits on is hung, which is exactly the case to catch.
 //

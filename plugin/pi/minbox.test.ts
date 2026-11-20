@@ -5,6 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { setBackground } from './busy.ts'
 import { install, type Deps } from './minbox.ts'
 
 const MANIFEST = JSON.parse(readFileSync(new URL('../testdata/manifest-pi.json', import.meta.url), 'utf8'))
@@ -212,7 +213,8 @@ test('a heartbeat carries state, protocol and its own events; a new tools_versio
   await settle()
   const beats = () => t.calls.filter((c) => c.path === '/api/agent/heartbeat')
   assert.equal(beats().length, 1)
-  assert.deepEqual([beats()[0]!.body.seq, beats()[0]!.body.agent, beats()[0]!.body.state, beats()[0]!.body.protocol], [1, 'pi', 'idle', 1])
+  assert.deepEqual([beats()[0]!.body.seq, beats()[0]!.body.agent, beats()[0]!.body.state, beats()[0]!.body.protocol, beats()[0]!.body.background], [1, 'pi', 'idle', 1, 0])
+  setBackground(2) // subagent.ts: two children still run in the background
   // The server changed its tool set: one tool more, one fewer.
   manifest = { ...MANIFEST, version: 'v2', tools: [...MANIFEST.tools.filter((x: any) => x.name !== 'minbox_search'), { name: 'minbox_new', description: 'NEW', input_schema: { type: 'object' } }] }
   version = 'v2'
@@ -221,6 +223,8 @@ test('a heartbeat carries state, protocol and its own events; a new tools_versio
   assert.equal(t.tools.get('minbox_new').description, 'NEW')
   assert.equal(t.tools.get('minbox_search').exposure, 'hidden')
   assert.equal(t.calls.filter((c) => c.path === '/api/agent/tools').length, 2)
+  assert.equal(beats().at(-1)!.body.background, 2)
+  setBackground(0)
   t.ext!.stop()
 })
 

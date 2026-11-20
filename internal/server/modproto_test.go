@@ -258,7 +258,7 @@ func TestInstructionsCarryTheOrchestration(t *testing.T) {
 	e := newEnv(t)
 	withPi(e, "sleep 1")
 	withOpenCode(e, "opencode v2.1.4")
-	for kind, want := range map[string]string{"claude": "# minbox: orchestration\nYou are the main agent of this session and only orchestrate.", "pi": "# minbox: subagents\n", "opencode": "# minbox: subagents in OpenCode\n"} {
+	for kind, want := range map[string]string{"claude": "# minbox: orchestration\nYou are the main agent of this session and only orchestrate.", "pi": "# minbox: orchestration\nYou are the main agent of this session and only orchestrate. ALWAYS start one subagent per task with minbox_subagent", "opencode": "# minbox: subagents in OpenCode\n"} {
 		var sess *store.Session
 		if kind == "claude" {
 			sess = e.createSession()

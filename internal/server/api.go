@@ -724,8 +724,8 @@ func (s *Server) agentHello(w http.ResponseWriter, r *http.Request, sess *store.
 	// instructions is the single text the mod injects (first prompt, after a
 	// compaction, every few prompts); prompt_extra and orchestrator stay for old mods.
 	orch := ""
-	if s.sessions.orchestratorPrompt(ctx) && agent.Must(sess.Agent).Caps().Subagents {
-		orch = OrchestratorPrompt
+	if a := agent.Must(sess.Agent); s.sessions.orchestratorPrompt(ctx) && a.Caps().Subagents {
+		orch = orchestratorText(a)
 	}
 	instr := s.sessions.instructions(ctx, sess)
 	writeJSON(w, 200, map[string]any{"session_id": sess.ID, "name": sess.Name, "agent": agent.Must(sess.Agent).Kind(), "instructions": instr, "prompt_extra": extra, "orchestrator": orch,

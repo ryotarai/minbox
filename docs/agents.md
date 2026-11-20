@@ -11,7 +11,7 @@ or only OpenCode (no `claude` binary), or only Claude Code. OpenCode specifics: 
 | Integration | `plugin/minbox` (hooks module), `--plugin-dir` | `plugin/pi/minbox.ts`, `-e` | `plugin/opencode` (V2 server plugin), `OPENCODE_CONFIG_CONTENT` `plugins` |
 | Command (flag / env / default) | `--claude` / `MINBOX_CLAUDE` / `claude` | `--pi` / `MINBOX_PI` / `pi` | `--opencode` / `MINBOX_OPENCODE` / `opencode` |
 | Tool names the agent sees | `mcp__minbox__send_message`, … | `minbox_send_message`, … | `minbox_send_message`, … |
-| Subagents / orchestrator prompt | yes | no (the orchestrator prompt is never added) | yes (OpenCode's `subagent` tool; plus an OpenCode section) |
+| Subagents / orchestrator prompt | yes | yes (minbox's `minbox_subagent` tool: background runs, resume; Pi's own orchestration variant plus a tool section) | yes (OpenCode's `subagent` tool; plus an OpenCode section) |
 | Conversation id | chosen by minbox, `--session-id`, later `--resume` | chosen by minbox, `--session-id` (create-or-continue) | chosen by minbox (`ses_…`), created by minbox before the start, `--session` |
 | Instructions | on the server's machine the mod's system prompt section, sent again when it changes (docs/mod-protocol.md); elsewhere `--append-system-prompt`; the mod re-injects either way | `--append-system-prompt` | the plugin's `context` hook, every request |
 | Folder change | fresh conversation + note | fresh conversation + note | the session moves with the project |
@@ -43,8 +43,8 @@ or only OpenCode (no `claude` binary), or only Claude Code. OpenCode specifics: 
   "Pi" / "OpenCode" tag on their sessions.
 * **One instruction text.** `buildInstructions` in `internal/server/sessions.go` is written once with
   Claude Code's tool names (`mcp__minbox__send_message`); `buildInstructionsFor(agent, …)` swaps the prefix
-  for the agent's (`minbox_`), leaves out the orchestrator block when the agent has no subagents, and adds Pi's
-  or OpenCode's subagent section. The command line (`--append-system-prompt`) and the hello answer carry the
+  for the agent's (`minbox_`), leaves out the orchestrator block when the agent has no subagents (all three have them; Pi
+  gets its own variant of the block), and adds Pi's or OpenCode's subagent section. The command line (`--append-system-prompt`) and the hello answer carry the
   same text (OpenCode gets it only from the hello). For Claude Code the result is byte-identical to before.
 
 ## Claude Code's folder trust
@@ -134,19 +134,73 @@ after the project moved (all go through `sessionManager.spawn`). Pi, OpenCode an
 
 Pi has no Task tool, so minbox ships one as a second extension, `plugin/pi/subagent.ts`, loaded next to `minbox.ts`
 (`pi -e …/pi/minbox.ts -e …/pi/subagent.ts`; `agent.ArgvReq.ExtraExtensions`). It is based on Pi's bundled example
-(`examples/extensions/subagent`). The Pi instructions get a short `# minbox: subagents` section
-(`server.PiSubagentPrompt`, built in `buildInstructionsFor`; Claude's text is unchanged).
-It also tells Pi that a session may receive messages from several minbox threads: independent work of different
-threads goes to one `minbox_subagent` task per thread, run in parallel, each task naming its thread id. The main agent stays
-the coordinator and reports each result with `minbox_send_message` in the matching thread; `write: true` only for a thread
-that needs edits.
+(`examples/extensions/subagent`), with background runs, resume and git worktrees added.
 
-**How it works.** `minbox_subagent({tasks: [{task, role?, model?, thinking?, tools?, cwd?, write?, context?}], max_concurrency?})`
-starts one child process per task: `pi --mode json -p --no-session -ne -nc --offline --tools <list> [--model] [--thinking]
-[--append-system-prompt <role file>] "Task: …"` (same Pi binary as the parent: `process.execPath` + `process.argv[1]`).
-The parent reads the child's JSON lines (`message_end`, `tool_result_end`) for the answer and the usage; the result
-text has one section per task, `details` has per-child status, output, usage, model, tools, cwd and worktree, and the
-summed usage. Children inherit the parent's model and thinking level unless the role or task sets them.
+**Instructions.** Pi's `Caps.Subagents` is true, so while the `orchestrator_prompt` setting is on (the default) Pi gets the
+orchestration section like Claude Code and OpenCode, in its own variant (`server.PiOrchestratorPrompt`, chosen by
+`orchestratorText`): one subagent per task, however small, investigation included; the main agent only orchestrates, starts the
+subagents and ends its turn so the person's messages are not held up; integration is a `write: true` subagent's job;
+follow-ups resume the same subagent; the main agent keeps the tasks' steps itself (subagents have no minbox tools). With the
+setting off the section is left out. Either way Pi's instructions end with `server.PiSubagentPrompt`, the tool reference
+(`# minbox: subagents (minbox_subagent)`). `Caps.Subagents` gates only these two texts (the instructions and the hello's
+`orchestrator` field); nothing Claude-specific depends on it.
+
+**How it works.** `minbox_subagent({action?, tasks?, max_concurrency?, ids?, timeout_s?})`:
+
+* `action: "start"` (the default) with `tasks: [{task, role?, model?, thinking?, tools?, cwd?, write?, context?}]` or
+  `[{resume: "<id>", task, model?, thinking?}]` starts one child per task **in the background** and returns at once with an id per
+  subagent (`<batch>-<n>`; `details: {batch, ids}`). The children keep running after the tool returns and after Pi's turn ends.
+* `action: "status"` lists the conversation's subagents (newest first; `ids` adds their full results); `action: "wait"` blocks
+  until the given subagents (default: all running) finish or `timeout_s` (default 120 s, at most 900 s) runs out, and returns their
+  results; `action: "cancel"` with `ids` stops them (SIGTERM, then SIGKILL) and returns what they had.
+* A run is `pi --mode json -p --session-dir <state>/sessions --session-id <id> -ne -nc --offline --tools <list> [--model]
+  [--thinking] [--append-system-prompt <role file>] "Task: …"` (same Pi binary as the parent: `process.execPath` +
+  `process.argv[1]`). The parent reads the child's JSON lines (`message_end`, `tool_result_end`) for the answer and the usage.
+  Children inherit the parent's model and thinking level unless the role or task sets them.
+
+**Results come back as turns.** When a subagent finishes, its result is queued and delivered to the main agent with
+`pi.sendUserMessage(text, {deliverAs: "followUp"})`, a message starting `minbox_subagent: subagent <id> finished` (or `N subagents
+finished`) with each result (status, output, worktree, diffstat), what still runs, and how to resume. Per subagent, as each one
+finishes, rather than one message per batch: the main agent can act on the first result while the others still work, and a batch
+mixing a quick scout with a long worker does not hold the scout's answer back. Results that are due together are joined into one
+message. A result is delivered only when Pi is idle (`ctx.isIdle()`), has been idle for a moment (1.5 s) and the person has not typed
+in its terminal for as long, so it never lands in the middle of a turn: while the main agent works, results wait in the queue (and
+are delivered at its next `agent_settled`); `deliverAs: "followUp"` makes Pi queue rather than fail should a turn start in between.
+A result the main agent already got from `wait`, `cancel` or `status` with its id is not delivered again.
+
+*Why not minbox's pending queue* (how goal continuations and idle nudges reach Pi): those are messages of the person's side,
+stored in the agent's stream and shown to the person. A subagent's result is the agent's own working material (up to 40 KB per
+subagent), meant for the agent only; the person sees what matters through the agent's `send_message`. Delivering it inside
+the Pi process needs no server round trip and keeps working while the server restarts. The turn it starts still reaches minbox the
+usual way (`agent_start` → `turn.start`), and `minbox.ts` and `subagent.ts` use the same idle rule, so a person's message and a
+result do not collide (the second one sees a running turn and waits, or is queued by Pi as a follow-up).
+
+**Working / idle and the idle nudge.** After `start` the main agent's turn ends, so the session is idle (it takes the person's
+messages) while the subagents work. `busy.ts` carries the number of background children, `minbox.ts` sends it in every heartbeat
+(`background`), and the server counts a non-zero count as the agent's activity (`idleActive`), so the 30-minute idle nudge
+(`internal/server/idlenudge.go`) does not fire while subagents still run; once they are done their results start turns, which are
+activity too. The "silent" banner only concerns an agent in a turn, which a background run is not. During a `wait` the tool bumps
+`busy.ts`'s counter on every child event and every 15 s, so `minbox.ts` does not take the long turn for a missed `agent_settled`.
+
+**Resume.** A child's Pi session is kept under `<state>/sessions` (`--session-dir`), named by the subagent's id, not in the person's
+`~/.pi/agent/sessions`, so it never shows up in their `pi --resume` list. `{resume: "<id>", task}` runs the same session again in
+the same folder (Pi finds a session by id only for the folder it was created in) with `Follow-up task: …`, so the subagent keeps
+its context. The role, tools, folder, `write` and `context` stay those of the first run (setting them with `resume` is an
+error); `model` and `thinking` may change. A running subagent cannot be resumed until it ends. A `write: true` subagent gets
+its worktree and branch back: the same path if it is still there; if it is gone (removed because it had no changes, or merged and
+removed by the main agent) it is created again at the same path, on its branch if the branch still exists, else on a new branch of
+that name at its last commit (or its base). The child commits again at the end; the result's diffstat is from the base.
+
+**The run log and restarts.** The subagents of a Pi conversation are recorded in `<state>/runs/<conversation id>.json` (0600;
+status, folder, worktree, latest result, whether the main agent has it, the owning process). When Pi shuts down
+(`session_shutdown`: exit, `/new`, `/resume`) the running children get SIGTERM, then SIGKILL after 5 s (Pi waits for that at
+most 6 s; a worktree with changes is committed), and the parent's `exit` kills any child left. The next Pi of the same
+conversation (minbox restarts Pi with the same `--session-id`) reads the log: a subagent that was stopped, or that was still
+`running` in a process that is gone (killed hard), is reported to the main agent in one message (`aborted` / `lost`, "resume it
+to continue"; a lost write subagent's worktree may hold uncommitted changes, which a resume continues and commits), and results
+that finished but were not delivered are delivered. A record running in another live Pi process is left alone. Records older than
+7 days that the main agent has are pruned with their session file. `<state>` is `<root>/.state`, `<root>` being
+`$MINBOX_SUBAGENT_DIR` or `<tmp>/minbox-subagents`.
 
 * **Roles** are markdown files with `name`, `description`, `tools`, `model` frontmatter: `scout`, `planner`,
   `reviewer` (read-only) and `worker` ship in `plugin/pi/agents/`; `~/.pi/agent/agents/*.md` and the nearest
@@ -155,13 +209,9 @@ summed usage. Children inherit the parent's model and thinking level unless the 
 * **Isolation of the child**: `-ne` (no extension, so no `minbox_*` tools and no recursion), `-nc` (no `AGENTS.md` /
   `CLAUDE.md`; `context: true` loads them), `--offline` (startup network operations only; the helper runs already use it
   with inference working), and an environment without `MINBOX_*` (token, server file, …) and `PI_SESSION_*`.
-* **Limits**: 8 tasks per call, 4 at a time (`max_concurrency` lowers it), 10 minutes per child
-  (`MINBOX_SUBAGENT_TIMEOUT_MS`), 40 KB of output per child (cut on a character boundary, with a note). Abort (the tool's
-  signal), timeout, and Pi shutting down send SIGTERM, then SIGKILL after 5 s; the parent's exit kills any child left.
-* **Working / idle**: a long run must not look like an idle Pi to `minbox.ts` (it gives up on a busy turn after 120 s
-  with no event). `subagent.ts` sends a partial result on every child event and every 15 s (Pi emits
-  `tool_execution_update`, which `minbox.ts` counts as life) and bumps a shared counter (`plugin/pi/busy.ts`, on `globalThis`
-  under `Symbol.for('minbox.pi.busy')`) that `minbox.ts` also checks.
+* **Limits**: 8 tasks per call, 4 at a time per call (`max_concurrency` lowers it), 8 children at once over all calls (more
+  wait, `queued`), 30 minutes per run (`MINBOX_SUBAGENT_TIMEOUT_MS`; a timed-out subagent can be resumed), 40 KB of output per run (cut on
+  a character boundary, with a note).
 
 **Writing children and worktrees.** Without `write: true` a child gets `read,grep,find,ls`; `edit`, `write` and `bash` are
 dropped from any list (the task's or the role's) and the result says so. With `write: true` it gets `read,grep,find,ls,edit,write,bash`
@@ -172,13 +222,14 @@ dropped from any list (the task's or the role's) and the result says so. With `w
 2. `git worktree add -b minbox-sub/<id> <root>/<repo>-<id> <HEAD of the task folder>`; `<root>` is `$MINBOX_SUBAGENT_DIR`, else
    `<tmp>/minbox-subagents`. Uncommitted changes of the main checkout are therefore NOT in the child's copy. The child's cwd is the
    same sub-folder inside the worktree.
-3. When the child ends (done, failed, timeout, abort): if it changed anything, **the changes are committed on the branch**
+3. When the child ends (done, failed, timeout, cancel, shutdown): if it changed anything, **the changes are committed on the branch**
    (`git add -A`; `git commit --no-verify`, author `minbox-subagent`; commits the child made itself count too) and the worktree is
-   kept. The result gives branch, path, commit, base and diffstat. If nothing changed, the worktree and the branch are removed.
-4. The main agent reviews and merges: `git diff <base>..minbox-sub/<id>`, `git merge minbox-sub/<id>` (or cherry-pick), then
-   `git worktree remove <path> && git branch -d minbox-sub/<id>`. Kept worktrees are never removed by minbox; list leftovers with
-   `git worktree list` / `git branch --list 'minbox-sub/*'`, and `git worktree prune` after deleting a folder by hand. If Pi itself is
-   killed hard (SIGKILL) a running child is not tracked any more and its worktree stays uncommitted: look in `<root>`.
+   kept. The result gives branch, path, commit, base and diffstat. If nothing changed, the worktree and the branch are removed (a
+   resume recreates them at the same path, so the subagent's session still matches its folder).
+4. The main agent (or an integration subagent) reviews and merges: `git diff <base>..minbox-sub/<id>`, `git merge minbox-sub/<id>`
+   (or cherry-pick), then `git worktree remove <path> && git branch -d minbox-sub/<id>` once no follow-up is expected (a later
+   resume recreates them). Kept worktrees are never removed by minbox; list leftovers with `git worktree list` /
+   `git branch --list 'minbox-sub/*'`, and `git worktree prune` after deleting a folder by hand.
 
 **Safety, honestly.** Pi has no permission prompts. A child with `write: true` has `bash` and runs as the user: the worktree keeps its
 file edits away from your checkout, but nothing stops a command that deliberately goes elsewhere (`cd /`, `git -C <main> …`, network,
@@ -219,13 +270,21 @@ Verified with Pi 1.4.0, offline, without a model: both extensions load together 
 `import.meta.url` (shipped roles folder) and `process.argv[1]` (`piInvocation`) resolve inside Pi's jiti; the child command line is accepted
 by the real `pi` (it starts, prints the "No API key" error on stderr and exits 1, which the tool reports as an error); `node --test
 plugin/pi/subagent.test.ts` drives the real tool code against a fake `pi` and a temp repository (argv, scrubbed env, truncation, worktree
-create/commit/remove, refusal outside a repository, 8 tasks at 4 at a time, abort and timeout with SIGTERM then SIGKILL, busy marker).
+create/commit/remove, refusal outside a repository, 8 tasks at 4 at a time, cancel and timeout with SIGTERM then SIGKILL, background
+return, delivery as a follow-up turn (held while Pi is in a turn, joined, not repeated after `wait`), status / wait / cancel, resume with
+the same session id and folder, a write resume in the same (or recreated) worktree and branch, shutdown and lost subagents reported by
+the next Pi of the conversation). The resume command line (`--session-dir <dir> --session-id <id> -p --mode json -ne -nc --offline`) is
+accepted by the real Pi 1.4.0 (run with a temporary `HOME` and `PI_CODING_AGENT_DIR`: "No project session found with id …; creating a new
+session with that id", then the "No API key" error); Pi's code shows that with `--session-dir` a session is looked up by id in that
+folder, filtered by the session's cwd, and `-p` continues an existing one.
 
 **Not verified** (needs a real Pi with credentials): a real model run of a child and of the parent calling the tool (does the model
 write good briefs and follow the instructions section, and does Pi's schema coercion/rendering of `details` look fine); parallel
 and abort behaviour with real children (the fake only simulates SIGTERM handling; whether Pi's own `bash` grandchildren die with a
-killed child); the whole worktree merge flow with a real worker; that a long real run keeps minbox's status "working" in the UI
-(the 120 s rule is unit-tested with a fake clock only); `--offline` for a child that needs a model catalog refresh.
+killed child); the whole worktree merge flow with a real worker; a real resumed child continuing its conversation (the session
+file is written only once the child has a model answer); `pi.sendUserMessage` with `deliverAs: "followUp"` starting a turn from a
+timer in an idle TUI (the same call without `deliverAs` from minbox.ts's loop was verified); `--offline` for a child that needs a model
+catalog refresh.
 
 ## Remote hosts
 

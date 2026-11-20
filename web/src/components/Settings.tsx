@@ -343,7 +343,7 @@ function AgentsGroup() {
       ))}
       {info?.agents.some((a) => a.kind === 'pi' && a.installed) && (
         <p className="m-0 text-[12.5px] leading-[1.6] text-subtle">
-          Pi runs with your user's full permissions and has no permission prompts, like Claude Code with every permission granted. Its own subagent tool replaces the orchestrator prompt. On another host it needs Pi and Node 22.19+ on that machine.
+          Pi runs with your user's full permissions and has no permission prompts, like Claude Code with every permission granted. minbox gives it a subagent tool of its own (background runs that can be resumed); the orchestrator prompt applies to it like to the others. On another host it needs Pi and Node 22.19+ on that machine.
         </p>
       )}
       {info?.agents.some((a) => a.kind === 'opencode' && a.installed && a.supported !== false) && (

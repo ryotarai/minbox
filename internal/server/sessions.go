@@ -639,14 +639,14 @@ func buildInstructions(orchestrator bool, extra string) string {
 func buildInstructionsFor(a agent.Agent, orchestrator bool, extra string) string {
 	text := AgentSystemPrompt
 	if orchestrator {
-		text += "\n\n" + OrchestratorPrompt
+		text += "\n\n" + orchestratorText(a)
 	}
 	if p := a.Tools().Prefix; p != toolPrefix {
 		text = strings.ReplaceAll(text, toolPrefix, p)
 	}
 	switch a.Kind() {
 	case agent.Pi:
-		// Pi has no Task tool; the subagent extension registers minbox_subagent.
+		// Pi has no Task tool; the subagent extension registers minbox_subagent: how it works.
 		text += "\n\n" + PiSubagentPrompt
 	case agent.OpenCode:
 		// OpenCode's subagent tool and its built-in agents differ from Claude Code's Task tool.
@@ -713,14 +713,39 @@ Keep a task's steps live while its subagent works: brief it with the task_id and
 Run independent subagents in parallel; do not hold work back for fear of merge conflicts: the integration subagent resolves them.
 A subagent that changes anything other than reading (edit files, build, commit) works in its own git worktree when the working directory is in a git repository; read-only investigation needs no worktree. If the directory is not a git repository this does not apply.`
 
-// PiSubagentPrompt is Pi's counterpart of the orchestration block: a short note on the
-// minbox_subagent tool (plugin/pi/subagent.ts). It is added for Pi only; Claude's text is unchanged.
-const PiSubagentPrompt = `# minbox: subagents
-minbox_subagent runs up to 8 tasks (4 at a time) in separate Pi processes with their own context; use it to investigate, review or implement pieces in parallel. Brief each task fully (goal, files, constraints, how to verify): a child sees nothing of this conversation.
-- Default children are read-only (read, grep, find, ls). role picks a prepared prompt: scout (recon), planner, reviewer, worker.
-- Set write: true only for a task that must change files. That child works in its own git worktree on a new branch minbox-sub/<id> (the folder must be inside a git repository), and the result names the branch and path. Review the diff and merge the branch yourself; a child never touches your own checkout.
-- Several minbox tasks: the person's messages can be about different tasks. When the work for different tasks is independent, do not do it serially yourself: give each task's work its own minbox_subagent task, run them in parallel, and name the task id in each task. You stay the coordinator: when a task returns, review it and report it with minbox_send_message with that task's task_id. Use write: true only for a task that needs edits.
-- Children cannot use minbox_* tools; report to the person yourself.`
+// PiOrchestratorPrompt is Pi's variant of OrchestratorPrompt (added while the orchestrator_prompt
+// setting is on): the same rule, one subagent per task however small, with Pi's tool
+// (minbox_subagent of plugin/pi/subagent.ts: background runs whose results come back as new turns,
+// and resume). Tool names are written as Claude Code's; buildInstructionsFor renames them.
+const PiOrchestratorPrompt = `# minbox: orchestration
+You are the main agent of this session and only orchestrate. ALWAYS start one subagent per task with minbox_subagent, whether the work is large or tiny, and that includes investigation (reading code, looking something up, checking a log or a setting); never do a task's work yourself and never judge a task too small for a subagent. Unless the person says otherwise, this holds for every task and message.
+Why: while you work in your own turn, the person's messages wait until it ends. minbox_subagent runs in the background: it returns at once with an id per subagent, the subagents keep running after your turn ends, and each result comes back to you later as a new message ("minbox_subagent: … finished"). So start the subagents and end your turn; do not wait on them (action "wait" only when the next step truly cannot start without a result, and briefly).
+Your job: split the work, brief each subagent fully (goal, files, constraints, how to verify, what to report: it sees nothing of this conversation), track progress, review what comes back (the subagent's checks and evidence), and report to the person (mcp__minbox__send_message with the task_id). Your own tool calls stay short: reading results, task and message updates, briefing and starting subagents.
+Never run long or blocking work yourself (merging, building, running tests, restarting or deploying, pushing, long investigations); it goes to a subagent too. Integrating finished work (merge into the main branch, run the full checks, build or deploy, push) is also a subagent's job (write: true, told the path of the main checkout), one integration at a time since they share the branch and running services: queue them and review each result.
+Follow-ups and fixes go to the same subagent: resume it (tasks: [{resume: "<id>", task: "…"}]) so it keeps its context, its folder and, for write: true, its worktree and branch.
+Subagents cannot use the minbox tools, so you keep each task's steps live: as a subagent's work moves or its result arrives, mcp__minbox__update_task with check_steps and a concrete summary (the step, the finding). Every task uses a subagent, so saying one does tells the person nothing: describe what is being done.
+Run independent subagents in parallel; do not hold work back for fear of merge conflicts: the integration subagent resolves them.
+A subagent that changes anything other than reading (edit files, build, commit) runs with write: true, in its own git worktree, when the folder is in a git repository; read-only investigation needs no worktree. If the folder is not a git repository, write: true is refused: say so to the person.`
+
+// PiSubagentPrompt is the reference for Pi's minbox_subagent tool (plugin/pi/subagent.ts), added for
+// Pi whether the orchestration section is on or not. Claude's text is unchanged.
+const PiSubagentPrompt = `# minbox: subagents (minbox_subagent)
+minbox_subagent starts subagents: separate Pi processes with their own context, in the BACKGROUND (up to 8 tasks per call, 4 at a time). The call returns at once with an id per subagent; they keep running after your turn ends, and each result arrives later as a new message starting "minbox_subagent:" (results that finish together come in one message). Do not poll: action "status" lists them, action "wait" (ids, timeout_s) blocks until they finish when you really need a result now, action "cancel" (ids) stops them.
+- Brief each task fully (goal, files, constraints, how to verify, what to report): a subagent sees nothing of this conversation.
+- Subagents are read-only by default (read, grep, find, ls). role picks a prepared prompt: scout (recon), planner, reviewer, worker.
+- write: true is for work that changes files or runs commands. That subagent works in its own git worktree on a branch minbox-sub/<id> (the folder must be inside a git repository) and its changes are committed there; the result names the branch and path. Review the diff and merge the branch (or have an integration subagent do it); a subagent never touches your checkout.
+- resume: tasks: [{resume: "<id>", task: "<follow-up>"}] continues a finished subagent's conversation in the same folder (and worktree and branch for write: true, committing again), so it keeps what it learned. Use it for follow-ups and fixes instead of briefing a new subagent from scratch.
+- Several minbox tasks: the person's messages can be about different tasks. Start one subagent per task, name the minbox task id in each brief, and when a result comes back, review it and report it with minbox_send_message with that task's task_id.
+- Subagents cannot use minbox_* tools; report to the person yourself.`
+
+// orchestratorText is the orchestration section for an agent (while the setting is on and the agent
+// has subagents): Pi's variant for Pi, OrchestratorPrompt for the others.
+func orchestratorText(a agent.Agent) string {
+	if a.Kind() == agent.Pi {
+		return PiOrchestratorPrompt
+	}
+	return OrchestratorPrompt
+}
 
 // OpenCodeSubagentPrompt tells OpenCode how the orchestration above maps onto its own subagents (the
 // subagent tool with the built-in general and explore agents). It is added for OpenCode only.

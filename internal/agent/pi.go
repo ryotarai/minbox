@@ -22,11 +22,12 @@ func (pi) Kind() string     { return Pi }
 func (pi) Label() string    { return "Pi" }
 func (pi) Tools() ToolNames { return ToolNames{Prefix: "minbox_"} }
 
-// Caps: Pi has no subagents of its own (the orchestrator prompt is off; the minbox_subagent tool of
-// plugin/pi/subagent.ts is described by a short section of the instructions instead), accepts a preassigned conversation id
+// Caps: Pi runs subagents through the minbox_subagent tool of plugin/pi/subagent.ts (background
+// runs with resume), so it gets the orchestration section (its own variant, server.PiOrchestratorPrompt)
+// while the orchestrator_prompt setting is on; it accepts a preassigned conversation id
 // (--session-id), and runs on remote hosts too (the host has its own copy of the extension, and Pi
 // keeps its session files on that machine).
-func (pi) Caps() Caps { return Caps{PreassignedID: true, RemoteHosts: true} }
+func (pi) Caps() Caps { return Caps{Subagents: true, PreassignedID: true, RemoteHosts: true} }
 
 func (pi) Env(ArgvReq) []string      { return nil }
 func (pi) NewConversationID() string { return NewUUID() }

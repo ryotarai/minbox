@@ -1222,7 +1222,7 @@ See docs/agents.md for the model. API surface:
   conversation id; either key moves the session's stored id, which is how `/clear` in Claude Code and `/new` in Pi are followed), `agent`
   (`"claude"|"pi"|"opencode"`, informational), `session_file` and `ext_version` (logged). It answers with an `agent` field (the session's agent) next to
   `session_id`, `name`, `instructions`, `prompt_extra`, `orchestrator`. `instructions` uses the agent's tool names (`mcp__minbox__*` for
-  Claude Code, `minbox_*` for Pi) and `orchestrator` is `""` for an agent without subagents (Pi). For Pi, `instructions` ends with a short `# minbox: subagents` section about `minbox_subagent` (docs/agents.md, "Pi subagents").
+  Claude Code, `minbox_*` for Pi) and `orchestrator` is the agent's orchestration section while the `orchestrator_prompt` setting is on (`""` when it is off; Pi gets its own variant, `PiOrchestratorPrompt`, about `minbox_subagent`). For Pi, `instructions` ends with a `# minbox: subagents (minbox_subagent)` section on the tool: background runs, results as new turns, status / wait / cancel, resume (docs/agents.md, "Pi subagents").
 - The text "Asked <agent label> to ask the N open questions again." uses the session's agent.
 - Pi's folder-change note (the `instructions` of a session that moved) names the old Pi session file under
   `<agent dir>/sessions/--<path>--/<timestamp>_<id>.jsonl`; Claude's names `~/.claude/projects/…`.
@@ -1333,7 +1333,8 @@ never returned (only `token_masked`); every error text is scrubbed of it. `MINBO
 See `docs/mod-connection.md` for the delivery path, failure modes and log lines.
 
 - `POST /api/agent/heartbeat` (the agent API, bearer = the session token) body `{seq, agent: "claude"|"pi"|"opencode", ext_version, state: "idle"|"working",
-  last_poll_at, last_delivery_at, info: {string|number|bool values, at most 30}, events: [{at, kind, msg}]}` (the last 50 events are kept, texts cut) -> `{ok: true, server_time}`.
+  last_poll_at, last_delivery_at, background?, info: {string|number|bool values, at most 30}, events: [{at, kind, msg}]}` (the last 50 events are kept, texts cut) -> `{ok: true, server_time}`.
+  `background` (Pi): how many `minbox_subagent` children still run; a non-zero count is the agent's activity for the idle nudge.
   The mod sends it every 15 s. The server records it per session, judges the connection by it, logs `modconn:` lines (hello, heartbeat-first, pending, claimed, delivered,
   released, claim-refused, stale, reconnected, undelivered, seq-reset, spawn, relocated, exit; ids, lengths and timings only) and publishes a `sessions` event when the state flips.
 - Session JSON adds `mod_conn` (`connected` | `stale` | `connecting` | `none`) and `mod_beat_at` (the last heartbeat, null before the first). `connected` means a heartbeat within 45 s
