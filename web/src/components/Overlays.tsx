@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { api, type Answer, type Message, type Project, type Question, type Session, type Thread } from '../api'
 import { useApp } from '../lib/app'
 import { getReplyDraft, replyDraftThreads, updateReplyDraft, useDraftsVersion } from '../lib/drafts'
-import { selectProject, useSelectedProject } from '../lib/projects'
 import { plural, shortTime } from '../lib/format'
 import { useHotkeys } from '../lib/hotkeys'
 import { answerIsEmpty, RecommendedTag } from './QuestionCard'
@@ -99,7 +98,6 @@ export function DeleteSession({ session, onClose }: { session: Session; onClose:
 /** Confirm deleting a project together with all its sessions and threads. */
 export function DeleteProject({ project, onClose }: { project: Project; onClose: () => void }) {
   const { error, reloadProjects, reloadSessions } = useApp()
-  const { id: selected } = useSelectedProject()
   const [pre, setPre] = useState<{ sessions: number; running_sessions: number; threads: number; messages: number } | null>(null)
   useEffect(() => {
     api.projectDeletePreview(project.id).then(setPre).catch(error)
@@ -110,7 +108,6 @@ export function DeleteProject({ project, onClose }: { project: Project; onClose:
     api
       .deleteProject(project.id)
       .then(() => {
-        if (selected === project.id) selectProject('')
         reloadProjects()
         reloadSessions()
       })

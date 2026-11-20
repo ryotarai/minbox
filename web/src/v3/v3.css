@@ -321,7 +321,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-tabs { display: none; }
 @media (max-width: 699px) {
   .v-app { flex-direction: column; }
-  .v-sidebar, .v-rail { display: none; }
+  .v-sidebar { display: none; }
   .v-main { flex-direction: column; overflow: auto; }
   .v-main > .v-col { flex: none; min-height: auto; }
   .v-main .v-scroll { overflow: visible; }

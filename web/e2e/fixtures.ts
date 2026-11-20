@@ -577,23 +577,3 @@ export async function phoneSelectSession(page: Page, name: string, open: 'filter
 
 /** Desktop: the session header's status text. */
 export const sessionEnded = (page: Page) => page.getByTestId('session-ended')
-
-/** Desktop: selects a project in the far-left column ('' or 'All projects' = every project). */
-export async function selectProject(page: Page, name: string) {
-  if (name === '' || name === 'All projects') {
-    await page.getByTestId('project-all').click()
-    await expect(page.getByTestId('project-all')).toHaveAttribute('aria-pressed', 'true')
-    return
-  }
-  const item = page.getByTestId('project-item').filter({ has: page.getByTestId('project-name').getByText(name, { exact: true }) })
-  await item.getByTestId('project-select').click()
-  await expect(item).toHaveAttribute('data-selected', 'true')
-}
-
-/** Phone: opens the project sheet from the home header and picks a project ('' = All projects). */
-export async function phoneSelectProject(page: Page, name: string) {
-  await page.getByTestId('project-switch').click()
-  if (name === '' || name === 'All projects') await page.getByTestId('project-all').click()
-  else await page.getByTestId('project-item').filter({ hasText: name }).getByTestId('project-select').click()
-  await expect(page.getByTestId('project-sheet')).toBeHidden()
-}

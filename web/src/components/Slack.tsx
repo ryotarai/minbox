@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type SlackItem, type SlackThreadDetail } from '../api'
-import { railWidth, useApp } from '../lib/app'
+import { useApp } from '../lib/app'
 import { fullTime, shortTime } from '../lib/format'
 import { GROUP_TITLES, matchesSlack, tomorrowMorning, useSlackThreads, type SlackState } from '../lib/slack'
 import { IconBack, IconChevronDown, IconChevronRight, IconExternal, IconLink, IconPaperclip, IconRefresh, IconSearch, IconSlack } from './icons'
-import { ProjectRail } from './ProjectRail'
+import { StandaloneSidebar } from '../v3/AgentNav'
 import { SlackStartThreadDialog } from './SlackStartThread'
 import { Button, IconButton, cx } from './ui'
 
@@ -26,13 +26,11 @@ function useSlackScreen() {
 }
 
 function SlackDesktop({ tablet }: { tablet: boolean }) {
-  const { layout, goBack } = useApp()
+  const { goBack } = useApp()
   const c = useSlackScreen()
-    return (
+  return (
     <div className="flex h-full w-full overflow-hidden bg-bg" data-testid="slack-screen">
-      <div style={{ width: railWidth(layout) }} className="shrink-0 border-r border-line" data-testid="rail-column">
-        <ProjectRail />
-      </div>
+      <StandaloneSidebar />
       <div style={{ width: tablet ? 320 : 400 }} className="shrink-0 border-r border-line">
         <SlackList state={c.state} selected={c.selected} onSelect={c.select} onBack={() => goBack(undefined, { leave: true })} />
       </div>

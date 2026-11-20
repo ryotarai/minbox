@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 
-/** A stable hue (0-359) from a project id. The one source of a project's identity colour: the thread-list badge and the project rail both use it. */
+/** A stable hue (0-359) from a project id. The one source of a project's identity colour: the agent list's project headings, the Board and the chips use it. */
 export function projectHue(id: string): number {
   let h = 0
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0

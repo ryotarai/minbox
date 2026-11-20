@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { api, type AgentKind, type Host, type Project, type Session } from '../api'
 import { agentLabel, installedAgents, useAgents } from '../lib/agents'
 import { useApp } from '../lib/app'
-import { selectProject, shortDir } from '../lib/projects'
+import { shortDir } from '../lib/projects'
 import { homeRelative, isMac } from '../lib/format'
 import { parseEnvLines } from '../lib/agentEnv'
 import { joinArgs } from '../lib/shellArgs'
@@ -48,8 +48,8 @@ const base = (p: string) => p.replace(/\/+$/, '').split('/').pop() || p
 
 /**
  * New session: choose a project (its host and folder are fixed), or a folder that has no project
- * yet (browse for it; the project is made from it). The same dialog makes a project
- * (mode "project": host, folder, name) and edits one (mode "project-edit"; the host is fixed once it has sessions).
+ * yet (browse for it; the project is made from it: the only way a project is made). The same dialog
+ * edits a project (mode "project-edit": folder, name, default agent; the host is fixed once it has sessions).
  */
 export function NewSessionDialog({
   onClose,
@@ -57,21 +57,18 @@ export function NewSessionDialog({
   mode = 'session',
   projectId,
   project: editing,
-  onProjectCreated,
   embedded,
   allAgents,
 }: {
   onClose: () => void
   onCreated?: (s: Session) => void
-  /** Mode "project": the new project (after it is selected), instead of only closing. */
-  onProjectCreated?: (p: Project) => void
   /** The form alone, in the page (the first-run introduction): no dialog around it, and a Back button
    *  in place of Cancel. */
   embedded?: { onBack: () => void }
   /** Every coding agent in the picker, the ones this machine cannot run disabled with why (the picker
    *  shows even with one installed). */
   allAgents?: boolean
-  mode?: 'session' | 'project' | 'project-edit'
+  mode?: 'session' | 'project-edit'
   /** The project to start in (the selected one). */
   projectId?: string
   /** The project being edited (mode "project-edit"). */
@@ -143,10 +140,10 @@ export function NewSessionDialog({
   const preferred = [proj?.default_agent, agentsInfo?.default].find((k) => k && installed.some((a) => a.kind === k)) as AgentKind | undefined
   const agentKind: AgentKind = (mode === 'session' && agentPick) || preferred || 'claude'
   const agentCmd = agentsInfo?.agents.find((a) => a.kind === agentKind)?.command || claudeCmd
-  const startLabel = mode === 'project' ? 'Create project' : mode === 'project-edit' ? 'Save' : `Start ${custom ? custom.name : agentLabel(agentsInfo, agentKind)}`
+  const startLabel = mode === 'project-edit' ? 'Save' : `Start ${custom ? custom.name : agentLabel(agentsInfo, agentKind)}`
   // A project fixes host and folder: the browser is only for a new folder or a project.
   const showFolder = !proj
-  const title = mode === 'project' ? 'New project' : mode === 'project-edit' ? 'Edit project' : 'New agent'
+  const title = mode === 'project-edit' ? 'Edit project' : 'New agent'
   const cwdRef = useRef<HTMLInputElement>(null)
   // Advanced (a new agent only): environment variables, KEY=value lines.
   const [advanced, setAdvanced] = useState(false)
@@ -197,15 +194,11 @@ export function NewSessionDialog({
     starting.current = true
     setBusy(true)
     try {
-      if (mode !== 'session') {
-        const p = editing
-          ? await api.patchProject(editing.id, { name: name.trim() || undefined, dir: cwd.trim(), host_id: editing.session_count > 0 ? undefined : hostId || undefined, default_agent: showAgentPicker && agentPick !== (editing.default_agent ?? '') ? agentPick : undefined })
-          : await api.createProject({ dir: cwd.trim(), host_id: hostId || undefined, name: name.trim() || undefined })
+      if (mode === 'project-edit' && editing) {
+        await api.patchProject(editing.id, { name: name.trim() || undefined, dir: cwd.trim(), host_id: editing.session_count > 0 ? undefined : hostId || undefined, default_agent: showAgentPicker && agentPick !== (editing.default_agent ?? '') ? agentPick : undefined })
         rememberCwd(cwd.trim(), hostId)
         reloadProjects()
         reloadSessions()
-        selectProject(p.id)
-        onProjectCreated?.(p)
         onClose()
         return
       }
@@ -691,7 +684,7 @@ export function NewSessionDialog({
   // The first-run introduction: the same fields in its page, Back instead of Cancel.
   if (embedded) {
     return (
-      <div className="flex min-h-0 flex-col gap-3" data-testid={mode === 'project' ? 'onboarding-project-form' : 'onboarding-agent-form'} onKeyDown={isPhone ? undefined : onKey}>
+      <div className="flex min-h-0 flex-col gap-3" data-testid="onboarding-agent-form" onKeyDown={isPhone ? undefined : onKey}>
         {projectPicker}
         {agentPicker}
         {showFolder && (
@@ -720,7 +713,7 @@ export function NewSessionDialog({
           </Button>
           <span className="flex-1" />
           <Button variant="primary" className={cx('px-4', isPhone ? 'h-12 text-[15px]' : 'h-[38px] text-[13.5px]')} data-testid="new-session-start" disabled={!canStart} onClick={() => void start()}>
-            {busy ? (mode === 'project' ? 'Creating…' : 'Starting…') : startLabel}
+            {busy ? 'Starting…' : startLabel}
           </Button>
         </div>
       </div>

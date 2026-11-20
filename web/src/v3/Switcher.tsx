@@ -50,7 +50,7 @@ type Item = { key: string; go: () => void; render: React.ReactNode; label: strin
 
 type Open = { items: Item[]; i: number; shown: boolean }
 
-export function Switcher({ view, projectId, tasks }: { view: string; projectId: string; tasks: BoardTask[] }) {
+export function Switcher({ view, tasks }: { view: string; tasks: BoardTask[] }) {
   const app = useApp()
   const { route, sessions, navigate, overlay } = app
   const nav = useNav()
@@ -92,15 +92,12 @@ export function Switcher({ view, projectId, tasks }: { view: string; projectId: 
     })
   }, [curTask, view, route.s, curTaskInfo?.title, curOwner]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- forget the gone: tasks the Board of their project no longer lists ----
-  // Only a Board of one project that has loaded (its tasks all of it): one being swapped for another
-  // project's must not drop the new project's tasks.
+  // ---- keep the titles current (renamed on the Board). A task the Board does not list stays (it lists
+  // only open and recently done ones, so one missing there may still be there). ----
   useEffect(() => {
-    if (!projectId || tasks.length === 0 || tasks.some((t) => t.project_id !== projectId)) return
+    if (tasks.length === 0) return
     setTasksMru((l) => {
-      const next = l
-        .filter((x) => x.project_id !== projectId || taskById.has(x.id))
-        .map((x) => {
+      const next = l.map((x) => {
           const t = taskById.get(x.id)
           return t && t.title !== x.title ? { ...x, title: t.title } : x
         })
@@ -108,7 +105,7 @@ export function Switcher({ view, projectId, tasks }: { view: string; projectId: 
       save(next)
       return next
     })
-  }, [tasks, taskById, projectId])
+  }, [tasks, taskById])
 
   // ---- the list, most recent first; the current one (when it is first) is where the highlight starts from ----
   const taskItems = (): { items: Item[]; cur: string | null } => {
@@ -118,9 +115,9 @@ export function Switcher({ view, projectId, tasks }: { view: string; projectId: 
       const title = t?.title ?? x.title
       if (!title) continue
       const owner = x.s && byId.get(x.s) && !byId.get(x.s)!.archived_at ? x.s : null
-      // On All agents, a task it can show (one of the selected project's) opens there, as a click in its
+      // On All agents (it shows every project's tasks) a task opens there, as a click in its
       // Tasks pane does; elsewhere, on its agent's page (or the task page when it has no live agent).
-      const here = view === 'alltasks' && !!t && (!projectId || t.project_id === projectId)
+      const here = view === 'alltasks'
       items.push({
         key: x.id,
         label: title,

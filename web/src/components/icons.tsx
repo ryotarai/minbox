@@ -49,6 +49,7 @@ import LRotateCw from 'lucide-react/icons/rotate-cw'
 import LRotateCcw from 'lucide-react/icons/rotate-ccw'
 import LLink from 'lucide-react/icons/link'
 import LMenu from 'lucide-react/icons/menu'
+import LGripVertical from 'lucide-react/icons/grip-vertical'
 import LTarget from 'lucide-react/icons/target'
 import LExternalLink from 'lucide-react/icons/external-link'
 import LSquareCheck from 'lucide-react/icons/square-check'
@@ -136,6 +137,8 @@ export const IconRefresh = /*#__PURE__*/ lucide(LRotateCw)
 export const IconUndo = /*#__PURE__*/ lucide(LRotateCcw)
 export const IconLink = /*#__PURE__*/ lucide(LLink)
 export const IconMenu = /*#__PURE__*/ lucide(LMenu)
+/** A drag handle (a project heading in the agent list). */
+export const IconGrip = /*#__PURE__*/ lucide(LGripVertical)
 export const IconGoal = /*#__PURE__*/ lucide(LTarget)
 export const IconExternal = /*#__PURE__*/ lucide(LExternalLink)
 export const IconCheckSquare = /*#__PURE__*/ lucide(LSquareCheck)

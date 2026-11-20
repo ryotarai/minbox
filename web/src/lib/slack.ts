@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type SlackItem, type SlackListResult, type SlackStatus } from '../api'
 
-// Slack (personal): the connection state for the rail entry and the list of threads that need my
+// Slack (personal): the connection state for the sidebar entry and the list of threads that need my
 // reply, with stale-while-revalidate (memory, then the server's stored list, then a refresh). Nothing
 // polls: the list is refreshed when the screen opens and when the person presses Refresh. While a
 // refresh runs, the server's progress events re-read the stored list so partial results appear.

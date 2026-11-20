@@ -97,11 +97,13 @@ test('> shows only actions; New agent opens the dialog; # @ ! filter tasks, agen
   await expect(items(page)).toHaveCount(2)
   expect(await items(page).evaluateAll((els) => els.every((e) => e.getAttribute('data-kind') === 'project'))).toBe(true)
   await expect(page.getByTestId('palette-hint')).toBeVisible()
-  // ! picks a project: the sidebar's agents follow.
+  // ! picks a project: its heading in the agent list unfolds and flashes (nothing is scoped: both agents stay).
   await page.getByTestId('palette-input').fill('!proj2')
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('agent-row')).toHaveCount(1)
-  await expect(page.getByTestId('agent-row')).toContainText('beta')
+  const g = page.getByTestId('agent-group').filter({ has: page.getByTestId('agent-group-name').getByText('proj2', { exact: true }) })
+  await expect(g).toHaveClass(/flash/)
+  await expect(g.getByTestId('agent-row')).toContainText('beta')
+  await expect(page.getByTestId('agent-row')).toHaveCount(2)
 })
 
 test('arrows and Ctrl+N/P move, Enter on no result does nothing, Esc closes without reaching the terminal', async ({ page, minbox }) => {

@@ -47,7 +47,7 @@ receives replies). Different token, different settings, different code (`interna
    **Connect**. minbox checks it with `auth.test` before it stores it, and reports who you are, the workspace, the
    granted scopes (from the `x-oauth-scopes` response header) and which required scopes are missing.
 5. Press **Test** any time: it re-checks the token and makes one search call to say whether the candidate search
-   works. The Slack entry appears in the project rail (and the phone's project sheet) once connected.
+   works. The Slack entry appears at the top of the sidebar (and in the ⋯ of the phone Agents tab) once connected.
 
 Only a person who can install the app needs to do this; no redirect server, OAuth flow or public URL is involved.
 

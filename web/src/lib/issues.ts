@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type IssueListResult, type IssueSummary, type LinearStatus } from '../api'
 
-// My issues: Linear connection state for the rail entry, and the assigned list with
+// My issues: Linear connection state for the sidebar entry, and the assigned list with
 // stale-while-revalidate (the list in memory, then the server's cache, then a revalidation). Nothing
 // polls: the list is fetched when the screen opens and when the person presses Refresh.
 
-// ---- Linear status (shared by the rail, the phone sheet and the screen) ----
+// ---- Linear status (shared by the sidebar, the phone's ⋯ menu and the screen) ----
 
 let status: LinearStatus | null = null
 let statusLoaded = false

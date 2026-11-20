@@ -16,6 +16,7 @@ import { RunCommandsCard } from '../components/RunCommandsCard'
 import { IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
+import { projectHueStyle } from '../lib/projectColor'
 import { TaskMenu, messageLink } from './TaskMenu'
 import {
   STATUS_LABEL,
@@ -121,6 +122,34 @@ export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; tit
       <IconBack size={16} />
       <span className="v-back-l">{label}</span>
     </button>
+  )
+}
+
+/** A page's own project filter (the Board, Search): "All" and a chip per project, shown with two projects
+ *  or more. Not a scope of anything else: it lives in that page only. A project gone shows as All. */
+export function ProjectChips({ value, onChange, testid }: { value: string; onChange: (id: string) => void; testid: string }) {
+  const { projects } = useApp()
+  if (!projects || projects.length < 2) return null
+  const cur = projects.some((p) => p.id === value) ? value : ''
+  return (
+    <div className="v-pchips" role="radiogroup" aria-label="Project" data-testid={testid}>
+      {[{ id: '', name: 'All' }, ...projects].map((p) => (
+        <button
+          key={p.id || 'all'}
+          type="button"
+          role="radio"
+          aria-checked={cur === p.id}
+          className={'v-pchip' + (cur === p.id ? ' on' : '')}
+          data-testid="project-chip"
+          data-project={p.id}
+          style={p.id ? projectHueStyle(p.id) : undefined}
+          onClick={() => onChange(p.id)}
+        >
+          {p.id && <span className="v-proj-dot" />}
+          {p.name}
+        </button>
+      ))}
+    </div>
   )
 }
 

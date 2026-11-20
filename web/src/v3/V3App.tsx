@@ -1,57 +1,52 @@
-// minbox v3's screens (docs/v3/usecases.md): the project rail, the sidebar (Board, Search, Agents),
+// minbox v3's screens (docs/v3/usecases.md): the sidebar (Board, Search, the agents under their projects; AgentNav),
 // and the Board / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
 // Board · Agents · Search. Keys (lib/shortcuts, changed in Settings › Keyboard): ⌘K J/K Enter X N Z R ⇧N ⇧F / ? g b g a T Ctrl+` ⌥Q Esc.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
 import { useMentions } from '../components/Mentions'
-import { railWidth, useApp } from '../lib/app'
+import { useApp } from '../lib/app'
 import { setFaviconCount } from '../lib/alerts'
 import { isMac } from '../lib/format'
-import { NotificationAsk, SessionMenu } from '../components/Sidebar'
-import { PhoneProjectButton } from '../components/PhoneProjects'
-import { useContextMenu } from '../components/ContextMenu'
-import { projectHueStyle } from '../lib/projectColor'
+import { NotificationAsk } from '../components/Sidebar'
 import { V3Palette, type PaletteCtx } from './Palette'
 import { RenameAgentDialog } from './AgentActions'
-import { StaleMark } from './StaleAgent'
-import { StuckMark } from './StuckAgent'
 import { MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, useSidePanes, useWindowWidth, useZoom, type PaneKind } from './layout'
-import { agentKindLabel } from '../lib/agents'
-import { selectProject, useSelectedProject } from '../lib/projects'
-import { ProjectRail } from '../components/ProjectRail'
+import { defaultNewProject, rememberNewProject, useProjectReveal } from '../lib/projects'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
 import { BoardView, boardKeys, needsCount, useBoard } from './Board'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView } from './StreamView'
-import { AllTasksPane, TasksPane, agentTasks } from './AgentTasks'
+import { AllTasksPane, TasksPane } from './AgentTasks'
+import { AgentsList, SidebarNav, setSidebarOpener, useAgentLists } from './AgentNav'
 import { AllAgentsView } from './AllAgents'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { bindingOf, hasModifier, matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
-import { AgentOptions, NewGoalDialog, NewModeToggle, type NewMode } from './NewGoal'
-import { v3, type BoardTask, type Task, type V3Message } from './data'
+import { AgentOptions, NewGoalDialog, NewModeToggle, ProjectPicker, type NewMode } from './NewGoal'
+import { v3, type Board, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
-import { BackButton, SendKey, rememberTasks, agentHint, taskOwner, useNav, useSessionsById } from './parts'
+import { SendKey, rememberTasks, taskOwner, useNav, useSessionsById } from './parts'
 import { quoteIntoComposer, selectedInConversation } from './quote'
 import { ComposeFileTiles, clearFiles, fileInputHandlers, uploadIds, useComposeFiles } from '../lib/uploads'
-import { IconBoard, IconCommand, IconMenu, IconPaperclip, IconSearch, IconTasks } from '../components/icons'
+import { IconPaperclip } from '../components/icons'
 // The phone's bottom tabs: Lucide icons, one module each (not the barrel), so only these three ship.
 import IconTabBoard from 'lucide-react/icons/square-kanban'
 import IconTabAgents from 'lucide-react/icons/bot'
 import IconTabSearch from 'lucide-react/icons/search'
-import IconPlus from 'lucide-react/icons/plus'
 import './v3.css'
 import './shell.css'
 
 export function V3App() {
   const app = useApp()
   const { route, isPhone, isTablet, overlay, setOverlay, sessions, settings, layout, setLayout } = app
-  const { id: projectId, project } = useSelectedProject()
   const [board, reloadBoard, setBoard] = useBoard()
+  // The Board's own project filter (its chips; this page only, not a scope of anything else).
+  const [boardProject, setBoardProject] = useState('')
+  const shownBoard = useFilteredBoard(board, boardProject)
   const [renamingTask, setRenamingTask] = useState<Task | null>(null)
   // A task's menu outside the Board (the Tasks pane, search) renames in the same dialog.
   useEffect(() => {
@@ -66,16 +61,12 @@ export function V3App() {
   // The file open over the conversation (route f: ] / [ in the viewer step through the files).
   const [viewerSession, setViewerSession] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<Session | null>(null)
-  // Tablet: the sidebar folds away on a task or an agent (two panes); the rail's ☰ brings it back.
+  // Tablet: the sidebar folds away on a task or an agent (two panes); the ☰ in the header brings it back.
   const [sbOpen, setSbOpen] = useState(false)
   // The agent's Tasks pane where there is no room for it beside the stream: unfolded over the stream.
   const [tasksOver, setTasksOver] = useState(false)
-  const agents = useMemo(() => {
-    const live = (sessions ?? []).filter((s) => !s.archived_at && s.kind !== 'shell' && (!projectId || s.project_id === projectId))
-    return live.sort((a, b) => ((a.last_activity ?? '') < (b.last_activity ?? '') ? 1 : -1))
-  }, [sessions, projectId])
-  // Plain login shells an older build left (they can no longer be made): listed apart, they open on their terminal.
-  const shells = useMemo(() => (sessions ?? []).filter((s) => !s.archived_at && s.kind === 'shell' && (!projectId || s.project_id === projectId)), [sessions, projectId])
+  // Every live agent, most recently active first (plain shells an older build left are listed apart, in AgentNav).
+  const { agents } = useAgentLists()
   // The Agents page is the phone's bottom tab. Wider, the sidebar lists the agents (☰ on a tablet), so
   // #v=agents (a link, a back entry, a phone unfolded to a tablet) shows the Board; narrowed back to a
   // phone it is the Agents page again.
@@ -106,21 +97,21 @@ export function V3App() {
   const hasTasks = !isPhone && ((view === 'agent' && !!current && current.kind !== 'shell') || view === 'alltasks')
   // A tablet's default is narrower, so the stream keeps its room beside it.
   const tasksW = clamp(layout.v3TasksW ?? (isTablet ? 232 : 260), 200, 480)
-  // The sidebar beside them (a tablet's only when the rail's ☰ brought it back).
+  // The sidebar beside them (a tablet's only when the header's ☰ brought it back).
   const sbShownW = !isPhone && (!isTablet || sbOpen) ? clamp(layout.v3SidebarW ?? 236, 200, 480) : 0
   // The agent's side panes (terminal | shell | files after the stream), each its own width. When the stream
   // would get narrower than MIN_STREAM beside them, the Tasks pane folds to its strip first; still too
   // narrow, the panes squeeze toward MIN_PANE and the ones opened longest ago stop showing (fitPanes).
   const wantW = (p: PaneKind) => clamp(layout.v3PaneW?.[p] ?? (p === 'files' ? 400 : layout.v3WideW ?? Math.min(winW * 0.46, 760)), MIN_PANE, 4000)
   const openW = view === 'agent' ? side.open.reduce((n, p) => n + wantW(p), 0) : 0
-  const tasksCompact = winW - railWidth(layout) - sbShownW - tasksW - openW < MIN_STREAM
+  const tasksCompact = winW - sbShownW - tasksW - openW < MIN_STREAM
   const tasksShown = tasksCompact ? tasksOver : !layout.v3TasksHidden
   const showTasks = useCallback((show: boolean) => (tasksCompact ? setTasksOver(show) : setLayout({ v3TasksHidden: !show })), [tasksCompact, setLayout])
   const tasksSpace = !hasTasks ? 0 : tasksShown && !tasksCompact ? tasksW : 34
-  const fitted = isPhone ? { shown: side.open, widths: {} } : fitPanes(side.open, wantW, winW - railWidth(layout) - sbShownW - tasksSpace - MIN_STREAM - 2 * side.open.length)
+  const fitted = isPhone ? { shown: side.open, widths: {} } : fitPanes(side.open, wantW, winW - sbShownW - tasksSpace - MIN_STREAM - 2 * side.open.length)
   const shownPanes = view === 'agent' ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
-  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - railWidth(layout) - sbShownW - tasksSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
+  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
   const { show: showPane, close: closePane } = side
   const togglePane = useCallback((p: PaneKind) => (shownPanes.includes(p) ? closePane(p) : showPane(p)), [shownPanes.join(' '), showPane, closePane]) // eslint-disable-line react-hooks/exhaustive-deps
   // The Board's own count of NEEDS YOU (the tasks set to needs you), so the badge, the tab title and the
@@ -171,36 +162,9 @@ export function V3App() {
       gone = true
     }
   }, [route.view, route.k, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The agent of a route in another project: follow it, once when the route opens it. Not again when
-  // the person picks another project (the rail, the palette) with the agent still open: that would
-  // snap the selection back to the agent's project.
-  const followed = useRef<string | null>(null)
-  useEffect(() => {
-    if (view !== 'agent' || !route.s) return void (followed.current = null)
-    if (followed.current === route.s) return
-    const s = sessions?.find((x) => x.id === route.s)
-    if (!s || app.projects === null) return
-    followed.current = route.s
-    if (projectId && s.project_id && s.project_id !== projectId) selectProject(s.project_id)
-  }, [view, route.s, sessions, app.projects, projectId])
-  // Another project picked (the rail, the palette, the phone's projects, a project archived): nothing
-  // of the previous one stays open. All agents unpicks a task of another project (#…&k= dropped, so the
-  // pane and the main pane show no task); an open agent of another project is left for the Board. All
-  // projects holds every agent and task, so picking it leaves things as they are. A layout effect, so
-  // the old project's task or agent is never painted under the new project.
-  const lastProject = useRef(projectId)
-  useLayoutEffect(() => {
-    if (lastProject.current === projectId) return
-    lastProject.current = projectId
-    if (!projectId) return
-    if (view === 'alltasks' && route.k) {
-      if (boardRef.current?.tasks.find((t) => t.id === route.k)?.project_id !== projectId) app.navigate({ k: null, m: null }, { push: false })
-    } else if (view === 'agent' && current?.project_id && current.project_id !== projectId) {
-      app.navigate({ view: 'main', s: null, k: null, m: null, tab: 'inbox' }, { push: true })
-    }
-  }, [projectId]) // eslint-disable-line react-hooks/exhaustive-deps
   const openNew = useCallback((to?: string, mode?: NewMode) => setOverlay({ kind: 'v3-new', to, mode } as never), [setOverlay])
-  const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: projectId || undefined }), [setOverlay, projectId])
+  // New agent: in the open agent's project by default (the dialog lets the person pick another, or a folder).
+  const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: current?.project_id || undefined }), [setOverlay, current?.project_id])
   // The ＋ on a project's header in the agent list: the New agent dialog in that project.
   const newAgentIn = useCallback((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid || undefined }), [setOverlay])
   const paletteCtx: PaletteCtx = { agent: current, panes: shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming }
@@ -292,15 +256,15 @@ export function V3App() {
     }
     if (view === 'agent' && hit('terminal')) return togglePane('terminal')
     if (hit('next-unread')) {
-      // N: the first agent with unread messages (the selected project's first, then any).
+      // N: the first agent with unread messages (most recently active first).
       const counts = board?.agents ?? {}
-      const next = [...agents, ...(sessions ?? []).filter((s) => !s.archived_at && s.kind !== 'shell')].find((a) => (counts[a.id]?.unread ?? 0) > 0 && a.id !== route.s)
+      const next = agents.find((a) => (counts[a.id]?.unread ?? 0) > 0 && a.id !== route.s)
       if (next) nav.agent(next.id)
       else app.toast('Nothing unread')
       return
     }
     if (view !== 'board') return
-    const keys = boardKeys(board, showDone, showQuiet)
+    const keys = boardKeys(shownBoard, showDone, showQuiet)
     const i = focus ? keys.indexOf(focus) : -1
     const move = (k: string | undefined) => {
       if (!k) return
@@ -365,13 +329,15 @@ export function V3App() {
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={{ shown: shownPanes, widths: fitted.widths, toggle: togglePane, show: showPane, close: closePane, only: side.only, drag: dragPane }} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
   else if (view === 'search') main = <SearchView />
-  else if (view === 'agents') main = <AgentsList agents={agents} shells={shells} counts={board?.agents ?? {}} tasks={tasks} onNewAgent={newAgentIn} onRename={setRenaming} />
-  else if (view === 'alltasks') main = <AllAgentsView agents={agents} tasks={tasks} projectName={project?.name} highlight={route.m} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
+  else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} tasks={tasks} onNewAgent={newAgentIn} onRename={setRenaming} />
+  else if (view === 'alltasks') main = <AllAgentsView agents={agents} tasks={tasks} highlight={route.m} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
   else
     main = (
       <BoardView
-        board={board}
+        board={shownBoard}
         reload={reloadBoard}
+        project={boardProject}
+        setProject={setBoardProject}
         focus={focus}
         setFocus={setFocus}
         showDone={showDone}
@@ -384,8 +350,22 @@ export function V3App() {
   const viewerSess = byId.get(viewerSession ?? route.s ?? '')
   // A viewer pushed on top of the view goes back (no duplicate entry of the view stays behind).
   const closeViewer = () => (history.state?.viewer ? history.back() : app.navigate({ f: null }, { push: false }))
-  // Tablet: two panes. On a task or an agent the sidebar folds away (the rail's ☰ shows it again).
+  // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again).
   const showSidebar = !isPhone && (!isTablet || view === 'board' || view === 'search' || view === 'agents' || sbOpen)
+  const sidebarFolded = isTablet && !showSidebar
+  useEffect(() => {
+    setSidebarOpener(sidebarFolded ? () => setSbOpen(true) : null)
+    return () => setSidebarOpener(null)
+  }, [sidebarFolded])
+  // ⌘K ! a project: its heading in the agent list, so a tablet's folded sidebar opens (the phone's palette
+  // goes to the Agents tab itself).
+  const reveal = useProjectReveal()
+  const revealSeen = useRef(reveal.n)
+  useEffect(() => {
+    if (reveal.n === revealSeen.current) return
+    revealSeen.current = reveal.n
+    if (sidebarFolded) setSbOpen(true)
+  }, [reveal.n]) // eslint-disable-line react-hooks/exhaustive-deps
   // Phone: the agent's sheet (its tasks, terminal, shell, files) is a history entry (#…&tab=tasks): back closes it.
   const sheet = isPhone && (view === 'agent' || view === 'alltasks') && route.tab === 'tasks'
   const wide = (view === 'agent' || view === 'alltasks') && (shownPanes.length > 0 || sheet)
@@ -410,52 +390,16 @@ export function V3App() {
     }
   }
   const dragTasks = (dx: number, start: number) => setLayout({ v3TasksW: Math.round(clamp(start + dx / zoom, 200, 480)) })
-  const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - railWidth(layout) - 360)))) })
+  const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - 360)))) })
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
   return (
     <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={view === 'agent' ? shownPanes.join(' ') : undefined} style={style}>
-      {!isPhone && (
-        <div className="v-rail" data-testid="rail-column" style={{ width: railWidth(layout), flex: 'none', borderRight: '1px solid var(--mb-line)', display: 'flex', flexDirection: 'column' }}>
-          {isTablet && !showSidebar && (
-            <button type="button" className="v-railbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Board, Search and the agents" onClick={() => setSbOpen(true)}>
-              <IconMenu size={18} />
-            </button>
-          )}
-          <div style={{ flex: 1, minHeight: 0 }}>
-            <ProjectRail />
-          </div>
-        </div>
-      )}
       {showSidebar && (
         <nav className="v-sidebar" data-testid="sidebar">
           <ConnectionBanner />
           <PairRequestBanner />
           <NotificationAsk />
-          <div style={{ height: 8 }} />
-          <button type="button" className={'v-sb-item' + (view === 'board' ? ' sel' : '')} data-testid="nav-board" onClick={nav.board}>
-            <IconBoard /> Board <span className="v-cnt">{needs > 0 && <span className="v-badge w" data-testid="board-badge">{needs}</span>}</span>
-          </button>
-          <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
-            <IconSearch /> Search{' '}
-            <span className="v-cnt">
-              <span className="v-kbd">/</span>
-            </span>
-          </button>
-          <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
-            <IconCommand /> Quick actions{' '}
-            <span className="v-cnt">
-              <span className="v-kbd">{isMac() ? '⌘K' : 'Ctrl+K'}</span>
-            </span>
-          </button>
-          <div className="v-sb-h">
-            AGENTS <span title={project?.dir}>{project?.name ?? 'all projects'}</span>
-            {project && <NewAgentButton project={project} onNewAgent={newAgentIn} />}
-          </div>
-          <div className="v-agents" data-testid="agents">
-            {agents.length > 0 && <AllAgentsRow agents={agents} tasks={tasks} sel={view === 'alltasks'} counts={board?.agents ?? {}} />}
-            <AgentGroups agents={agents} shells={shells} sel={view === 'agent' ? route.s : null} counts={board?.agents ?? {}} grouped={!projectId} onRename={setRenaming} onNewAgent={newAgentIn} />
-            {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!project && !app.projects?.length} onNewAgent={newAgentIn} />}
-          </div>
+          <SidebarNav view={view} board={board} selAgent={route.s} onRename={setRenaming} onNewAgent={newAgentIn} />
         </nav>
       )}
       {showSidebar && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
@@ -495,7 +439,7 @@ export function V3App() {
           ))}
         </div>
       )}
-      <Switcher view={view} projectId={projectId} tasks={board?.tasks ?? []} />
+      <Switcher view={view} tasks={board?.tasks ?? []} />
       {overlay?.kind === 'palette' && <V3Palette ctx={paletteCtx} onClose={() => setOverlay(null)} />}
       {renaming && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
       {renamingTask && (
@@ -532,215 +476,34 @@ export function V3App() {
   )
 }
 
-/** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
-type Counts = Record<string, { unread: number; needs_you: number }>
-
-/** The agents (grouped by project when all projects are shown, as main's session list was), then the plain shells. */
-/** The ＋ on a project's header in the agent list: a new agent in that project (its folder, host and default agent). */
-function NewAgentButton({ project, onNewAgent }: { project: { id: string; name: string }; onNewAgent: (projectId?: string) => void }) {
-  return (
-    <button
-      type="button"
-      className="v-proj-new"
-      data-testid="project-new-agent"
-      data-project={project.id}
-      aria-label={'New agent in ' + project.name}
-      title={'New agent in ' + project.name}
-      onClick={(e) => {
-        e.stopPropagation()
-        onNewAgent(project.id)
-      }}
-    >
-      <IconPlus size={14} strokeWidth={2} aria-hidden />
-    </button>
-  )
-}
-
-/** The agents, under their project's header (all projects; on the phone, one project's too). Each project's
- *  header has a ＋ for a new agent in it; with no agents at all, every project is listed with its ＋. */
-function AgentGroups({ agents, shells, sel, counts, grouped, head, onRename, onNewAgent }: { agents: Session[]; shells: Session[]; sel: string | null; counts: Counts; grouped: boolean; head?: { id: string; name: string }; onRename: (s: Session) => void; onNewAgent: (projectId?: string) => void }) {
-  const { projects } = useApp()
-  const groups = useMemo(() => {
-    if (!grouped) return [{ id: head?.id ?? '', name: head?.name ?? '', rows: agents }]
-    // No agents yet: each project, empty, so its ＋ starts the first one.
-    if (agents.length === 0) return (projects ?? []).map((p) => ({ id: p.id, name: p.name, rows: [] as Session[] }))
-    const by = new Map<string, Session[]>()
-    for (const a of agents) {
-      const k = a.project_id ?? ''
-      if (!by.has(k)) by.set(k, [])
-      by.get(k)!.push(a)
-    }
-    // A project with an agent that waits or has news first, then as the rail orders them.
-    const order = (projects ?? []).map((p) => p.id)
-    return [...by.entries()]
-      .sort(([a], [b]) => (order.indexOf(a) < 0 ? 1e9 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 1e9 : order.indexOf(b)))
-      .map(([id, rows]) => ({ id, name: projects?.find((p) => p.id === id)?.name ?? 'No project', rows }))
-  }, [agents, grouped, projects, head?.id, head?.name]) // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <>
-      {groups.map((g) => (
-        <div key={g.id} data-testid="agent-group" data-project={g.id}>
-          {(grouped || head) && (
-            <div className="v-ag-proj" data-testid="agent-group-head">
-              <span className="v-proj-dot" style={projectHueStyle(g.id)} />
-              <span className="v-ag-proj-nm" data-testid="agent-group-name">
-                {g.name}
-              </span>
-              {g.id && <NewAgentButton project={g} onNewAgent={onNewAgent} />}
-            </div>
-          )}
-          {g.rows.map((a) => (
-            <AgentRow key={a.id} a={a} sel={sel === a.id} counts={counts[a.id]} onRename={onRename} />
-          ))}
-        </div>
-      ))}
-      {shells.length > 0 && (
-        <div data-testid="shell-group">
-          <div className="v-ag-proj">SHELLS</div>
-          {shells.map((a) => (
-            <AgentRow key={a.id} a={a} sel={sel === a.id} onRename={onRename} />
-          ))}
-        </div>
-      )}
-    </>
-  )
-}
-
-/** All agents, at the top of the agents list: the tasks of every agent listed, in one list (#v=alltasks). */
-function AllAgentsRow({ agents, tasks, sel, counts }: { agents: Session[]; tasks: BoardTask[]; sel: boolean; counts: Counts }) {
-  const { navigate } = useApp()
-  const ids = agents.map((a) => a.id)
-  const open = agentTasks(tasks, ids).open.length
-  const u = ids.reduce((n, id) => n + (counts[id]?.unread ?? 0), 0)
-  return (
-    <button
-      type="button"
-      className={'v-ag v-ag-all' + (sel ? ' sel' : '')}
-      data-testid="all-agents-row"
-      aria-current={sel || undefined}
-      title="The tasks of every agent in one list"
-      onClick={() => navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: !sel })}
-    >
-      <IconTasks size={12} className="v-ag-all-i" />
-      <span className="v-nm v-tline">
-        <span>All agents</span>
-      </span>
-      {u > 0 ? <span className="v-badge u">{u}</span> : <span />}
-      <span className="v-doing">
-        {open} open {open === 1 ? 'task' : 'tasks'} · {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
-      </span>
-    </button>
-  )
-}
-
-function AgentRow({ a, sel, counts, onRename }: { a: Session; sel: boolean; counts?: Counts[string]; onRename: (s: Session) => void }) {
-  const { sessions, navigate } = useApp()
-  const hint = agentHint(sessions ?? [], a)
-  const u = counts?.unread ?? 0
-  // Amber when one of its tasks is set to needs you (an open question alone does not count).
-  const waits = (counts?.needs_you ?? 0) > 0
-  // Right-click / long press / Shift+F10: the session menu (rename, restart, stop, archive, delete).
-  const menu = useContextMenu()
-  const shell = a.kind === 'shell'
-  return (
-    <>
-      <button
-        type="button"
-        className={'v-ag' + (sel ? ' sel' : '')}
-        data-testid="agent-row"
-        data-session={a.id}
-        data-kind={a.kind}
-        title={shell ? 'A plain shell: opens on its terminal' : 'Double-click to rename · right-click for actions'}
-        {...menu.props}
-        onClick={() => navigate({ view: 'agent', s: a.id, m: null, tab: shell ? 'terminal' : 'inbox' }, { push: true })}
-        onDoubleClick={() => onRename(a)}
-      >
-        <span className={'v-dot ' + (a.status === 'working' ? 'd-work v-live' : waits ? 'd-wait' : a.status === 'ended' ? 'd-done' : 'd-idle')} />
-        <span className="v-nm v-tline">
-          <span>{a.name}</span>
-          <StaleMark session={a} />
-          <StuckMark session={a} />
-          <small>
-            {hint ? hint + ' · ' : ''}
-            {shell ? 'shell' : agentKindLabel(a.agent)}
-            {a.host_name && a.host_id !== 'local' ? ' · ' + a.host_name : ''}
-          </small>
-        </span>
-        {u > 0 ? (
-          <span className="v-badge u" data-testid="agent-unread">
-            {u}
-          </span>
-        ) : (
-          <span />
-        )}
-        <span className="v-doing">
-          {a.status === 'working' ? 'working…' + (a.title ? ' · ' : '') : ''}
-          {a.title || (a.status === 'working' ? '' : a.status === 'ended' ? 'ended' : a.status === 'starting' ? 'starting' : 'idle')}
-        </span>
-      </button>
-      <SessionMenu s={a} anchor={null} at={menu.at} onClose={menu.close} onRename={() => onRename(a)} />
-    </>
-  )
-}
-
-function AgentsList({ agents, shells, counts, tasks, onNewAgent, onRename }: { agents: Session[]; shells: Session[]; counts: Counts; tasks: BoardTask[]; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
-  const { navigate, setOverlay, projects } = useApp()
-  const { id, project } = useSelectedProject()
-  return (
-    <div className="v-col" data-testid="agents-view">
-      <div className="v-head">
-        <div className="v-r1">
-          <BackButton />
-          <h1>Agents</h1>
-          <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
-            <IconCommand size={14} />
-          </button>
-          <button type="button" className="v-btn" data-testid="open-settings-phone" onClick={() => navigate({ view: 'settings' }, { push: true })}>
-            Settings
-          </button>
-        </div>
-        <div className="v-r2">
-          <PhoneProjectButton />
-        </div>
-      </div>
-      <div className="v-scroll" style={{ background: 'var(--mb-surface)' }}>
-        {agents.length > 0 && <AllAgentsRow agents={agents} tasks={tasks} sel={false} counts={counts} />}
-        <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} grouped={!id} head={project ? { id: project.id, name: project.name } : undefined} onRename={onRename} onNewAgent={onNewAgent} />
-        {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!project && !projects?.length} onNewAgent={onNewAgent} />}
-      </div>
-    </div>
-  )
-}
-
-/** No agents: a project's ＋ starts one; with no project at all yet, the New agent dialog (a folder) from here. */
-function NoAgents({ noProjects, onNewAgent }: { noProjects: boolean; onNewAgent: (projectId?: string) => void }) {
-  const openOnboarding = useOpenOnboarding()
-  if (!noProjects) return <div className="v-empty">No agents yet. Start one with the ＋ beside its project.</div>
-  return (
-    <div className="v-empty">
-      No agents yet.{' '}
-      <button type="button" className="v-link" data-testid="first-agent" onClick={() => onNewAgent()}>
-        Start one in a folder…
-      </button>
-      {' · '}
-      <button type="button" className="v-link" data-testid="no-agents-introduction" onClick={openOnboarding}>
-        Show the introduction
-      </button>
-    </div>
-  )
-}
-
 /**
- * ⇧N: a message to an agent or to a new agent. The agent decides what it is. With a project selected the
- * default is "Let minbox choose": the server's helper picks one of the project's running agents whose work
- * fits, else a new agent starts (POST /api/v3/new without to). Otherwise the most recently active agent.
+ * ⇧N: a message to an agent or to a new agent. The agent decides what it is. The dialog has its own
+ * Project (shown with two projects or more): the open agent's project, else the one used last, else the
+ * first. "Let minbox choose" is the default (from an agent's page: that agent): the server's helper picks
+ * one of that project's running agents whose work fits, else a new agent starts in it (POST /api/v3/new
+ * with project_id and without to). Picking an agent of another project moves the Project to it.
  */
 function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agents: Session[]; initialTo?: string; onMode: (m: NewMode) => void; onClose: () => void }) {
   const { error, projects, toast, setOverlay } = useApp()
-  const { id: projectId } = useSelectedProject()
   const nav = useNav()
-  const canAuto = !!projectId && agents.length > 0
-  const [to, setTo] = useState(initialTo ?? (canAuto ? 'auto' : agents[0]?.id ?? 'new'))
+  const agentOf = (id: string) => (id !== 'new' && id !== 'auto' ? agents.find((a) => a.id === id) : undefined)
+  const [picked, setPicked] = useState(() => defaultNewProject(projects, initialTo ? agentOf(initialTo) : undefined))
+  // Projects may load after the dialog opens.
+  const project = picked || defaultNewProject(projects, initialTo ? agentOf(initialTo) : undefined)
+  // The person's pick; until then the default follows the project (projects may load after the dialog opens).
+  const [toPick, setTo] = useState<string | null>(initialTo ?? null)
+  const to = toPick ?? (project ? 'auto' : agents[0]?.id ?? 'new')
+  const canAuto = !!project
+  const pickProject = (id: string) => {
+    setPicked(id)
+    // An agent of another project is not where this goes any more: minbox chooses in the new one.
+    if (agentOf(to) && agentOf(to)!.project_id !== id) setTo('auto')
+  }
+  const pickTo = (v: string) => {
+    setTo(v)
+    const a = agentOf(v)
+    if (a?.project_id) setPicked(a.project_id)
+  }
   const [name, setName] = useState('')
   const [body, setBody] = useState('')
   const [busy, setBusy] = useState(false)
@@ -752,13 +515,13 @@ function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agents: Sess
   const mention = useMentions({ sessionId: to !== 'new' && to !== 'auto' ? to : null, value: body, onChange: setBody, inputRef: bodyRef, agents: false })
   const uploading = files.some((f) => f.state === 'uploading')
   const canSend = (!!body.trim() || files.some((f) => f.state === 'done')) && !uploading && !busy
-  const project = projectId || (to !== 'new' && to !== 'auto' ? agents.find((a) => a.id === to)?.project_id : '') || projects?.[0]?.id || ''
   const send = async () => {
     if (!canSend) return
     setBusy(true)
     try {
       const ups = uploadIds('v3:new')
-      const m = await v3.newMessage({ to: to === 'auto' ? '' : to, project_id: project, words: body.trim(), name: to === 'new' ? name.trim() : undefined, uploads: ups.length ? ups : undefined })
+      const m = await v3.newMessage({ to: to === 'auto' ? '' : to, project_id: agentOf(to)?.project_id || project, words: body.trim(), name: to === 'new' ? name.trim() : undefined, uploads: ups.length ? ups : undefined })
+      rememberNewProject(agentOf(to)?.project_id || project)
       clearFiles('v3:new')
       onClose()
       const sid = to === 'new' || to === 'auto' ? undefined : to
@@ -780,22 +543,23 @@ function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agents: Sess
         </div>
         {!project && (
           <div className="v-rowf" data-testid="no-project">
-            There is no project yet: add one (its folder) first, then write to its agent.
-            <button type="button" className="v-btn pri" onClick={() => setOverlay({ kind: 'new-project' })}>
-              Add a project
+            There is no project yet: start an agent in a folder first, then write to it.
+            <button type="button" className="v-btn pri" onClick={() => setOverlay({ kind: 'new-session' })}>
+              New agent…
             </button>
           </div>
         )}
+        <ProjectPicker value={project} onChange={pickProject} />
         <div className="v-rowf">
           To
-          <select aria-label="To" data-testid="new-to" value={to} onChange={(e) => setTo(e.target.value)}>
-            {canAuto && <option value="auto">Let minbox choose (an agent whose work fits, else a new one)</option>}
+          <select aria-label="To" data-testid="new-to" value={to} onChange={(e) => pickTo(e.target.value)}>
+            {canAuto && <option value="auto">Let minbox choose (an agent of the project whose work fits, else a new one)</option>}
             <AgentOptions agents={agents} />
             <option value="new">New agent…</option>
           </select>
           {to === 'new' && <input type="text" aria-label="Agent name" placeholder="name (optional)" value={name} onChange={(e) => setName(e.target.value)} />}
           {to === 'new' && (
-            <button type="button" className="v-link" data-testid="new-agent-options" title="Choose the agent's kind (Claude Code, Pi, OpenCode), folder and host" onClick={() => setOverlay({ kind: 'new-session', projectId: projectId || undefined })}>
+            <button type="button" className="v-link" data-testid="new-agent-options" title="Choose the agent's kind (Claude Code, Pi, OpenCode), folder and host" onClick={() => setOverlay({ kind: 'new-session', projectId: project || undefined })}>
               Kind, folder, host…
             </button>
           )}
@@ -881,7 +645,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
   // The configurable keys show as picked in Settings › Keyboard.
   const rows: [string, string][] = [
     [k('help'), 'This help'],
-    [k('palette'), 'Quick actions: go to a task, an agent or a project, or run an action (> actions · @ agents · # tasks · ! projects)'],
+    [k('palette'), 'Quick actions: go to a task, an agent or a project (its heading in the agent list), or run an action (> actions · @ agents · # tasks · ! projects)'],
     [k('new-message'), 'New message (minbox picks the agent by default)'],
     [k('search'), 'Search'],
     ['g b · g a', 'Board · first agent'],
@@ -917,7 +681,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
             ))}
           </tbody>
         </table>
-        <p className="v-help-note">New agent: the ＋ beside a project&apos;s name in the agent list (or {k('palette')} › New agent).</p>
+        <p className="v-help-note">New agent: the ＋ beside a project&apos;s name in the agent list (or {k('palette')} › New agent). A project heading folds with a click, drags to reorder, and has the project&apos;s menu on … (or right-click, Shift+F10).</p>
         <p className="v-help-note">
           <button
             type="button"
@@ -942,4 +706,13 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   )
+}
+
+/** The Board as its project filter shows it: only that project's tasks ('' = every project). The counts
+ *  that are not the Board's own (the sidebar badge, the tab title) keep using the whole Board. */
+function useFilteredBoard(board: Board | null, project: string): Board | null {
+  const { projects } = useApp()
+  // A project gone (archived, deleted) filters nothing.
+  const live = !!project && !!projects?.some((p) => p.id === project)
+  return useMemo(() => (board && live ? { ...board, tasks: board.tasks.filter((t) => t.project_id === project) } : board), [board, project, live])
 }

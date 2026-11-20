@@ -143,6 +143,26 @@ func (s *Server) patchProject(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.projectJSON(r, *p)[0])
 }
 
+// putProjectOrder stores the order the person dragged the projects to: {ids: [...]}.
+func (s *Server) putProjectOrder(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		IDs []string `json:"ids"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if len(req.IDs) == 0 {
+		httpError(w, 400, "ids is required")
+		return
+	}
+	if err := s.store.SetProjectOrder(r.Context(), req.IDs); err != nil {
+		storeError(w, err)
+		return
+	}
+	s.publishProjects(false)
+	writeJSON(w, 200, map[string]bool{"ok": true})
+}
+
 func (s *Server) deleteProject(w http.ResponseWriter, r *http.Request) {
 	if err := s.sessions.DeleteProject(r.Context(), r.PathValue("id")); err != nil {
 		storeError(w, err)

@@ -285,6 +285,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/projects", s.listProjects)
 	mux.HandleFunc("POST /api/projects", s.createProject)
 	mux.HandleFunc("PATCH /api/projects/{id}", s.patchProject)
+	mux.HandleFunc("PUT /api/projects/order", s.putProjectOrder)
 	mux.HandleFunc("DELETE /api/projects/{id}", s.deleteProject)
 	mux.HandleFunc("PUT /api/projects/{id}/icon", s.putProjectIcon)
 	mux.HandleFunc("DELETE /api/projects/{id}/icon", s.deleteProjectIcon)

@@ -1,5 +1,10 @@
 # UI v2: Projects
 
+> **2026-11 (v3):** the project rail, the phone's project sheet and the global project scope are gone. Projects are
+> headings in the agent list (fold, ＋ New agent, … menu, drag to reorder: `PUT /api/projects/order`); the Board and
+> Search have in-page project chips; Settings › Projects lists them and restores archived ones. A project is made
+> only by starting an agent in a new folder. See `web/src/v3/AgentNav.tsx`.
+
 A **project** is `(host, dir)` plus a name. Sessions (and through them threads, drafts, attachments) are
 resources under a project. The project is the top-level scope of the UI, left of the threads list.
 

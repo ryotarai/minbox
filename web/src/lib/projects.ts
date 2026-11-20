@@ -1,8 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import type { Project, Session } from '../api'
 import { useApp } from './app'
 import { homeRelative } from './format'
-import { setThreadFilter, useThreadFilter } from './threadFilter'
 
 /** Folder shown short: `~/work/api`, `…/work/api` when still long. */
 export function shortDir(dir: string, max = 26): string {
@@ -60,27 +59,82 @@ export function useProjectStats(): Map<string, ProjectStat> {
   }, [sessions, projects])
 }
 
-/** The selected project: '' = All projects (also when the remembered one is gone). */
-export function useSelectedProject(): { id: string; project: Project | null } {
-  const { projects } = useApp()
-  const filter = useThreadFilter()
-  const project = projects?.find((p) => p.id === filter.project) ?? null
-  return { id: project?.id ?? '', project }
+// There is no "selected project" any more: the agent list shows every project as a heading, and the
+// Board and Search each have an in-page filter of their own. What is kept per browser is below.
+
+/** A tiny store kept in localStorage (wrapped: storage may be off), shared by the hooks below. */
+function stored<T>(key: string, fallback: T) {
+  let cur: T = fallback
+  try {
+    const v = localStorage.getItem(key)
+    if (v) cur = JSON.parse(v) as T
+  } catch {
+    /* storage off or a bad value: the fallback */
+  }
+  const listeners = new Set<() => void>()
+  return {
+    get: () => cur,
+    set(v: T) {
+      cur = v
+      try {
+        localStorage.setItem(key, JSON.stringify(v))
+      } catch {
+        /* storage off: kept for this page only */
+      }
+      listeners.forEach((l) => l())
+    },
+    subscribe(l: () => void) {
+      listeners.add(l)
+      return () => void listeners.delete(l)
+    },
+  }
 }
 
-/** Selecting a project scopes the list; the session filter goes (it belongs to another scope). */
-export function selectProject(id: string) {
-  setThreadFilter({ project: id, session: '' })
+/** Project headings folded in the agent list (this browser). */
+const collapsed = stored<string[]>('minbox:v3-collapsed-projects', [])
+
+export function useCollapsedProjects(): string[] {
+  return useSyncExternalStore(collapsed.subscribe, collapsed.get)
 }
 
-export function projectOf(projects: Project[] | null, s: { project_id?: string }): Project | undefined {
-  return projects?.find((p) => p.id === s.project_id)
+export function setProjectCollapsed(id: string, fold: boolean) {
+  const l = collapsed.get()
+  if (fold === l.includes(id)) return
+  collapsed.set(fold ? [...l, id] : l.filter((x) => x !== id))
 }
 
-/** Sessions of the selected project, live ones (not archived). */
-export function useScopedSessions(): Session[] {
-  const { sessions } = useApp()
-  const { id } = useSelectedProject()
-  return useMemo(() => (sessions ?? []).filter((s) => !s.archived_at && (!id || s.project_id === id)), [sessions, id])
+/** ⌘K `!` a project: its heading in the agent list unfolds, scrolls into view and flashes. A counter,
+ *  so asking for the same project again flashes it again, and a list that mounts later still sees it. */
+let reveal = { id: '', n: 0 }
+const revealListeners = new Set<() => void>()
+
+export function revealProject(id: string) {
+  setProjectCollapsed(id, false)
+  reveal = { id, n: reveal.n + 1 }
+  revealListeners.forEach((l) => l())
+}
+
+export function useProjectReveal(): { id: string; n: number } {
+  return useSyncExternalStore(
+    (l) => {
+      revealListeners.add(l)
+      return () => void revealListeners.delete(l)
+    },
+    () => reveal,
+  )
+}
+
+/** The project a new message or goal (⇧N) went to last, the dialogs' default when no agent is open. */
+const lastProject = stored<string>('minbox:v3-last-project', '')
+export const lastNewProject = () => lastProject.get()
+export const rememberNewProject = (id: string) => id && lastProject.set(id)
+
+/** The default project of ⇧N / New goal: the open agent's, else the one used last, else the first. */
+export function defaultNewProject(projects: Project[] | null, openAgent?: Session): string {
+  const live = projects ?? []
+  if (openAgent?.project_id && live.some((p) => p.id === openAgent.project_id)) return openAgent.project_id
+  const last = lastNewProject()
+  if (last && live.some((p) => p.id === last)) return last
+  return live[0]?.id ?? ''
 }
 

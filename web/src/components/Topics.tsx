@@ -4,7 +4,6 @@ import { useApp } from '../lib/app'
 import { isMac } from '../lib/format'
 import { useHotkeys } from '../lib/hotkeys'
 import { renderMarkdown } from '../lib/markdown'
-import { selectProject, useSelectedProject } from '../lib/projects'
 import { revealMessage } from '../lib/revealMessage'
 import { taskMessage } from '../lib/taskContext'
 import { ContextMenu, useContextMenu } from './ContextMenu'
@@ -42,7 +41,7 @@ function movedTopic(t: Topic, status: TopicStatus): Topic {
 /**
  * Tasks (topics in the API and the store): what each thread is working on, across threads. The
  * agent of each thread keeps its tasks itself (its create_task / update_task tools); a thread can
- * have several, each in its own column. Scoped to the selected project, like the threads list.
+ * have several, each in its own column. Its project menu narrows it to one project (this page only).
  *
  * The person can move a card to another column: drag it (desktop), its menu (right-click, long
  * press, "…", Shift+F10: Move to), or 1 / 2 / 3 on the focused card. The agent may set the status
@@ -57,7 +56,8 @@ function movedTopic(t: Topic, status: TopicStatus): Topic {
  */
 export function TopicsPage() {
   const { topicsVersion, threadsVersion, error, navigate, projects, isPhone } = useApp()
-  const { id: projectId, project } = useSelectedProject()
+  const [projectId, selectProject] = useState('')
+  const project = projects?.find((p) => p.id === projectId) ?? null
   const [res, setRes] = useState<TopicsResult | null>(null)
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement | null>(null)
   const [tab, setTab] = useState<TopicStatus>('waiting_on_you')

@@ -1,5 +1,6 @@
 // ⌘K in v3: one list of actions, agents, tasks and projects, narrowed as you type. ">" shows only
-// actions, "@" only agents, "#" only tasks, "!" only projects. Enter runs the highlighted row.
+// actions, "@" only agents, "#" only tasks, "!" only projects (a project goes to its heading in the agent
+// list: unfolded, scrolled to and flashed). Enter runs the highlighted row.
 // (main's components/Palette.tsx, with tasks and agents instead of threads and sessions.)
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -8,10 +9,10 @@ import { useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
 import { homeRelative, isMac, shortTime } from '../lib/format'
 import { fuzzyFields } from '../lib/fuzzy'
-import { selectProject, shortDir, useProjectStats } from '../lib/projects'
+import { revealProject, shortDir, useProjectStats } from '../lib/projects'
 import { useLinearStatus } from '../lib/issues'
 import { useSlackStatus } from '../lib/slack'
-import { ProjectDot } from '../components/ProjectRail'
+import { ProjectDot } from '../components/ProjectMenu'
 import { IconAt, IconChevronRight, IconHash, IconSearch } from '../components/icons'
 import { Kbd, Modal, cx } from '../components/ui'
 import { v3, STATUS_LABEL, type BoardTask } from './data'
@@ -107,7 +108,7 @@ export type PaletteCtx = {
 }
 
 export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteCtx }) {
-  const { projects, sessions, navigate, setOverlay, settings, saveSettings, isPhone, error, toast } = useApp()
+  const { projects, sessions, navigate, setOverlay, settings, saveSettings, isPhone, error, toast, route } = useApp()
   const openOnboarding = useOpenOnboarding()
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
@@ -145,8 +146,6 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     act('board', 'Open Board', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home tasks questions needs you', shortcut: 'g b' })
     act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })
     if (isPhone) act('agents', 'Open Agents', () => go({ view: 'agents' }), { keywords: 'sessions list' })
-    act('all-projects', 'All projects', () => selectProject(''), { keywords: 'project scope everything show' })
-    act('new-project', 'New project', () => setOverlay({ kind: 'new-project' }), { keywords: 'add folder create' })
     if (linear.available) act('my-issues', 'Open My issues', () => go({ view: 'issues' }), { keywords: 'linear issues assigned' })
     if (slack.available) act('slack', 'Open Slack', () => go({ view: 'slack' }), { keywords: 'slack threads reply personal' })
     act('settings', 'Open Settings', () => go({ view: 'settings', ss: 'general' }), { keywords: 'preferences options' })
@@ -216,9 +215,15 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
         keywords: `project ${p.dir} ${p.host_name ?? ''}`,
         leading: <ProjectDot stat={stats.get(p.id)} size={8} />,
         waiting: (stats.get(p.id)?.needsYou ?? 0) > 0,
-        run: () => selectProject(p.id),
+        run: () => {
+          // The agent list: the phone's Agents tab; from Settings, Slack or My issues the Board's sidebar
+          // (a tablet's folded sidebar opens: see V3App).
+          if (isPhone) navigate({ view: 'agents', tab: 'inbox' }, { push: route.view !== 'agents' })
+          else if (route.view === 'settings' || route.view === 'issues' || route.view === 'slack') navigate({ view: 'main' }, { push: true })
+          revealProject(p.id)
+        },
       })),
-    [projects, stats],
+    [projects, stats, route.view, navigate, isPhone],
   )
 
   const taskItems = useMemo<Item[]>(() => {

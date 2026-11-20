@@ -12,6 +12,7 @@ import { TerminalPane } from '../components/TerminalPane'
 import { ShellPane } from '../components/ShellPane'
 import { FilesPane } from '../components/FilesPane'
 import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Message } from './data'
+import { SidebarButton } from './AgentNav'
 import { BackButton, MessageView, agentHint, answersNearQuestions, msgTask, useNav, useSessionsById } from './parts'
 import { Composer, type Outgoing } from './Composer'
 import { CompactRow, NewPill, markUnreadFrom, useConversationKeys, useFirstNew, useFollow, useKeepPosition } from './conversation'
@@ -151,6 +152,7 @@ export function StreamView({
       <div className="v-col">
         <div className="v-head">
           <div className="v-r1">
+            <SidebarButton />
             <BackButton tasks={tasks} />
           </div>
         </div>
@@ -224,6 +226,7 @@ export function StreamView({
       <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid="stream-view" data-session={id} data-detail={detail ?? undefined}>
         <div className="v-head">
           <div className="v-r1">
+            <SidebarButton />
             <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
             <span className={'v-dot ' + (sess.status === 'working' ? 'd-work v-live' : sess.status === 'ended' ? 'd-done' : 'd-idle')} data-testid="agent-state" data-state={state} title={state} aria-label={state} role="img" />
             <h2 data-testid="agent-name" className="v-tline" title={sess.title || undefined} {...nameMenu.props}>

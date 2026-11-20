@@ -28,7 +28,7 @@ test('desktop: entry above All projects only when connected; list, search, detai
   await createSession(page, minbox.dataDir, 'alpha')
   await expectTerminal(page, 'ready>')
   // Not connected: no entry.
-  await expect(page.getByTestId('project-all')).toBeVisible()
+  await expect(page.getByTestId('nav-board')).toBeVisible()
   await expect(page.getByTestId('my-issues')).toHaveCount(0)
 
   await connect(page, minbox)
@@ -37,7 +37,7 @@ test('desktop: entry above All projects only when connected; list, search, detai
   await expect(entry).toBeVisible()
   await expect(entry).toHaveAttribute('aria-label', 'My issues')
   const a = (await entry.boundingBox())!
-  const b = (await page.getByTestId('project-all').boundingBox())!
+  const b = (await page.getByTestId('agents').boundingBox())!
   expect(a.y).toBeLessThan(b.y)
 
   await entry.click()
@@ -176,8 +176,8 @@ test('desktop: entry above All projects only when connected; list, search, detai
   expect(lin.created[0].args.assignee).toBe('u1')
   await expect(page.getByTestId('issue-start-thread')).toBeVisible()
 
-  // Back to the threads from the rail.
-  await page.getByTestId('project-all').click()
+  // Back to the Board from the sidebar.
+  await page.getByTestId('nav-board').click()
   await expect(page.getByTestId('issues-screen')).toHaveCount(0)
   await expect(page).not.toHaveURL(/v=issues/)
 })
@@ -251,12 +251,11 @@ test.describe('phone', () => {
     await startAgent(minbox, 'alpha')
     await connect(page, minbox)
     await page.goto(minbox.url)
-    // The project sheet (the Agents tab's project button) has the entry.
+    // The Agents tab's ⋯ has the entry (before Settings).
     await page.getByTestId('tab-agents').tap()
-    await page.getByTestId('project-switch').click()
-    // The entry sits above All projects in the sheet.
+    await page.getByTestId('phone-more').tap()
     const a = (await page.getByTestId('my-issues').boundingBox())!
-    const b = (await page.getByTestId('project-all').boundingBox())!
+    const b = (await page.getByTestId('phone-more-menu').getByTestId('open-settings').boundingBox())!
     expect(a.y).toBeLessThan(b.y)
     await page.getByTestId('my-issues').tap()
     await expect(page.getByTestId('issues-screen')).toHaveAttribute('data-screen', 'list')

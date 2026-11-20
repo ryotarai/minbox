@@ -876,12 +876,15 @@ Project: { id, name, dir, host_id, host_name, created_at, archived_at: string|nu
            session_count,   // every session of it, archived and ended too
            live_sessions,   // not ended, not archived
            last_activity }  // newest session or thread update
-GET    /api/projects                  → Project[]  live ones, pinned first, then last_activity desc
+GET    /api/projects                  → Project[]  live ones, pinned first; within each block the ones never reordered
+                                        (position null) by last_activity desc, then position asc
                                         ?archived=1 includes archived projects
 POST   /api/projects                  {dir, host_id?, name?} → 201 Project
                                         dir is resolved on the host (~ ok) and must be a folder there (400);
                                         name defaults to the last folder; names are unique, case-insensitive (400);
                                         a live project for (host, dir) exists → 409; an archived one is brought back
+PUT    /api/projects/order            {ids: [id...]} → {ok}; sets Project.position = index (the agent list's drag of a
+                                        project heading); projects not listed keep theirs. SSE projects.
 PATCH  /api/projects/{id}             {name?, pinned?, dir?, host_id?, default_agent?} → Project
                                         dir is resolved/checked as in POST (400; another live project has it -> 409) and may change at any
                                         time. New sessions (POST /api/sessions with project_id) start in the new dir. Existing Claude Code

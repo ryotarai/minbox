@@ -126,8 +126,8 @@ test('a narrower window: the Tasks pane folds first, the panes squeeze, then onl
   await noOverflow(page)
   await shot(page, 'three-panes-1500')
 
-  // 1150: room for one beside the stream: the one opened last (the shell); the others' buttons unpressed.
-  await page.setViewportSize({ width: 1150, height: 900 })
+  // 1100 (still a desktop): room for one beside the stream: the one opened last (the shell); the others' buttons unpressed.
+  await page.setViewportSize({ width: 1100, height: 900 })
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-panes', 'shell')
   await expect(page.getByTestId('terminal-toggle')).toHaveAttribute('aria-pressed', 'false')
   await expect.poll(async () => (await box(page, 'stream-view')).width).toBeGreaterThanOrEqual(378)
@@ -189,7 +189,7 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
     await expect(page.getByTestId('v3-app')).toHaveAttribute('data-layout', 'tablet')
     await expect(page.getByTestId('sidebar')).toBeVisible()
     await expect(page.getByTestId('phone-tabs')).toHaveCount(0)
-    expect((await box(page, 'project-rail')).width).toBeLessThanOrEqual(60)
+    await expect(page.getByTestId('rail-column')).toHaveCount(0)
     await noOverflow(page)
 
     await page.getByTestId('agent-row').click()
@@ -221,7 +221,7 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
     await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
     await expect(page.getByTestId('tasks-pane')).not.toHaveAttribute('data-overlay', 'true')
 
-    // The rail's ☰ brings the sidebar back; picking a row folds it again.
+    // The ☰ in the agent's header brings the sidebar back; picking a row folds it again.
     await page.getByTestId('sidebar-toggle').click()
     await expect(page.getByTestId('sidebar')).toBeVisible()
     await page.getByTestId('nav-board').click()
@@ -334,21 +334,19 @@ test.describe('phone', () => {
     await expect(page.getByTestId('composer-text')).toBeVisible()
   })
 
-  test('the project sheet (Agents tab) scopes the list and has Settings', async ({ page, minbox }) => {
+  test('the Agents tab lists every project as a heading; its ⋯ has Settings', async ({ page, minbox }) => {
     await startAgent(minbox, 'api-agent', 'api')
     await startAgent(minbox, 'web-agent', 'web')
     await page.goto(minbox.url)
     await page.getByTestId('tab-agents').tap()
     await expect(page.getByTestId('agent-row')).toHaveCount(2)
-    await page.getByTestId('project-switch').tap()
-    await expect(page.getByTestId('project-sheet')).toBeVisible()
-    await page.getByTestId('project-item').filter({ hasText: 'web' }).getByTestId('project-select').tap()
-    await expect(page.getByTestId('project-sheet')).toBeHidden()
+    await expect(page.getByTestId('agent-group-name')).toHaveText(['web', 'api'])
+    // A heading folds with a tap.
+    await page.locator('[data-testid="agent-group-head"]', { hasText: 'api' }).getByTestId('project-fold').tap()
     await expect(page.getByTestId('agent-row')).toHaveCount(1)
     await expect(page.getByTestId('agent-row')).toContainText('web-agent')
-    await expect(page.getByTestId('project-switch-name')).toHaveText('web')
-    await page.getByTestId('project-switch').tap()
-    await page.getByTestId('project-sheet').getByTestId('open-settings').tap()
+    await page.getByTestId('phone-more').tap()
+    await page.getByTestId('phone-more-menu').getByTestId('open-settings').tap()
     await expect(page).toHaveURL(/v=settings/)
   })
 })

@@ -157,8 +157,7 @@ export const useIsTablet = () => useQuery(tabletQuery)
 /** In `threadVersion`: bumped when every open thread should load again. */
 export const ALL_THREADS = '*'
 
-/** projectsRail: the project column shows 56 px tiles instead of names (the rail is "closed"). */
-export type Layout = { sidebarW: number; inboxW: number; threadW: number; projectsRail?: boolean; inboxCollapsed: boolean; shellW: number; shellPane: boolean
+export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxCollapsed: boolean; shellW: number; shellPane: boolean
   /** Desktop: the Claude Code terminal pane is shown (hidden by default: the threads are the way in). */
   terminalPane: boolean
   /** Desktop: the open thread's Tasks pane is shown (beside the thread, before the terminal), and its width. */
@@ -182,11 +181,6 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; projec
   v3TasksW?: number
   v3TasksHidden?: boolean
 }
-/** The project rail is closed (56 px tiles, no names): one preference for every screen (v3, My issues, Slack) and width
- *  but the phone, kept in minbox:layout across reloads. Closed unless the person opened it. */
-export const railClosed = (l: Layout) => l.projectsRail ?? true
-/** The project rail's width: closed (tiles) or open (names). */
-export const railWidth = (l: Layout) => (railClosed(l) ? 56 : 176)
 function defaultLayout(): Layout {
   const w = window.innerWidth
   if (w >= 1680) return { sidebarW: 380, inboxW: 480, threadW: 620, inboxCollapsed: false, shellW: 560, shellPane: false, terminalPane: false, tasksPane: false, tasksW: 320, filesPane: false, filesW: 360 }
@@ -198,7 +192,7 @@ function readLayout(): Layout {
   try {
     const v = localStorage.getItem('minbox:layout')
     if (v) {
-      const { rail: _old, ...saved } = JSON.parse(v) // `rail` (the collapsed list) is gone: ignore a saved one
+      const { rail: _old, projectsRail: _rail, ...saved } = JSON.parse(v) // `rail` (the collapsed list) and `projectsRail` (the project column) are gone: ignore saved ones
       return { ...defaultLayout(), ...saved }
     }
   } catch {
@@ -228,7 +222,6 @@ export type Overlay =
   | { kind: 'delete-session'; session: Session }
   | { kind: 'drafts' }
   | { kind: 'new-session'; projectId?: string }
-  | { kind: 'new-project' }
   /** The first-run introduction (v3/Onboarding.tsx): its steps. */
   | { kind: 'onboarding' }
   | { kind: 'edit-project'; project: Project }
@@ -435,7 +428,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return subscribe(
       (ev) => {
         if (ev.type === 'sessions') reloadSessions()
-        // A task's status moves a project's needs_you count (the rail badge).
+        // A task's status moves a project's needs_you count (the badge on its heading in the agent list).
         if (ev.type === 'projects' || ev.type === 'tasks') reloadProjects()
         if (ev.type === 'threads') setThreadsVersion((v) => v + 1)
         if (ev.type === 'thread' && ev.thread_id) setThreadVersion((m) => ({ ...m, [ev.thread_id!]: (m[ev.thread_id!] ?? 0) + 1 }))

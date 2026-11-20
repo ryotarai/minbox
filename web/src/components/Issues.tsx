@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, type IssueComment, type IssueDetailResult, type IssueSummary } from '../api'
-import { railWidth, useApp } from '../lib/app'
+import { useApp } from '../lib/app'
 import { shortTime } from '../lib/format'
 import { groupIssues, isClosed, matchesIssue, useMyIssues, type IssuesState } from '../lib/issues'
 import { renderMarkdown } from '../lib/markdown'
 import { IconBack, IconExternal, IconLinear, IconLink, IconPlus, IconRefresh, IconSearch } from './icons'
 import { LinearCreateDialog } from './LinearCreate'
-import { ProjectRail } from './ProjectRail'
+import { StandaloneSidebar } from '../v3/AgentNav'
 import { StartThreadDialog } from './IssueStartThread'
 import { Button, IconButton, cx } from './ui'
 
@@ -33,13 +33,11 @@ function useIssuesScreen() {
 }
 
 function IssuesDesktop({ tablet }: { tablet: boolean }) {
-  const { layout, goBack } = useApp()
+  const { goBack } = useApp()
   const c = useIssuesScreen()
-    return (
+  return (
     <div className="flex h-full w-full overflow-hidden bg-bg" data-testid="issues-screen">
-      <div style={{ width: railWidth(layout) }} className="shrink-0 border-r border-line" data-testid="rail-column">
-        <ProjectRail />
-      </div>
+      <StandaloneSidebar />
       <div style={{ width: tablet ? 300 : 380 }} className="shrink-0 border-r border-line">
         <IssueList state={c.state} selected={c.selected} onSelect={c.select} onNew={() => c.setCreating(true)} onBack={() => goBack(undefined, { leave: true })} />
       </div>

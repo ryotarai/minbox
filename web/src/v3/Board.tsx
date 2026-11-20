@@ -2,15 +2,17 @@
 // needs you: their status decides, an open question alone never puts anything there), then GOALS with
 // their tasks, WORKING (active in the last 3 days), BLOCKED, and, folded, QUIET (open but quiet longer)
 // and DONE (the last 2 days). Questions are answered where they were asked (the task, the agent's stream).
+// Every project's tasks, unless its project chips (two projects or more) narrow it to one; each row then
+// names its project.
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../lib/app'
-import { useSelectedProject } from '../lib/projects'
 import { ago, short, standing, unreadCls, v3, type Board, type BoardTask } from './data'
 import { TaskMenu } from './TaskMenu'
 import { useListContextMenu } from '../components/ContextMenu'
 import { IconGoal, IconMore, IconPlus } from '../components/icons'
 import { isTyping } from '../lib/hotkeys'
-import { Bar, StatusDot, agentName, useNav, useSessionsById } from './parts'
+import { Bar, ProjectChips, StatusDot, agentName, useNav, useSessionsById } from './parts'
+import { projectHueStyle } from '../lib/projectColor'
 
 export type BoardFocus = { key: string | null }
 
@@ -69,6 +71,8 @@ export function groups(b: Board) {
 export function BoardView({
   board,
   reload,
+  project,
+  setProject,
   focus,
   setFocus,
   showDone,
@@ -79,6 +83,9 @@ export function BoardView({
 }: {
   board: Board | null
   reload: () => void
+  /** The project chips' pick ('' = every project): board is already narrowed to it. */
+  project: string
+  setProject: (id: string) => void
   focus: string | null
   setFocus: (k: string | null) => void
   showDone: boolean
@@ -88,8 +95,9 @@ export function BoardView({
   /** Rename a task (its row menu): the dialog is the app's, as for E / F2 on the focused row. */
   onRename?: (t: BoardTask) => void
 }) {
-  const { setOverlay, error } = useApp()
-  const { project } = useSelectedProject()
+  const { setOverlay, error, projects } = useApp()
+  // With two projects or more a row names its project (unless the chips show only one).
+  const projectName = (id: string) => ((projects?.length ?? 0) > 1 && !project ? projects?.find((p) => p.id === id)?.name : undefined)
   const byId = useSessionsById()
   const nav = useNav()
   const [dropping, setDropping] = useState<string | null>(null)
@@ -157,6 +165,12 @@ export function BoardView({
                 {t.unread > 0 && <span className="v-unread" data-testid="unread-dot" title={`${t.unread} unread`} />}
               </div>
               <div className="v-sub">
+                {projectName(t.project_id) && (
+                  <span className="v-rowproj" data-testid="task-row-project" style={projectHueStyle(t.project_id)}>
+                    <span className="v-proj-dot" />
+                    {projectName(t.project_id)} ›
+                  </span>
+                )}
                 <span className={live ? 'v-livename' : ''}>
                   {who}
                   {live ? ' · working now' : ''}
@@ -245,11 +259,14 @@ export function BoardView({
           </button>
         </div>
         <div className="v-r2 v-sum">
-          {project?.name ?? 'All projects'} · <b data-testid="needs-count" style={needsN ? undefined : { color: 'inherit', fontWeight: 400 }}>{needsN} need you</b> · {g.working.length} working{g.blocked.length ? ` · ${g.blocked.length} blocked` : ''} · {openN} open
+          <span>
+            <b data-testid="needs-count" style={needsN ? undefined : { color: 'inherit', fontWeight: 400 }}>{needsN} need you</b> · {g.working.length} working{g.blocked.length ? ` · ${g.blocked.length} blocked` : ''} · {openN} open
+          </span>
           <span className="v-hide-phone" style={{ marginLeft: 'auto' }}>
             J/K move · ↵ open · X done
           </span>
         </div>
+        <ProjectChips value={project} onChange={setProject} testid="board-project-chips" />
       </div>
       <div className="v-scroll" data-scroll="board">
         {group(
@@ -347,11 +364,10 @@ export function GoalRun({ t, reload }: { t: BoardTask; reload: () => void }) {
   )
 }
 
+/** Every project's Board (the chips narrow it in the page: see BoardView). */
 export function useBoard(): [Board | null, () => void, (f: (b: Board | null) => Board | null) => void] {
-  const { id } = useSelectedProject()
   const [board, setBoard] = useState<Board | null>(null)
-  const key = id
-  const load = useMemo(() => () => v3.board(key).then(setBoard).catch(() => {}), [key])
+  const load = useMemo(() => () => v3.board('').then(setBoard).catch(() => {}), [])
   useEffect(() => {
     load()
   }, [load])

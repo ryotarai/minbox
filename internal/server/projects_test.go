@@ -332,3 +332,25 @@ func TestDeleteProjectCascades(t *testing.T) {
 		t.Fatalf("delete twice: %d", code)
 	}
 }
+
+func TestProjectOrderAPI(t *testing.T) {
+	e := newEnv(t)
+	var ids []string
+	for _, n := range []string{"a", "b"} {
+		code, p, _ := e.do("POST", "/api/projects", map[string]any{"dir": e.mkdir(n)}, nil)
+		if code != 201 {
+			t.Fatalf("create: %d %v", code, p)
+		}
+		ids = append(ids, p["id"].(string))
+	}
+	if code, _, _ := e.do("PUT", "/api/projects/order", map[string]any{"ids": []string{}}, nil); code != 400 {
+		t.Fatalf("empty: %d", code)
+	}
+	if code, _, _ := e.do("PUT", "/api/projects/order", map[string]any{"ids": []string{ids[0], ids[1]}}, nil); code != 200 {
+		t.Fatalf("order: %d", code)
+	}
+	_, _, list := e.do("GET", "/api/projects", nil, nil)
+	if len(list) != 2 || list[0].(map[string]any)["id"] != ids[0] || list[1].(map[string]any)["position"] != float64(1) {
+		t.Fatalf("list: %v", list)
+	}
+}

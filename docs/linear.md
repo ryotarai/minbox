@@ -120,7 +120,7 @@ read from the answer, the dialog says it may have been created (look for it, the
 
 ## My issues
 
-The **My issues** entry (Linear icon) sits above *All projects* in the project rail and in the phone's project sheet. It shows while
+The **My issues** entry (Linear icon) sits at the top of the sidebar, next to Board and Search, and in the ⋯ of the phone Agents tab. It shows while
 Linear is connected (or its login has expired, so the screen can ask to log in again) and opens `#v=issues[&issue=ENG-123]`: back/forward
 work and the selection survives a reload. Left: your issues; right: the selected one. Phone: the list, then the detail with a back button.
 

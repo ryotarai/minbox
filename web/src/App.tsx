@@ -7,7 +7,7 @@ import { IssuesScreen } from './components/Issues'
 import { SlackScreen } from './components/Slack'
 import { GuidedReview } from './components/GuidedReview'
 import { DecisionMode, DeleteProject, DeleteSession, DraftsList, Toasts } from './components/Overlays'
-import { ProjectIconDialog } from './components/ProjectRail'
+import { ProjectIconDialog } from './components/ProjectMenu'
 import { NewSessionDialog } from './components/NewSession'
 import { DeviceGate } from './components/Devices'
 import { SettingsPage } from './components/Settings'
@@ -84,7 +84,6 @@ function Root() {
       {overlay?.kind === 'delete-session' && <DeleteSession session={overlay.session} onClose={close} />}
       {overlay?.kind === 'drafts' && <DraftsList onClose={close} />}
       {overlay?.kind === 'new-session' && <NewSessionDialog projectId={overlay.projectId} onClose={close} />}
-      {overlay?.kind === 'new-project' && <NewSessionDialog mode="project" onClose={close} />}
       {overlay?.kind === 'delete-project' && <DeleteProject project={overlay.project} onClose={close} />}
       {overlay?.kind === 'project-icon' && <ProjectIconDialog project={overlay.project} onClose={close} />}
       {overlay?.kind === 'edit-project' && <NewSessionDialog mode="project-edit" project={overlay.project} onClose={close} />}

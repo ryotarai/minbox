@@ -51,9 +51,38 @@
 @media (hover: none), (pointer: coarse) { .v-proj-new { width: 32px; height: 32px; margin-top: -6px; margin-bottom: -6px; } }
 .v-help-note { margin: 10px 0 0; font-size: 12px; color: var(--mb-subtle); }
 
-/* Tablet: the rail's ☰ brings the folded sidebar back. */
-.v-railbtn { border: 0; background: none; color: var(--mb-fg2); height: 40px; font-size: 17px; flex: none; }
-.v-railbtn:hover { background: var(--mb-rowsel); }
+/* Tablet: the ☰ at the left of an agent's (or All agents') header brings the folded sidebar back. */
+.v-sbbtn { border: 0; background: none; color: var(--mb-fg2); width: 32px; height: 32px; margin: -4px 0 -4px -8px; border-radius: 6px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.v-sbbtn:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
+
+/* The sidebar's foot: Settings, Decide. */
+.v-sb-foot { flex: none; border-top: 1px solid var(--mb-line); padding: 4px 0; display: flex; }
+.v-sb-foot .v-sb-item { width: auto; flex: 1; }
+
+/* A project heading in the agent list: grip (drag), fold, ＋, …. */
+.v-pg-h { position: relative; padding: 8px 8px 2px 4px; gap: 2px; }
+.v-pg-grip { flex: none; width: 12px; display: inline-flex; align-items: center; justify-content: center; color: var(--mb-faint); opacity: 0; cursor: grab; touch-action: none; }
+.v-pg-h:hover .v-pg-grip { opacity: 1; }
+.v-pg-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 2px; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; border-radius: 5px; cursor: default; }
+.v-pg-fold:disabled { cursor: default; }
+.v-pg-fold:focus-visible { outline: 2px solid var(--mb-accent, currentColor); outline-offset: 1px; }
+.v-pg-chev { flex: none; transition: transform .12s; transform: rotate(90deg); color: var(--mb-faint); }
+.v-pg[data-collapsed] .v-pg-chev { transform: none; }
+.v-pg-icon { flex: none; display: inline-flex; border-radius: 4px; }
+.v-pg-h .v-proj-new { margin-left: 0; }
+.v-pg-more { opacity: 0; }
+.v-pg-h:hover .v-pg-more, .v-pg-more:focus-visible, .v-pg-h[data-menu-open] .v-pg-more { opacity: 1; }
+.v-pg-empty { padding: 2px 14px 6px 34px; font-size: 12px; color: var(--mb-faint); }
+.v-pg.dragging { opacity: .45; }
+.v-pg.drop-before > .v-pg-h::before, .v-pg.drop-after::after { content: ''; display: block; height: 2px; background: var(--mb-accent, #e8a33d); border-radius: 1px; margin: 0 8px; }
+.v-pg.drop-before > .v-pg-h::before { position: absolute; left: 0; right: 0; top: 2px; }
+[data-dragging] .v-pg-h { cursor: grabbing; }
+.v-pg.flash > .v-pg-h { animation: v-pg-flash 1.6s ease-out; border-radius: 6px; }
+@keyframes v-pg-flash { 0%, 40% { background: var(--mb-rowsel); } 100% { background: transparent; } }
+@media (hover: none), (pointer: coarse) {
+  .v-pg-grip { opacity: 1; width: 28px; height: 32px; margin: -8px 0; }
+  .v-pg-more { opacity: 1; }
+}
 
 @media (max-width: 699px) {
   .v-side, .v-side.wide { width: auto; max-width: none; }
@@ -74,3 +103,13 @@
    menus, and no I-beam over the text of a clickable row. */
 .v-app button, .v-ag, .v-gh .v-r, .v-row .v-line, .v-st, .v-donelist summary, .v-tagpop .v-opt, .v-mt, .v-res { cursor: default; }
 .v-ag *, .v-row .v-line *, .v-mt *, .v-res * { cursor: default; }
+
+/* A page's project filter (Board, Search): All + a chip per project, two projects or more. */
+.v-pchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.v-search + .v-pchips, .v-pchips.pad { padding: 0 18px; }
+.v-pchip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 20px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--mb-line); background: none; color: var(--mb-fg2); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.v-pchip:hover { background: var(--mb-rowsel); }
+.v-pchip.on { background: var(--mb-rowsel); border-color: var(--mb-fg2); color: var(--mb-fg); font-weight: 600; }
+.v-pchip:focus-visible { outline: 2px solid var(--mb-accent, currentColor); outline-offset: 1px; }
+/* A Board row's project (two projects or more, every project shown). */
+.v-rowproj { display: inline-flex; align-items: center; gap: 4px; color: var(--mb-fg2); white-space: nowrap; }

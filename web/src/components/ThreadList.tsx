@@ -6,7 +6,6 @@ import { proseOf } from '../lib/markdown'
 import { projectHueStyle } from '../lib/projectColor'
 import { IconCheckCheck, IconClock, IconFork, IconPin, IconWarning } from './icons'
 import { ThreadStatusBadge, cx } from './ui'
-import { useSelectedProject } from '../lib/projects'
 import { useContextMenu } from './ContextMenu'
 import { ThreadRowMenu } from './ThreadMenu'
 
@@ -98,7 +97,6 @@ export function ThreadProjectBadge({ projectId, projectName }: { projectId?: str
 
 export function ThreadRow({ t, focused, onOpen, phone }: { t: Thread; focused: boolean; onOpen: () => void; phone?: boolean }) {
   const { settings } = useApp()
-  const { id: scopedProject } = useSelectedProject()
   // Unread is shown by a bold subject only; no row background or border tint.
   const strong = t.unread > 0 && settings.list.highlight_subject
   // Right-click / Shift+F10 / long press: the thread's actions (ThreadRowMenu).
@@ -125,7 +123,7 @@ export function ThreadRow({ t, focused, onOpen, phone }: { t: Thread; focused: b
       )}
     >
       <div className="flex min-w-0 items-center gap-2">
-        {!scopedProject && <ThreadProjectBadge projectId={t.project_id} projectName={t.project_name} />}
+        {<ThreadProjectBadge projectId={t.project_id} projectName={t.project_name} />}
         {t.unread > 0 && <span aria-label="Unread" className="h-[7px] w-[7px] shrink-0 rounded-full bg-wait" />}
         {t.pinned_at && <IconPin size={12} className="shrink-0 text-muted" />}
         {t.is_fork && <IconFork size={12} className="shrink-0 text-accent" aria-label="Forked from another thread" data-testid="fork-icon" />}

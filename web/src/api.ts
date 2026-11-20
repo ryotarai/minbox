@@ -186,6 +186,8 @@ export type Project = {
   needs_you?: number
   /** An emoji, or an uploaded image served at url; null when none. */
   icon?: { kind: 'emoji'; emoji: string } | { kind: 'image'; url: string } | null
+  /** Where the person dragged it in the agent list (PUT /api/projects/order); null until reordered. */
+  position?: number | null
 }
 
 export type Device= { id: string; name: string; fingerprint: string; created_at: string; last_seen: string | null; current: boolean }
@@ -1020,9 +1022,9 @@ export const api = {
     return json as Project
   },
   projects: (archived = false) => call<Project[]>('GET', `/api/projects${archived ? '?archived=1' : ''}`),
-  createProject: (p: { dir: string; host_id?: string; name?: string }) => call<Project>('POST', '/api/projects', p),
   patchProject: (id: string, p: { name?: string; pinned?: boolean; dir?: string; host_id?: string; default_agent?: AgentKind | '' }) => call<Project>('PATCH', `/api/projects/${id}`, p),
   projectDeletePreview: (id: string) => call<{ sessions: number; running_sessions: number; threads: number; messages: number }>('GET', `/api/projects/${id}/delete-preview`),
+  setProjectOrder: (ids: string[]) => call<Ok>('PUT', '/api/projects/order', { ids }),
   deleteProject: (id: string) => call<Ok>('DELETE', `/api/projects/${id}`),
   archiveProject: (id: string, archive = true) => call<Ok>('POST', `/api/projects/${id}/${archive ? 'archive' : 'unarchive'}`),
   hosts: () => call<Host[]>('GET', '/api/hosts'),

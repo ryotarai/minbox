@@ -1,5 +1,5 @@
 // UC3 (give a new request without thinking where it goes): ⇧N writes to an agent minbox picks by default
-// (with a project selected the helper picks one of its agents, else a new agent; or a chosen agent or a new one); the agent decides existing task / new task, and says so in its reply's header. Every
+// (the helper picks one of the dialog project agents, else a new agent; or a chosen agent or a new one); the agent decides existing task / new task, and says so in its reply's header. Every
 // message is about a task: chit-chat gets a small task of its own, done at once.
 import { test, expect } from './fixtures'
 import { agentReply, api, board, shot, startAgent, taskOn } from './v3'
@@ -12,7 +12,7 @@ test('⇧N to the default agent: new work becomes a task, a follow-up is about i
   // New work.
   await page.keyboard.press('Shift+N')
   const dlg = page.getByTestId('new-message-dialog')
-  await expect(page.getByTestId('new-to')).toHaveValue(main.id)
+  await expect(page.getByTestId('new-to')).toHaveValue('auto')
   await expect(page.getByTestId('new-body')).toBeFocused()
   await page.keyboard.type('please add a dark mode toggle to settings')
   await shot(page, 'uc3-new-message', 'dark')
@@ -67,10 +67,9 @@ test('⇧N to a new agent starts a session and its stream gets the message', asy
   await expect(page.getByTestId('agent-row')).toHaveCount(2)
 })
 
-test('⇧N with a project selected: "Let minbox choose" is the default; the helper picks the agent, or a new one', async ({ page, minbox }) => {
+test('⇧N in a project: "Let minbox choose" is the default; the helper picks the agent, or a new one', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api', 'api')
   await page.goto(minbox.url)
-  await page.locator(`[data-testid="project-item"][data-project-id="${a.project_id}"]`).getByTestId('project-select').click()
   await page.keyboard.press('Shift+N')
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
   await page.getByTestId('new-body').fill('is the staging server up?')

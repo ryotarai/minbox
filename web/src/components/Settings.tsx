@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from 'react'
-import { api, type About, type AgentKind, type Session, type Storage, type Thread } from '../api'
+import { api, type About, type AgentKind, type Project, type Session, type Storage, type Thread } from '../api'
 import { agentsSummary, installedAgents, useAgents } from '../lib/agents'
 import { hostAgentReasons } from './Hosts'
 import { leaveTarget, useApp } from '../lib/app'
@@ -16,11 +16,16 @@ import { NotificationsSection } from './Notifications'
 import { IntegrationsSection } from './Integrations'
 import { CustomAgentsSection } from './CustomAgents'
 import { KeyboardSection } from './KeyboardSettings'
+import { ProjectIcon, ProjectMenu, RenameProject } from './ProjectMenu'
+import { shortDir } from '../lib/projects'
+import { projectHueStyle } from '../lib/projectColor'
+import { IconMore } from './icons'
 
 const NAV: { id: string; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'keyboard', label: 'Keyboard' },
   { id: 'agents', label: 'Coding agents' },
+  { id: 'projects', label: 'Projects' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'integrations', label: 'Integrations' },
   { id: 'hosts', label: 'Hosts' },
@@ -85,6 +90,7 @@ export function SettingsPage() {
         {section === 'general' && <General />}
         {section === 'keyboard' && <KeyboardSection />}
         {section === 'agents' && <CustomAgentsSection />}
+        {section === 'projects' && <ProjectsSection />}
         {section === 'notifications' && <NotificationsSection />}
         {section === 'integrations' && <IntegrationsSection />}
         {section === 'hosts' && <HostsSection />}
@@ -211,7 +217,7 @@ function General() {
         </Row>
       </Group>
       <Group title="Getting started">
-        <Row label="Introduction" desc="Projects, agents and tasks in four short steps, making a project and an agent as you go">
+        <Row label="Introduction" desc="Projects, agents and tasks in three short steps, starting an agent in a folder as you go">
           <Button size="sm" data-testid="settings-introduction" onClick={openOnboarding}>
             Show the introduction
           </Button>
@@ -400,6 +406,70 @@ function Archived() {
           </Row>
         ))}
       </Group>
+    </>
+  )
+}
+
+/** Settings › Projects: every live project with its menu (as on its heading in the agent list), and the
+ *  archived ones to restore. A project is made by starting an agent in a folder (New agent), not here. */
+function ProjectsSection() {
+  const { projects, reloadProjects, reloadSessions, error } = useApp()
+  const [archived, setArchived] = useState<Project[] | null>(null)
+  const [menu, setMenu] = useState<{ project: Project; el: HTMLElement } | null>(null)
+  const [renaming, setRenaming] = useState<Project | null>(null)
+  useEffect(() => {
+    let live = true
+    api
+      .projects(true)
+      .then((all) => live && setArchived(all.filter((p) => p.archived_at)))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [projects])
+  return (
+    <>
+      <Group title={`Projects (${projects?.length ?? '…'})`}>
+        <span className="text-[12.5px] text-subtle">A project is a folder on a host. It is made when you start an agent in a new folder (New agent › a folder), and listed as a heading in the agent list.</span>
+        {projects?.length === 0 && <span className="text-[13px] text-subtle">No projects yet.</span>}
+        {projects?.map((p) => (
+          <div key={p.id} data-testid="settings-project" data-project={p.id}>
+            <Row label={p.name} desc={`${shortDir(p.dir, 60)}${p.host_id !== 'local' ? ` · ${p.host_name ?? p.host_id}` : ''} · ${p.live_sessions} running`}>
+              {p.icon && (
+                <span style={projectHueStyle(p.id)} className="proj-tint flex shrink-0 rounded-[6px]">
+                  <ProjectIcon icon={p.icon} size={22} />
+                </span>
+              )}
+              <Button size="sm" variant="quiet" data-testid="settings-project-menu" aria-label={`Project menu: ${p.name}`} onClick={(e) => setMenu({ project: p, el: e.currentTarget })}>
+                <IconMore size={14} />
+              </Button>
+            </Row>
+          </div>
+        ))}
+      </Group>
+      <Group title={`Archived (${archived?.length ?? '…'})`}>
+        {archived?.length === 0 && <span className="text-[13px] text-subtle">No archived projects.</span>}
+        {archived?.map((p) => (
+          <div key={p.id} data-testid="project-archived-item">
+            <Row label={p.name} desc={`${shortDir(p.dir, 60)} · archived ${shortTime(p.archived_at!)}`}>
+              <Button
+                size="sm"
+                data-testid="project-restore"
+                onClick={() =>
+                  api
+                    .archiveProject(p.id, false)
+                    .then(() => (reloadProjects(), reloadSessions()))
+                    .catch(error)
+                }
+              >
+                Restore
+              </Button>
+            </Row>
+          </div>
+        ))}
+      </Group>
+      {menu && <ProjectMenu project={menu.project} anchor={menu.el} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.project)} />}
+      {renaming && <RenameProject project={renaming} onClose={() => setRenaming(null)} />}
     </>
   )
 }

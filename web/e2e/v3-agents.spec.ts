@@ -105,7 +105,7 @@ test('rename from the menu, by double-clicking the row, and from the palette; no
   await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((s: any) => s.id === one.id).name).toBe('uno')
 })
 
-test('all projects: the agents are grouped under their project; one project shows only its own', async ({ page, minbox }) => {
+test('the agents are grouped under their project heading, each with its ＋', async ({ page, minbox }) => {
   await startAgent(minbox, 'api-agent', 'api')
   await startAgent(minbox, 'web-agent', 'web')
   await page.goto(minbox.url)
@@ -114,9 +114,9 @@ test('all projects: the agents are grouped under their project; one project show
   await expect(page.getByTestId('agent-group-name')).toHaveCount(2)
   await expect(groups.filter({ hasText: 'api-agent' }).getByTestId('agent-group-name')).toHaveText('api')
   await expect(groups.filter({ hasText: 'web-agent' }).getByTestId('agent-group-name')).toHaveText('web')
-  // Each project's header has its ＋: the New agent dialog in that project.
+  // Each project's heading has its ＋: the New agent dialog in that project (AGENTS' own ＋ lets one pick).
   await expect(page.getByTestId('sidebar-new')).toHaveCount(0)
-  await expect(page.getByTestId('sidebar-new-agent')).toHaveCount(0)
+  await expect(page.getByTestId('sidebar-new-agent')).toHaveCount(1)
   const plusWeb = groups.filter({ hasText: 'web-agent' }).getByTestId('project-new-agent')
   await expect(plusWeb).toHaveAttribute('aria-label', 'New agent in web')
   // Always shown: visible right after load, with no hover or focus.
@@ -139,14 +139,6 @@ test('all projects: the agents are grouped under their project; one project show
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('new-session-project-name')).toHaveText('api')
   await page.keyboard.press('Escape')
-
-  await page.locator('[data-testid="project-select"][title^="web"]').click()
-  await expect(page.getByTestId('agent-row')).toHaveCount(1)
-  await expect(page.getByTestId('agent-group-name')).toHaveCount(0)
-  // One project: the ＋ is on the AGENTS header that names it.
-  await expect(page.getByTestId('project-new-agent')).toHaveCount(1)
-  await page.getByTestId('project-new-agent').click()
-  await expect(page.getByTestId('new-session-project-name')).toHaveText('web')
 })
 
 test('New agent: the full dialog (folder, name) from the sidebar starts an agent and opens its stream, the terminal hidden', async ({ page, minbox }) => {

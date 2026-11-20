@@ -33,6 +33,9 @@ type Project struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	ArchivedAt *time.Time `json:"archived_at"`
 	PinnedAt   *time.Time `json:"pinned_at"`
+	// Position: the place the person dragged the project to in the agent list (SetProjectOrder);
+	// nil until they reorder. Pinned projects still come first.
+	Position *int `json:"position"`
 	// DefaultAgent: the coding agent new sessions of the project start with ("claude", "pi"); '' follows the default_agent setting.
 	DefaultAgent string `json:"default_agent"`
 	// Icon: an emoji or an uploaded image; nil when the project has none.
@@ -250,7 +253,8 @@ func (s *Store) GetProject(ctx context.Context, id string) (*Project, error) {
 	return &list[0], nil
 }
 
-// ListProjects lists projects: pinned first, then newest activity first. Archived ones only on request.
+// ListProjects lists projects: pinned first; within each block the ones never reordered (newest
+// activity first), then the order the person dragged them to (SetProjectOrder). Archived ones only on request.
 func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]Project, error) {
 	if includeArchived {
 		return s.listProjects(ctx, ``)
@@ -259,7 +263,7 @@ func (s *Store) ListProjects(ctx context.Context, includeArchived bool) ([]Proje
 }
 
 func (s *Store) listProjects(ctx context.Context, where string, args ...any) ([]Project, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.name, p.dir, p.host_id, p.created_at, p.archived_at, p.pinned_at, p.default_agent, p.icon_kind, p.icon_emoji, p.icon_updated_at,
+	rows, err := s.db.QueryContext(ctx, `SELECT p.id, p.name, p.dir, p.host_id, p.created_at, p.archived_at, p.pinned_at, p.default_agent, p.icon_kind, p.icon_emoji, p.icon_updated_at, p.position,
 	  (SELECT COUNT(*) FROM sessions s WHERE s.project_id=p.id),
 	  (SELECT COUNT(*) FROM sessions s WHERE s.project_id=p.id AND s.archived_at IS NULL AND s.status!=?),
 	  (SELECT COALESCE(MAX(s.updated_at),0) FROM sessions s WHERE s.project_id=p.id),
@@ -274,13 +278,17 @@ func (s *Store) listProjects(ctx context.Context, where string, args ...any) ([]
 	for rows.Next() {
 		var p Project
 		var created, sUp, tUp, iconAt int64
-		var archived, pinned sql.NullInt64
+		var archived, pinned, position sql.NullInt64
 		var iconKind, iconEmoji string
-		if err := rows.Scan(&p.ID, &p.Name, &p.Dir, &p.HostID, &created, &archived, &pinned, &p.DefaultAgent, &iconKind, &iconEmoji, &iconAt, &p.SessionCount, &p.LiveSessions, &sUp, &tUp, &p.NeedsYou); err != nil {
+		if err := rows.Scan(&p.ID, &p.Name, &p.Dir, &p.HostID, &created, &archived, &pinned, &p.DefaultAgent, &iconKind, &iconEmoji, &iconAt, &position, &p.SessionCount, &p.LiveSessions, &sUp, &tUp, &p.NeedsYou); err != nil {
 			return nil, err
 		}
 		p.CreatedAt = fromMs(created)
 		p.ArchivedAt, p.PinnedAt = fromNullMs(archived), fromNullMs(pinned)
+		if position.Valid {
+			n := int(position.Int64)
+			p.Position = &n
+		}
 		switch iconKind {
 		case "emoji":
 			p.Icon = &ProjectIcon{Kind: "emoji", Emoji: iconEmoji}
@@ -305,12 +313,35 @@ func (s *Store) listProjects(ctx context.Context, where string, args ...any) ([]
 		if (a.PinnedAt != nil) != (b.PinnedAt != nil) {
 			return a.PinnedAt != nil
 		}
+		// A project never placed by hand (new since the last reorder) comes before the placed ones.
+		if (a.Position != nil) != (b.Position != nil) {
+			return a.Position == nil
+		}
+		if a.Position != nil && *a.Position != *b.Position {
+			return *a.Position < *b.Position
+		}
 		if !a.LastActivity.Equal(b.LastActivity) {
 			return a.LastActivity.After(b.LastActivity)
 		}
 		return a.Name < b.Name
 	})
 	return out, nil
+}
+
+// SetProjectOrder places the given projects in this order (the agent list's drag). Projects not in
+// ids keep their place; unknown ids are ignored.
+func (s *Store) SetProjectOrder(ctx context.Context, ids []string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for i, id := range ids {
+		if _, err := tx.ExecContext(ctx, `UPDATE projects SET position=? WHERE id=?`, i, id); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // ProjectPatch is what UpdateProject changes; nil fields stay.

@@ -1,0 +1,617 @@
+// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues) and the phone's
+// Agents tab. There is no project list or project scope: the agent list is the one place to go, and
+// projects are its headings. Each heading folds (remembered in this browser; folded, it sums its
+// needs-you and unread counts), carries the project's icon and status dot, a ＋ (a new agent in it) and
+// a … (the project menu, also on right-click / long press / Shift+F10), and drags to reorder the
+// projects (saved on the server, so every device shows the same order). Pinned projects stay in their
+// own block at the top: a heading drags within its block, and pinning moves it between blocks.
+// Every live project is a heading, also one with no agents (its ＋ starts the first).
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { api, type Project, type Session } from '../api'
+import { useApp } from '../lib/app'
+import { isMac } from '../lib/format'
+import { useLinearStatus } from '../lib/issues'
+import { useSlackStatus } from '../lib/slack'
+import { projectHueStyle } from '../lib/projectColor'
+import { agentKindLabel } from '../lib/agents'
+import { setProjectCollapsed, statOf, useCollapsedProjects, useProjectReveal, useProjectStats } from '../lib/projects'
+import { SessionMenu } from '../components/Sidebar'
+import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
+import { ProjectBadges, ProjectDot, ProjectIcon, ProjectMenu, RenameProject } from '../components/ProjectMenu'
+import { MenuItem, Popover } from '../components/ui'
+import { IconBoard, IconBolt, IconChevronRight, IconCommand, IconGrip, IconLinear, IconMenu, IconMore, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
+import IconPlus from 'lucide-react/icons/plus'
+import { StaleMark } from './StaleAgent'
+import { StuckMark } from './StuckAgent'
+import { agentTasks } from './AgentTasks'
+import { BackButton, agentHint, useNav } from './parts'
+import { useOpenOnboarding } from './Onboarding'
+import { RenameAgentDialog } from './AgentActions'
+import { needsCount } from './Board'
+import { v3, type Board, type BoardTask } from './data'
+
+/** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
+export type Counts = Record<string, { unread: number; needs_you: number }>
+
+type Entry = { id: string; testid: string; label: string; title: string; icon: React.ComponentType<{ size?: number; className?: string }>; active: boolean; run: () => void }
+
+/** Slack and My issues (when connected): screens beside the Board and Search. */
+function useScreenEntries(): Entry[] {
+  const { route, navigate } = useApp()
+  const linear = useLinearStatus()
+  const slack = useSlackStatus()
+  const out: Entry[] = []
+  if (slack.available) out.push({ id: 'slack', testid: 'slack-entry', label: 'Slack', title: 'Slack: threads that need my reply', icon: IconSlack, active: route.view === 'slack', run: () => navigate({ view: 'slack' }, { push: true }) })
+  if (linear.available) out.push({ id: 'issues', testid: 'my-issues', label: 'My issues', title: 'My issues (Linear)', icon: IconLinear, active: route.view === 'issues', run: () => navigate({ view: 'issues' }, { push: true }) })
+  return out
+}
+
+/** Settings always; Decide when it is turned on (the sidebar's foot, the phone's ⋯). */
+function useGlobalEntries(): Entry[] {
+  const { settings, setOverlay, navigate, goBack, route } = useApp()
+  const out: Entry[] = [
+    { id: 'settings', testid: 'open-settings', label: 'Settings', title: 'Settings', icon: IconSettings, active: route.view === 'settings', run: () => (route.view === 'settings' ? goBack() : navigate({ view: 'settings' }, { push: true })) },
+  ]
+  if (settings.decision_mode) out.push({ id: 'decide', testid: 'open-decide', label: 'Decide', title: 'Decide (Shift+D)', icon: IconBolt, active: false, run: () => setOverlay({ kind: 'decide' }) })
+  return out
+}
+
+/** The live agents (not archived, not plain shells), most recently active first; and the plain shells. */
+export function useAgentLists(): { agents: Session[]; shells: Session[] } {
+  const { sessions } = useApp()
+  return useMemo(() => {
+    const live = (sessions ?? []).filter((s) => !s.archived_at)
+    const agents = live.filter((s) => s.kind !== 'shell').sort((a, b) => ((a.last_activity ?? '') < (b.last_activity ?? '') ? 1 : -1))
+    return { agents, shells: live.filter((s) => s.kind === 'shell') }
+  }, [sessions])
+}
+
+// ---- tablet: the ☰ that brings the folded sidebar back sits in the agent's / All agents' header ----
+
+let sidebarOpener: (() => void) | null = null
+const openerListeners = new Set<() => void>()
+/** V3App sets it while the tablet's sidebar is folded away (null otherwise). */
+export function setSidebarOpener(f: (() => void) | null) {
+  if (sidebarOpener === f) return
+  sidebarOpener = f
+  openerListeners.forEach((l) => l())
+}
+
+export function SidebarButton() {
+  const open = useSyncExternalStore(
+    (l) => {
+      openerListeners.add(l)
+      return () => void openerListeners.delete(l)
+    },
+    () => sidebarOpener,
+  )
+  if (!open) return null
+  return (
+    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Board, Search and the agents" onClick={open}>
+      <IconMenu size={18} />
+    </button>
+  )
+}
+
+// ---- the sidebar ----
+
+/** The sidebar: Board, Search, Slack, My issues, Quick actions; the agents under their projects; Settings
+ *  and Decide at the foot. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
+export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { view: string; board: Board | null; selAgent: string | null; onRename?: (s: Session) => void; onNewAgent?: (projectId?: string) => void }) {
+  const { setOverlay, projects } = useApp()
+  const nav = useNav()
+  const screens = useScreenEntries()
+  const globals = useGlobalEntries()
+  const { agents, shells } = useAgentLists()
+  const counts = board?.agents ?? {}
+  const tasks = board?.tasks ?? []
+  const needs = needsCount(board)
+  const newAgent = onNewAgent ?? ((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid }))
+  const [renaming, setRenaming] = useState<Session | null>(null)
+  const rename = onRename ?? setRenaming
+  const onBoard = view === 'board'
+  return (
+    <>
+      <div style={{ height: 8 }} />
+      <button type="button" className={'v-sb-item' + (onBoard ? ' sel' : '')} data-testid="nav-board" onClick={nav.board}>
+        <IconBoard /> Board <span className="v-cnt">{needs > 0 && <span className="v-badge w" data-testid="board-badge">{needs}</span>}</span>
+      </button>
+      <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
+        <IconSearch /> Search{' '}
+        <span className="v-cnt">
+          <span className="v-kbd">/</span>
+        </span>
+      </button>
+      {screens.map((e) => (
+        <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} aria-pressed={e.active} title={e.title} onClick={e.run}>
+          <e.icon size={15} /> {e.label}
+        </button>
+      ))}
+      <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
+        <IconCommand /> Quick actions{' '}
+        <span className="v-cnt">
+          <span className="v-kbd">{isMac() ? '⌘K' : 'Ctrl+K'}</span>
+        </span>
+      </button>
+      <div className="v-sb-h">
+        AGENTS
+        <button type="button" className="v-proj-new" style={{ marginLeft: 'auto' }} data-testid="sidebar-new-agent" aria-label="New agent" title="New agent (pick a project or a folder)" onClick={() => newAgent()}>
+          <IconPlus size={14} strokeWidth={2} aria-hidden />
+        </button>
+      </div>
+      <div className="v-agents" data-testid="agents">
+        {agents.length > 0 && <AllAgentsRow agents={agents} tasks={tasks} sel={view === 'alltasks'} counts={counts} />}
+        <AgentGroups agents={agents} shells={shells} sel={view === 'agent' ? selAgent : null} counts={counts} onRename={rename} onNewAgent={newAgent} />
+        {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={newAgent} />}
+      </div>
+      <div className="v-sb-foot" data-testid="sidebar-foot">
+        {globals.map((e) => (
+          <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} title={e.title} onClick={e.run}>
+            <e.icon size={15} /> {e.label}
+          </button>
+        ))}
+      </div>
+      {renaming && !onRename && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
+    </>
+  )
+}
+
+/** Slack and My issues: the same sidebar, with a Board of its own for the counts. */
+export function StandaloneSidebar() {
+  const { route } = useApp()
+  const [board, setBoard] = useState<Board | null>(null)
+  useEffect(() => {
+    let live = true
+    const load = () =>
+      v3
+        .board('')
+        .then((b) => live && setBoard(b))
+        .catch(() => {})
+    load()
+    window.addEventListener('minbox:v3', load)
+    return () => {
+      live = false
+      window.removeEventListener('minbox:v3', load)
+    }
+  }, [])
+  return (
+    <nav className="v-sidebar" data-testid="sidebar" style={{ width: 236, height: '100%' }}>
+      <SidebarNav view={route.view} board={board} selAgent={null} />
+    </nav>
+  )
+}
+
+// ---- the agents under their projects ----
+
+/** The ＋ on a project's heading: a new agent in that project (its folder, host and default agent). */
+function NewAgentButton({ project, onNewAgent }: { project: { id: string; name: string }; onNewAgent: (projectId?: string) => void }) {
+  return (
+    <button
+      type="button"
+      className="v-proj-new"
+      data-testid="project-new-agent"
+      data-project={project.id}
+      aria-label={'New agent in ' + project.name}
+      title={'New agent in ' + project.name}
+      onClick={(e) => {
+        e.stopPropagation()
+        onNewAgent(project.id)
+      }}
+    >
+      <IconPlus size={14} strokeWidth={2} aria-hidden />
+    </button>
+  )
+}
+
+type Group = { id: string; project?: Project; name: string; rows: Session[]; pinned: boolean }
+
+/** A heading being dragged: the project, its block, where it would go (an index among the block's
+ *  other headings) and whether the pointer has moved far enough to be a drag (not a click). */
+type Drag = { id: string; pinned: boolean; startY: number; active: boolean; over: number; pointerId: number }
+
+/** The agents, under their project's heading (every live project, also one with no agents), then the agents
+ *  of no project, then the plain shells. */
+function AgentGroups({ agents, shells, sel, counts, onRename, onNewAgent }: { agents: Session[]; shells: Session[]; sel: string | null; counts: Counts; onRename: (s: Session) => void; onNewAgent: (projectId?: string) => void }) {
+  const { projects, reloadProjects, error } = useApp()
+  const stats = useProjectStats()
+  const collapsed = useCollapsedProjects()
+  // The order just dragged to, shown until the server's list comes back with it.
+  const [localOrder, setLocalOrder] = useState<string[] | null>(null)
+  useEffect(() => setLocalOrder(null), [projects])
+  const groups = useMemo<Group[]>(() => {
+    const by = new Map<string, Session[]>()
+    for (const a of agents) {
+      const k = a.project_id ?? ''
+      if (!by.has(k)) by.set(k, [])
+      by.get(k)!.push(a)
+    }
+    let list = [...(projects ?? [])]
+    if (localOrder) list = localOrder.map((id) => list.find((p) => p.id === id)).filter((p): p is Project => !!p).concat(list.filter((p) => !localOrder.includes(p.id)))
+    // Pinned first (the server sorts them so too), then the rest, each in the person's order.
+    list = [...list.filter((p) => p.pinned_at), ...list.filter((p) => !p.pinned_at)]
+    const out: Group[] = list.map((p) => ({ id: p.id, project: p, name: p.name, rows: by.get(p.id) ?? [], pinned: !!p.pinned_at }))
+    const known = new Set(out.map((g) => g.id))
+    const orphans = agents.filter((a) => !known.has(a.project_id ?? ''))
+    if (orphans.length) out.push({ id: '', name: 'No project', rows: orphans, pinned: false })
+    return out
+  }, [agents, projects, localOrder])
+
+  // ---- the project menu (… / right-click / long press / Shift+F10 on a heading) ----
+  const menu = useListContextMenu<Project>({ key: (p) => p.id })
+  const [menuAnchor, setMenuAnchor] = useState<{ project: Project; el: HTMLElement } | null>(null)
+  const [renaming, setRenaming] = useState<Project | null>(null)
+
+  // ---- reorder (drag a heading, or Move up / Move down in its menu) ----
+  const saveOrder = (ids: string[]) => {
+    setLocalOrder(ids)
+    api
+      .setProjectOrder(ids)
+      .then(() => reloadProjects())
+      .catch((e) => (setLocalOrder(null), error(e)))
+  }
+  const blockOf = (pinned: boolean) => groups.filter((g) => g.project && g.pinned === pinned).map((g) => g.id)
+  const place = (id: string, pinned: boolean, index: number) => {
+    const block = blockOf(pinned).filter((x) => x !== id)
+    block.splice(Math.max(0, Math.min(index, block.length)), 0, id)
+    const ids = pinned ? [...block, ...blockOf(false)] : [...blockOf(true), ...block]
+    const before = groups.filter((g) => g.project).map((g) => g.id)
+    if (ids.join() !== before.join()) saveOrder(ids)
+  }
+  const moveBy = (p: Project, d: -1 | 1) => {
+    const block = blockOf(!!p.pinned_at)
+    const i = block.indexOf(p.id)
+    return i + d < 0 || i + d >= block.length ? undefined : () => place(p.id, !!p.pinned_at, i + d)
+  }
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const dragRef = useRef<Drag | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const swallowClick = useRef(false)
+  const setDragBoth = (d: Drag | null) => {
+    dragRef.current = d
+    setDrag(d)
+  }
+  const overIndex = (d: Drag, y: number) => {
+    const heads = [...(listRef.current?.querySelectorAll<HTMLElement>(`[data-testid="agent-group-head"][data-block="${d.pinned ? 'pinned' : 'rest'}"]`) ?? [])].filter((el) => el.dataset.project !== d.id)
+    return heads.filter((el) => {
+      const r = el.getBoundingClientRect()
+      return r.top + r.height / 2 < y
+    }).length
+  }
+  const startDrag = (g: Group, e: React.PointerEvent<HTMLElement>, immediate: boolean) => {
+    if (!g.project || e.button !== 0) return
+    const d: Drag = { id: g.id, pinned: g.pinned, startY: e.clientY, active: false, over: 0, pointerId: e.pointerId }
+    if (immediate) {
+      d.active = true
+      d.over = overIndex(d, e.clientY)
+      try {
+        ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+      } catch {
+        /* the pointer is gone */
+      }
+    }
+    setDragBoth(d)
+  }
+  useEffect(() => {
+    if (!drag) return
+    const move = (e: PointerEvent) => {
+      const d = dragRef.current
+      if (!d || e.pointerId !== d.pointerId) return
+      if (!d.active && Math.abs(e.clientY - d.startY) < 5) return
+      e.preventDefault()
+      const over = overIndex(d, e.clientY)
+      if (!d.active || over !== d.over) setDragBoth({ ...d, active: true, over })
+    }
+    const up = (e: PointerEvent) => {
+      const d = dragRef.current
+      if (!d || e.pointerId !== d.pointerId) return
+      setDragBoth(null)
+      if (!d.active) return
+      swallowClick.current = true
+      setTimeout(() => (swallowClick.current = false), 0)
+      place(d.id, d.pinned, overIndex(d, e.clientY))
+    }
+    const cancel = () => setDragBoth(null)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && dragRef.current?.active && (e.preventDefault(), cancel())
+    window.addEventListener('pointermove', move, { passive: false })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [!!drag]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ---- ⌘K ! a project: unfold (done by revealProject), scroll to it and flash it ----
+  const reveal = useProjectReveal()
+  const [flash, setFlash] = useState('')
+  useEffect(() => {
+    if (!reveal.id) return
+    setFlash(reveal.id)
+    requestAnimationFrame(() => listRef.current?.querySelector(`[data-testid="agent-group"][data-project="${CSS.escape(reveal.id)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    const t = setTimeout(() => setFlash(''), 1600)
+    return () => clearTimeout(t)
+  }, [reveal.n]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Where the dragged heading would land: a line before the group at that index of its block (or after the last).
+  const dropAt = (g: Group): 'before' | 'after' | null => {
+    if (!drag?.active || !g.project || g.pinned !== drag.pinned || g.id === drag.id) return null
+    const block = blockOf(drag.pinned).filter((x) => x !== drag.id)
+    const i = block.indexOf(g.id)
+    if (i === drag.over) return 'before'
+    if (i === block.length - 1 && drag.over === block.length) return 'after'
+    return null
+  }
+
+  return (
+    <div ref={listRef} data-testid="agent-groups" data-dragging={drag?.active ? drag.id : undefined}>
+      {groups.map((g) => {
+        const fold = !!g.project && collapsed.includes(g.id)
+        const stat = g.project ? stats.get(g.id) : undefined
+        // Folded: the needs-you of the project and the unread of its agents, summed on the heading.
+        const sum = statOf(g.rows, stat?.needsYou ?? 0)
+        const drop = dropAt(g)
+        const props = g.project ? menu.props(g.project) : {}
+        const p = g.project
+        return (
+          <div
+            key={g.id || 'none'}
+            className={'v-pg' + (drop ? ' drop-' + drop : '') + (drag?.active && drag.id === g.id ? ' dragging' : '') + (flash && flash === g.id ? ' flash' : '')}
+            data-testid="agent-group"
+            data-project={g.id}
+            data-collapsed={fold || undefined}
+          >
+            <div
+              className="v-ag-proj v-pg-h"
+              data-testid="agent-group-head"
+              data-project={g.id}
+              data-block={g.pinned ? 'pinned' : 'rest'}
+              title={p ? `${p.name}\n${p.dir || 'no folder'}${p.host_name && p.host_id !== 'local' ? ` · ${p.host_name}` : ''}\nDrag to reorder · right-click for the project menu` : undefined}
+              {...props}
+              onPointerDown={(e) => {
+                ;(props as { onPointerDown?: (e: React.PointerEvent<HTMLElement>) => void }).onPointerDown?.(e)
+                // A mouse drags the whole heading (from a few pixels' move, so a click still folds it); a
+                // finger drags it by its handle only (a press elsewhere scrolls, or opens the menu when held).
+                if (e.pointerType === 'mouse' && !(e.target as HTMLElement).closest('button:not(.v-pg-fold)')) startDrag(g, e, false)
+              }}
+            >
+              {p && (
+                <span
+                  className="v-pg-grip"
+                  data-testid="project-drag-handle"
+                  aria-hidden="true"
+                  onPointerDown={(e) => {
+                    if (e.pointerType === 'mouse') return
+                    e.stopPropagation()
+                    e.preventDefault()
+                    startDrag(g, e, true)
+                  }}
+                >
+                  <IconGrip size={12} />
+                </span>
+              )}
+              <button
+                type="button"
+                className="v-pg-fold"
+                data-testid="project-fold"
+                aria-expanded={p ? !fold : undefined}
+                disabled={!p}
+                onClick={(e) => {
+                  if (swallowClick.current) return e.preventDefault()
+                  if (p) setProjectCollapsed(p.id, !fold)
+                }}
+              >
+                {p && <IconChevronRight size={11} className="v-pg-chev" aria-hidden />}
+                {p?.icon ? (
+                  <span style={projectHueStyle(p.id)} className="v-pg-icon proj-tint">
+                    <ProjectIcon icon={p.icon} size={16} />
+                  </span>
+                ) : (
+                  <span className="v-proj-dot" style={projectHueStyle(g.id)} />
+                )}
+                <span className="v-ag-proj-nm" data-testid="agent-group-name">
+                  {g.name}
+                </span>
+                {p && <ProjectDot stat={stat} size={6} />}
+                {p && (fold ? <ProjectBadges stat={sum} /> : <ProjectBadges stat={{ ...sum, unread: 0 }} />)}
+              </button>
+              {p && <NewAgentButton project={p} onNewAgent={onNewAgent} />}
+              {p && (
+                <button
+                  type="button"
+                  className="v-proj-new v-pg-more"
+                  data-testid="project-menu"
+                  aria-label={`Project menu: ${p.name}`}
+                  title="Rename, folder, icon, pin, move, archive, delete"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setMenuAnchor({ project: p, el: e.currentTarget })
+                  }}
+                >
+                  <IconMore size={14} />
+                </button>
+              )}
+            </div>
+            {!fold && g.rows.map((a) => <AgentRow key={a.id} a={a} sel={sel === a.id} counts={counts[a.id]} onRename={onRename} />)}
+            {!fold && p && g.rows.length === 0 && (
+              <div className="v-pg-empty" data-testid="project-empty">
+                No agents.{' '}
+                <button type="button" className="v-link" onClick={() => onNewAgent(p.id)}>
+                  Start one
+                </button>
+              </div>
+            )}
+          </div>
+        )
+      })}
+      {shells.length > 0 && (
+        <div data-testid="shell-group">
+          <div className="v-ag-proj">SHELLS</div>
+          {shells.map((a) => (
+            <AgentRow key={a.id} a={a} sel={sel === a.id} onRename={onRename} />
+          ))}
+        </div>
+      )}
+      {menuAnchor && (
+        <ProjectMenu
+          project={menuAnchor.project}
+          anchor={menuAnchor.el}
+          onClose={() => setMenuAnchor(null)}
+          onRename={() => setRenaming(menuAnchor.project)}
+          onMove={{ up: moveBy(menuAnchor.project, -1), down: moveBy(menuAnchor.project, 1) }}
+        />
+      )}
+      {menu.item && (
+        <ProjectMenu
+          project={menu.item}
+          anchor={null}
+          at={menu.at}
+          onClose={menu.close}
+          onRename={() => setRenaming(menu.item)}
+          onMove={{ up: moveBy(menu.item, -1), down: moveBy(menu.item, 1) }}
+        />
+      )}
+      {renaming && <RenameProject project={renaming} onClose={() => setRenaming(null)} />}
+    </div>
+  )
+}
+
+/** All agents, at the top of the agents list: the tasks of every agent, in one list (#v=alltasks). */
+function AllAgentsRow({ agents, tasks, sel, counts }: { agents: Session[]; tasks: BoardTask[]; sel: boolean; counts: Counts }) {
+  const { navigate } = useApp()
+  const ids = agents.map((a) => a.id)
+  const open = agentTasks(tasks, ids).open.length
+  const u = ids.reduce((n, id) => n + (counts[id]?.unread ?? 0), 0)
+  return (
+    <button
+      type="button"
+      className={'v-ag v-ag-all' + (sel ? ' sel' : '')}
+      data-testid="all-agents-row"
+      aria-current={sel || undefined}
+      title="The tasks of every agent in one list"
+      onClick={() => navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: !sel })}
+    >
+      <IconTasks size={12} className="v-ag-all-i" />
+      <span className="v-nm v-tline">
+        <span>All agents</span>
+      </span>
+      {u > 0 ? <span className="v-badge u">{u}</span> : <span />}
+      <span className="v-doing">
+        {open} open {open === 1 ? 'task' : 'tasks'} · {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
+      </span>
+    </button>
+  )
+}
+
+function AgentRow({ a, sel, counts, onRename }: { a: Session; sel: boolean; counts?: Counts[string]; onRename: (s: Session) => void }) {
+  const { sessions, navigate } = useApp()
+  const hint = agentHint(sessions ?? [], a)
+  const u = counts?.unread ?? 0
+  // Amber when one of its tasks is set to needs you (an open question alone does not count).
+  const waits = (counts?.needs_you ?? 0) > 0
+  // Right-click / long press / Shift+F10: the session menu (rename, restart, stop, archive, delete).
+  const menu = useContextMenu()
+  const shell = a.kind === 'shell'
+  return (
+    <>
+      <button
+        type="button"
+        className={'v-ag' + (sel ? ' sel' : '')}
+        data-testid="agent-row"
+        data-session={a.id}
+        data-kind={a.kind}
+        title={shell ? 'A plain shell: opens on its terminal' : 'Double-click to rename · right-click for actions'}
+        {...menu.props}
+        onClick={() => navigate({ view: 'agent', s: a.id, m: null, tab: shell ? 'terminal' : 'inbox' }, { push: true })}
+        onDoubleClick={() => onRename(a)}
+      >
+        <span className={'v-dot ' + (a.status === 'working' ? 'd-work v-live' : waits ? 'd-wait' : a.status === 'ended' ? 'd-done' : 'd-idle')} />
+        <span className="v-nm v-tline">
+          <span>{a.name}</span>
+          <StaleMark session={a} />
+          <StuckMark session={a} />
+          <small>
+            {hint ? hint + ' · ' : ''}
+            {shell ? 'shell' : agentKindLabel(a.agent)}
+            {a.host_name && a.host_id !== 'local' ? ' · ' + a.host_name : ''}
+          </small>
+        </span>
+        {u > 0 ? (
+          <span className="v-badge u" data-testid="agent-unread">
+            {u}
+          </span>
+        ) : (
+          <span />
+        )}
+        <span className="v-doing">
+          {a.status === 'working' ? 'working…' + (a.title ? ' · ' : '') : ''}
+          {a.title || (a.status === 'working' ? '' : a.status === 'ended' ? 'ended' : a.status === 'starting' ? 'starting' : 'idle')}
+        </span>
+      </button>
+      <SessionMenu s={a} anchor={null} at={menu.at} onClose={menu.close} onRename={() => onRename(a)} />
+    </>
+  )
+}
+
+/** No agents and no project yet: the New agent dialog (a folder) from here. */
+function NoAgents({ noProjects, onNewAgent }: { noProjects: boolean; onNewAgent: (projectId?: string) => void }) {
+  const openOnboarding = useOpenOnboarding()
+  if (!noProjects) return null
+  return (
+    <div className="v-empty">
+      No agents yet.{' '}
+      <button type="button" className="v-link" data-testid="first-agent" onClick={() => onNewAgent()}>
+        Start one in a folder…
+      </button>
+      {' · '}
+      <button type="button" className="v-link" data-testid="no-agents-introduction" onClick={openOnboarding}>
+        Show the introduction
+      </button>
+    </div>
+  )
+}
+
+// ---- phone: the Agents tab ----
+
+/** The phone's Agents tab: All agents and the agents under their projects; ⋯ holds Slack, My issues, Settings and Decide. */
+export function AgentsList({ counts, tasks, onNewAgent, onRename }: { counts: Counts; tasks: BoardTask[]; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
+  const { setOverlay, projects } = useApp()
+  const { agents, shells } = useAgentLists()
+  const entries = [...useScreenEntries(), ...useGlobalEntries()]
+  const [more, setMore] = useState<HTMLElement | null>(null)
+  return (
+    <div className="v-col" data-testid="agents-view">
+      <div className="v-head">
+        <div className="v-r1">
+          <BackButton />
+          <h1>Agents</h1>
+          <button type="button" className="v-btn" data-testid="phone-new-agent" aria-label="New agent" onClick={() => onNewAgent()}>
+            <IconPlus size={14} strokeWidth={2} aria-hidden />
+          </button>
+          <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
+            <IconCommand size={14} />
+          </button>
+          <button type="button" className="v-btn" data-testid="phone-more" aria-label="More: Settings, Slack, My issues" aria-haspopup="menu" onClick={(e) => setMore(e.currentTarget)}>
+            <IconMore size={14} />
+          </button>
+        </div>
+      </div>
+      <div className="v-scroll" style={{ background: 'var(--mb-surface)' }}>
+        {agents.length > 0 && <AllAgentsRow agents={agents} tasks={tasks} sel={false} counts={counts} />}
+        <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} onRename={onRename} onNewAgent={onNewAgent} />
+        {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={onNewAgent} />}
+      </div>
+      <Popover anchor={more} open={!!more} onClose={() => setMore(null)} align="end" className="w-[220px]" testid="phone-more-menu">
+        {entries.map((e) => (
+          <MenuItem key={e.id} testid={e.testid} onClick={() => (setMore(null), e.run())}>
+            <span className="flex items-center gap-2">
+              <e.icon size={15} /> {e.label}
+            </span>
+          </MenuItem>
+        ))}
+      </Popover>
+    </div>
+  )
+}

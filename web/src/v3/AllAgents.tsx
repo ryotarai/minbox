@@ -9,21 +9,20 @@ import { useApp } from '../lib/app'
 import { IconBack, IconChevronRight } from '../components/icons'
 import type { BoardTask, V3Message } from './data'
 import { BackButton } from './parts'
+import { SidebarButton } from './AgentNav'
 import { AgentTaskList, agentTasks, useAllTasksSelect, useOwnerName } from './AgentTasks'
 import { TaskView } from './TaskView'
 
 export function AllAgentsView({
   agents,
   tasks,
-  projectName,
   highlight,
   sheet = false,
   onOpenAttachment,
 }: {
-  /** The agents listed (the project's live agents): whose tasks show. */
+  /** The agents listed (every live agent): whose tasks show. */
   agents: Session[]
   tasks: BoardTask[]
-  projectName?: string
   highlight: string | null
   /** Phone: the tasks as a full-screen sheet (#…&tab=tasks). */
   sheet?: boolean
@@ -39,13 +38,13 @@ export function AllAgentsView({
       <div className="v-col" data-testid="all-agents-view" data-detail={detail ?? undefined}>
         <div className="v-head">
           <div className="v-r1">
+            <SidebarButton />
             <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
             <h2 data-testid="all-agents-title" className="v-tline">
               <span>All agents</span>
             </h2>
             <span className="v-hide-phone v-kind" style={{ color: 'var(--mb-subtle)', fontSize: 12 }}>
               {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
-              {projectName ? ' · ' + projectName : ''}
             </span>
             {isPhone && (
               <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open)`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>

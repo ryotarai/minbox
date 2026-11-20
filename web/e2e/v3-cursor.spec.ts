@@ -20,8 +20,8 @@ test('agent rows, task rows, their text, buttons and menu items use the default 
   expect(await cursorOf(task.locator('.v-t').first())).toBe('default')
   expect(await cursorOf(page.getByTestId('nav-board'))).toBe('default')
 
-  const item = page.getByTestId('project-item').first()
-  expect(await cursorOf(item.getByTestId('project-select'))).toBe('default')
+  const head = page.getByTestId('agent-group-head').first()
+  expect(await cursorOf(head.getByTestId('project-fold'))).toBe('default')
   await row.click({ button: 'right' })
   expect(await cursorOf(page.getByTestId('menu-rename'))).toBe('default')
   await page.keyboard.press('Escape')

@@ -23,7 +23,7 @@ async function connect(page: Page, minbox: Minbox) {
   await expect(page.getByTestId('slack-status')).toHaveText('Connected')
 }
 
-test('settings: connect with errors, scopes, manifest, backend, details, disconnect; the rail entry shows only when connected', async ({ page, minbox }) => {
+test('settings: connect with errors, scopes, manifest, backend, details, disconnect; the sidebar entry shows only when connected', async ({ page, minbox }) => {
   test.setTimeout(90_000)
   if (SHOTS) await page.emulateMedia({ colorScheme: 'dark' })
   const sl = minbox.slackUser
@@ -85,7 +85,7 @@ test('settings: connect with errors, scopes, manifest, backend, details, disconn
   await expect(page.getByTestId('slack-unverified')).toContainText('Real-time Search')
   await shot(page, 'slack-settings-desktop')
 
-  // The entry shows above All projects (and not My issues: Linear is not connected).
+  // The entry shows at the top of the sidebar, above the agents (and not My issues: Linear is not connected).
   await page.goto(minbox.url)
   await createSession(page, minbox.dataDir, 'alpha')
   await expectTerminal(page, 'ready>')
@@ -93,14 +93,14 @@ test('settings: connect with errors, scopes, manifest, backend, details, disconn
   await expect(entry).toBeVisible()
   await expect(page.getByTestId('my-issues')).toHaveCount(0)
   const a = (await entry.boundingBox())!
-  const b = (await page.getByTestId('project-all').boundingBox())!
+  const b = (await page.getByTestId('agents').boundingBox())!
   expect(a.y).toBeLessThan(b.y)
   // Disconnect removes it and the stored data.
   await page.goto(`${minbox.url}/#v=settings&ss=integrations`)
   await page.getByTestId('slack-disconnect').click()
   await expect(page.getByTestId('slack-status')).toHaveText('Not connected')
   await page.goto(minbox.url)
-  await expect(page.getByTestId('project-all')).toBeVisible()
+  await expect(page.getByTestId('nav-board')).toBeVisible()
   await expect(page.getByTestId('slack-entry')).toHaveCount(0)
   await page.goto(`${minbox.url}/#v=slack`)
   await expect(page.getByTestId('slack-error')).toContainText('Slack is not connected')
@@ -231,9 +231,9 @@ test('desktop: list groups, detail, dismiss / snooze, cache, start a minbox thre
   await expect(page.getByTestId('slack-linked-thread')).toBeVisible()
   await page.getByTestId('slack-linked-thread').click()
   await expect(page.getByTestId('stream-view')).toBeVisible()
-  // Back to the threads from the rail.
+  // Back to the Board from the sidebar.
   await page.getByTestId('slack-entry').click()
-  await page.getByTestId('project-all').click()
+  await page.getByTestId('nav-board').click()
   await expect(page.getByTestId('slack-screen')).toHaveCount(0)
 })
 
@@ -293,11 +293,11 @@ test.describe('phone', () => {
     await startAgent(minbox, 'alpha')
     await connect(page, minbox)
     await page.goto(minbox.url)
-    // The project sheet (the Agents tab's project button) has the entry.
+    // The Agents tab's ⋯ has the entry (before Settings).
     await page.getByTestId('tab-agents').tap()
-    await page.getByTestId('project-switch').click()
+    await page.getByTestId('phone-more').tap()
     const a = (await page.getByTestId('slack-entry').boundingBox())!
-    const b = (await page.getByTestId('project-all').boundingBox())!
+    const b = (await page.getByTestId('phone-more-menu').getByTestId('open-settings').boundingBox())!
     expect(a.y).toBeLessThan(b.y)
     await page.getByTestId('slack-entry').tap()
     await expect(page.getByTestId('slack-screen')).toHaveAttribute('data-screen', 'list')

@@ -8,7 +8,6 @@
 // message box (which can also send to the agent without the task); the row again closes it.
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
-import { useSelectedProject } from '../lib/projects'
 import { ago, standing, STATUS_LABEL, unreadCls, type BoardTask } from './data'
 import { Bar, StatusDot, agentHint, taskOwner, useNav } from './parts'
 import type { Session } from '../api'
@@ -195,14 +194,11 @@ export function useOwnerName(): (t: BoardTask) => string | null {
 
 /** All agents (#v=alltasks): a task picked by its title shows in place of the merged stream (#…&k=: a
  *  first one pushes, another replaces, so ‹ goes back to the stream; the shown one again closes it).
- *  The picked task counts only while it is one of the selected project's (tasks: the Board's, as the
- *  Tasks pane lists them), so the pane and the task shown beside it always agree: a k of another
- *  project (picked before the project changed, a back entry) shows nothing, and the pane marks nothing. */
-export function useAllTasksSelect(tasks: BoardTask[]): { detail: string | null; select: (id: string) => void } {
+ *  All agents holds every project's tasks, so any task can show there. */
+export function useAllTasksSelect(_tasks: BoardTask[]): { detail: string | null; select: (id: string) => void } {
   const { route, navigate } = useApp()
-  const { id: projectId } = useSelectedProject()
   const k = route.view === 'alltasks' ? route.k : null
-  const detail = k && (!projectId || tasks.find((t) => t.id === k)?.project_id === projectId) ? k : null
+  const detail = k || null
   const select = (id: string) => (id === detail ? navigate({ k: null, m: null }, { push: false }) : navigate({ view: 'alltasks', s: null, k: id, m: null, tab: 'inbox' }, { push: !detail }))
   return { detail, select }
 }

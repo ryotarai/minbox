@@ -1,10 +1,10 @@
 // The first-run introduction: on a fresh minbox (no project, no agent, the server's `onboarded` setting
-// false) a short stepped flow explains a project, an agent and a task while the person makes their first
-// project and agent with the real forms; then a hint over the new agent's stream says how to write to it.
+// false) a short stepped flow explains a project, an agent and a task while the person starts their first
+// agent in a folder with the real New agent form (the folder's project is made with it: there is no
+// separate "create a project" step); then a hint over the new agent's stream says how to write to it.
 // Skip at every step. Finishing or skipping saves `onboarded`, so no browser shows it again; Settings ›
 // General › Show the introduction (and Help, and ⌘K) opens it again by hand.
 import { useEffect, useRef, useState } from 'react'
-import type { Project } from '../api'
 import { useApp } from '../lib/app'
 import { updateReplyDraft } from '../lib/drafts'
 import { NewSessionDialog } from '../components/NewSession'
@@ -14,7 +14,7 @@ import './onboarding.css'
 /** What the first agent is asked, put in its reply box (the person can change it or send it as is). */
 export const FIRST_MESSAGE = 'Take a look around this folder and tell me, in a few lines, what it is and how it is organized. Do not change anything yet.'
 
-const STEPS = ['Welcome', 'Project', 'Agent', 'First message'] as const
+const STEPS = ['Welcome', 'Agent', 'First message'] as const
 
 /** Opens the introduction by hand (Settings, Help, the palette): from any screen, over the main one. */
 export function useOpenOnboarding() {
@@ -28,7 +28,7 @@ export function useOpenOnboarding() {
 export function Onboarding() {
   const { settings, saveSettings, projects, sessions, overlay, setOverlay, navigate, route, isPhone } = useApp()
   const open = overlay?.kind === 'onboarding'
-  // Step 4: the agent made in step 3, whose stream shows the first-message hint.
+  // Step 3: the agent made in step 2, whose stream shows the first-message hint.
   const [coach, setCoach] = useState<string | null>(null)
   const live = sessions?.filter((s) => !s.archived_at) ?? null
   // `onboarded` is true until the server's settings load, so this is a fresh server's answer.
@@ -72,9 +72,7 @@ export function Onboarding() {
 }
 
 function OnboardingDialog({ isPhone, onSkip, onAgent }: { isPhone: boolean; onSkip: () => void; onAgent: (sessionId: string) => void }) {
-  const { projects } = useApp()
   const [step, setStep] = useState(0)
-  const [project, setProject] = useState<Project | null>(null)
   // Escape skips (as the Skip button does); the forms' own Escape (a new folder's name) stops first.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -85,8 +83,6 @@ function OnboardingDialog({ isPhone, onSkip, onAgent }: { isPhone: boolean; onSk
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [onSkip])
-  // Back from step 3, or opened again by hand: the projects there are (the one just made too).
-  const others = projects ?? []
   return (
     <div className="v-overlay v-onb-ov" data-testid="onboarding">
       <div className="v-onb" role="dialog" aria-modal="true" aria-labelledby="onb-title" data-step={step + 1}>
@@ -116,7 +112,7 @@ function OnboardingDialog({ isPhone, onSkip, onAgent }: { isPhone: boolean; onSk
                     <IconFiles size={16} />
                   </span>
                   <span>
-                    <b>Project</b> — a folder or repo you work in. It groups your agents and their tasks.
+                    <b>Project</b> — a folder or repo you work in. It groups your agents and their tasks, and is made when you start an agent there.
                   </span>
                 </li>
                 <li data-testid="onboarding-concept-agent">
@@ -139,57 +135,22 @@ function OnboardingDialog({ isPhone, onSkip, onAgent }: { isPhone: boolean; onSk
               <div className="v-onb-foot">
                 <span className="v-sp" />
                 <button type="button" className="v-btn pri v-onb-next" data-testid="onboarding-next" autoFocus onClick={() => setStep(1)}>
-                  Create your first project
+                  Start your first agent
                 </button>
               </div>
             </>
           )}
           {step === 1 && (
             <>
-              <h2 id="onb-title">Create your first project</h2>
-              <p className="v-onb-lead">Pick the folder (or repo) you want to work in. Its agents start there; the name is only for you.</p>
-              {others.length > 0 && (
-                <div className="v-onb-existing" data-testid="onboarding-existing">
-                  Or use one you have:
-                  {others.slice(0, 6).map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className="v-btn"
-                      data-testid="onboarding-use-project"
-                      onClick={() => {
-                        setProject(p)
-                        setStep(2)
-                      }}
-                    >
-                      {p.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <NewSessionDialog
-                key="project"
-                mode="project"
-                embedded={{ onBack: () => setStep(0) }}
-                onClose={() => {}}
-                onProjectCreated={(p) => {
-                  setProject(p)
-                  setStep(2)
-                }}
-              />
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <h2 id="onb-title">Start your first agent{project ? ` in ${project.name}` : ''}</h2>
-              <p className="v-onb-lead">
-                Choose which coding agent to run. It starts right away in the project&apos;s folder.
+              <h2 id="onb-title">Start your first agent</h2>
+              <p className="v-onb-lead" data-testid="onboarding-agent-lead">
+                Pick the folder (or repo) you want to work in and which coding agent to run. It starts right away there; the folder becomes your first project.
               </p>
               <p className="v-onb-note" data-testid="onboarding-terminal-note">
                 <IconTerminal size={14} aria-hidden /> You talk to the agent in its stream. Its terminal is hidden by default:{' '}
                 {isPhone ? 'the terminal button in the agent’s header shows it.' : 'the terminal button in the agent’s header (or T) shows it.'}
               </p>
-              <NewSessionDialog key={'agent' + (project?.id ?? '')} mode="session" projectId={project?.id} allAgents embedded={{ onBack: () => setStep(1) }} onClose={() => {}} onCreated={(s) => onAgent(s.id)} />
+              <NewSessionDialog key="agent" mode="session" allAgents embedded={{ onBack: () => setStep(0) }} onClose={() => {}} onCreated={(s) => onAgent(s.id)} />
             </>
           )}
         </div>
@@ -244,13 +205,13 @@ function Diagram() {
   )
 }
 
-/** Step 4, over the new agent's stream: how to send the first message, where tasks show up. */
+/** Step 3, over the new agent's stream: how to send the first message, where tasks show up. */
 function FirstMessageHint({ onClose }: { onClose: () => void }) {
   const { isPhone } = useApp()
   return (
     <aside className="v-onb-hint" data-testid="onboarding-hint" aria-label="Your first message">
       <div className="v-onb-hint-h">
-        <span className="v-onb-n">4</span>
+        <span className="v-onb-n">3</span>
         <b>Send your first message</b>
       </div>
       <p>

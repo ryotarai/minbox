@@ -145,7 +145,7 @@ test.describe('desktop', () => {
     await page.getByTestId('search-input').press('Escape')
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
 
-    // Settings from the rail; a section or two; ‹ leaves Settings (all its sections) in one step.
+    // Settings from the sidebar's foot; a section or two; ‹ leaves Settings (all its sections) in one step.
     await page.getByTestId('open-settings').click()
     await expect(page.getByTestId('settings')).toBeVisible()
     await expect(page.getByTestId('settings-back')).toHaveAccessibleName(/^Back to /)
@@ -171,7 +171,7 @@ test.describe('tablet', () => {
     await page.goto(minbox.url)
     await expect(view(page)).toHaveAttribute('data-layout', 'tablet')
     await openTask(page, t, true)
-    // The sidebar folded away; ☰ on the rail; ‹ Board at the start of the header, with its name.
+    // The sidebar folded away; ☰ in the header; ‹ Board at the start of the header, with its name.
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     await expect(page.getByTestId('sidebar-toggle')).toBeVisible()
     await expect(back(page)).toBeVisible()
@@ -217,7 +217,8 @@ test.describe('phone', () => {
     await page.getByTestId('tab-agents').tap()
     await expect(page.getByTestId('agents-view')).toBeVisible()
     await expect(back(page)).toHaveAccessibleName('Back to Board')
-    await page.getByTestId('open-settings-phone').tap()
+    await page.getByTestId('phone-more').tap()
+    await page.getByTestId('phone-more-menu').getByTestId('open-settings').tap()
     await expect(page.getByTestId('settings')).toBeVisible()
     await page.getByTestId('settings-nav-about').tap()
     await expect(page.getByTestId('settings-back')).toHaveAccessibleName('Back to Agents')

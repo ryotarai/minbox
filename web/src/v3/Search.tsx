@@ -1,9 +1,9 @@
-// Search: "where was that said?" Tasks and messages across every agent, as you type.
+// Search: "where was that said?" Tasks and messages across every agent, as you type; the project chips
+// (two projects or more) narrow it to one project, for this page only.
 import { useEffect, useRef, useState } from 'react'
-import { useSelectedProject } from '../lib/projects'
 import { hhmm, short, v3, STATUS_LABEL, type SearchResult } from './data'
 import { useApp } from '../lib/app'
-import { BackButton, StatusDot, TaskLinks, agentName, useNav, useSessionsById } from './parts'
+import { BackButton, ProjectChips, StatusDot, TaskLinks, agentName, useNav, useSessionsById } from './parts'
 import { IconGoal } from '../components/icons'
 import { ContextMenu, copyText, useListContextMenu } from '../components/ContextMenu'
 import { MenuItem, MenuSep } from '../components/ui'
@@ -26,7 +26,7 @@ function Hl({ s, q }: { s: string; q: string }) {
 }
 
 export function SearchView() {
-  const { id: project } = useSelectedProject()
+  const [project, setProject] = useState('')
   const byId = useSessionsById()
   const nav = useNav()
   const { goBack, toast } = useApp()
@@ -55,6 +55,7 @@ export function SearchView() {
           <BackButton />
           <h1>Search</h1>
         </div>
+        <ProjectChips value={project} onChange={setProject} testid="search-project-chips" />
       </div>
       <div className="v-search">
         <input

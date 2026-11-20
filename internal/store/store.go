@@ -528,6 +528,7 @@ var addedColumns = []struct{ table, column, def string }{
 	{"projects", "icon_emoji", "TEXT NOT NULL DEFAULT ''"},
 	{"projects", "icon_png", "BLOB"}, // 128x128 PNG; never selected by the project list
 	{"projects", "icon_updated_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"projects", "position", "INTEGER"}, // the agent list's drag order (SetProjectOrder); NULL = never placed
 	{"threads", "name", "TEXT NOT NULL DEFAULT ''"},
 	{"threads", "archived_at", "INTEGER"},
 	{"threads", "pinned_at", "INTEGER"},

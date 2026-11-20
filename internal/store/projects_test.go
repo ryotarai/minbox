@@ -371,3 +371,42 @@ func TestProjectRules(t *testing.T) {
 		t.Fatalf("pinned first: %+v", list)
 	}
 }
+
+func TestSetProjectOrder(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	a, _ := s.CreateProject(ctx, "A", "/a", "")
+	b, _ := s.CreateProject(ctx, "B", "/b", "")
+	c, _ := s.CreateProject(ctx, "C", "/c", "")
+	names := func() string {
+		list, err := s.ListProjects(ctx, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, p := range list {
+			out = append(out, p.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	if err := s.SetProjectOrder(ctx, []string{b.ID, c.ID, a.ID, "nope"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "B,C,A" {
+		t.Fatalf("order: %s", got)
+	}
+	// A pinned project still comes first; a new one comes before the placed ones.
+	yes := true
+	if _, err := s.UpdateProject(ctx, a.ID, ProjectPatch{Pinned: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateProject(ctx, "D", "/d", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); got != "A,D,B,C" {
+		t.Fatalf("pinned/new: %s", got)
+	}
+	if p, _ := s.GetProject(ctx, c.ID); p.Position == nil || *p.Position != 1 {
+		t.Fatalf("position: %+v", p.Position)
+	}
+}
