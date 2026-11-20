@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { holdHeld, matchesIgnoringShift, shortcutLabel } from '../lib/shortcuts'
 import type { BoardTask } from './data'
-import { StatusDot, statusLabel, useNav } from './parts'
+import { StatusDot, statusLabel, taskOwner, useNav } from './parts'
 
 const SHOWN = 5
 const KEEP = 30
@@ -70,10 +70,17 @@ export function Switcher({ view, projectId, tasks }: { view: string; projectId: 
   // ---- record what becomes selected (a click, a link, a key, a notification: every path ends in the route) ----
   const curTask = (view === 'agent' || view === 'alltasks') && route.k ? route.k : null
   const curTaskInfo = curTask ? taskById.get(curTask) : undefined
+  const curOwner = useMemo(() => {
+    if (!curTaskInfo) return null
+    const o = taskOwner(curTaskInfo, sessions ?? [])
+    return o && (o === curTaskInfo.last_agent || curTaskInfo.agents.some((a) => a.session_id === o)) ? o : null
+  }, [curTaskInfo, sessions])
   // In the same commit as the route (a layout effect), so a key pressed right after the page shows sees it.
   useLayoutEffect(() => {
     if (!curTask) return
-    const s = view === 'agent' ? route.s : null
+    // On All agents (no agent in the route): the agent the task is in (as its row there names), so from
+    // an agent's page it opens on that agent's page.
+    const s = view === 'agent' ? route.s : curOwner
     setTasksMru((l) => {
       const was = l.find((x) => x.id === curTask)
       const title = curTaskInfo?.title ?? was?.title ?? ''
@@ -83,7 +90,7 @@ export function Switcher({ view, projectId, tasks }: { view: string; projectId: 
       save(next)
       return next
     })
-  }, [curTask, view, route.s, curTaskInfo?.title]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [curTask, view, route.s, curTaskInfo?.title, curOwner]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- forget the gone: tasks the Board of their project no longer lists ----
   // Only a Board of one project that has loaded (its tasks all of it): one being swapped for another
@@ -111,10 +118,18 @@ export function Switcher({ view, projectId, tasks }: { view: string; projectId: 
       const title = t?.title ?? x.title
       if (!title) continue
       const owner = x.s && byId.get(x.s) && !byId.get(x.s)!.archived_at ? x.s : null
+      // On All agents, a task it can show (one of the selected project's) opens there, as a click in its
+      // Tasks pane does; elsewhere, on its agent's page (or the task page when it has no live agent).
+      const here = view === 'alltasks' && !!t && (!projectId || t.project_id === projectId)
       items.push({
         key: x.id,
         label: title,
-        go: () => (owner ? navigate({ view: 'agent', s: owner, k: x.id, m: null, tab: 'inbox' }, { push: true }) : nav.task(x.id)),
+        go: () =>
+          here
+            ? navigate({ view: 'alltasks', s: null, k: x.id, m: null, tab: 'inbox' }, { push: true })
+            : owner
+              ? navigate({ view: 'agent', s: owner, k: x.id, m: null, tab: 'inbox' }, { push: true })
+              : nav.task(x.id),
         render: <TaskLine title={title} t={t} agent={owner ? byId.get(owner)!.name : undefined} />,
       })
     }
