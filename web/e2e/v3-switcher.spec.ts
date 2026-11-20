@@ -1,4 +1,4 @@
-// The recent switchers (as Dia's Ctrl+Tab): ⌥Tab for the agents, ⌥Q for the tasks of every agent.
+// The recent-tasks switcher (as Dia's Ctrl+Tab): ⌥Q for the tasks of every agent (the agents' ⌥Tab is gone).
 // A quick press and release flips to the previous one with no list shown; held, the list shows, each
 // further press moves to an older one (⇧ back), releasing ⌥ opens it, Esc stays. From the reply box
 // too, without typing anything into it.
@@ -33,7 +33,7 @@ async function watchFlashes(page: Page) {
   })
 }
 
-test('agents: a quick ⌥Tab flips between the two latest, with no list shown', async ({ page, minbox }) => {
+test('⌥Tab (and Alt+W, Ctrl+Tab) no longer switch agents', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   const b = await startAgent(minbox, 'beta')
   await page.goto(minbox.url)
@@ -42,82 +42,25 @@ test('agents: a quick ⌥Tab flips between the two latest, with no list shown', 
   await open(page, b)
   await expect(stream(page)).toHaveAttribute('data-session', b.id)
   await watchFlashes(page)
-  await page.keyboard.press('Alt+Tab')
-  await expect(stream(page)).toHaveAttribute('data-session', a.id)
-  await page.keyboard.press('Alt+Tab')
-  await expect(stream(page)).toHaveAttribute('data-session', b.id)
-  expect(await page.evaluate(() => (window as any).__shown)).toBe(0)
-  // Remembered in this browser: after a reload the order is the same.
-  await page.reload()
-  await expect(stream(page)).toHaveAttribute('data-session', b.id)
-  await page.keyboard.press('Alt+Tab')
-  await expect(stream(page)).toHaveAttribute('data-session', a.id)
-})
-
-test('agents: held, the list shows; Tab steps older, ⇧Tab back, releasing ⌥ opens; Esc stays', async ({ page, minbox }) => {
-  const a = await startAgent(minbox, 'alpha')
-  const b = await startAgent(minbox, 'beta')
-  const c = await startAgent(minbox, 'gamma')
-  await page.setViewportSize({ width: 1280, height: 800 })
-  await page.goto(minbox.url)
-  await page.getByTestId('all-agents-row').click()
-  await expect(page).toHaveURL(/#v=alltasks/)
-  for (const x of [a, b, c]) {
-    await open(page, x)
-    await expect(stream(page)).toHaveAttribute('data-session', x.id)
+  for (const k of ['Alt+Tab', 'Alt+KeyW', 'Control+Tab']) {
+    await page.keyboard.press(k)
+    await page.waitForTimeout(250)
+    await expect(stream(page)).toHaveAttribute('data-session', b.id)
   }
-  const sw = page.getByTestId('switcher')
-  const sel = sw.locator('[role="option"][aria-selected="true"]')
+  // Held: no list either.
   await page.keyboard.down('Alt')
   await page.keyboard.press('Tab')
-  await expect(sw).toBeVisible()
-  await expect(sw).toHaveAttribute('data-kind', 'agents')
-  await expect(sw.getByRole('listbox')).toBeVisible()
-  // Most recent first: gamma (here), beta, alpha, All agents.
-  await expect(sw.getByTestId('switcher-item')).toHaveCount(4)
-  expect(await sw.getByTestId('switcher-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')))).toEqual([c.id, b.id, a.id, '@all'])
-  await expect(sel).toHaveAttribute('data-key', b.id)
-  await page.keyboard.press('Tab')
-  await expect(sel).toHaveAttribute('data-key', a.id)
-  await page.keyboard.press('Tab')
-  await expect(sel).toHaveAttribute('data-key', '@all')
-  await shot(page, 'agents')
-  await page.keyboard.press('Shift+Tab')
-  await expect(sel).toHaveAttribute('data-key', a.id)
+  await page.waitForTimeout(300)
   await page.keyboard.up('Alt')
-  await expect(sw).toHaveCount(0)
-  await expect(stream(page)).toHaveAttribute('data-session', a.id)
-
-  // Esc: the list closes, nothing changes (and Esc does not also go back).
-  await page.keyboard.down('Alt')
-  await page.keyboard.press('Tab')
-  await expect(sw).toBeVisible()
-  await expect(sel).toHaveAttribute('data-key', c.id)
-  await page.keyboard.press('Escape')
-  await expect(sw).toHaveCount(0)
-  await page.keyboard.up('Alt')
-  await expect(stream(page)).toHaveAttribute('data-session', a.id)
-
-  // A click on an item opens it.
-  await page.keyboard.down('Alt')
-  await page.keyboard.press('Tab')
-  await expect(sw).toBeVisible()
-  await sw.locator('[data-key="@all"]').click()
-  await expect(page).toHaveURL(/#v=alltasks/)
-  await page.keyboard.up('Alt')
-  await expect(sw).toHaveCount(0)
-
-  // An archived agent is left out.
-  await api(minbox, 'POST', `/api/sessions/${b.id}/stop`)
-  await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((x: any) => x.id === b.id)?.status, { timeout: 15_000 }).toBe('ended')
-  await api(minbox, 'POST', `/api/sessions/${b.id}/archive`)
-  await expect(page.locator(`[data-testid="agent-row"][data-session="${b.id}"]`)).toHaveCount(0)
-  await page.keyboard.down('Alt')
-  await page.keyboard.press('Tab')
-  await expect(sw).toBeVisible()
-  expect(await sw.getByTestId('switcher-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-key')))).toEqual(['@all', a.id, c.id])
-  await page.keyboard.press('Escape')
-  await page.keyboard.up('Alt')
+  expect(await page.evaluate(() => (window as any).__shown)).toBe(0)
+  await expect(stream(page)).toHaveAttribute('data-session', b.id)
+  // The help lists no agent switcher.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await page.keyboard.press('Shift+Slash')
+  await expect(page.getByTestId('help-dialog')).toBeVisible()
+  await expect(page.getByTestId('help-dialog')).not.toContainText('Recent agents')
+  await expect(page.getByTestId('help-dialog')).toContainText('Recent tasks')
+  expect(await page.evaluate(() => localStorage.getItem('minbox:mru-agents'))).toBeNull()
 })
 
 test('tasks: ⌥Q switches between the tasks opened, across agents; from the reply box without typing into it', async ({ page, minbox }) => {

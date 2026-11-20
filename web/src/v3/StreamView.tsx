@@ -34,6 +34,7 @@ import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './St
 import { Resizer, type PaneKind, type SidePane } from './layout'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
+import { shortcutLabel } from '../lib/shortcuts'
 
 /** The agent's side panes as V3App fits them: the ones showing (in order) and their widths, and the
  *  actions on them (see useSidePanes). */
@@ -246,7 +247,7 @@ export function StreamView({
               data-agent={sess.agent || 'claude'}
               aria-pressed={on('terminal')}
               aria-label={`${on('terminal') ? 'Hide' : 'Show'} ${agentKindLabel(sess.agent)} terminal`}
-              title={`${on('terminal') ? 'Hide' : 'Show'} the ${agentKindLabel(sess.agent)} terminal (T)`}
+              title={`${on('terminal') ? 'Hide' : 'Show'} the ${agentKindLabel(sess.agent)} terminal (${shortcutLabel('terminal')})`}
               style={{ display: 'inline-flex', alignItems: 'center' }}
               onClick={() => side.toggle('terminal')}
             >
@@ -259,7 +260,7 @@ export function StreamView({
                 data-testid="shell-toggle"
                 aria-pressed={on('shell')}
                 aria-label={on('shell') ? 'Hide shell' : 'Open shell'}
-                title={on('shell') ? 'Hide the shell (Ctrl+`)' : "Open shell: a shell in this agent's folder (Ctrl+`)"}
+                title={on('shell') ? `Hide the shell (${shortcutLabel('shell')})` : `Open shell: a shell in this agent's folder (${shortcutLabel('shell')})`}
                 style={{ display: 'inline-flex', alignItems: 'center' }}
                 onClick={() => side.toggle('shell')}
               >
@@ -272,7 +273,7 @@ export function StreamView({
               data-testid="files-toggle"
               aria-pressed={on('files')}
               aria-label={on('files') ? 'Hide files' : 'Show files'}
-              title={on('files') ? 'Hide the files (⇧F)' : "Files: the agent's folder as a tree (⇧F)"}
+              title={on('files') ? `Hide the files (${shortcutLabel('files')})` : `Files: the agent's folder as a tree (${shortcutLabel('files')})`}
               style={{ display: 'inline-flex', alignItems: 'center' }}
               onClick={() => side.toggle('files')}
             >
@@ -406,7 +407,7 @@ export function StreamView({
           about={[]}
           tasks={tasks}
           draftKey={draftKey}
-          placeholder={`Message ${sess.name}… (R)`}
+          placeholder={`Message ${sess.name}… (${shortcutLabel('reply')})`}
           onSend={send}
           messages={msgs}
           annotationKeys={[...new Set(msgs.map((m) => m.thread_id))]}

@@ -1,10 +1,14 @@
 import { useEffect, useRef } from 'react'
 import { isMac } from './format'
+import { SHORTCUT_BY_ID, bindingOf, hasModifier, matches, shortcutsFor, type ShortcutId } from './shortcuts'
 
 // Keyboard shortcuts. Components register handlers by key; the newest
 // registration of a key wins (an open dialog over the list, for instance).
 // Single keys are off while typing, inside the terminal, or when the person
 // turned them off in Settings; ⌘K works everywhere.
+//
+// A handler under "#<id>" is one of the configurable shortcuts (lib/shortcuts): it runs on the key the
+// person picked for it in Settings › Keyboard.
 
 type Handler = (e: KeyboardEvent) => boolean | void
 type Entry = { keys: Record<string, Handler>; order: number }
@@ -46,7 +50,7 @@ export function keyOf(e: KeyboardEvent): string {
 }
 
 /** Keys that work while typing or in the terminal. */
-const GLOBAL = new Set(['mod+k', 'mod+b', 'escape', 'mod+enter'])
+const GLOBAL = new Set(['mod+b', 'escape', 'mod+enter'])
 
 function onKeyDown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing) return
@@ -55,13 +59,17 @@ function onKeyDown(e: KeyboardEvent) {
   const target = e.composedPath?.()[0] ?? e.target
   const typing = isTyping(target)
   const terminal = inTerminal(e.target)
-  if (terminal && key !== 'mod+k') return
-  if (typing && !GLOBAL.has(key)) return
-  const single = !key.startsWith('mod+') && key !== 'escape'
-  if (single && !singleKeys && !['arrowup', 'arrowdown', 'enter'].includes(key)) return
+  // The configurable shortcuts this key is, where they may run here.
+  const ids = shortcutsFor(e).filter((id) => {
+    if (terminal) return id === 'palette'
+    if (typing && !SHORTCUT_BY_ID.get(id)!.anywhere) return false
+    return singleKeys || hasModifier(bindingOf(id))
+  })
+  const plain = !(terminal || (typing && !GLOBAL.has(key)) || (!singleKeys && !key.startsWith('mod+') && key !== 'escape' && !['arrowup', 'arrowdown', 'enter'].includes(key)))
+  if (!plain && !ids.length) return
   const sorted = [...entries].sort((a, b) => b.order - a.order)
   for (const en of sorted) {
-    const h = en.keys[key]
+    const h = (plain ? en.keys[key] : undefined) ?? ids.map((id) => en.keys['#' + id]).find(Boolean)
     if (!h) continue
     const handled = h(e)
     if (handled !== false) {
@@ -73,7 +81,7 @@ function onKeyDown(e: KeyboardEvent) {
 
 /** ⌘K must work inside the terminal too: catch it before the terminal does. */
 function onCapture(e: KeyboardEvent) {
-  if (keyOf(e) !== 'mod+k' || !inTerminal(e.target)) return
+  if (!matches('palette' satisfies ShortcutId, e) || !inTerminal(e.target)) return
   e.stopPropagation()
   onKeyDown(e)
 }

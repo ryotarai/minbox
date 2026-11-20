@@ -3,7 +3,7 @@ import { api, type Answer, type Message, type Project, type Question, type Sessi
 import { useApp } from '../lib/app'
 import { getReplyDraft, replyDraftThreads, updateReplyDraft, useDraftsVersion } from '../lib/drafts'
 import { selectProject, useSelectedProject } from '../lib/projects'
-import { isMac, plural, shortTime } from '../lib/format'
+import { plural, shortTime } from '../lib/format'
 import { useHotkeys } from '../lib/hotkeys'
 import { answerIsEmpty, RecommendedTag } from './QuestionCard'
 import { Button, Modal, cx } from './ui'
@@ -44,69 +44,6 @@ export function Toasts() {
         </div>
       ))}
     </div>
-  )
-}
-
-// ---- keyboard shortcuts (?) ----
-
-const KEYS: [string, string, boolean?][] = [
-  ['Everywhere', '', true],
-  ['', '', true],
-  ['Quick actions', '⌘K  /'],
-  ['Shortcuts', '?'],
-  ['Shell pane', 'Ctrl+`'],
-  ['Close layer', 'Esc'],
-  ['Tasks', '⇧T'],
-  ['Files pane', '⇧F'],
-  ['List', '', true],
-  ['Thread', '', true],
-  ['Move', '↑ ↓'],
-  ['Next / prev thread', 'J  K'],
-  ['Open', '↵'],
-  ['Reply / quote selection', 'R'],
-  ['Mark read', 'E'],
-  ['Send', '⌘↵'],
-  ['Undo', 'Z'],
-  ['First new', 'N'],
-  ['Row menu', '⇧F10'],
-  ['Open questions', 'Q'],
-  ['Archive thread', '⇧E'],
-  ['', ''],
-  ['File', '', true],
-  ['', '', true],
-  ['Next / prev file', ']  ['],
-  ['Full screen', 'F'],
-  ['Latest file', 'O'],
-  ['Paste image (term)', '⌘V'],
-  ['Tasks', '', true],
-  ['', '', true],
-  ['Move between cards', '↑ ↓ ← →  HJKL'],
-  ['Open thread', '↵'],
-  ['Show task pane', 'Space'],
-  ['Message the thread', 'R'],
-  ['Move to column', '1  2  3'],
-  ['Card menu', '⇧F10'],
-  ['Close task pane', 'Esc'],
-  ['', ''],
-]
-
-export function Shortcuts({ onClose }: { onClose: () => void }) {
-  const mod = isMac() ? '⌘' : 'Ctrl+'
-  return (
-    <Modal label="Keyboard shortcuts" onClose={onClose} className="w-[min(560px,100%)] p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <b className="text-[15px] font-[650]">Keyboard</b>
-        <span className="text-[12px] text-subtle">In the terminal, only ⌘K works.</span>
-      </div>
-      <div className="grid grid-cols-2 gap-x-[18px] gap-y-1.5" data-testid="shortcuts">
-        {KEYS.map(([label, key, head], i) => (
-          <div key={i} className="flex min-h-6 items-center gap-2 text-[12.5px]">
-            <span className={cx('flex-1', head ? 'font-bold text-subtle' : 'text-fg')}>{label}</span>
-            <kbd className="text-[11px] text-fg2">{key.replace(/⌘/g, mod)}</kbd>
-          </div>
-        ))}
-      </div>
-    </Modal>
   )
 }
 

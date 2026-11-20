@@ -15,9 +15,11 @@ import { DevicesSection } from './Devices'
 import { NotificationsSection } from './Notifications'
 import { IntegrationsSection } from './Integrations'
 import { CustomAgentsSection } from './CustomAgents'
+import { KeyboardSection } from './KeyboardSettings'
 
 const NAV: { id: string; label: string }[] = [
   { id: 'general', label: 'General' },
+  { id: 'keyboard', label: 'Keyboard' },
   { id: 'agents', label: 'Coding agents' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'integrations', label: 'Integrations' },
@@ -81,6 +83,7 @@ export function SettingsPage() {
         </div>
         <SectionBoundary key={section}>
         {section === 'general' && <General />}
+        {section === 'keyboard' && <KeyboardSection />}
         {section === 'agents' && <CustomAgentsSection />}
         {section === 'notifications' && <NotificationsSection />}
         {section === 'integrations' && <IntegrationsSection />}
@@ -140,7 +143,7 @@ function Row({ label, desc, children }: { label: string; desc?: string; children
 }
 
 function General() {
-  const { settings, saveSettings, toast } = useApp()
+  const { settings, saveSettings, toast, navigate } = useApp()
   const openOnboarding = useOpenOnboarding()
   const [perm, setPerm] = useState(notificationPermission())
   return (
@@ -201,8 +204,10 @@ function General() {
         </Row>
       </Group>
       <Group title="Keyboard">
-        <Row label="Single-key shortcuts" desc="J K R E Z / and so on. Always off inside the terminal.">
-          <Switch label="Single-key shortcuts" on={settings.single_key} onChange={(v) => saveSettings({ single_key: v })} />
+        <Row label="Shortcuts" desc="Single keys on or off, and the key of each shortcut">
+          <Button size="sm" data-testid="settings-keyboard-link" onClick={() => navigate({ ss: 'keyboard' })}>
+            Change
+          </Button>
         </Row>
       </Group>
       <Group title="Getting started">
@@ -460,7 +465,7 @@ function StorageSection() {
 }
 
 function AboutSection({ about }: { about: About | null }) {
-  const { setOverlay } = useApp()
+  const { navigate } = useApp()
   if (!about) return <span className="text-[13px] text-subtle">Loading…</span>
   return (
     <Group title="minbox">
@@ -477,8 +482,8 @@ function AboutSection({ about }: { about: About | null }) {
         <span className="mono text-[12.5px] text-muted">{about.data_dir}</span>
       </Row>
       <Row label="Keyboard shortcuts">
-        <Button size="sm" onClick={() => setOverlay({ kind: 'shortcuts' })}>
-          Show (?)
+        <Button size="sm" onClick={() => navigate({ ss: 'keyboard' })}>
+          Settings › Keyboard
         </Button>
       </Row>
     </Group>

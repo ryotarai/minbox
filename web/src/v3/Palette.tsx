@@ -2,6 +2,7 @@
 // actions, "@" only agents, "#" only tasks, "!" only projects. Enter runs the highlighted row.
 // (main's components/Palette.tsx, with tasks and agents instead of threads and sessions.)
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { shortcutLabel } from '../lib/shortcuts'
 import { api, type Session } from '../api'
 import { useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
@@ -138,11 +139,11 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
   const actions = useMemo<Item[]>(() => {
     const list: Item[] = []
     const act = (id: string, title: string, run: () => void, o: Partial<Item> = {}) => list.push({ kind: 'action', id, title, run, ...o })
-    act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: '⇧N' })
+    act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: shortcutLabel('new-message') })
     act('new-goal', 'New goal', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined, 'goal'), { keywords: 'goal outcome criteria done when autonomous run keep going objective' })
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })
     act('board', 'Open Board', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home tasks questions needs you', shortcut: 'g b' })
-    act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: '/' })
+    act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })
     if (isPhone) act('agents', 'Open Agents', () => go({ view: 'agents' }), { keywords: 'sessions list' })
     act('all-projects', 'All projects', () => selectProject(''), { keywords: 'project scope everything show' })
     act('new-project', 'New project', () => setOverlay({ kind: 'new-project' }), { keywords: 'add folder create' })
@@ -152,18 +153,18 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     act('devices', 'Open Devices', () => go({ view: 'settings', ss: 'devices' }), { keywords: 'paired browsers trust' })
     act('hosts', 'Open Hosts', () => go({ view: 'settings', ss: 'hosts' }), { keywords: 'remote machines servers' })
     act('integrations', 'Open Integrations', () => go({ view: 'settings', ss: 'integrations' }), { keywords: 'linear slack connect' })
-    if (settings.decision_mode) act('decide', 'Decision mode', () => setOverlay({ kind: 'decide' }), { keywords: 'questions answer', shortcut: '⇧D' })
-    act('shortcuts', 'Show keyboard shortcuts', () => ctx.openHelp(), { keywords: 'help keys hotkeys', shortcut: '?' })
+    if (settings.decision_mode) act('decide', 'Decision mode', () => setOverlay({ kind: 'decide' }), { keywords: 'questions answer', shortcut: shortcutLabel('decide') })
+    act('shortcuts', 'Show keyboard shortcuts', () => ctx.openHelp(), { keywords: 'help keys hotkeys', shortcut: shortcutLabel('help') })
     act('introduction', 'Show the introduction', openOnboarding, { keywords: 'onboarding welcome tour getting started help project agent task' })
     if (cur) {
       const label = agentKindLabel(cur.agent)
       const pane = (p: PaneKind, on: string, off: string, kw: string, shortcut?: string) =>
         act(p + '-pane', ctx.panes.includes(p) ? off : on, () => ctx.togglePane(p), { keywords: `${kw} show hide pane toggle ${cur.name}`, shortcut })
       const tp = ctx.tasksPane
-      if (tp) act('tasks-pane', tp.shown ? 'Hide tasks pane' : 'Show tasks pane', () => tp.show(!tp.shown), { keywords: `tasks list pane toggle fold ${cur.name}`, shortcut: '⇧T' })
-      pane('terminal', `Show ${label} terminal`, `Hide ${label} terminal`, 'go to focus console claude code pane toggle', 'T')
-      if (cur.kind !== 'shell' && cur.status !== 'ended') pane('shell', 'Show shell', 'Hide shell', 'open companion terminal shell folder cwd', 'Ctrl+`')
-      pane('files', 'Show files', 'Hide files', 'file explorer tree browse folder git status', '⇧F')
+      if (tp) act('tasks-pane', tp.shown ? 'Hide tasks pane' : 'Show tasks pane', () => tp.show(!tp.shown), { keywords: `tasks list pane toggle fold ${cur.name}`, shortcut: shortcutLabel('tasks-pane') })
+      pane('terminal', `Show ${label} terminal`, `Hide ${label} terminal`, 'go to focus console claude code pane toggle', shortcutLabel('terminal'))
+      if (cur.kind !== 'shell' && cur.status !== 'ended') pane('shell', 'Show shell', 'Hide shell', 'open companion terminal shell folder cwd', shortcutLabel('shell'))
+      pane('files', 'Show files', 'Hide files', 'file explorer tree browse folder git status', shortcutLabel('files'))
       act('rename', 'Rename current agent', () => ctx.rename(cur), { keywords: `name session ${cur.name}` })
       if (cur.status === 'ended') act('resume', 'Resume current agent', () => void api.restartSession(cur.id).catch(error), { keywords: `start restart session ${cur.name}` })
       else {

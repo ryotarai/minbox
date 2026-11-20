@@ -224,7 +224,6 @@ export type Toast = {
 
 export type Overlay =
   | { kind: 'palette' }
-  | { kind: 'shortcuts' }
   | { kind: 'decide' }
   | { kind: 'delete-session'; session: Session }
   | { kind: 'drafts' }

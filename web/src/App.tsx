@@ -6,7 +6,7 @@ import { useHotkeys } from './lib/hotkeys'
 import { IssuesScreen } from './components/Issues'
 import { SlackScreen } from './components/Slack'
 import { GuidedReview } from './components/GuidedReview'
-import { DecisionMode, DeleteProject, DeleteSession, DraftsList, Shortcuts, Toasts } from './components/Overlays'
+import { DecisionMode, DeleteProject, DeleteSession, DraftsList, Toasts } from './components/Overlays'
 import { ProjectIconDialog } from './components/ProjectRail'
 import { NewSessionDialog } from './components/NewSession'
 import { DeviceGate } from './components/Devices'
@@ -36,11 +36,12 @@ function Root() {
   }, [route.view, route.s, route.t, navigate])
 
 
-  // ⌘K everywhere (also inside a terminal or a text box): the quick actions.
+  // ⌘K everywhere (also inside a terminal or a text box): the quick actions. Their keys are the ones
+  // picked in Settings › Keyboard.
   useHotkeys({
-    'mod+k': () => setOverlay(overlay?.kind === 'palette' ? null : { kind: 'palette' }),
-    z: () => undoLast(),
-    'shift+d': () => {
+    '#palette': () => setOverlay(overlay?.kind === 'palette' ? null : { kind: 'palette' }),
+    '#undo': () => undoLast(),
+    '#decide': () => {
       if (!settings.decision_mode) return false
       setOverlay({ kind: 'decide' })
     },
@@ -79,7 +80,6 @@ function Root() {
           }}
         />
       )}
-      {overlay?.kind === 'shortcuts' && <Shortcuts onClose={close} />}
       {overlay?.kind === 'decide' && <DecisionMode onClose={close} />}
       {overlay?.kind === 'delete-session' && <DeleteSession session={overlay.session} onClose={close} />}
       {overlay?.kind === 'drafts' && <DraftsList onClose={close} />}

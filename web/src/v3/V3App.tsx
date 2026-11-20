@@ -1,6 +1,6 @@
 // minbox v3's screens (docs/v3/usecases.md): the project rail, the sidebar (Board, Search, Agents),
 // and the Board / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
-// Board · Agents · Search. Keys: ⌘K J/K Enter X N Z R ⇧N ⇧F / ? g b g a T Ctrl+` ⌥Tab ⌥Q Esc.
+// Board · Agents · Search. Keys (lib/shortcuts, changed in Settings › Keyboard): ⌘K J/K Enter X N Z R ⇧N ⇧F / ? g b g a T Ctrl+` ⌥Q Esc.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
@@ -30,7 +30,8 @@ import { AllTasksPane, TasksPane, agentTasks } from './AgentTasks'
 import { AllAgentsView } from './AllAgents'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
-import { Switcher, switcherKeys } from './Switcher'
+import { Switcher } from './Switcher'
+import { bindingOf, hasModifier, matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { AgentOptions, NewGoalDialog, NewModeToggle, type NewMode } from './NewGoal'
 import { v3, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
@@ -222,9 +223,12 @@ export function V3App() {
       }
       return
     }
-    if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+    if (typing) return
+    const plainKey = !(e.metaKey || e.ctrlKey || e.altKey)
+    // One of the configurable shortcuts (its key from Settings › Keyboard); single keys only while they are on.
+    const hit = (id: ShortcutId) => matches(id, e) && (settings.single_key || hasModifier(bindingOf(id)))
     // E / F2: rename the open task (in place) or the focused Board row (a dialog).
-    if (e.key === 'F2' || ((e.key === 'e' || e.key === 'E') && settings.single_key)) {
+    if ((plainKey && !e.shiftKey && e.key === 'F2') || hit('rename')) {
       if ((view === 'agent' || view === 'alltasks') && route.k) {
         e.preventDefault()
         window.dispatchEvent(new Event(RENAME_TASK_EVENT))
@@ -237,29 +241,32 @@ export function V3App() {
         return
       }
     }
-    // Settings › single-key shortcuts off: only the arrows and Enter move on the Board.
-    if (!settings.single_key && !['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) return
-    if (gPending.current) {
+    // g b / g a (fixed): single keys, off with Settings › single-key shortcuts.
+    if (gPending.current && plainKey) {
       gPending.current = false
+      if (!settings.single_key) return
       if (e.key === 'b') nav.board()
       if (e.key === 'a' && agents[0]) nav.agent(agents[0].id)
       return
     }
-    if (e.key === 'g') {
+    if (plainKey && !e.shiftKey && e.code === 'KeyG' && settings.single_key) {
       gPending.current = true
       setTimeout(() => (gPending.current = false), 800)
       return
     }
-    if (e.key === '?') return setOverlay({ kind: 'v3-help' } as never)
-    if (e.key === 'N' && e.shiftKey) {
+    if (hit('help')) {
+      e.preventDefault()
+      return setOverlay({ kind: 'v3-help' } as never)
+    }
+    if (hit('new-message')) {
       e.preventDefault()
       return openNew(view === 'agent' ? route.s ?? undefined : undefined)
     }
-    if (e.key === '/') {
+    if (hit('search')) {
       e.preventDefault()
       return nav.search()
     }
-    if (e.key === 'r' || e.key === 'R') {
+    if (hit('reply')) {
       // With text selected in the messages: quote it into the reply box (as the Reply bubble does).
       const sel = selectedInConversation()
       if (sel) {
@@ -273,18 +280,18 @@ export function V3App() {
       }
       return
     }
-    if (view === 'agent' && e.key === 'F' && e.shiftKey) {
+    if (view === 'agent' && hit('files')) {
       e.preventDefault()
       return togglePane('files')
     }
     // ⇧T: show or fold the agent's Tasks pane; T: its terminal.
-    if ((view === 'agent' || view === 'alltasks') && e.key === 'T' && e.shiftKey) {
+    if ((view === 'agent' || view === 'alltasks') && hit('tasks-pane')) {
       e.preventDefault()
       if (hasTasks) showTasks(!tasksShown)
       return
     }
-    if (view === 'agent' && (e.key === 't' || e.key === 'T')) return togglePane('terminal')
-    if (e.key === 'n' && !e.shiftKey) {
+    if (view === 'agent' && hit('terminal')) return togglePane('terminal')
+    if (hit('next-unread')) {
       // N: the first agent with unread messages (the selected project's first, then any).
       const counts = board?.agents ?? {}
       const next = [...agents, ...(sessions ?? []).filter((s) => !s.archived_at && s.kind !== 'shell')].find((a) => (counts[a.id]?.unread ?? 0) > 0 && a.id !== route.s)
@@ -300,16 +307,17 @@ export function V3App() {
       setFocus(k)
       requestAnimationFrame(() => document.querySelector(`[data-key="${k}"]`)?.scrollIntoView({ block: 'nearest' }))
     }
-    if (e.key === 'j' || e.key === 'ArrowDown') {
+    const arrow = plainKey && !e.shiftKey ? e.key : ''
+    if (arrow === 'ArrowDown' || hit('board-down')) {
       e.preventDefault()
       move(keys[Math.min(keys.length - 1, i + 1)])
-    } else if (e.key === 'k' || e.key === 'ArrowUp') {
+    } else if (arrow === 'ArrowUp' || hit('board-up')) {
       e.preventDefault()
       move(keys[Math.max(0, i - 1)])
     } else if (!focus) return
-    else if (e.key === 'Enter') {
+    else if (arrow === 'Enter') {
       if (focus.startsWith('t:')) nav.task(focus.slice(2))
-    } else if ((e.key === 'x' || e.key === 'X') && focus.startsWith('t:')) {
+    } else if (hit('done') && focus.startsWith('t:')) {
       const t = board?.tasks.find((x) => x.id === focus.slice(2))
       if (t) {
         const was = t.status
@@ -328,14 +336,14 @@ export function V3App() {
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
-  // Ctrl+` shows and hides the agent's shell, also from inside a terminal (caught before it sees the key).
+  // Ctrl+` (Settings › Keyboard) shows and hides the agent's shell, also from inside a terminal (caught before it sees the key).
   const shellRef = useRef(() => {})
   shellRef.current = () => {
     if (view === 'agent') togglePane('shell')
   }
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.key !== '`' || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing) return
+      if (e.isComposing || !matches('shell', e)) return
       e.preventDefault()
       e.stopPropagation()
       shellRef.current()
@@ -487,7 +495,7 @@ export function V3App() {
           ))}
         </div>
       )}
-      <Switcher view={view} projectId={projectId} tasks={board?.tasks ?? []} unread={board?.agents ?? {}} />
+      <Switcher view={view} projectId={projectId} tasks={board?.tasks ?? []} />
       {overlay?.kind === 'palette' && <V3Palette ctx={paletteCtx} onClose={() => setOverlay(null)} />}
       {renaming && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
       {renamingTask && (
@@ -866,30 +874,31 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [onClose])
-  const mod = isMac() ? '⌘' : 'Ctrl+'
-  const sw = switcherKeys()
-  const hold = isMac() ? '⌥' : 'Alt'
+  useShortcuts()
+  const { navigate } = useApp()
+  const k = shortcutLabel
+  const sw = k('task-switcher')
+  // The configurable keys show as picked in Settings › Keyboard.
   const rows: [string, string][] = [
-    ['?', 'This help'],
-    [mod + 'K', 'Quick actions: go to a task, an agent or a project, or run an action (> actions · @ agents · # tasks · ! projects)'],
-    ['⇧N', 'New message (minbox picks the agent by default)'],
-    ['/', 'Search'],
+    [k('help'), 'This help'],
+    [k('palette'), 'Quick actions: go to a task, an agent or a project, or run an action (> actions · @ agents · # tasks · ! projects)'],
+    [k('new-message'), 'New message (minbox picks the agent by default)'],
+    [k('search'), 'Search'],
     ['g b · g a', 'Board · first agent'],
-    ['J / K', 'Move on the Board'],
+    [`${k('board-down')} / ${k('board-up')}`, 'Move on the Board'],
     ['Enter', 'Open the focused task'],
     ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],
-    ['X', 'Done / reopen the focused task'],
-    ['E · F2', 'Rename the task (the open one, or the focused Board row)'],
-    ['Z', 'Undo the last action (done, archive)'],
-    ['N', 'Next agent with unread messages'],
-    ['R', 'Reply: quote the selected text, or focus the reply box'],
-    ['T', 'Terminal of the agent (show / hide; it stands beside the shell and the files)'],
-    ['⇧T', 'Tasks pane of the agent (show / fold); check tasks there to see them side by side'],
-    ['Ctrl+`', 'Shell of the agent (show / hide)'],
-    [sw.agents, 'Recent agents: tap to flip to the previous one; hold ' + hold + ' and press again for older ones (⇧ back), release to open, Esc to stay'],
-    [sw.tasks, 'Recent tasks of every agent, the same way'],
-    ['⇧F', 'Files of the agent (show / hide)'],
-    ['⇧D', 'Decision mode (when on in Settings)'],
+    [k('done'), 'Done / reopen the focused task'],
+    [`${k('rename')} · F2`, 'Rename the task (the open one, or the focused Board row)'],
+    [k('undo'), 'Undo the last action (done, archive)'],
+    [k('next-unread'), 'Next agent with unread messages'],
+    [k('reply'), 'Reply: quote the selected text, or focus the reply box'],
+    [k('terminal'), 'Terminal of the agent (show / hide; it stands beside the shell and the files)'],
+    [k('tasks-pane'), 'Tasks pane of the agent (show / fold); check tasks there to see them side by side'],
+    [k('shell'), 'Shell of the agent (show / hide)'],
+    [sw, 'Recent tasks of every agent: tap to flip to the previous one; hold and press again for older ones (⇧ back), release to open, Esc to stay'],
+    [k('files'), 'Files of the agent (show / hide)'],
+    [k('decide'), 'Decision mode (when on in Settings)'],
     ['Esc', 'Close / back (where you came from, else the Board)'],
   ]
   return (
@@ -908,7 +917,21 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
             ))}
           </tbody>
         </table>
-        <p className="v-help-note">New agent: the ＋ beside a project&apos;s name in the agent list (or {mod}K › New agent).</p>
+        <p className="v-help-note">New agent: the ＋ beside a project&apos;s name in the agent list (or {k('palette')} › New agent).</p>
+        <p className="v-help-note">
+          <button
+            type="button"
+            className="v-link"
+            data-testid="help-change-keys"
+            onClick={() => {
+              onClose()
+              navigate({ view: 'settings', ss: 'keyboard' }, { push: true })
+            }}
+          >
+            Change the keys
+          </button>{' '}
+          in Settings › Keyboard.
+        </p>
         <p className="v-help-note">
           New to minbox?{' '}
           <button type="button" className="v-link" data-testid="help-introduction" onClick={openOnboarding}>

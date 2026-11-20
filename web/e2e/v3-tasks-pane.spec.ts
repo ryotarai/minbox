@@ -101,7 +101,7 @@ test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · 
 
   // The help lists ⇧T.
   await page.getByTestId('stream-view').locator('.v-scroll').click()
-  await page.keyboard.press('?')
+  await page.keyboard.press('Shift+Slash')
   await expect(page.getByTestId('help-dialog')).toContainText('Tasks pane of the agent')
   await page.keyboard.press('Escape')
 
