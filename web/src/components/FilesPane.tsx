@@ -7,7 +7,7 @@ import { CODE_HIGHLIGHT_MAX_CHARS, CODE_WRAP_LINE_CHARS, langOf } from './Attach
 import { IconBack, IconCheck, IconClose, IconCopy, IconExpand, IconRefresh, IconWrapText } from './icons'
 import { useHotkeys } from '../lib/hotkeys'
 import { insertFileMention } from './Files'
-import { cx, IconButton } from './ui'
+import { cx, DownloadLink, IconButton, startDownload } from './ui'
 
 /** How often the open pane looks for new files and git changes. */
 const REFRESH_MS = 15_000
@@ -171,6 +171,11 @@ export function FilesPane({ session, threadId, draftKey, phone, onClose }: { ses
         {item.kind === 'file' && (
           <MenuButton testid="files-menu-open" onClick={run(() => setOpen(item.path))}>
             Open
+          </MenuButton>
+        )}
+        {item.kind === 'file' && (
+          <MenuButton testid="files-menu-download" onClick={run(() => startDownload(api.treeDownloadUrl(session.id, item.path), item.path.split('/').pop() ?? item.path))}>
+            Download
           </MenuButton>
         )}
         <MenuButton testid="files-menu-mention" onClick={run(() => insert(path))}>
@@ -386,6 +391,7 @@ function FileViewer({ sessionId, path, phone, onClose, onMention }: { sessionId:
             {copied ? <IconCheck size={14} /> : <IconCopy size={14} />}
           </IconButton>
         )}
+        {file && file.kind !== 'hidden' && <DownloadLink href={api.treeDownloadUrl(sessionId, path)} name={path.slice(slash)} data-testid="file-viewer-download" size={phone ? 32 : 26} iconSize={14} />}
         <IconButton
           aria-label={full ? 'Exit full screen' : 'Full screen'}
           title={full ? 'Exit full screen (Esc)' : 'Full screen'}

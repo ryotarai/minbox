@@ -1062,6 +1062,7 @@ export const api = {
   treeStatus: (id: string) => call<{ entries: { path: string; status: TreeGitStatus }[] }>('GET', `/api/sessions/${id}/tree/status`),
   treeFile: (id: string, path: string) => call<TreeFile>('GET', `/api/sessions/${id}/tree/file?path=${encodeURIComponent(path)}`),
   treeRawUrl: (id: string, path: string) => `/api/sessions/${id}/tree/raw?path=${encodeURIComponent(path)}`,
+  treeDownloadUrl: (id: string, path: string) => `/api/sessions/${id}/tree/raw?path=${encodeURIComponent(path)}&download=1`,
   files: (id: string, prefix: string) => call<{ entries: FileEntry[] }>('GET', `/api/sessions/${id}/files?prefix=${encodeURIComponent(prefix)}`),
 
   allThreads: () => call<Thread[]>('GET', '/api/threads'),

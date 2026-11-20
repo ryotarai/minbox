@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"path"
 	"strconv"
 	"unicode/utf8"
 
@@ -155,9 +156,14 @@ func (s *Server) sessionTreeFile(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/sessions/{id}/tree/raw?path=: an image's bytes (nothing else).
+// With download=1: any file's bytes as a download (streamed, any size).
 func (s *Server) sessionTreeRaw(w http.ResponseWriter, r *http.Request) {
 	fsys, real, info, ok := s.treeResolve(w, r)
 	if !ok {
+		return
+	}
+	if r.URL.Query().Get("download") == "1" {
+		treeDownload(w, r, fsys, real)
 		return
 	}
 	if info.Size > treeImageMax {
@@ -188,4 +194,23 @@ func (s *Server) sessionTreeRaw(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
 	_, _ = w.Write(b)
+}
+
+// treeDownload sends a file of the session's folder as a download: its bytes
+// as they are, never shown on this origin, named as asked (a link keeps its name). .env files stay out, as in the viewer.
+func treeDownload(w http.ResponseWriter, r *http.Request, fsys hostfs.FS, real string) {
+	if attach.IsDotenv(real) {
+		httpError(w, 403, ".env files are not downloaded (they hold secrets)")
+		return
+	}
+	f, err := fsys.Open(r.Context(), real)
+	if err != nil {
+		httpError(w, 404, err.Error())
+		return
+	}
+	defer f.Close()
+	setByteHeaders(w, "application/octet-stream", cspText)
+	w.Header().Set("Content-Disposition", contentDisposition(path.Base(r.URL.Query().Get("path"))))
+	w.Header().Set("Cache-Control", "no-store")
+	http.ServeContent(w, r, "", f.Info().ModTime, f)
 }

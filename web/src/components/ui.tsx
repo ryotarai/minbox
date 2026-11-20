@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { placePopover } from '../lib/popoverPlacement'
 import { THREAD_STATUS_LABEL, type ThreadStatus } from '../api'
-import { IconCheck } from './icons'
+import { IconCheck, IconDownload } from './icons'
 
 export function cx(...v: (string | false | null | undefined)[]): string {
   return v.filter(Boolean).join(' ')
@@ -38,6 +38,36 @@ export function IconButton({ className, size = 32, ...rest }: ButtonHTMLAttribut
       {...rest}
     />
   )
+}
+
+/**
+ * A download as an icon button: a same-origin <a download> (the cookie goes with it, the browser
+ * streams the file to disk, phones and the PWA hand it to their download UI).
+ */
+export function DownloadLink({ href, name, className, size = 32, iconSize = 16, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; name: string; size?: number; iconSize?: number }) {
+  return (
+    <a
+      href={href}
+      download={name}
+      aria-label="Download"
+      title="Download"
+      style={{ width: size, height: size }}
+      className={cx('inline-flex shrink-0 items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted no-underline hover:bg-raised hover:text-fg', className)}
+      {...rest}
+    >
+      <IconDownload size={iconSize} />
+    </a>
+  )
+}
+
+/** Starts a download from code (a menu item): a same-origin <a download>, clicked. */
+export function startDownload(href: string, name: string) {
+  const a = document.createElement('a')
+  a.href = href
+  a.download = name
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
 }
 
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {

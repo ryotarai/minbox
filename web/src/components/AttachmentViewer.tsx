@@ -8,7 +8,7 @@ import { useHotkeys } from '../lib/hotkeys'
 import { renderMarkdown } from '../lib/markdown'
 import { Diagram } from './Diagram'
 import { IconCheck, IconChevronDown, IconClose, IconComment, IconExpand, IconFileText, IconImage, IconInfo, IconPackage, IconPen, IconSelect } from './icons'
-import { Button, IconButton, Kbd, MenuItem, MenuLabel, Popover, cx } from './ui'
+import { Button, DownloadLink, IconButton, Kbd, MenuItem, MenuLabel, Popover, cx, startDownload } from './ui'
 import { useThread } from './ThreadView'
 
 // An attachment opened beside the thread: each kind in its own viewer, with
@@ -164,6 +164,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
             <button type="button" onClick={(e) => setOpenAnchor(e.currentTarget)} className="h-11 shrink-0 border-0 bg-transparent px-2 text-[13px] text-muted">
               Open in <IconChevronDown size={14} />
             </button>
+            {detail && detail.kind !== 'review' && <DownloadLink href={api.attachmentDownloadUrl(detail.id, version)} name={detail.name} data-testid="attachment-download" size={44} iconSize={20} className="rounded-[10px] text-fg2" />}
             <button type="button" aria-label="Close file" data-testid="close-file" onClick={close} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border-0 bg-transparent text-fg2">
               <IconClose size={20} />
             </button>
@@ -191,6 +192,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           <Button size="sm" onClick={() => setFull((v) => !v)} data-testid="fullscreen">
             <IconExpand size={14} /> {full ? 'Exit full screen' : 'Full screen'} <Kbd>F</Kbd>
           </Button>
+          {detail && detail.kind !== 'review' && <DownloadLink href={api.attachmentDownloadUrl(detail.id, version)} name={detail.name} data-testid="attachment-download" />}
           <IconButton aria-label="Close file" data-testid="close-file" onClick={close}>
             <IconClose />
           </IconButton>
@@ -209,7 +211,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
             <>
               <MenuItem onClick={() => (window.location.href = `vscode://file${detail.path}`)}>VS Code</MenuItem>
               <MenuItem onClick={() => (window.location.href = `cursor://file${detail.path}`)}>Cursor</MenuItem>
-              <MenuItem onClick={() => window.open(api.attachmentDownloadUrl(detail.id, version), '_blank')}>Download</MenuItem>
+              <MenuItem onClick={() => (setOpenAnchor(null), startDownload(api.attachmentDownloadUrl(detail.id, version), detail.name))}>Download</MenuItem>
               <MenuItem onClick={() => (void navigator.clipboard?.writeText(detail.path), setOpenAnchor(null))}>Copy path</MenuItem>
             </>
           )}
@@ -222,7 +224,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           {!detail || !t ? (
             <div className="text-[13px] text-subtle">Loading…</div>
           ) : t === 'pdf' || t === 'file' ? (
-            <DownloadCard d={detail} />
+            <DownloadCard d={detail} version={version} />
           ) : t === 'image' ? (
             <ImageView d={detail} version={version} onComment={(p) => setPending(p)} onMarkup={addAnnotation} />
           ) : t === 'video' ? (
@@ -312,7 +314,7 @@ function VersionLine({ d, version, sender, onVersion }: { d: AttachmentDetail; v
   return null
 }
 
-function DownloadCard({ d }: { d: AttachmentDetail }) {
+function DownloadCard({ d, version }: { d: AttachmentDetail; version: Version }) {
   return (
     <div data-download-card data-testid="download-card" className="mx-auto mt-10 flex max-w-[460px] flex-col items-center gap-3 rounded-xl border border-line2 bg-card p-6 text-center">
       <span className="text-muted">{typeOf(d) === 'pdf' ? <IconFileText size={32} /> : <IconPackage size={32} />}</span>
@@ -320,7 +322,7 @@ function DownloadCard({ d }: { d: AttachmentDetail }) {
       <span className="text-[13px] leading-normal text-muted">
         {kindLabel(d)}, {sizeLine(d).split(', ').pop()}. minbox does not show this kind of file; download it to open it.
       </span>
-      <a href={api.attachmentDownloadUrl(d.id)} download={d.name} className="flex h-9 items-center rounded-md bg-accent px-4 text-[13px] font-[650] text-onaccent no-underline">
+      <a href={api.attachmentDownloadUrl(d.id, version)} download={d.name} className="flex h-9 items-center rounded-md bg-accent px-4 text-[13px] font-[650] text-onaccent no-underline">
         Download
       </a>
     </div>
