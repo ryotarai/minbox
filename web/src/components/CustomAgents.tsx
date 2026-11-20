@@ -1,6 +1,6 @@
 // Settings › Coding agents: custom coding agents. Each is one of the agents minbox runs (Claude Code,
-// Pi, OpenCode) with environment variables and additional arguments; New agent offers them next to
-// the built-in ones (internal/server/customagents.go).
+// Pi, OpenCode) with environment variables, additional arguments and optionally its own executable;
+// New agent offers them next to the built-in ones (internal/server/customagents.go).
 //
 // The variables' values never come back from the server: an existing one shows masked, with Replace
 // value / Remove, like the agent's own Environment variables dialog. The arguments are one line,
@@ -8,12 +8,24 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, type AgentKind, type CustomAgent } from '../api'
 import { useApp } from '../lib/app'
-import { agentKindLabel } from '../lib/agents'
+import { agentKindLabel, useAgents } from '../lib/agents'
 import { parseEnvLines, reservedEnvKey } from '../lib/agentEnv'
 import { joinArgs, splitArgs } from '../lib/shellArgs'
 import { Button, Modal, cx } from './ui'
 
 const KINDS: AgentKind[] = ['claude', 'pi', 'opencode']
+
+/** What the server accepts as an executable (validateCustomAgentExecutable): '' for the default. */
+export function executableError(exe: string): string {
+  if (!exe) return ''
+  if (new TextEncoder().encode(exe).length > 1024) return 'At most 1024 bytes'
+  if ([...exe].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)) return 'One line, without control characters'
+  if (exe.startsWith('-')) return 'A command name or an absolute path, not a flag (put flags in the arguments)'
+  if (exe.startsWith('~')) return '~ is not expanded: give the absolute path'
+  if (exe.includes('/') && !exe.startsWith('/')) return 'A command name (found on PATH) or an absolute path, not a relative path'
+  if (exe.endsWith('/')) return 'This names a folder, not a file'
+  return ''
+}
 
 /** The custom agents, kept current (SSE custom_agents). null until the first answer. */
 export function useCustomAgents(): CustomAgent[] | null {
@@ -49,7 +61,7 @@ export function CustomAgentsSection() {
         </Button>
       </div>
       <p className="m-0 max-w-[680px] text-[13.5px] leading-[1.6] text-muted">
-        A custom coding agent is Claude Code, Pi or OpenCode with your own environment variables and extra command-line arguments. Pick it in New agent; every start of an agent made from it
+        A custom coding agent is Claude Code, Pi or OpenCode with your own environment variables, extra command-line arguments and, if you like, its own executable. Pick it in New agent; every start of an agent made from it
         (restarts too) uses its current settings.
       </p>
       <div data-testid="custom-agent-list" className="flex max-w-[860px] flex-col rounded-xl border border-line bg-surface">
@@ -78,6 +90,11 @@ export function CustomAgentsSection() {
               <span className="mono truncate text-[12px] text-muted" data-testid="custom-agent-summary" title={a.args.length ? joinArgs(a.args) : undefined}>
                 {[a.env_keys.length ? a.env_keys.join(' ') : '', a.args.length ? joinArgs(a.args) : ''].filter(Boolean).join(' · ') || 'No variables or arguments'}
               </span>
+              {a.executable && (
+                <span className="truncate text-[12px] text-muted" data-testid="custom-agent-executable" title={a.executable}>
+                  Runs <span className="mono text-fg2">{a.executable}</span>
+                </span>
+              )}
               {a.session_count > 0 && (
                 <span className="text-[12px] text-subtle">
                   {a.session_count} agent{a.session_count === 1 ? '' : 's'} started from it
@@ -113,7 +130,7 @@ export function CustomAgentsSection() {
           <p className="m-0 text-[13.5px] leading-[1.6] text-muted" data-testid="custom-agent-delete-text">
             It is no longer offered in New agent.
             {removing.session_count > 0
-              ? ` The ${removing.session_count} agent${removing.session_count === 1 ? '' : 's'} started from it keep a copy of its current variables and arguments and start with them as before.`
+              ? ` The ${removing.session_count} agent${removing.session_count === 1 ? '' : 's'} started from it keep a copy of its current settings and start with them as before.`
               : ''}
           </p>
           <div className="flex justify-end gap-2">
@@ -147,6 +164,8 @@ function CustomAgentForm({ edit, names, onClose, onSaved }: { edit?: CustomAgent
   const [name, setName] = useState(edit?.name ?? '')
   const [kind, setKind] = useState<AgentKind>(edit?.agent ?? 'claude')
   const [argsLine, setArgsLine] = useState(edit ? joinArgs(edit.args) : '')
+  const [exe, setExe] = useState(edit?.executable ?? '')
+  const agentsInfo = useAgents()
   const keys = edit?.env_keys ?? []
   const [replace, setReplace] = useState<Record<string, string>>({})
   const [removed, setRemoved] = useState<Record<string, boolean>>({})
@@ -168,7 +187,10 @@ function CustomAgentForm({ edit, names, onClose, onSaved }: { edit?: CustomAgent
   const unset = keys.filter((k) => removed[k] && !(k in set))
   const trimmed = name.trim()
   const nameErr = !trimmed ? 'A name is required' : names.includes(trimmed.toLowerCase()) ? 'Another custom agent has this name' : ''
-  const canSave = !busy && !nameErr && !args.error && envErrors.length === 0
+  const exeTrimmed = exe.trim()
+  const exeErr = executableError(exeTrimmed)
+  const defaultCommand = agentsInfo?.agents.find((a) => a.kind === kind)?.command || kind
+  const canSave = !busy && !nameErr && !args.error && !exeErr && envErrors.length === 0
 
   const save = async () => {
     if (!canSave) return
@@ -176,8 +198,8 @@ function CustomAgentForm({ edit, names, onClose, onSaved }: { edit?: CustomAgent
     setSaveErr('')
     try {
       const a = edit
-        ? await api.patchCustomAgent(edit.id, { name: trimmed, agent: kindLocked ? undefined : kind, env_set: set, env_unset: unset, args: args.args })
-        : await api.createCustomAgent({ name: trimmed, agent: kind, env: set, args: args.args })
+        ? await api.patchCustomAgent(edit.id, { name: trimmed, agent: kindLocked ? undefined : kind, env_set: set, env_unset: unset, args: args.args, executable: exeTrimmed })
+        : await api.createCustomAgent({ name: trimmed, agent: kind, env: set, args: args.args, executable: exeTrimmed })
       onSaved(a)
     } catch (e) {
       // The server's message names keys, never values.
@@ -234,6 +256,29 @@ function CustomAgentForm({ edit, names, onClose, onSaved }: { edit?: CustomAgent
           </div>
           {kindLocked && <span className="text-[12px] text-subtle">Agents were started from it, so its type stays. Add another custom agent for another type.</span>}
         </div>
+
+        <label className={label}>
+          Executable
+          <input
+            data-testid="custom-agent-executable-input"
+            value={exe}
+            onChange={(e) => setExe(e.target.value)}
+            placeholder={`${defaultCommand} (default)`}
+            aria-invalid={!!exeErr}
+            className={cx(field, 'mono', exeErr ? 'border-danger' : 'border-linestrong focus:border-accent')}
+            {...noAuto}
+          />
+          {exeErr ? (
+            <span className="text-[12px] text-dangerfg" data-testid="custom-agent-executable-error">
+              {exeErr}
+            </span>
+          ) : (
+            <span className="text-[12px] leading-snug text-subtle">
+              Runs instead of {agentKindLabel(kind)}&apos;s usual command. A name (<span className="mono">claude-beta</span>) is looked up on PATH of the machine the agent runs on; or
+              an absolute path (<span className="mono">/opt/homebrew/bin/claude</span>). Run directly, not through a shell. Empty: the default.
+            </span>
+          )}
+        </label>
 
         <div className="flex flex-col gap-1.5">
           <span className={cx('text-muted', isPhone ? 'text-[13px]' : 'text-[12.5px]')}>Environment variables</span>

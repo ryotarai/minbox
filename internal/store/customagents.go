@@ -10,7 +10,7 @@ import (
 
 // Custom coding agents: a coding agent the person defines in Settings on top of one minbox runs
 // (Claude Code, Pi, OpenCode): its kind, environment variables and additional command-line
-// arguments. A new agent can be started from one (Session.CustomAgentID); every start of that
+// arguments, and optionally the executable to run instead of the kind's configured command. A new agent can be started from one (Session.CustomAgentID); every start of that
 // agent reads the custom agent's current definition (server: customagents.go).
 //
 // Deleting a custom agent freezes its definition into each session that uses it
@@ -23,10 +23,16 @@ CREATE TABLE IF NOT EXISTS custom_agents (
   agent TEXT NOT NULL,
   env TEXT NOT NULL DEFAULT '',
   args TEXT NOT NULL DEFAULT '[]',
+  executable TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
 `
+
+// customAgentAddedColumns: columns of custom_agents added after its first version.
+var customAgentAddedColumns = []struct{ table, column, def string }{
+	{"custom_agents", "executable", "TEXT NOT NULL DEFAULT ''"}, // CustomAgent.Executable ('' = the kind's configured command)
+}
 
 // CustomAgent is a coding agent the person defined. Env values may be secrets: never serialized
 // (no API returns them); EnvKeys names them.
@@ -38,9 +44,12 @@ type CustomAgent struct {
 	Env     map[string]string `json:"-"`
 	EnvKeys []string          `json:"env_keys"`
 	// Args: command-line arguments appended after minbox's own, one argv element each.
-	Args      []string  `json:"args"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Args []string `json:"args"`
+	// Executable: what to run instead of the kind's configured command (a name looked up on PATH of
+	// the machine the agent runs on, or an absolute path); "" for the configured command.
+	Executable string    `json:"executable"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 	// Deleted: a frozen copy kept by a session after the custom agent was deleted (never stored as a row).
 	Deleted bool `json:"deleted,omitempty"`
 }
@@ -51,15 +60,17 @@ type frozenCustomAgent struct {
 	Agent string            `json:"agent"`
 	Env   map[string]string `json:"env,omitempty"`
 	Args  []string          `json:"args,omitempty"`
+	// Executable: CustomAgent.Executable ("" for the kind's configured command).
+	Executable string `json:"executable,omitempty"`
 }
 
-const customAgentCols = `id, name, agent, env, args, created_at, updated_at`
+const customAgentCols = `id, name, agent, env, args, executable, created_at, updated_at`
 
 func scanCustomAgent(row interface{ Scan(...any) error }) (*CustomAgent, error) {
 	var a CustomAgent
 	var env, args string
 	var created, updated int64
-	if err := row.Scan(&a.ID, &a.Name, &a.Agent, &env, &args, &created, &updated); err != nil {
+	if err := row.Scan(&a.ID, &a.Name, &a.Agent, &env, &args, &a.Executable, &created, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -117,28 +128,28 @@ func (s *Store) GetCustomAgent(ctx context.Context, id string) (*CustomAgent, er
 }
 
 // CreateCustomAgent records a new custom agent (the caller has checked it).
-func (s *Store) CreateCustomAgent(ctx context.Context, name, agentKind string, env map[string]string, args []string) (*CustomAgent, error) {
+func (s *Store) CreateCustomAgent(ctx context.Context, name, agentKind string, env map[string]string, args []string, executable string) (*CustomAgent, error) {
 	ej, err := marshalEnv(env)
 	if err != nil {
 		return nil, err
 	}
 	now := s.now()
 	id := NewID("cag")
-	if _, err := s.db.ExecContext(ctx, `INSERT INTO custom_agents(id,name,agent,env,args,created_at,updated_at) VALUES(?,?,?,?,?,?,?)`,
-		id, name, agentKind, ej, marshalArgs(args), ms(now), ms(now)); err != nil {
+	if _, err := s.db.ExecContext(ctx, `INSERT INTO custom_agents(id,name,agent,env,args,executable,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
+		id, name, agentKind, ej, marshalArgs(args), executable, ms(now), ms(now)); err != nil {
 		return nil, err
 	}
 	return s.GetCustomAgent(ctx, id)
 }
 
 // UpdateCustomAgent replaces a custom agent's definition (the caller has checked it).
-func (s *Store) UpdateCustomAgent(ctx context.Context, id, name, agentKind string, env map[string]string, args []string) (*CustomAgent, error) {
+func (s *Store) UpdateCustomAgent(ctx context.Context, id, name, agentKind string, env map[string]string, args []string, executable string) (*CustomAgent, error) {
 	ej, err := marshalEnv(env)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.exec(ctx, `UPDATE custom_agents SET name=?, agent=?, env=?, args=?, updated_at=? WHERE id=?`,
-		name, agentKind, ej, marshalArgs(args), ms(s.now()), id); err != nil {
+	if err := s.exec(ctx, `UPDATE custom_agents SET name=?, agent=?, env=?, args=?, executable=?, updated_at=? WHERE id=?`,
+		name, agentKind, ej, marshalArgs(args), executable, ms(s.now()), id); err != nil {
 		return nil, err
 	}
 	return s.GetCustomAgent(ctx, id)
@@ -157,7 +168,7 @@ func (s *Store) DeleteCustomAgent(ctx context.Context, id string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	frozen, err := json.Marshal(frozenCustomAgent{Name: a.Name, Agent: a.Agent, Env: a.Env, Args: a.Args})
+	frozen, err := json.Marshal(frozenCustomAgent{Name: a.Name, Agent: a.Agent, Env: a.Env, Args: a.Args, Executable: a.Executable})
 	if err != nil {
 		return 0, err
 	}
@@ -207,5 +218,5 @@ func (s *Store) SessionCustomAgent(ctx context.Context, sess *Session) (*CustomA
 	if f.Args == nil {
 		f.Args = []string{}
 	}
-	return &CustomAgent{Name: f.Name, Agent: f.Agent, Env: f.Env, EnvKeys: EnvKeys(f.Env), Args: f.Args, Deleted: true}, nil
+	return &CustomAgent{Name: f.Name, Agent: f.Agent, Env: f.Env, EnvKeys: EnvKeys(f.Env), Args: f.Args, Executable: f.Executable, Deleted: true}, nil
 }

@@ -3,8 +3,9 @@
 // and keeps its own environment variables field (added on top); the fake agent writes the variables
 // and arguments it got. Editing the custom agent makes the running agent stale until a restart.
 // CUSTOM_AGENT_SHOTS=<dir> saves screenshots (Settings list, editor, New agent picker).
-import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { expect, expectTerminal, test } from './fixtures'
 import { api, startAgent } from './v3'
 
@@ -145,4 +146,75 @@ test('custom coding agents: create, edit and delete in Settings; New agent start
   await expect(page.getByRole('dialog', { name: 'New agent' })).toBeVisible()
   await expect(page.getByTestId('new-session-custom-agent-option')).toHaveCount(0)
   await expect(page.getByTestId('new-session-advanced')).toBeVisible()
+})
+
+// The executable: the editor's field (placeholder = the default command, validation), the list shows
+// it, an agent started from it runs it (with minbox's flags around it), and a missing one fails with
+// a message that names it.
+test('custom coding agent executable: set in the editor, shown in the list, run at the start; a missing one fails clearly', async ({ page, minbox }) => {
+  const ranFile = join(minbox.dataDir, 'exe-ran.txt')
+  const argsDump = join(minbox.dataDir, 'exe-args.json')
+  // A fake executable (in a folder with a space: no shell sees it) that records how it was run and
+  // hands over to the fake claude.
+  const exe = join(minbox.dataDir, 'bin dir', 'claude-beta')
+  mkdirSync(dirname(exe), { recursive: true })
+  writeFileSync(exe, `#!/bin/sh\nprintf '%s' "$0" > '${ranFile}'\nexec python3 '${join(dirname(fileURLToPath(import.meta.url)), 'fake-claude.py')}' "$@"\n`, { mode: 0o755 })
+  await startAgent(minbox, 'first')
+
+  await page.goto(`${minbox.url}/#v=settings&ss=agents`)
+  await page.getByTestId('custom-agent-add').click()
+  const form = page.getByRole('dialog', { name: 'New coding agent' })
+  await form.getByTestId('custom-agent-name-input').fill('Beta')
+  const field = form.getByTestId('custom-agent-executable-input')
+  await expect(field).toHaveAttribute('placeholder', /fake-claude\.py \(default\)$/)
+  for (const [bad, msg] of [
+    ['bin/claude', 'not a relative path'],
+    ['~/bin/claude', '~ is not expanded'],
+    ['--claude', 'not a flag'],
+  ]) {
+    await field.fill(bad)
+    await expect(form.getByTestId('custom-agent-executable-error')).toContainText(msg)
+    await expect(form.getByTestId('custom-agent-save')).toBeDisabled()
+  }
+  await field.fill(`  ${exe}  `)
+  await expect(form.getByTestId('custom-agent-executable-error')).toHaveCount(0)
+  await form.getByTestId('custom-agent-env').fill(`E2E_ARGS_DUMP=${argsDump}`)
+  await form.getByTestId('custom-agent-args').fill('--e2e-exe')
+  if (shots) await page.screenshot({ path: join(shots, 'executable.png') })
+  await form.getByTestId('custom-agent-save').click()
+  await expect(form).toHaveCount(0)
+  const row = page.getByTestId('custom-agent-row')
+  await expect(row.getByTestId('custom-agent-executable')).toHaveText(`Runs ${exe}`)
+  const listed = (await api(minbox, 'GET', '/api/custom-agents')).custom_agents
+  expect(listed[0].executable).toBe(exe)
+
+  // Started from it: the executable runs, minbox's flags and the extra argument around it.
+  const s = await startAgent(minbox, 'beta-one', 'proj', { custom_agent: listed[0].id })
+  await expect.poll(() => (existsSync(ranFile) ? readFileSync(ranFile, 'utf8') : ''), { timeout: 15_000 }).toBe(exe)
+  const argv: string[] = readJSON(argsDump)
+  expect(argv.indexOf('--plugin-dir')).toBeGreaterThanOrEqual(0)
+  expect(argv.slice(-1)).toEqual(['--e2e-exe'])
+
+  // Edit: the editor shows it; another executable is a change (the agent is stale until it restarts).
+  await row.getByTestId('custom-agent-edit').click()
+  const edit = page.getByRole('dialog', { name: 'Edit Beta' })
+  await expect(edit.getByTestId('custom-agent-executable-input')).toHaveValue(exe)
+  await edit.getByTestId('custom-agent-executable-input').fill('minbox-e2e-no-such-agent')
+  await edit.getByTestId('custom-agent-save').click()
+  await expect(edit).toHaveCount(0)
+  await expect(row.getByTestId('custom-agent-executable')).toHaveText('Runs minbox-e2e-no-such-agent')
+  await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((x: any) => x.id === s.id)?.stale_reasons ?? []).toContain('custom_agent')
+
+  // Missing: New agent shows the server's message (no agent is created), and so does a restart.
+  await page.getByTestId('settings-back').click()
+  await page.getByTestId('project-new-agent').first().click()
+  const dlg = page.getByRole('dialog', { name: 'New agent' })
+  await dlg.getByTestId('new-session-custom-agent-option').click()
+  await dlg.getByTestId('new-session-name').fill('never')
+  await dlg.getByTestId('new-session-start').click()
+  await expect(page.getByText(/executable "minbox-e2e-no-such-agent" was not found on the PATH of this machine/).first()).toBeVisible()
+  expect((await api(minbox, 'GET', '/api/sessions')).some((x: any) => x.name === 'never')).toBe(false)
+  const res = await fetch(`${minbox.url}/api/sessions/${s.id}/restart`, { method: 'POST' })
+  expect(res.status).toBe(400)
+  expect(await res.text()).toContain('Settings › Coding agents')
 })

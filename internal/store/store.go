@@ -588,6 +588,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(customAgentSchema); err != nil {
 		return err
 	}
+	if err := addColumns(db, customAgentAddedColumns); err != nil {
+		return fmt.Errorf("custom_agents: %w", err)
+	}
 	if err := addColumns(db, append(addedColumns[:len(addedColumns):len(addedColumns)], topicAddedColumns...)); err != nil {
 		return err
 	}

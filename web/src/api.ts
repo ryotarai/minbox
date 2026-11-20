@@ -61,6 +61,8 @@ export type CustomAgent = {
   agent: AgentKind
   env_keys: string[]
   args: string[]
+  /** What it runs instead of its kind's configured command (a name on PATH where the agent runs, or an absolute path); '' for the configured command. */
+  executable: string
   created_at: string
   updated_at: string
   /** The agents started from it (archived ones too). */
@@ -1002,9 +1004,9 @@ export const api = {
   createSessionIn: (project_id: string, name: string, kind?: SessionKind, agent?: AgentKind, env?: Record<string, string>, custom_agent?: string) =>
     call<Session>('POST', '/api/sessions', { project_id, name, kind, agent, env, custom_agent }),
   customAgents: () => call<{ custom_agents: CustomAgent[] }>('GET', '/api/custom-agents'),
-  createCustomAgent: (body: { name: string; agent: AgentKind; env?: Record<string, string>; args?: string[] }) => call<CustomAgent>('POST', '/api/custom-agents', body),
+  createCustomAgent: (body: { name: string; agent: AgentKind; env?: Record<string, string>; args?: string[]; executable?: string }) => call<CustomAgent>('POST', '/api/custom-agents', body),
   /** env_set adds or replaces, env_unset removes, the other variables keep their values; args replaces the list. */
-  patchCustomAgent: (id: string, body: { name?: string; agent?: AgentKind; env_set?: Record<string, string>; env_unset?: string[]; args?: string[] }) =>
+  patchCustomAgent: (id: string, body: { name?: string; agent?: AgentKind; env_set?: Record<string, string>; env_unset?: string[]; args?: string[]; executable?: string }) =>
     call<CustomAgent>('PATCH', `/api/custom-agents/${id}`, body),
   deleteCustomAgent: (id: string) => call<{ ok: boolean; kept: number }>('DELETE', `/api/custom-agents/${id}`),
   agents: (hostId?: string, fresh?: boolean) =>

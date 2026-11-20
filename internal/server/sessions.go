@@ -215,8 +215,10 @@ func (m *sessionManager) CreateAgentFrom(ctx context.Context, kind, agentKind, n
 	if err := validateAgentEnv(env); err != nil {
 		return nil, err
 	}
+	var ca *store.CustomAgent
 	if customAgentID != "" {
-		ca, err := m.store.GetCustomAgent(ctx, customAgentID)
+		var err error
+		ca, err = m.store.GetCustomAgent(ctx, customAgentID)
 		if err != nil {
 			return nil, fmt.Errorf("no such custom agent: %s", customAgentID)
 		}
@@ -268,7 +270,12 @@ func (m *sessionManager) CreateAgentFrom(ctx context.Context, kind, agentKind, n
 	if agentKind == "" && project != nil {
 		agentKind = project.DefaultAgent
 	}
-	agentKind, err = m.resolveAgent(ctx, agentKind, hostID)
+	if ca != nil && ca.Executable != "" {
+		// Its own executable, not the configured command, must be there.
+		agentKind, err = m.resolveCustomAgent(ctx, ca, hostID)
+	} else {
+		agentKind, err = m.resolveAgent(ctx, agentKind, hostID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -403,10 +410,10 @@ func (m *sessionManager) argvWith(ctx context.Context, sess *store.Session, resu
 	if a.Kind() == agent.OpenCode {
 		// --session opens the session minbox created (or found) just before the start (prepareOpenCode).
 		// The plugin is in the environment (sessionEnv).
-		req.Command = m.cfg.OpenCodeCommand
+		req.Command = m.agentCommand(sess, ca)
 		req.Extension = m.cfg.OpenCodePlugin
 	} else if a.Kind() == agent.Pi {
-		req.Command = m.cfg.PiCommand
+		req.Command = m.agentCommand(sess, ca)
 		req.Extension = m.cfg.PiExtension
 		if m.cfg.PiSubagentExtension != "" {
 			req.ExtraExtensions = []string{m.cfg.PiSubagentExtension}
@@ -421,7 +428,7 @@ func (m *sessionManager) argvWith(ctx context.Context, sess *store.Session, resu
 			log.Printf("session %s (%s): resume check: Pi conversation %s, cwd %q, host %q, session file found: %v", sess.ID, sess.Name, sess.ClaudeSessionID, sess.Cwd, sess.HostID, m.piConversationExists(ctx, sess))
 		}
 	} else {
-		req.Command = m.cfg.ClaudeCommand
+		req.Command = m.agentCommand(sess, ca)
 		req.Extension = m.cfg.PluginDir
 		if m.remote(sess.HostID) {
 			req.Extension = termhost.PluginDirPlaceholder
@@ -493,14 +500,14 @@ func (m *sessionManager) openCodeSession(ctx context.Context, sess *store.Sessio
 	}
 	ctx, cancel := context.WithTimeout(ctx, openCodeCLITimeout)
 	defer cancel()
-	return agent.OpenCodeSessionDir(ctx, run, m.cfg.OpenCodeCommand, sess.Cwd, id)
+	return agent.OpenCodeSessionDir(ctx, run, m.agentCommand(sess, m.customAgent(ctx, sess)), sess.Cwd, id)
 }
 
 // prepareOpenCode creates the session's OpenCode session before the TUI starts: the TUI shows a
 // session given with --session only if it exists then (a missing one would be created only by the
 // person's first prompt, and turns minbox starts would not show). A failure is logged and the start
 // goes on: the plugin creates the session itself as a fallback.
-func (m *sessionManager) prepareOpenCode(ctx context.Context, sess *store.Session) {
+func (m *sessionManager) prepareOpenCode(ctx context.Context, sess *store.Session, ca *store.CustomAgent) {
 	if sess.Agent != agent.OpenCode || sess.ClaudeSessionID == "" {
 		return
 	}
@@ -511,7 +518,7 @@ func (m *sessionManager) prepareOpenCode(ctx context.Context, sess *store.Sessio
 	}
 	ctx, cancel := context.WithTimeout(ctx, openCodeCLITimeout)
 	defer cancel()
-	created, at, err := agent.OpenCodeEnsureSession(ctx, run, m.cfg.OpenCodeCommand, sess.Cwd, sess.ClaudeSessionID)
+	created, at, err := agent.OpenCodeEnsureSession(ctx, run, m.agentCommand(sess, ca), sess.Cwd, sess.ClaudeSessionID)
 	switch {
 	case err != nil:
 		log.Printf("session %s (%s): could not create OpenCode session %s in %s (%v); the plugin will try", sess.ID, sess.Name, sess.ClaudeSessionID, sess.Cwd, err)
@@ -866,15 +873,21 @@ func (m *sessionManager) spawn(ctx context.Context, sess *store.Session, resume 
 			return err
 		}
 	}
+	// The custom agent's definition, read once for this start (its executable, variables and
+	// arguments, and the record of what the start got).
+	ca := m.customAgent(ctx, sess)
+	// Its executable must be there before anything is started with it: a clear error, not an agent
+	// that never comes up.
+	if err := m.checkCustomExecutable(ctx, sess, ca); err != nil {
+		log.Printf("session %s (%s): %v", sess.ID, sess.Name, err)
+		return err
+	}
 	_ = host.Remove(ctx, sess.ID) // forget an exited terminal of the same id
 	m.relocate(ctx, sess)
-	m.prepareOpenCode(ctx, sess)
+	m.prepareOpenCode(ctx, sess, ca)
 	if m.modLog != nil {
 		m.modLog(sess.ID, "spawn", "resume=%v agent=%s host=%q cwd=%q", resume, sess.Agent, sess.HostID, sess.Cwd)
 	}
-	// The custom agent's definition, read once for this start (its variables and arguments, and the
-	// record of what the start got).
-	ca := m.customAgent(ctx, sess)
 	env := m.sessionEnvWith(sess, ca)
 	trust := m.trustClaudeFolder(ctx, sess)
 	if trust && !m.remote(sess.HostID) {
