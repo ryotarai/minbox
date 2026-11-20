@@ -23,6 +23,23 @@ const heading = (page: Page, projectId: string) => page.locator(`[data-testid="a
 const group = (page: Page, projectId: string) => page.locator(`[data-testid="agent-group"][data-project="${projectId}"]`)
 const headingNames = (page: Page) => page.getByTestId('agent-groups').getByTestId('agent-group-name').allTextContents()
 
+/** The hierarchy reads at a glance: a heading is flush left with the top-level items (its chevron where
+ *  their icons are), and its agents are indented under it (each row's name right of the heading's name). */
+async function expectIndent(page: Page, projectId: string, topLevel: ReturnType<Page['locator']>[]) {
+  const head = heading(page, projectId)
+  const chev = (await head.locator('.v-pg-chev').boundingBox())!
+  const name = (await head.getByTestId('agent-group-name').boundingBox())!
+  const row = group(page, projectId).getByTestId('agent-row').first()
+  const rowName = (await row.locator('.v-nm').boundingBox())!
+  const rowDot = (await row.locator('.v-dot').boundingBox())!
+  expect(rowName.x).toBeGreaterThan(name.x)
+  expect(rowDot.x).toBeGreaterThan(chev.x + chev.width)
+  for (const t of topLevel) {
+    const b = (await t.boundingBox())!
+    expect(Math.abs(chev.x - b.x), 'the heading is not indented against the top-level items').toBeLessThanOrEqual(2)
+  }
+}
+
 async function emptyProject(m: Minbox, dir: string): Promise<{ id: string; name: string }> {
   const d = join(m.dataDir, dir)
   mkdirSync(d, { recursive: true })
@@ -213,6 +230,36 @@ test('⌘K ! a project unfolds its heading and scrolls to it', async ({ page, mi
   await expect(group(page, d.project_id).getByTestId('agent-row')).toHaveCount(1)
 })
 
+test('desktop: headings flush left with Board / Search / AGENTS, their agents indented under them; while dragging too', async ({ page, minbox }) => {
+  const { a, d } = await three(minbox)
+  await page.goto(minbox.url)
+  await expect(heading(page, a.project_id)).toBeVisible()
+  const top = [page.getByTestId('nav-board').locator('svg').first(), page.getByTestId('nav-search').locator('svg').first(), page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
+  await expectIndent(page, a.project_id, top)
+  await expectIndent(page, d.project_id, top)
+  // AGENTS (the top-level label) starts where the headings' chevrons do.
+  const label = (await page.locator('.v-sb-h').first().boundingBox())!
+  const chev = (await heading(page, a.project_id).locator('.v-pg-chev').boundingBox())!
+  expect(Math.abs(label.x + 14 - chev.x)).toBeLessThanOrEqual(2)
+  // The grip takes no room: hovering shows it in the left gutter, nothing moves.
+  const before = (await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!
+  await heading(page, a.project_id).hover()
+  const grip = (await heading(page, a.project_id).getByTestId('project-drag-handle').boundingBox())!
+  expect(grip.x + grip.width).toBeLessThanOrEqual(chev.x + 1)
+  expect((await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!.x).toBe(before.x)
+  await shot(page, 'desktop-indent')
+  // Mid-drag.
+  const fb = (await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!
+  const lb = (await page.getByTestId('agent-group-head').last().boundingBox())!
+  await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(fb.x + fb.width / 2, fb.y + 20, { steps: 4 })
+  await page.mouse.move(lb.x + 40, lb.y + lb.height + 6, { steps: 8 })
+  await expect(page.getByTestId('agent-groups')).toHaveAttribute('data-dragging', /.+/)
+  await shot(page, 'desktop-dragging')
+  await page.mouse.up()
+})
+
 test.describe('tablet', () => {
   test.use({ viewport: { width: 1024, height: 768 } })
   test('the ☰ is in the agent header; the sidebar lists the projects', async ({ page, minbox }) => {
@@ -234,6 +281,22 @@ test.describe('tablet', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test('Agents tab: headings flush left with All agents, their agents indented under them; the grip at the right', async ({ page, minbox }) => {
+    const { a, d } = await three(minbox)
+    await page.goto(minbox.url)
+    await page.getByTestId('tab-agents').tap()
+    await expect(heading(page, a.project_id)).toBeVisible()
+    const top = [page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
+    await expectIndent(page, a.project_id, top)
+    await expectIndent(page, d.project_id, top)
+    // The touch grip is at the right end of the heading, after ＋ and ….
+    const head = heading(page, a.project_id)
+    const grip = (await head.getByTestId('project-drag-handle').boundingBox())!
+    const more = (await head.getByTestId('project-menu').boundingBox())!
+    expect(grip.x).toBeGreaterThanOrEqual(more.x + more.width - 1)
+    await shot(page, 'phone-indent')
+  })
+
   test('Agents tab: headings, no project sheet; ⋯ reaches Settings and Slack', async ({ page, minbox }) => {
     const { e } = await three(minbox)
     // Slack connected, so its entry is in ⋯.

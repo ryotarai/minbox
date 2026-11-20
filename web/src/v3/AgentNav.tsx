@@ -447,7 +447,7 @@ function AgentGroups({ agents, shells, sel, counts, onRename, onNewAgent }: { ag
         )
       })}
       {shells.length > 0 && (
-        <div data-testid="shell-group">
+        <div className="v-shells" data-testid="shell-group">
           <div className="v-ag-proj">SHELLS</div>
           {shells.map((a) => (
             <AgentRow key={a.id} a={a} sel={sel === a.id} onRename={onRename} />
