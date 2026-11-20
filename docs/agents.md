@@ -199,8 +199,28 @@ conversation (minbox restarts Pi with the same `--session-id`) reads the log: a 
 `running` in a process that is gone (killed hard), is reported to the main agent in one message (`aborted` / `lost`, "resume it
 to continue"; a lost write subagent's worktree may hold uncommitted changes, which a resume continues and commits), and results
 that finished but were not delivered are delivered. A record running in another live Pi process is left alone. Records older than
-7 days that the main agent has are pruned with their session file. `<state>` is `<root>/.state`, `<root>` being
-`$MINBOX_SUBAGENT_DIR` or `<tmp>/minbox-subagents`.
+7 days that the main agent has are pruned with their session file. `<state>` is `<root>/state`, `<root>` being
+`$MINBOX_SUBAGENT_DIR` (absolute; minbox never sets it, and `MINBOX_*` cannot come from the agent's env settings, so it is for
+running Pi by hand) or `${XDG_STATE_HOME:-~/.local/state}/minbox/subagents`.
+
+**Storage is private to the user.** The folder is never the shared temp folder: another local user could create
+`/tmp/minbox-subagents` (or a symlink) first and rewrite the saved records, which a resume would honour (tools, `write`,
+folders). Before use, every folder from `<root>` down to `state/runs`, `state/sessions` and `worktrees` is created one level at
+a time with 0700 and checked with `lstat`: a real folder, not a symlink, owned by the user (`process.getuid()`), not open to
+group/others (a folder of the user's that is too open is fixed to 0700). Anything else (a symlink, a file, another user's
+folder) is refused with a clear error: `start` fails (`subagents cannot run: …`), `status` says so, and nothing is read or
+written there. The run log is opened with `O_NOFOLLOW` and read only if it is the user's regular file not writable by others;
+it is written 0600 through a new temp file (`O_EXCL|O_NOFOLLOW`) and a rename. Every record read back is validated, and a record
+that fails is skipped (not trusted, not resumable) and reported once in the next `start` result and in every `status`:
+types and enums of every field (status, thinking level, numbers, strings, booleans); an id of `[A-Za-z0-9][\w.-]*`; `tools` a
+non-empty subset of `read,grep,find,ls`, or of `read,grep,find,ls,edit,write,bash` with `write: true`; absolute `cwd`; a
+reader's `runCwd` equal to its `cwd` and no worktree; a writer's worktree exactly `<root>/worktrees/<repo>-<id>` on branch
+`minbox-sub/<id>` with hex base/commit, its `childCwd` and `runCwd` inside it. A resume re-derives where and how the child runs
+from the validated record (a reader in its `cwd` without mutating tools, a writer in its worktree; a writer whose first run got
+no worktree gets a new one, never its plain folder), and refuses a worktree path that is a symlink or not the user's folder.
+Earlier versions kept everything in `<tmp>/minbox-subagents` (with `.state`): that location is not read any more (its contents
+cannot be trusted), so those subagents cannot be resumed; delete it, after merging or removing any `minbox-sub/*` worktree left
+there (`git worktree list`, `git worktree prune`).
 
 * **Roles** are markdown files with `name`, `description`, `tools`, `model` frontmatter: `scout`, `planner`,
   `reviewer` (read-only) and `worker` ship in `plugin/pi/agents/`; `~/.pi/agent/agents/*.md` and the nearest
@@ -219,8 +239,8 @@ dropped from any list (the task's or the role's) and the result says so. With `w
 
 1. `git rev-parse --show-toplevel` in the task's folder; outside a repository (or in one with no commit) the task fails with a
    clear error and nothing runs. The user's checkout is only read, never written, and the child never runs in it.
-2. `git worktree add -b minbox-sub/<id> <root>/<repo>-<id> <HEAD of the task folder>`; `<root>` is `$MINBOX_SUBAGENT_DIR`, else
-   `<tmp>/minbox-subagents`. Uncommitted changes of the main checkout are therefore NOT in the child's copy. The child's cwd is the
+2. `git worktree add -b minbox-sub/<id> <root>/worktrees/<repo>-<id> <HEAD of the task folder>` (`<root>` as above: `$MINBOX_SUBAGENT_DIR`, else
+   `${XDG_STATE_HOME:-~/.local/state}/minbox/subagents`). Uncommitted changes of the main checkout are therefore NOT in the child's copy. The child's cwd is the
    same sub-folder inside the worktree.
 3. When the child ends (done, failed, timeout, cancel, shutdown): if it changed anything, **the changes are committed on the branch**
    (`git add -A`; `git commit --no-verify`, author `minbox-subagent`; commits the child made itself count too) and the worktree is
@@ -317,8 +337,8 @@ ones. The design reuses what Claude Code's mod already had:
   `GET /fs/piconversation` (the host's `$PI_CODING_AGENT_SESSION_DIR` / `$PI_CODING_AGENT_DIR` / `~/.pi`). The relocation
   note's `~/.pi/agent/sessions/…` path is the host's home.
 * **Pi subagents** run inside the Pi process on the host: children (`process.execPath`, `process.argv[1]`), roles
-  (`~/.pi/agent/agents`, `.pi/agents` of the folder) and `minbox-sub/<id>` worktrees (`$MINBOX_SUBAGENT_DIR`, else the host's
-  `<tmp>/minbox-subagents`) are all on that machine.
+  (`~/.pi/agent/agents`, `.pi/agents` of the folder) and `minbox-sub/<id>` worktrees and state (`$MINBOX_SUBAGENT_DIR`, else the host user's
+  `${XDG_STATE_HOME:-~/.local/state}/minbox/subagents`) are all on that machine.
 * **Helper runs** (reply suggestions, Slack/Linear project pick, drafts) stay on the server's machine, as before.
 * **Old hosts**: a host before protocol 5 (`termhost.AgentsProtocol`) has no exec, lookpath or Pi/OpenCode files; Pi and
   OpenCode are listed as unavailable there ("the minbox on this host is too old …"), creation is refused and a restart of such

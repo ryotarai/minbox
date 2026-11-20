@@ -5,7 +5,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,7 +18,11 @@ import {
   finishWorktree,
   install,
   loadAgentsFromDir,
-  loadLog,
+  isInside,
+  privateDir,
+  readLog,
+  subagentRoot,
+  validateRecord,
   logFile,
   parseAgent,
   parseFrontmatter,
@@ -100,6 +104,7 @@ function setup(opts: { env?: Record<string, string>; killGraceMs?: number; heart
     ...realDeps(),
     env: { PATH: process.env.PATH, HOME: process.env.HOME, FAKE_LOG: log, ...(opts.env ?? {}) },
     piInvocation: (args) => ({ command: process.execPath, args: [fake, ...args] }),
+    root,
     worktreeRoot: join(root, 'wt'),
     stateRoot: join(root, 'state'),
     agentDirs: () => ({ builtin: join(here, 'agents'), user: join(root, 'no-user-agents'), project: null }),
@@ -554,9 +559,9 @@ withSetup('Pi shutting down stops the children; the next Pi of the conversation 
   assert.equal(t.sent.length, 0, 'nothing is delivered after shutdown')
   // A record still "running" from a process that is gone (killed hard).
   const file = logFile(t.deps.stateRoot, 'conv-1')
-  const log = loadLog(file)
+  const log = readLog(file, t.deps.worktreeRoot).records
   log.push({ ...log[0], id: 'ghost-1', status: 'running', reported: false, ownerPid: 999999 })
-  writeFileSync(file, JSON.stringify({ version: 1, subagents: log }))
+  writeFileSync(file, JSON.stringify({ version: 1, subagents: log }), { mode: 0o600 })
 
   const next = setup({ root: t.root })
   made.push(next)
@@ -608,4 +613,185 @@ test('the delivery text names each result, what still runs and how to resume', (
   assert.match(text, /## a-1: ok after 1m05s\ntask: do it\nanswer/)
   assert.match(text, /Still running: a-2 \(do it\)/)
   assert.match(text, /resume: "<id>"/)
+})
+
+// ---- private storage and validated records ----
+
+test('the state folder is per user (never the temp folder): MINBOX_SUBAGENT_DIR, else XDG_STATE_HOME, else ~/.local/state', () => {
+  assert.equal(subagentRoot({}, '/home/u'), '/home/u/.local/state/minbox/subagents')
+  assert.equal(subagentRoot({ XDG_STATE_HOME: '/x/state' }, '/home/u'), '/x/state/minbox/subagents')
+  assert.equal(subagentRoot({ XDG_STATE_HOME: 'relative' }, '/home/u'), '/home/u/.local/state/minbox/subagents')
+  assert.equal(subagentRoot({ MINBOX_SUBAGENT_DIR: '/p/sub' }, '/home/u'), '/p/sub')
+  assert.equal(subagentRoot({ MINBOX_SUBAGENT_DIR: 'rel' }, '/home/u'), '/home/u/.local/state/minbox/subagents')
+  const d = realDeps()
+  assert.ok(!d.root.startsWith(tmpdir()), d.root)
+  assert.ok(d.worktreeRoot.startsWith(d.root + '/') && d.stateRoot.startsWith(d.root + '/'))
+  assert.ok(isInside('/a/b/c', '/a/b') && isInside('/a/b', '/a/b'))
+  assert.ok(!isInside('/a/bc', '/a/b') && !isInside('/a', '/a/b') && !isInside('/a/b/../x', '/a/b'))
+})
+
+test('privateDir: creates 0700, fixes a group-writable folder of ours, refuses a symlink and another user\'s folder', () => {
+  const base = tmp('sub-priv-')
+  const dir = join(base, 'state', 'runs')
+  privateDir(dir, base)
+  assert.equal(statSync(dir).mode & 0o777, 0o700)
+  assert.equal(statSync(join(base, 'state')).mode & 0o777, 0o700)
+
+  const open = join(base, 'open')
+  mkdirSync(open, { mode: 0o777 })
+  chmodSync(open, 0o777)
+  privateDir(open, base)
+  assert.equal(statSync(open).mode & 0o777, 0o700, 'fixed to 0700')
+
+  // A symlink planted where the folder goes (pointing at someone else's folder) is refused.
+  const elsewhere = tmp('sub-evil-')
+  symlinkSync(elsewhere, join(base, 'link'))
+  assert.throws(() => privateDir(join(base, 'link'), base), /symbolic link/)
+  assert.throws(() => privateDir(join(base, 'link', 'runs'), base), /symbolic link/)
+  assert.equal(existsSync(join(elsewhere, 'runs')), false, 'nothing is created through the symlink')
+
+  // A folder of another uid (played through the hook) is refused, and not chmodded.
+  const theirs = join(base, 'theirs')
+  mkdirSync(theirs, { mode: 0o777 })
+  chmodSync(theirs, 0o777)
+  const chmods: string[] = []
+  const hooks = {
+    lstat: (p: string) => {
+      const st = lstatSync(p)
+      return p === theirs ? Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: 4242 }) : st
+    },
+    chmod: (p: string, m: number) => {
+      chmods.push(p)
+      chmodSync(p, m)
+    },
+  }
+  assert.throws(() => privateDir(theirs, base, hooks), /belongs to another user \(uid 4242\)/)
+  assert.deepEqual(chmods, [])
+  assert.throws(() => privateDir(join(theirs, 'runs'), base, hooks), /belongs to another user/)
+  assert.throws(() => privateDir('/etc', base), /not inside/)
+})
+
+const goodRec = (o: Record<string, unknown> = {}): any => ({ id: 'b1-1', batch: 'b1', task: 't', tools: ['read', 'grep'], cwd: '/work', runCwd: '/work', status: 'ok', runs: 1, createdAt: 1, exitCode: 0, output: '', truncated: false, stderr: '', usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 }, notes: [], reported: true, ownerPid: 1, ...o })
+
+test('validateRecord: types, enums, tools by mode, folders and worktree under the root', () => {
+  const root = '/s/worktrees'
+  const wt = { path: '/s/worktrees/repo-b1-1', branch: 'minbox-sub/b1-1', base: 'abcdef1', repoRoot: '/repo', childCwd: '/s/worktrees/repo-b1-1/sub', removed: false }
+  const ok = validateRecord({ ...goodRec(), extra: 'dropped' }, root)
+  assert.ok('rec' in ok)
+  assert.equal((ok as any).rec.extra, undefined)
+  const writer = goodRec({ write: true, tools: ['read', 'bash'], worktree: wt, runCwd: wt.childCwd })
+  assert.ok('rec' in validateRecord(writer, root))
+  assert.ok('rec' in validateRecord(goodRec({ write: true, tools: ['read', 'bash'], runCwd: undefined }), root), 'a writer whose first run got no worktree')
+  const refused = (r: any, re: RegExp) => {
+    const v = validateRecord(r, root)
+    assert.ok('error' in v, JSON.stringify(r))
+    assert.match((v as any).error, re)
+  }
+  refused(goodRec({ tools: ['read', 'bash'] }), /tools must be a non-empty subset/)
+  refused(goodRec({ tools: ['read', 'evil'] }), /tools/)
+  refused(goodRec({ tools: [] }), /tools/)
+  refused(goodRec({ write: 'yes' }), /write must be a boolean/)
+  refused(goodRec({ write: true, tools: ['read'] }), /runCwd must be inside its worktree/)
+  refused(goodRec({ runCwd: '/elsewhere' }), /runCwd must be its cwd/)
+  refused(goodRec({ cwd: 'relative', runCwd: undefined }), /cwd must be absolute/)
+  refused(goodRec({ worktree: wt }), /read-only subagent has no worktree/)
+  refused({ ...writer, worktree: { ...wt, path: '/tmp/repo-b1-1', childCwd: '/tmp/repo-b1-1' }, runCwd: '/tmp/repo-b1-1' }, /worktree must be/)
+  refused({ ...writer, worktree: { ...wt, branch: 'main' } }, /branch must be/)
+  refused({ ...writer, worktree: { ...wt, childCwd: '/repo' } }, /childCwd must be inside/)
+  refused({ ...writer, runCwd: '/repo' }, /runCwd must be inside its worktree/)
+  refused({ ...writer, worktree: { ...wt, base: '--evil' } }, /base or commit/)
+  refused(goodRec({ id: '../x' }), /bad id/)
+  refused(goodRec({ id: '-rf' }), /bad id/)
+  refused(goodRec({ status: 'weird' }), /bad status/)
+  refused(goodRec({ thinking: 'wild' }), /thinking/)
+  refused(goodRec({ model: '--exec' }), /bad model/)
+  refused(goodRec({ notes: [1] }), /notes/)
+  refused(goodRec({ usage: {} }), /usage/)
+  refused(null, /not an object/)
+})
+
+/** Rewrites the run log of conversation conv-1 under t's state. */
+function tamper(t: Setup, f: (recs: any[]) => any[]): void {
+  const file = logFile(t.deps.stateRoot, 'conv-1')
+  const j = JSON.parse(readFileSync(file, 'utf8'))
+  writeFileSync(file, JSON.stringify({ ...j, subagents: f(j.subagents) }), { mode: 0o600 })
+}
+
+withSetup('a tampered run log: records with an extra tool, write flipped or a folder outside the root are refused, not resumed', async (t, made) => {
+  const r = repo()
+  const ro = (await t.run({ tasks: [{ task: 'look' }, { task: 'look two' }, { task: 'look three' }] }, { cwd: r })).recs
+  const w = (await t.run({ tasks: [{ task: 'WRITE x', write: true }] }, { cwd: r })).recs[0]
+  assert.equal(w.status, 'ok', w.output)
+  await t.ext.stop()
+  tamper(t, (recs) =>
+    recs.map((x) => {
+      if (x.id === ro[0].id) return { ...x, tools: [...x.tools, 'bash'] }
+      if (x.id === ro[1].id) return { ...x, write: true, tools: ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash'] }
+      if (x.id === w.id) return { ...x, worktree: { ...x.worktree, path: r, childCwd: r }, runCwd: r }
+      return x
+    }),
+  )
+  const next = setup({ root: t.root })
+  made.push(next)
+  await next.handlers.get('session_start')!({}, next.ctx(r))
+  assert.deepEqual(next.ext.records().map((x) => x.id), [ro[2].id], 'only the untouched record is kept')
+  for (const id of [ro[0].id, ro[1].id, w.id]) await assert.rejects(next.call({ tasks: [{ resume: id, task: 'WRITE more' }] }, { cwd: r }), new RegExp(`no subagent ${id}`))
+  const st = await next.call({ action: 'status' })
+  assert.match(st.content[0].text, /Ignored 3 saved subagent records/)
+  assert.match(st.content[0].text, /tools must be a non-empty subset/)
+  assert.match(st.content[0].text, /the worktree must be/)
+  // The valid one still resumes, read-only, in its folder.
+  const again = (await next.run({ tasks: [{ resume: ro[2].id, task: 'ARGS' }] }, { cwd: r })).recs[0]
+  assert.equal(again.status, 'ok', again.output)
+  assert.match(again.output, /"--tools","read,grep,find,ls"/)
+  assert.ok(again.output.endsWith(`cwd=${r}`), again.output)
+  assert.equal(existsSync(join(r, 'written.txt')), false)
+})
+
+withSetup('a symlinked run log or state folder is refused; the log is written 0600', async (t, made) => {
+  await t.run({ tasks: [{ task: 'look' }] })
+  const file = logFile(t.deps.stateRoot, 'conv-1')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.equal(statSync(join(t.deps.stateRoot, 'sessions')).mode & 0o777, 0o700)
+  await t.ext.stop()
+
+  // The run log replaced by a symlink to a file elsewhere: not followed.
+  const planted = join(tmp('sub-evil-'), 'log.json')
+  writeFileSync(planted, readFileSync(file), { mode: 0o600 })
+  rmSync(file)
+  symlinkSync(planted, file)
+  const a = setup({ root: t.root })
+  made.push(a)
+  await a.handlers.get('session_start')!({}, a.ctx(t.root))
+  assert.equal(a.ext.records().length, 0)
+  assert.match((await a.call({ action: 'status' })).content[0].text, /symbolic link/)
+
+  // The whole state folder replaced by a symlink: subagents refuse to start, and nothing is written there.
+  const root2 = tmp('sub-root-')
+  const evil = tmp('sub-evil-')
+  symlinkSync(evil, join(root2, 'state'))
+  const b = setup({ root: root2 })
+  made.push(b)
+  await assert.rejects(b.call({ tasks: [{ task: 'look' }] }), /subagents cannot run: .*symbolic link/)
+  assert.match((await b.call({ action: 'status' })).content[0].text, /unavailable: .*symbolic link/)
+  assert.equal(existsSync(join(evil, 'runs', 'conv-1.json')), false)
+})
+
+withSetup('a write subagent whose first run got no worktree is never resumed in the task folder itself', async (t) => {
+  const plain = tmp('sub-nogit-')
+  const first = (await t.run({ tasks: [{ task: 'WRITE x', write: true }] }, { cwd: plain })).recs[0]
+  assert.equal(first.status, 'error')
+  assert.equal(first.worktree, undefined)
+  const again = (await t.run({ tasks: [{ resume: first.id, task: 'WRITE y' }] }, { cwd: plain })).recs[0]
+  assert.equal(again.status, 'error')
+  assert.match(again.output, /needs a git repository/)
+  assert.equal(existsSync(join(plain, 'written.txt')), false)
+})
+
+test('task tools must be Pi built-ins; unknown role tools are dropped with a note', () => {
+  const roles = new Map()
+  assert.match(validateParams({ tasks: [{ task: 'x', tools: ['read', 'evil'] }] }, roles)!, /built-in tools/)
+  const r = resolveTools({ task: 't' }, { name: 'w', description: 'd', tools: ['read', 'mcp_thing'], systemPrompt: '', source: 'project', filePath: '' })
+  assert.deepEqual(r.tools, ['read'])
+  assert.match(r.notes.join(), /unknown tools dropped: mcp_thing/)
 })

@@ -21,10 +21,19 @@
  * - The subagents of a Pi conversation are recorded in <state>/runs/<conversation id>.json, so a Pi
  *   that restarts reports the ones that were running as lost (resumable) and delivers results that
  *   were not delivered yet. Records older than 7 days, delivered, are pruned with their session file.
+ * - Storage: <root> is $MINBOX_SUBAGENT_DIR (absolute) or ${XDG_STATE_HOME:-~/.local/state}/minbox/
+ *   subagents, never the shared temp folder; <state> is <root>/state, worktrees go to
+ *   <root>/worktrees. Before use every folder from <root> down is checked (privateDir: a real folder,
+ *   not a symlink, owned by this user, 0700, fixed if ours and too open, refused otherwise); the run
+ *   log is read without following symlinks and written 0600 via an O_EXCL temp file and a rename.
+ *   Every record read back is validated (validateRecord): types and enums, tools a subset of the
+ *   read-only list (or the write list with write: true), absolute folders, a worktree only for a
+ *   writer and only at <root>/worktrees/<repo>-<id> on minbox-sub/<id>. A refused record is
+ *   skipped and reported, never resumed.
  * - The child's environment has no MINBOX_* (the session token, the server file) and no PI_SESSION_*.
  * - A task is read-only by default (read, grep, find, ls). `write: true` gives the child edit, write
  *   and bash, but only inside a git worktree on a new branch minbox-sub/<id> (based on HEAD of the
- *   task's folder, under $MINBOX_SUBAGENT_DIR or <tmp>/minbox-subagents). When the child is done its
+ *   task's folder, under <root>/worktrees). When the child is done its
  *   changes are COMMITTED on that branch and the worktree is kept; the result names branch, path,
  *   commit and diffstat so the main agent can review and merge. No changes: the worktree and the
  *   branch are removed (a resume recreates them). Outside a git repository `write: true` is refused.
@@ -40,9 +49,10 @@
  * with a fake `pi` executable and a temp git repository (subagent.test.ts).
  */
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join, relative, resolve } from 'node:path'
+import { chmodSync, closeSync, constants as fsc, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs'
+import type { Stats } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setBackground, touchBusy } from './busy.ts'
 
@@ -62,6 +72,8 @@ export const WAIT_MAX_S = 900
 export const PRUNE_AFTER_MS = 7 * 24 * 3600 * 1000
 export const READ_TOOLS = ['read', 'grep', 'find', 'ls']
 export const WRITE_TOOLS = ['read', 'grep', 'find', 'ls', 'edit', 'write', 'bash']
+/** Every tool a child can have (Pi's built-ins; a child loads no extension). */
+const KNOWN_TOOLS = new Set(WRITE_TOOLS)
 /** Tools that can change something: never given to a child without write: true. */
 const MUTATING = new Set(['edit', 'write', 'bash'])
 export const THINKING_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
@@ -141,10 +153,17 @@ export type Deps = {
   /** The command and arguments that start a child Pi with these arguments. */
   piInvocation: (args: string[]) => { command: string; args: string[] }
   now: () => number
-  /** Where worktrees go. */
+  /**
+   * The private folder (0700, the user's own) that holds worktreeRoot and stateRoot: every folder
+   * from it down to them is checked before use (privateDir).
+   */
+  root: string
+  /** Where worktrees go (inside root). */
   worktreeRoot: string
-  /** Where the children's Pi sessions (sessions/) and the run logs (runs/) go. */
+  /** Where the children's Pi sessions (sessions/) and the run logs (runs/) go (inside root). */
   stateRoot: string
+  /** Replaces the owner/permission checks' file system calls (tests). */
+  fsHooks?: Partial<FsHooks>
   agentDirs: (cwd: string) => { user: string; project: string | null; builtin: string }
   killGraceMs: number
   heartbeatMs: number
@@ -156,6 +175,108 @@ export type Deps = {
   /** Whether a process lives (for records left running by an earlier Pi). */
   pidAlive: (pid: number) => boolean
   pid: number
+}
+
+// ---- private storage ----
+
+/** The file system calls the folder checks use; tests replace them to play another user. */
+export type FsHooks = { getuid: () => number | undefined; lstat: (p: string) => Stats; chmod: (p: string, mode: number) => void }
+const realFsHooks: FsHooks = { getuid: () => (typeof process.getuid === 'function' ? process.getuid() : undefined), lstat: (p) => lstatSync(p), chmod: (p, m) => chmodSync(p, m) }
+const hooksOf = (h?: Partial<FsHooks>): FsHooks => ({ ...realFsHooks, ...(h ?? {}) })
+/** O_NOFOLLOW where the platform has it (darwin, linux). */
+const O_NOFOLLOW = fsc.O_NOFOLLOW ?? 0
+
+/**
+ * The folder for subagent state and worktrees: $MINBOX_SUBAGENT_DIR (absolute) or
+ * ${XDG_STATE_HOME:-~/.local/state}/minbox/subagents. Never the shared temp folder: another local
+ * user could create it (or a symlink) first and then rewrite the saved records.
+ */
+export function subagentRoot(env: Record<string, string | undefined>, home = homedir()): string {
+  const own = env.MINBOX_SUBAGENT_DIR
+  if (own && isAbsolute(own)) return resolve(own)
+  const xdg = env.XDG_STATE_HOME && isAbsolute(env.XDG_STATE_HOME) ? env.XDG_STATE_HOME : join(home, '.local', 'state')
+  return join(resolve(xdg), 'minbox', 'subagents')
+}
+
+/** True if `p` is `dir` or inside it (lexically; both absolute). */
+export function isInside(p: string, dir: string): boolean {
+  const rel = relative(resolve(dir), resolve(p))
+  return rel === '' || (!!rel && !rel.startsWith('..' + sep) && rel !== '..' && !isAbsolute(rel))
+}
+
+/**
+ * Creates `dir` (0700) and checks every folder from `base` down to it: a real folder (not a
+ * symlink), owned by this user, and not readable or writable by group or others (fixed to 0700
+ * when it is ours). Throws a clear error otherwise; nothing must then be read from or written there.
+ */
+export function privateDir(dir: string, base: string, hooks?: Partial<FsHooks>): void {
+  const h = hooksOf(hooks)
+  if (!isAbsolute(dir) || !isAbsolute(base) || !isInside(dir, base)) throw new Error(`subagent folder ${dir} is not inside ${base}.`)
+  const uid = h.getuid()
+  const chain: string[] = []
+  for (let d = resolve(dir); ; d = dirname(d)) {
+    chain.unshift(d)
+    if (d === resolve(base) || dirname(d) === d) break
+  }
+  // The folders above base are the user's own (home); base and below are made one at a time and
+  // each checked before the next is made in it, so nothing is created through a planted symlink.
+  mkdirSync(dirname(chain[0]), { recursive: true, mode: 0o700 })
+  for (const d of chain) {
+    try {
+      mkdirSync(d, { mode: 0o700 })
+    } catch (err: any) {
+      if (err?.code !== 'EEXIST') throw err
+    }
+    const st = h.lstat(d)
+    const fix = 'Remove it (it may have been planted by another user), or set MINBOX_SUBAGENT_DIR to a private folder of yours.'
+    if (st.isSymbolicLink()) throw new Error(`subagent folder ${d} is a symbolic link; refusing to use it. ${fix}`)
+    if (!st.isDirectory()) throw new Error(`subagent folder ${d} is not a folder; refusing to use it. ${fix}`)
+    if (uid !== undefined && st.uid !== uid) throw new Error(`subagent folder ${d} belongs to another user (uid ${st.uid}); refusing to use it. ${fix}`)
+    if (st.mode & 0o077) {
+      h.chmod(d, 0o700)
+      if (h.lstat(d).mode & 0o077) throw new Error(`subagent folder ${d} is open to other users and could not be made private (0700).`)
+    }
+  }
+}
+
+function isSymlink(p: string): boolean {
+  try {
+    return lstatSync(p).isSymbolicLink()
+  } catch {
+    return false
+  }
+}
+
+/** Reads a file without following a symlink; refuses one that is not a regular file of this user, or writable by others. */
+function readPrivateFile(file: string, hooks?: Partial<FsHooks>): string {
+  const fd = openSync(file, fsc.O_RDONLY | O_NOFOLLOW)
+  try {
+    const st = fstatSync(fd)
+    const uid = hooksOf(hooks).getuid()
+    if (!st.isFile()) throw new Error(`${file} is not a regular file`)
+    if (uid !== undefined && st.uid !== uid) throw new Error(`${file} belongs to another user (uid ${st.uid})`)
+    if (st.mode & 0o022) throw new Error(`${file} is writable by other users`)
+    return readFileSync(fd, 'utf8')
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** Writes a file 0600 through a new temp file (O_EXCL, no symlink followed) and a rename. */
+function writePrivateFile(file: string, data: string): void {
+  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`
+  const fd = openSync(tmp, fsc.O_WRONLY | fsc.O_CREAT | fsc.O_EXCL | O_NOFOLLOW, 0o600)
+  try {
+    writeSync(fd, data)
+  } finally {
+    closeSync(fd)
+  }
+  try {
+    renameSync(tmp, file)
+  } catch (err) {
+    rmSync(tmp, { force: true })
+    throw err
+  }
 }
 
 // ---- agent definitions ----
@@ -278,7 +399,7 @@ export function validateParams(p: any, roles: Map<string, AgentDef>, known: (id:
     if (t.role !== undefined && (typeof t.role !== 'string' || !roles.has(t.role))) return `${at}.role "${t.role}" is unknown. Available: ${[...roles.keys()].join(', ') || 'none'}.`
     if (t.thinking !== undefined && !THINKING_LEVELS.includes(t.thinking)) return `${at}.thinking must be one of ${THINKING_LEVELS.join(', ')}.`
     if (t.model !== undefined && (typeof t.model !== 'string' || !t.model.trim() || t.model.startsWith('-'))) return `${at}.model must be a model pattern such as provider/id.`
-    if (t.tools !== undefined && (!Array.isArray(t.tools) || t.tools.some((x: unknown) => typeof x !== 'string' || !/^[\w*.-]+$/.test(x)))) return `${at}.tools must be a list of tool names.`
+    if (t.tools !== undefined && (!Array.isArray(t.tools) || t.tools.some((x: unknown) => typeof x !== 'string' || !KNOWN_TOOLS.has(x)))) return `${at}.tools must be a list of Pi's built-in tools: ${WRITE_TOOLS.join(', ')}.`
     if (t.cwd !== undefined && typeof t.cwd !== 'string') return `${at}.cwd must be a string.`
     for (const k of ['write', 'context']) if (t[k] !== undefined && typeof t[k] !== 'boolean') return `${at}.${k} must be a boolean.`
   }
@@ -292,6 +413,13 @@ export function validateParams(p: any, roles: Map<string, AgentDef>, known: (id:
 export function resolveTools(task: Task, role: AgentDef | undefined): { tools: string[]; notes: string[] } {
   const notes: string[] = []
   let tools = task.tools && task.tools.length ? task.tools : role?.tools && role.tools.length ? role.tools : task.write ? WRITE_TOOLS : READ_TOOLS
+  // A child loads no extension (-ne): only Pi's built-in tools exist for it.
+  const unknown = tools.filter((t) => !KNOWN_TOOLS.has(t))
+  if (unknown.length) {
+    notes.push(`unknown tools dropped: ${unknown.join(', ')}`)
+    tools = tools.filter((t) => KNOWN_TOOLS.has(t))
+    if (!tools.length) tools = task.write ? WRITE_TOOLS : READ_TOOLS
+  }
   if (!task.write) {
     const kept = tools.filter((t) => !MUTATING.has(t))
     if (kept.length !== tools.length) notes.push(`read-only: ${tools.filter((t) => MUTATING.has(t)).join(', ')} not available without write: true`)
@@ -434,7 +562,7 @@ export async function createWorktree(git: Git, o: { cwd: string; root: string; i
   if (head.code !== 0) throw new Error(`write: true needs a repository with at least one commit (${repoRoot} has none).`)
   const base = head.stdout.trim()
   const branch = `minbox-sub/${o.id}`
-  mkdirSync(o.root, { recursive: true })
+  privateDir(o.root, o.root)
   const path = join(o.root, `${basename(repoRoot).replace(/[^\w.-]+/g, '_')}-${o.id}`)
   const add = await git(['worktree', 'add', '-q', '-b', branch, path, base], repoRoot)
   if (add.code !== 0) throw new Error(`could not create the worktree: ${(add.stderr || add.stdout).trim()}`)
@@ -496,7 +624,10 @@ export async function removeWorktree(git: Git, wt: Worktree): Promise<void> {
 export async function reopenWorktree(git: Git, w: WorktreeInfo): Promise<Worktree> {
   if (!w.repoRoot || !w.childCwd) throw new Error('this subagent has no complete worktree record; start a new subagent instead.')
   const wt: Worktree = { path: w.path, childCwd: w.childCwd, branch: w.branch, base: w.base, repoRoot: w.repoRoot }
-  if (existsSync(w.path)) {
+  if (existsSync(w.path) || isSymlink(w.path)) {
+    const st = lstatSync(w.path)
+    const uid = typeof process.getuid === 'function' ? process.getuid() : undefined
+    if (st.isSymbolicLink() || !st.isDirectory() || (uid !== undefined && st.uid !== uid)) throw new Error(`${w.path} is not a folder of yours (a symbolic link, a file or another user's); refusing to run there.`)
     const top = await git(['rev-parse', '--show-toplevel'], w.path)
     if (top.code !== 0) throw new Error(`${w.path} exists but is not a git worktree any more; move it away or start a new subagent.`)
   } else {
@@ -551,9 +682,26 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
   const role = rec.role ? ctx.roles.get(rec.role) : undefined
   if (rec.role && !role) rec.notes.push(`role ${rec.role} is not defined any more; ran without its prompt`)
 
+  // The folders this run writes to must be this user's private ones (checked again: they may have
+  // been tampered with since Pi started).
+  try {
+    privateDir(ctx.sessionsDir, deps.root, deps.fsHooks)
+    if (rec.write) privateDir(deps.worktreeRoot, deps.root, deps.fsHooks)
+  } catch (err) {
+    return fail(err instanceof Error ? err.message : String(err))
+  }
+  // Privileges come from the record only as far as they agree with write: never a mutating tool
+  // without it (records from disk are validated as well; this is the last guard).
+  if (!rec.write) {
+    rec.tools = rec.tools.filter((t) => !MUTATING.has(t))
+    if (!rec.tools.length) rec.tools = [...READ_TOOLS]
+  }
+
   let wt: Worktree | null = null
   let runCwd: string
-  if (!o.resume) {
+  // A write subagent whose first run never got its worktree starts like a first run: a writer must
+  // never fall back to running in the task's own folder.
+  if (!o.resume || (rec.write && !rec.worktree)) {
     let st: any
     try {
       st = statSync(rec.cwd)
@@ -581,7 +729,9 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
       }
       rec.worktree = { ...rec.worktree, base: wt.base, removed: false }
     }
-    runCwd = rec.runCwd ?? rec.cwd
+    // A writer runs in its worktree, a reader in its own folder: derived, not taken from runCwd.
+    runCwd = wt ? wt.childCwd : rec.cwd
+    rec.runCwd = runCwd
     if (!existsSync(runCwd)) return fail(`the subagent's folder is gone: ${runCwd}`)
   }
   if (o.stop.signal.aborted) {
@@ -600,11 +750,10 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
   try {
     let promptFile: string | undefined
     if (role?.systemPrompt.trim()) {
-      promptDir = mkdtempSync(join(tmpdir(), 'minbox-subagent-'))
+      promptDir = mkdtempSync(join(deps.stateRoot, 'prompt-'))
       promptFile = join(promptDir, `prompt-${role.name.replace(/[^\w.-]+/g, '_')}.md`)
       writeFileSync(promptFile, role.systemPrompt, { mode: 0o600 })
     }
-    mkdirSync(ctx.sessionsDir, { recursive: true, mode: 0o700 })
     const args = buildChildArgs({ tools: rec.tools, model: rec.model, thinking: rec.thinking, promptFile, context: rec.context, task: o.prompt, session: { dir: ctx.sessionsDir, id: rec.id }, resume: o.resume })
     const inv = deps.piInvocation(args)
 
@@ -777,20 +926,106 @@ export function logFile(stateRoot: string, conversation: string): string {
   return join(stateRoot, 'runs', `${conversation.replace(/[^\w.-]+/g, '_') || 'default'}.json`)
 }
 
-export function loadLog(file: string): SubRecord[] {
-  try {
-    const j = JSON.parse(readFileSync(file, 'utf8'))
-    return Array.isArray(j?.subagents) ? j.subagents.filter((r: any) => r && typeof r.id === 'string') : []
-  } catch {
-    return []
+const STATUSES: Status[] = ['queued', 'running', 'ok', 'error', 'aborted', 'timeout', 'cancelled', 'lost']
+/** A subagent id: used in a branch name, a session id and a folder name. */
+export const ID_RE = /^[A-Za-z0-9][\w.-]{0,99}$/
+const SHA_RE = /^[0-9a-f]{7,64}$/
+
+/**
+ * Checks one record read from the run log and returns a clean copy (only the known fields), or why
+ * it is refused. The log is on disk, so nothing in it is trusted: the privileges a resume uses
+ * (tools, write, folders, worktree) come only from a record that passes this.
+ */
+export function validateRecord(raw: any, worktreeRoot: string): { rec: SubRecord } | { error: string } {
+  const bad = (why: string) => ({ error: `${typeof raw?.id === 'string' ? raw.id.slice(0, 60) : '?'}: ${why}` })
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return bad('not an object')
+  const str = (k: string, opt = false) => (raw[k] === undefined ? opt : typeof raw[k] === 'string')
+  const bool = (k: string) => raw[k] === undefined || typeof raw[k] === 'boolean'
+  const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+  const optNum = (k: string) => raw[k] === undefined || num(raw[k])
+  if (!str('id') || !ID_RE.test(raw.id)) return bad('bad id')
+  for (const k of ['batch', 'task', 'cwd', 'output', 'stderr']) if (!str(k)) return bad(`${k} must be a string`)
+  for (const k of ['role', 'model', 'thinking', 'runCwd', 'stopReason', 'errorMessage']) if (!str(k, true)) return bad(`${k} must be a string`)
+  if (raw.model !== undefined && (!raw.model.trim() || raw.model.startsWith('-'))) return bad('bad model')
+  if (raw.thinking !== undefined && !THINKING_LEVELS.includes(raw.thinking)) return bad('bad thinking level')
+  for (const k of ['write', 'context']) if (!bool(k)) return bad(`${k} must be a boolean`)
+  if (typeof raw.truncated !== 'boolean' || typeof raw.reported !== 'boolean') return bad('truncated and reported must be booleans')
+  if (!STATUSES.includes(raw.status)) return bad('bad status')
+  if (!Number.isInteger(raw.runs) || raw.runs < 0) return bad('bad runs')
+  if (!Number.isInteger(raw.ownerPid) || raw.ownerPid < 0) return bad('bad ownerPid')
+  if (!num(raw.createdAt) || !optNum('startedAt') || !optNum('endedAt')) return bad('bad times')
+  if (raw.exitCode !== null && !Number.isInteger(raw.exitCode)) return bad('bad exitCode')
+  if (!Array.isArray(raw.notes) || raw.notes.some((n: unknown) => typeof n !== 'string')) return bad('notes must be a list of strings')
+  const u = raw.usage
+  if (!u || typeof u !== 'object' || !['input', 'output', 'cacheRead', 'cacheWrite', 'cost', 'turns'].every((k) => num(u[k]))) return bad('bad usage')
+  const write = raw.write === true
+  const allowed = new Set(write ? WRITE_TOOLS : READ_TOOLS)
+  if (!Array.isArray(raw.tools) || !raw.tools.length || raw.tools.some((t: unknown) => typeof t !== 'string' || !allowed.has(t))) return bad(`tools must be a non-empty subset of ${[...allowed].join(', ')}${write ? '' : ' (read-only)'}`)
+  if (!isAbsolute(raw.cwd)) return bad('cwd must be absolute')
+  if (raw.runCwd !== undefined && !isAbsolute(raw.runCwd)) return bad('runCwd must be absolute')
+  let worktree: WorktreeInfo | undefined
+  if (raw.worktree !== undefined) {
+    const w = raw.worktree
+    if (!write) return bad('a read-only subagent has no worktree')
+    if (!w || typeof w !== 'object') return bad('bad worktree')
+    if (typeof w.path !== 'string' || !isAbsolute(w.path) || dirname(resolve(w.path)) !== resolve(worktreeRoot) || !basename(w.path).endsWith(`-${raw.id}`)) return bad(`the worktree must be ${worktreeRoot}/<repo>-${raw.id}`)
+    if (w.branch !== `minbox-sub/${raw.id}`) return bad(`the branch must be minbox-sub/${raw.id}`)
+    if (typeof w.base !== 'string' || !SHA_RE.test(w.base) || (w.commit !== undefined && (typeof w.commit !== 'string' || !SHA_RE.test(w.commit)))) return bad('bad worktree base or commit')
+    if (typeof w.repoRoot !== 'string' || !isAbsolute(w.repoRoot)) return bad('the worktree repoRoot must be absolute')
+    if (typeof w.childCwd !== 'string' || !isAbsolute(w.childCwd) || !isInside(w.childCwd, w.path)) return bad('the worktree childCwd must be inside the worktree')
+    if (typeof w.removed !== 'boolean' || (w.diffstat !== undefined && typeof w.diffstat !== 'string')) return bad('bad worktree')
+    worktree = { path: resolve(w.path), branch: w.branch, base: w.base, repoRoot: w.repoRoot, childCwd: resolve(w.childCwd), commit: w.commit, diffstat: w.diffstat, removed: w.removed }
   }
+  if (raw.runCwd !== undefined) {
+    // Where the child runs: inside its worktree for a writer, the task's own folder for a reader.
+    if (write ? !worktree || !isInside(raw.runCwd, worktree.path) : resolve(raw.runCwd) !== resolve(raw.cwd)) return bad(write ? 'runCwd must be inside its worktree' : 'runCwd must be its cwd')
+  }
+  const keys = ['id', 'batch', 'task', 'role', 'model', 'thinking', 'context', 'write', 'cwd', 'runCwd', 'status', 'runs', 'createdAt', 'startedAt', 'endedAt', 'exitCode', 'output', 'truncated', 'stderr', 'stopReason', 'errorMessage', 'reported', 'ownerPid']
+  const rec = Object.fromEntries(keys.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]])) as SubRecord
+  rec.tools = [...new Set<string>(raw.tools)]
+  rec.usage = { input: u.input, output: u.output, cacheRead: u.cacheRead, cacheWrite: u.cacheWrite, cost: u.cost, turns: u.turns }
+  rec.notes = [...raw.notes]
+  if (worktree) rec.worktree = worktree
+  return { rec }
 }
 
+/**
+ * Reads a run log: the records that pass validateRecord, and what was refused (a record, or the whole
+ * file when it is not this user's private regular file). A missing file is an empty log.
+ */
+export function readLog(file: string, worktreeRoot: string, hooks?: Partial<FsHooks>): { records: SubRecord[]; rejected: string[] } {
+  let text: string
+  try {
+    text = readPrivateFile(file, hooks)
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') return { records: [], rejected: [] }
+    return { records: [], rejected: [`the run log ${file} was not read: ${err?.code === 'ELOOP' ? 'it is a symbolic link' : String(err?.message ?? err)}`] }
+  }
+  let j: any
+  try {
+    j = JSON.parse(text)
+  } catch {
+    return { records: [], rejected: [`the run log ${file} is not valid JSON`] }
+  }
+  if (!j || j.version !== 1 || !Array.isArray(j.subagents)) return { records: [], rejected: [`the run log ${file} has an unknown format`] }
+  const records: SubRecord[] = []
+  const rejected: string[] = []
+  const seen = new Set<string>()
+  for (const raw of j.subagents) {
+    const v = validateRecord(raw, worktreeRoot)
+    if ('error' in v) rejected.push(v.error)
+    else if (seen.has(v.rec.id)) rejected.push(`${v.rec.id}: listed twice`)
+    else {
+      seen.add(v.rec.id)
+      records.push(v.rec)
+    }
+  }
+  return { records, rejected }
+}
+
+/** Writes the run log (0600, via a new temp file and a rename); its folder must have passed privateDir. */
 export function saveLog(file: string, recs: SubRecord[]): void {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 })
-  const tmp = `${file}.${process.pid}.tmp`
-  writeFileSync(tmp, JSON.stringify({ version: 1, subagents: recs }, null, 1), { mode: 0o600 })
-  renameSync(tmp, file)
+  writePrivateFile(file, JSON.stringify({ version: 1, subagents: recs }, null, 1))
 }
 
 /** Removes a child's Pi session file(s) (`<timestamp>_<id>.jsonl`). */
@@ -869,14 +1104,15 @@ function hereDir(): string {
 
 export function realDeps(): Deps {
   const env = process.env
-  const root = env.MINBOX_SUBAGENT_DIR || join(tmpdir(), 'minbox-subagents')
+  const root = subagentRoot(env)
   return {
     env,
     git: realGit(),
     piInvocation,
     now: () => Date.now(),
-    worktreeRoot: root,
-    stateRoot: join(root, '.state'),
+    root,
+    worktreeRoot: join(root, 'worktrees'),
+    stateRoot: join(root, 'state'),
     agentDirs: (cwd) => ({
       builtin: join(hereDir(), 'agents'),
       user: join(env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'), 'agents'),
@@ -953,9 +1189,13 @@ export function install(pi: any, deps: Deps): Installed {
   let settledAt = deps.now()
   let typedAt = 0
   const waiters = new Set<() => void>()
+  /** Why the private folder cannot be used (then nothing is read or written there and start refuses). */
+  let storageError: string | null = null
+  /** Records of the run log that were refused (not trusted, not resumable), not yet reported. */
+  let rejected: string[] = []
 
   const save = () => {
-    if (!file) return
+    if (!file || storageError) return
     try {
       saveLog(file, [...records.values()])
     } catch {
@@ -976,7 +1216,21 @@ export function install(pi: any, deps: Deps): Installed {
     if (id === conversation) return
     conversation = id
     file = logFile(deps.stateRoot, id)
-    records = new Map(loadLog(file).map((r) => [r.id, r]))
+    rejected = []
+    try {
+      privateDir(dirname(file), deps.root, deps.fsHooks)
+      privateDir(sessionsDir, deps.root, deps.fsHooks)
+      storageError = null
+    } catch (err) {
+      storageError = err instanceof Error ? err.message : String(err)
+    }
+    if (storageError) {
+      records = new Map()
+      return
+    }
+    const log = readLog(file, deps.worktreeRoot, deps.fsHooks)
+    rejected = log.rejected
+    records = new Map(log.records.map((r) => [r.id, r]))
     const now = deps.now()
     for (const r of [...records.values()]) {
       if (ACTIVE.includes(r.status) && !G.live.has(r.id) && (r.ownerPid === deps.pid || !deps.pidAlive(r.ownerPid))) {
@@ -1170,6 +1424,14 @@ export function install(pi: any, deps: Deps): Installed {
       if (bad) throw new Error(bad)
       const action = params.action ?? 'start'
       const now = deps.now()
+      if (storageError && action === 'start') throw new Error(`subagents cannot run: ${storageError}`)
+      /** Refused records are reported once (and in every status). */
+      const refusedNote = (keep: boolean) => {
+        if (!rejected.length) return ''
+        const text = `\n\nIgnored ${rejected.length} saved subagent record${rejected.length === 1 ? '' : 's'} that failed validation (not trusted, cannot be resumed):\n${rejected.map((r) => `- ${r}`).join('\n')}`
+        if (!keep) rejected = []
+        return text
+      }
 
       if (action === 'status') {
         const all = [...records.values()].sort((a, b) => b.createdAt - a.createdAt)
@@ -1177,7 +1439,7 @@ export function install(pi: any, deps: Deps): Installed {
         for (const r of shown) if (!ACTIVE.includes(r.status)) r.reported = true
         if (shown.length) save()
         const list = all.length ? all.slice(0, 30).map((r) => statusLine(r, now)).join('\n') + (all.length > 30 ? `\n… and ${all.length - 30} older` : '') : 'No subagents in this conversation yet.'
-        const text = `Subagents (${active().length} running or queued, newest first):\n${list}${shown.length ? `\n\n${resultText(shown, now)}` : ''}`
+        const text = storageError ? `Subagents are unavailable: ${storageError}` : `Subagents (${active().length} running or queued, newest first):\n${list}${shown.length ? `\n\n${resultText(shown, now)}` : ''}${refusedNote(true)}`
         return textResult(text, { subagents: all })
       }
 
@@ -1271,7 +1533,7 @@ export function install(pi: any, deps: Deps): Installed {
         '',
         'Each result arrives as a new message ("minbox_subagent: … finished") when it is done. End your turn now unless other work needs you; do not poll or wait. action "status" lists them, "wait" blocks for results, "cancel" stops one.',
         RESUME_HINT,
-      ].join('\n')
+      ].join('\n') + refusedNote(false)
       return textResult(text, { batch, ids: entries.map((e) => e.rec.id) })
     },
   })
