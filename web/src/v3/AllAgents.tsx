@@ -1,22 +1,53 @@
 // All agents (#v=alltasks, the top of the agents list): laid out as an agent's page. The Tasks pane
 // lists every agent's tasks, each naming its agent (see AllTasksPane); beside it, where an agent's
 // stream would be, the task picked there (#v=alltasks&k=…): its card, checklist and messages, as in an
-// agent's page, its reply going to the task's agent. With no task picked: "Select a task" (there is no
-// one agent to write to, so no message box). On a phone: "Tasks N ›" opens the tasks as a sheet (back
-// closes it), as an agent's page does.
+// agent's page, its reply going to the task's agent. With a task picked the header is that agent's, as
+// on its page (state, name, ⋯ actions, terminal / shell / files, T ⇧F Ctrl+`), its panes beside the
+// task, staying in All agents. With no task picked: "Select a task" and no agent controls (there is no
+// one agent they would act on). On a phone: "Tasks N ›" opens the tasks as a sheet (back closes it),
+// with the agent's Terminal, Shell and Files tabs once a task is picked, as an agent's page does.
+import { useEffect, useMemo, useState } from 'react'
 import type { Attachment, Session } from '../api'
 import { useApp } from '../lib/app'
-import { IconBack, IconChevronRight } from '../components/icons'
-import type { BoardTask, V3Message } from './data'
-import { BackButton } from './parts'
+import { IconChevronRight } from '../components/icons'
+import { useLive, v3, type BoardTask, type Stream, type V3Message } from './data'
+import { BackButton, taskOwner } from './parts'
 import { SidebarButton } from './AgentNav'
 import { AgentTaskList, agentTasks, useAllTasksSelect, useOwnerName } from './AgentTasks'
 import { TaskView } from './TaskView'
+import { AgentHeadline, AgentPaneToggles, AgentSidePanes } from './AgentPanes'
+import type { SideCtl } from './StreamView'
+import { StaleAgentBanner } from './StaleAgent'
+
+/** All agents: the agent of the task picked there (see taskOwner: the agent its reply goes to, whose
+ *  row in the Tasks pane names), the one its header and panes act on. null: no task picked (or no agent). */
+export function useAllAgentsOwner(tasks: BoardTask[]): string | null {
+  const { route, sessions } = useApp()
+  const k = route.view === 'alltasks' ? route.k : null
+  const known = k ? tasks.find((t) => t.id === k) : undefined
+  // A task the Board does not list (done long ago): its own record.
+  const [fetched, setFetched] = useState<{ id: string; t: Parameters<typeof taskOwner>[0] } | null>(null)
+  useEffect(() => {
+    if (!k || known || fetched?.id === k) return
+    let gone = false
+    v3.task(k)
+      .then((d) => !gone && setFetched({ id: k, t: d.task }))
+      .catch(() => {})
+    return () => {
+      gone = true
+    }
+  }, [k, !!known]) // eslint-disable-line react-hooks/exhaustive-deps
+  const t = known ?? (fetched && fetched.id === k ? fetched.t : undefined)
+  return useMemo(() => (t && sessions ? taskOwner(t, sessions) : null), [t, sessions])
+}
 
 export function AllAgentsView({
   agents,
   tasks,
   highlight,
+  agent,
+  side,
+  narrow = false,
   sheet = false,
   onOpenAttachment,
 }: {
@@ -24,35 +55,56 @@ export function AllAgentsView({
   agents: Session[]
   tasks: BoardTask[]
   highlight: string | null
+  /** The picked task's agent (see useAllAgentsOwner): the header's and the panes'. */
+  agent: Session | undefined
+  side: SideCtl
+  /** The column is narrow beside the agent's panes: its header keeps to the buttons' icons. */
+  narrow?: boolean
   /** Phone: the tasks as a full-screen sheet (#…&tab=tasks). */
   sheet?: boolean
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
-  const { isPhone, navigate, goBack } = useApp()
+  const { isPhone, navigate } = useApp()
   const { detail } = useAllTasksSelect(tasks)
   const owner = useOwnerName()
   const ids = agents.map((a) => a.id)
   const openTasks = agentTasks(tasks, ids).open
+  const sess = detail ? agent : undefined
+  // The agent's stream thread, for its Files pane (they refresh when it moves): fetched while it shows.
+  const [stream] = useLive<Stream>(sess && side.shown.includes('files') ? sess.id : null, () => v3.stream(sess!.id))
   return (
     <>
-      <div className="v-col" data-testid="all-agents-view" data-detail={detail ?? undefined}>
+      <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid="all-agents-view" data-detail={detail ?? undefined} data-session={sess?.id}>
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
             <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
-            <h2 data-testid="all-agents-title" className="v-tline">
-              <span>All agents</span>
-            </h2>
-            <span className="v-hide-phone v-kind" style={{ color: 'var(--mb-subtle)', fontSize: 12 }}>
-              {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
-            </span>
+            {sess ? (
+              <span className="v-hide-phone v-kind v-allpre" data-testid="all-agents-title" style={{ flex: 'none', fontSize: 13, fontWeight: 600 }}>
+                All agents ›
+              </span>
+            ) : (
+              <h2 data-testid="all-agents-title" className="v-tline">
+                <span>All agents</span>
+              </h2>
+            )}
+            {sess ? (
+              <AgentHeadline sess={sess} />
+            ) : (
+              <span className="v-hide-phone v-kind" style={{ color: 'var(--mb-subtle)', fontSize: 12 }}>
+                {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
+              </span>
+            )}
             {isPhone && (
-              <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open)`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
+              <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open)` + (sess ? ', terminal, shell and files' : '')} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
                 Tasks <b>{openTasks.length}</b> <IconChevronRight size={12} />
               </button>
             )}
+            {sess && <AgentPaneToggles sess={sess} side={side} />}
           </div>
         </div>
+        {sess && <StaleAgentBanner session={sess} />}
+        {/* A stuck agent's banner: TaskView's, above the task (one per agent of the task). */}
         {detail ? (
           <div className="v-colsone" data-testid="agent-task-detail">
             <div className="v-colcell">
@@ -70,24 +122,22 @@ export function AllAgentsView({
                 </button>
               </>
             )}
+            <div className="v-hint" data-testid="all-agents-hint" style={{ marginTop: 4 }}>
+              Picked, its agent’s actions, terminal, shell and files are here, as on the agent’s page.
+            </div>
           </div>
         )}
       </div>
-      {isPhone && sheet && (
-        <aside className="v-side wide" data-testid="agent-side" data-sheet>
-          <div className="v-tabs2">
-            <button type="button" className="v-sheetx" data-testid="agent-sheet-close" aria-label="Back to All agents" title="Back" onClick={() => goBack({ tab: 'inbox' })}>
-              <IconBack size={18} />
-            </button>
-            <button type="button" className="on" data-testid="pane-tasks">
-              Tasks
-            </button>
-          </div>
-          <div style={{ padding: '0 16px 16px', overflow: 'auto' }}>
-            <AgentTaskList tasks={tasks} sessionId={ids} owner={owner} selected={detail} onSelect={(k) => navigate({ view: 'alltasks', k: k === detail ? null : k, m: null, tab: 'inbox' }, { push: true })} />
-          </div>
-        </aside>
-      )}
+      <AgentSidePanes
+        sess={sess}
+        side={side}
+        sheet={sheet}
+        closeLabel="Back to All agents"
+        closeTitle="Back"
+        threadId={stream?.stream_thread_id}
+        draftKey={detail ? 'v3:task:' + detail : ''}
+        tasksList={<AgentTaskList tasks={tasks} sessionId={ids} owner={owner} selected={detail} onSelect={(k) => (side.only('tasks'), navigate({ view: 'alltasks', k: k === detail ? null : k, m: null, tab: 'inbox' }, { push: true }))} />}
+      />
     </>
   )
 }

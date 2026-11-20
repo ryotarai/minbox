@@ -6,14 +6,10 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Attachment } from '../api'
 import { useApp } from '../lib/app'
-import { agentKindLabel } from '../lib/agents'
-import { IconAgentKind, IconBack, IconChevronRight, IconFiles, IconShell } from '../components/icons'
-import { TerminalPane } from '../components/TerminalPane'
-import { ShellPane } from '../components/ShellPane'
-import { FilesPane } from '../components/FilesPane'
+import { IconChevronRight } from '../components/icons'
 import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Message } from './data'
 import { SidebarButton } from './AgentNav'
-import { BackButton, MessageView, agentHint, answersNearQuestions, msgTask, useNav, useSessionsById } from './parts'
+import { BackButton, MessageView, answersNearQuestions, msgTask, useNav, useSessionsById } from './parts'
 import { Composer, type Outgoing } from './Composer'
 import { CompactRow, NewPill, markUnreadFrom, useConversationKeys, useFirstNew, useFollow, useKeepPosition } from './conversation'
 import { QuoteBubble } from './quote'
@@ -27,12 +23,11 @@ import { useHotkeys } from '../lib/hotkeys'
 import { LinearLinkButton } from '../components/LinearLink'
 import { ArtifactsGrid } from '../components/AttachmentTiles'
 import { IconFold, IconGrid, IconMore, IconUnfold } from '../components/icons'
-import { AgentActions } from './AgentActions'
-import { useContextMenu } from '../components/ContextMenu'
+import { AgentHeadline, AgentPaneToggles, AgentSidePanes } from './AgentPanes'
 import { AgentTaskList, agentTasks } from './AgentTasks'
 import { TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
-import { Resizer, type PaneKind, type SidePane } from './layout'
+import type { PaneKind, SidePane } from './layout'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -68,7 +63,7 @@ export function StreamView({
   sheet?: boolean
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
-  const { error, isPhone, sessions, toast, route, navigate, goBack } = useApp()
+  const { error, isPhone, toast, route, navigate } = useApp()
   // A task picked by its row in the Tasks pane, or opened from anywhere else (#v=agent&s=…&k=…): that
   // one task in place of the stream (on a phone too).
   const detail = route.view === 'agent' && route.k ? route.k : null
@@ -84,8 +79,6 @@ export function StreamView({
   const [foldAll, setFoldAll] = useState(false)
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
-  // Right-click on the agent's name in the header: its ⋯ menu.
-  const nameMenu = useContextMenu()
   const scroller = useRef<HTMLDivElement>(null)
   const loadingOlder = useRef(false)
   useEffect(() => {
@@ -160,8 +153,6 @@ export function StreamView({
       </div>
     )
   const openTasks = agentTasks(tasks, id).open
-  const state = sess.status === 'working' ? 'in a turn' : sess.status === 'ended' ? 'ended' : sess.status === 'starting' ? 'starting' : 'idle'
-  const hint = agentHint(sessions ?? [], sess)
   const draftKey = 'v3:agent:' + id
   const send = async (o: Outgoing) => {
     const tmp: V3Message = { id: 'tmp-' + Date.now(), thread_id: '', author: 'user', body: o.words, words: o.words, created_at: new Date().toISOString(), read_at: null, claimed_at: null, delivered_at: null, session_id: id, tasks: [], open: 0, pending: true }
@@ -218,9 +209,6 @@ export function StreamView({
   let day = ''
   let seg = ''
   let run = '' // the task of the run of messages so far: a badge repeating it is dimmed
-  const on = (p: PaneKind) => side.shown.includes(p)
-  // Phone: one pane at a time, full screen (the sheet's tab): 'tasks' when none.
-  const pane = (side.shown[0] ?? 'tasks') as SidePane
   return (
     <>
       <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid="stream-view" data-session={id} data-detail={detail ?? undefined}>
@@ -228,60 +216,13 @@ export function StreamView({
           <div className="v-r1">
             <SidebarButton />
             <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
-            <span className={'v-dot ' + (sess.status === 'working' ? 'd-work v-live' : sess.status === 'ended' ? 'd-done' : 'd-idle')} data-testid="agent-state" data-state={state} title={state} aria-label={state} role="img" />
-            <h2 data-testid="agent-name" className="v-tline" title={sess.title || undefined} {...nameMenu.props}>
-              <span>{sess.name}</span>
-              {hint && <small className="v-hint">· {hint}</small>}
-            </h2>
-            <span className="v-hide-phone v-kind" style={{ color: 'var(--mb-subtle)', fontSize: 12 }} title={[agentKindLabel(sess.agent), sess.host_name].filter(Boolean).join(' · ')}>
-              {agentKindLabel(sess.agent)}
-              {sess.host_name ? ' · ' + sess.host_name : ''}
-            </span>
-            <AgentActions session={sess} ctx={nameMenu} />
+            <AgentHeadline sess={sess} />
             {isPhone && (
               <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open), terminal, shell and files`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
                 Tasks <b>{openTasks.length}</b> <IconChevronRight size={12} />
               </button>
             )}
-            <button
-              type="button"
-              className={'v-btn' + (on('terminal') ? ' pri' : '')}
-              data-testid="terminal-toggle"
-              data-agent={sess.agent || 'claude'}
-              aria-pressed={on('terminal')}
-              aria-label={`${on('terminal') ? 'Hide' : 'Show'} ${agentKindLabel(sess.agent)} terminal`}
-              title={`${on('terminal') ? 'Hide' : 'Show'} the ${agentKindLabel(sess.agent)} terminal (${shortcutLabel('terminal')})`}
-              style={{ display: 'inline-flex', alignItems: 'center' }}
-              onClick={() => side.toggle('terminal')}
-            >
-              <IconAgentKind kind={sess.agent} size={14} />
-            </button>
-            {sess.kind !== 'shell' && sess.status !== 'ended' && (
-              <button
-                type="button"
-                className={'v-btn' + (on('shell') ? ' pri' : '')}
-                data-testid="shell-toggle"
-                aria-pressed={on('shell')}
-                aria-label={on('shell') ? 'Hide shell' : 'Open shell'}
-                title={on('shell') ? `Hide the shell (${shortcutLabel('shell')})` : `Open shell: a shell in this agent's folder (${shortcutLabel('shell')})`}
-                style={{ display: 'inline-flex', alignItems: 'center' }}
-                onClick={() => side.toggle('shell')}
-              >
-                <IconShell size={14} />
-              </button>
-            )}
-            <button
-              type="button"
-              className={'v-btn v-hide-phone' + (on('files') ? ' pri' : '')}
-              data-testid="files-toggle"
-              aria-pressed={on('files')}
-              aria-label={on('files') ? 'Hide files' : 'Show files'}
-              title={on('files') ? `Hide the files (${shortcutLabel('files')})` : `Files: the agent's folder as a tree (${shortcutLabel('files')})`}
-              style={{ display: 'inline-flex', alignItems: 'center' }}
-              onClick={() => side.toggle('files')}
-            >
-              <IconFiles size={14} />
-            </button>
+            <AgentPaneToggles sess={sess} side={side} />
           </div>
         </div>
         <StaleAgentBanner session={sess} />
@@ -420,57 +361,16 @@ export function StreamView({
         </>
         )}
       </div>
-      {isPhone && (pane !== 'tasks' || sheet) && (
-        <aside className="v-side wide" data-testid="agent-side" data-sheet={sheet || undefined}>
-          <div className="v-tabs2">
-            {sheet && (
-              <button type="button" className="v-sheetx" data-testid="agent-sheet-close" aria-label={`Back to ${sess.name}`} title="Back to the stream" onClick={() => (side.only('tasks'), goBack({ tab: 'inbox' }))}>
-                <IconBack size={18} />
-              </button>
-            )}
-            {(['tasks', 'terminal', 'shell', 'files'] as const).map((p) => (
-              <button type="button" key={p} className={pane === p ? 'on' : ''} data-testid={'pane-' + p} onClick={() => (side.only(p), p === 'tasks' && !sheet ? navigate({ tab: 'tasks' }, { push: true }) : undefined)} disabled={p === 'shell' && sess.kind === 'shell'}>
-                {p === 'tasks' ? 'Tasks' : p === 'terminal' ? 'Terminal' : p === 'shell' ? 'Shell' : 'Files'}
-              </button>
-            ))}
-          </div>
-          {pane === 'tasks' && sheet && (
-            <div style={{ padding: '0 16px 16px', overflow: 'auto' }}>
-              <AgentTaskList tasks={tasks} sessionId={id} selected={detail} onSelect={(k) => (side.only('tasks'), navigate({ k, m: null, tab: 'inbox' }, { push: true }))} />
-            </div>
-          )}
-          {pane === 'terminal' && (
-            <div style={{ flex: 1, minHeight: 420 }}>
-              <TerminalPane session={sess} onClose={() => side.only('tasks')} />
-            </div>
-          )}
-          {pane === 'shell' && (
-            <div style={{ flex: 1, minHeight: 420 }}>
-              <ShellPane session={sess} onClose={() => side.only('tasks')} />
-            </div>
-          )}
-          {pane === 'files' && s && (
-            <div style={{ flex: 1, minHeight: 420, overflow: 'hidden' }}>
-              <FilesPane session={sess} threadId={s.stream_thread_id} draftKey={draftKey} onClose={() => side.only('tasks')} />
-            </div>
-          )}
-        </aside>
-      )}
-      {/* Desktop and tablet: each pane on its own, after the stream (terminal | shell | files), with its
-          edge on the stream's side and its own × in its header. */}
-      {!isPhone &&
-        side.shown.map((p) => (
-          <Fragment key={p}>
-            <Resizer testid={'side-resizer-' + p} className="v-rz-side" measure={() => document.querySelector<HTMLElement>(`[data-side-pane="${p}"]`)?.offsetWidth ?? 300} onDrag={side.drag(p)} />
-            <aside className="v-side wide v-agside" data-testid={'side-' + p} data-side-pane={p} style={{ width: side.widths[p] }}>
-              <div style={{ flex: 1, minHeight: 0, overflow: p === 'files' ? 'hidden' : undefined }}>
-                {p === 'terminal' && <TerminalPane session={sess} onClose={() => side.close('terminal')} />}
-                {p === 'shell' && <ShellPane session={sess} onClose={() => side.close('shell')} />}
-                {p === 'files' && s && <FilesPane session={sess} threadId={s.stream_thread_id} draftKey={draftKey} onClose={() => side.close('files')} />}
-              </div>
-            </aside>
-          </Fragment>
-        ))}
+      <AgentSidePanes
+        sess={sess}
+        side={side}
+        sheet={sheet}
+        closeLabel={`Back to ${sess.name}`}
+        closeTitle="Back to the stream"
+        threadId={s?.stream_thread_id}
+        draftKey={draftKey}
+        tasksList={<AgentTaskList tasks={tasks} sessionId={id} selected={detail} onSelect={(k) => (side.only('tasks'), navigate({ k, m: null, tab: 'inbox' }, { push: true }))} />}
+      />
     </>
   )
 }

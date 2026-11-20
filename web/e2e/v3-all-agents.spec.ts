@@ -62,11 +62,13 @@ test('All agents: the agent page’s panes; every agent’s tasks in the Tasks p
   const vb = (await view.boundingBox())!
   expect(pb.x + pb.width).toBeLessThanOrEqual(vb.x + 2)
   // Nothing picked: "Select a task", and no message box (there is no one agent to write to).
-  await expect(view.getByTestId('all-agents-empty')).toHaveText('Select a task')
+  await expect(view.getByTestId('all-agents-empty')).toContainText('Select a task')
   await expect(page.getByTestId('composer')).toHaveCount(0)
   await expect(page.getByTestId('task-composer')).toHaveCount(0)
-  // No agent-only controls in the header.
+  // No agent-only controls in the header (no task: no agent they would act on), a hint instead.
   await expect(view.getByTestId('terminal-toggle')).toHaveCount(0)
+  await expect(view.getByTestId('agent-actions')).toHaveCount(0)
+  await expect(view.getByTestId('all-agents-hint')).toContainText('terminal')
 
   const list = pane.getByTestId('agent-tasks')
   const rowOf = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]`)
@@ -195,4 +197,140 @@ test('All agents on a phone: the agent page’s pattern (Tasks N › sheet); a t
   await page.getByTestId('agent-sheet-close').click()
   await expect(page).toHaveURL(/#v=alltasks$/)
   await expect(view.getByTestId('all-agents-empty')).toBeVisible()
+})
+
+test('All agents: a task picked gives its agent’s header and panes (T, ⇧F, Ctrl+`), staying in All agents; another agent’s task rebinds them', async ({ page, minbox }) => {
+  const { a, b, apiOpen, webOpen } = await setup(minbox)
+  await page.setViewportSize({ width: 1900, height: 1000 })
+  await page.goto(minbox.url + '/#v=alltasks')
+  const view = page.locator('.v-main').getByTestId('all-agents-view')
+  const rowOf = (id: string) => page.getByTestId('tasks-pane').locator(`[data-testid="agent-task"][data-task="${id}"]`)
+  await expect(view.getByTestId('all-agents-empty')).toBeVisible()
+  // T with no task: nothing to open.
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
+  await page.keyboard.press('t')
+  await expect(page.getByTestId('side-terminal')).toHaveCount(0)
+
+  await rowOf(webOpen.id).click()
+  await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${webOpen.id}$`))
+  // The header of the task's agent, as on its page.
+  await expect(view).toHaveAttribute('data-session', b.id)
+  await expect(view.getByTestId('agent-name')).toContainText(b.name)
+  await expect(view.getByTestId('agent-state')).toBeVisible()
+  await expect(view.getByTestId('agent-actions').getByTestId('agent-menu')).toBeVisible()
+  await expect(view.getByTestId('terminal-toggle')).toBeVisible()
+  await expect(view.getByTestId('shell-toggle')).toBeVisible()
+  await expect(view.getByTestId('files-toggle')).toBeVisible()
+  await expect(view.getByTestId('all-agents-title')).toContainText('All agents')
+  // Its ⋯ menu is the agent's.
+  await view.getByTestId('agent-menu').click()
+  await expect(page.getByTestId('agent-info')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('agent-info')).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${webOpen.id}$`))
+
+  // T: that agent's terminal beside the task, still in All agents.
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
+  await page.keyboard.press('t')
+  const term = page.getByTestId('side-terminal')
+  await expect(term).toBeVisible()
+  await expect(term).toHaveAttribute('data-session', b.id)
+  await expect(term.getByTestId('terminal-session-name')).toHaveText(b.name)
+  await expect(view.getByTestId('terminal-toggle')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'alltasks')
+  await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${webOpen.id}$`))
+  // Every agent's tasks still beside it.
+  await expect(page.getByTestId('tasks-pane').getByTestId('agent-tasks')).toBeVisible()
+  await expect(rowOf(apiOpen.id)).toBeVisible()
+  await expect(view.getByTestId('task-title')).toHaveText('Restyle the login page')
+  // ⇧F: its files.
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
+  await page.keyboard.press('Shift+F')
+  const files = page.getByTestId('side-files')
+  await expect(files).toBeVisible()
+  await expect(files.getByTestId('files-pane')).toHaveAttribute('data-session-id', b.id)
+  await shot(page, 'all-agents-terminal')
+  if (process.env.ALL_AGENTS_SHOTS) {
+    // Dark from the start (the terminal takes its colors when it opens); the panes stay open across the reload.
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await page.reload()
+    await expect(term.getByTestId('terminal-session-name')).toHaveText(b.name)
+    await expect(files.getByTestId('files-pane')).toBeVisible()
+    await page.waitForTimeout(500)
+    await shot(page, 'all-agents-terminal-dark')
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.reload()
+    await expect(term).toBeVisible()
+  }
+
+  // Another agent's task (the Tasks pane, folded to its strip for the panes, unfolds over the task):
+  // the header and the panes are that agent's now.
+  await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'false')
+  await page.getByTestId('tasks-pane-toggle').click()
+  await rowOf(apiOpen.id).click()
+  await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${apiOpen.id}$`))
+  await expect(view).toHaveAttribute('data-session', a.id)
+  await expect(view.getByTestId('agent-name')).toContainText(a.name)
+  await expect(term).toHaveAttribute('data-session', a.id)
+  await expect(term.getByTestId('terminal-session-name')).toHaveText(a.name)
+  await expect(files.getByTestId('files-pane')).toHaveAttribute('data-session-id', a.id)
+  // Ctrl+`: its shell.
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
+  await page.keyboard.press('Control+`')
+  await expect(page.getByTestId('side-shell')).toHaveAttribute('data-session', a.id)
+  await page.keyboard.press('Control+`')
+  await expect(page.getByTestId('side-shell')).toHaveCount(0)
+  // T again hides the terminal; ⇧F the files.
+  await page.keyboard.press('t')
+  await expect(term).toHaveCount(0)
+  await page.keyboard.press('Shift+F')
+  await expect(files).toHaveCount(0)
+
+  // The task again (none picked): the agent's controls go, the panes with them.
+  await page.keyboard.press('t')
+  await expect(term).toBeVisible()
+  await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
+  await rowOf(apiOpen.id).click()
+  await expect(page).toHaveURL(/#v=alltasks$/)
+  await expect(view.getByTestId('terminal-toggle')).toHaveCount(0)
+  await expect(term).toHaveCount(0)
+  await expect(view.getByTestId('all-agents-title')).toHaveText('All agents')
+})
+
+test('All agents on a phone with a task picked: the agent’s header and its sheet’s Terminal tab', async ({ page, minbox }) => {
+  const { b, webOpen } = await setup(minbox)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(minbox.url + `/#v=alltasks&k=${webOpen.id}`)
+  const view = page.getByTestId('all-agents-view')
+  await expect(view.getByTestId('agent-name')).toContainText(b.name)
+  await expect(view.getByTestId('terminal-toggle')).toBeVisible()
+  await expect(view.getByTestId('agent-menu')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await shot(page, 'all-agents-phone-agent')
+  await view.getByTestId('terminal-toggle').click()
+  const side = page.getByTestId('agent-side')
+  await expect(side).toHaveAttribute('data-session', b.id)
+  await expect(side.getByTestId('terminal-session-name')).toHaveText(b.name)
+  await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${webOpen.id}`))
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await shot(page, 'all-agents-phone-terminal')
+  // The sheet: Tasks first, then the agent's Terminal, Shell and Files tabs.
+  await side.getByTestId('pane-tasks').click()
+  await expect(page).toHaveURL(/tab=tasks/)
+  const sheet = page.getByTestId('agent-side')
+  await expect(sheet.getByTestId('pane-terminal')).toBeVisible()
+  await expect(sheet.getByTestId('pane-files')).toBeVisible()
+})
+
+test('All agents on a tablet with a task picked: the agent’s terminal beside the task', async ({ page, minbox }) => {
+  const { b, webOpen } = await setup(minbox)
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await page.goto(minbox.url + `/#v=alltasks&k=${webOpen.id}`)
+  const view = page.getByTestId('all-agents-view')
+  await expect(view.getByTestId('agent-name')).toContainText(b.name)
+  await view.getByTestId('terminal-toggle').click()
+  await expect(page.getByTestId('side-terminal')).toHaveAttribute('data-session', b.id)
+  await expect(view.getByTestId('task-title')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024)
+  await shot(page, 'all-agents-tablet-terminal')
 })

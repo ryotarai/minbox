@@ -21,7 +21,7 @@ import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView } from './StreamView'
 import { AllTasksPane, TasksPane } from './AgentTasks'
 import { AgentsList, SidebarNav, setSidebarOpener, useAgentLists } from './AgentNav'
-import { AllAgentsView } from './AllAgents'
+import { AllAgentsView, useAllAgentsOwner } from './AllAgents'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { Switcher } from './Switcher'
@@ -73,7 +73,11 @@ export function V3App() {
   // #v=task&k=… (the task page is gone: old links, bookmarks, notifications) is on its way to the task's
   // agent (see the redirect below).
   const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' && isPhone ? 'agents' : route.view === 'alltasks' ? 'alltasks' : route.view === 'search' ? 'search' : 'board'
-  const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : undefined
+  // All agents with a task picked: that task's agent (see useAllAgentsOwner), its header's and panes'.
+  const allOwner = useAllAgentsOwner(board?.tasks ?? [])
+  const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : view === 'alltasks' && allOwner ? sessions?.find((s) => s.id === allOwner) : undefined
+  // The view has an agent's panes (terminal | shell | files): an agent's page, or All agents on a task.
+  const agentPanes = view === 'agent' || (view === 'alltasks' && !!current)
   const side = useSidePanes(current)
   useEffect(() => setSbOpen(false), [view, route.s, route.k])
   useEffect(() => setTasksOver(false), [view, route.s])
@@ -103,13 +107,13 @@ export function V3App() {
   // would get narrower than MIN_STREAM beside them, the Tasks pane folds to its strip first; still too
   // narrow, the panes squeeze toward MIN_PANE and the ones opened longest ago stop showing (fitPanes).
   const wantW = (p: PaneKind) => clamp(layout.v3PaneW?.[p] ?? (p === 'files' ? 400 : layout.v3WideW ?? Math.min(winW * 0.46, 760)), MIN_PANE, 4000)
-  const openW = view === 'agent' ? side.open.reduce((n, p) => n + wantW(p), 0) : 0
+  const openW = agentPanes ? side.open.reduce((n, p) => n + wantW(p), 0) : 0
   const tasksCompact = winW - sbShownW - tasksW - openW < MIN_STREAM
   const tasksShown = tasksCompact ? tasksOver : !layout.v3TasksHidden
   const showTasks = useCallback((show: boolean) => (tasksCompact ? setTasksOver(show) : setLayout({ v3TasksHidden: !show })), [tasksCompact, setLayout])
   const tasksSpace = !hasTasks ? 0 : tasksShown && !tasksCompact ? tasksW : 34
   const fitted = isPhone ? { shown: side.open, widths: {} } : fitPanes(side.open, wantW, winW - sbShownW - tasksSpace - MIN_STREAM - 2 * side.open.length)
-  const shownPanes = view === 'agent' ? fitted.shown : []
+  const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
   const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
   const { show: showPane, close: closePane } = side
@@ -224,7 +228,7 @@ export function V3App() {
     }
     if (hit('new-message')) {
       e.preventDefault()
-      return openNew(view === 'agent' ? route.s ?? undefined : undefined)
+      return openNew(view === 'agent' ? route.s ?? undefined : current?.id)
     }
     if (hit('search')) {
       e.preventDefault()
@@ -244,7 +248,7 @@ export function V3App() {
       }
       return
     }
-    if (view === 'agent' && hit('files')) {
+    if (agentPanes && hit('files')) {
       e.preventDefault()
       return togglePane('files')
     }
@@ -254,7 +258,7 @@ export function V3App() {
       if (hasTasks) showTasks(!tasksShown)
       return
     }
-    if (view === 'agent' && hit('terminal')) return togglePane('terminal')
+    if (agentPanes && hit('terminal')) return togglePane('terminal')
     if (hit('next-unread')) {
       // N: the first agent with unread messages (most recently active first).
       const counts = board?.agents ?? {}
@@ -303,7 +307,7 @@ export function V3App() {
   // Ctrl+` (Settings › Keyboard) shows and hides the agent's shell, also from inside a terminal (caught before it sees the key).
   const shellRef = useRef(() => {})
   shellRef.current = () => {
-    if (view === 'agent') togglePane('shell')
+    if (agentPanes) togglePane('shell')
   }
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -326,11 +330,12 @@ export function V3App() {
   }
   const byId = useSessionsById()
   let main: React.ReactNode
+  const sideCtl = { shown: shownPanes, widths: fitted.widths, toggle: togglePane, show: showPane, close: closePane, only: side.only, drag: dragPane }
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
-  else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={{ shown: shownPanes, widths: fitted.widths, toggle: togglePane, show: showPane, close: closePane, only: side.only, drag: dragPane }} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
+  else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
   else if (view === 'search') main = <SearchView />
   else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} tasks={tasks} onNewAgent={newAgentIn} onRename={setRenaming} />
-  else if (view === 'alltasks') main = <AllAgentsView agents={agents} tasks={tasks} highlight={route.m} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
+  else if (view === 'alltasks') main = <AllAgentsView agents={agents} tasks={tasks} highlight={route.m} agent={current} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
   else
     main = (
       <BoardView
@@ -393,7 +398,7 @@ export function V3App() {
   const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - 360)))) })
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
   return (
-    <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={view === 'agent' ? shownPanes.join(' ') : undefined} style={style}>
+    <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={agentPanes ? shownPanes.join(' ') : undefined} style={style}>
       {showSidebar && (
         <nav className="v-sidebar" data-testid="sidebar">
           <ConnectionBanner />
