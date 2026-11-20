@@ -473,6 +473,8 @@ type eventReq struct {
 	Origin string `json:"origin"`
 	// turn.error (Claude Code's StopFailure): the API error's class (model_not_found, rate_limit, ...).
 	Error string `json:"error"`
+	// usage (Claude Code's session.measure): the subscription's rate-limit windows.
+	RateLimits []usageEventWindow `json:"rate_limits"`
 }
 
 // POST /api/agent/event {type, ...}: what happened in the agent, forwarded by a protocol-1
@@ -486,6 +488,8 @@ type eventReq struct {
 //	session.end                        the conversation ended (/clear, resume): its state starts over
 //	session.compact                    the conversation was compacted
 //	prompt {origin}                    a prompt is being submitted
+//	usage {rate_limits: [{kind, used_percent, resets_at}]}  the usage-limit windows Claude Code
+//	                                   measured (five_hour, seven_day); the latest is shown (usage.go)
 //	bash                               ignored (older integrations report shell call outcomes)
 func (s *Server) agentEvent(w http.ResponseWriter, r *http.Request, sess *store.Session) {
 	var req eventReq
@@ -549,6 +553,8 @@ func (s *Server) agentEvent(w http.ResponseWriter, r *http.Request, sess *store.
 			s.idleProgress(sess.ID) // the person typed in its terminal: the nudges start over
 		}
 		out["context"] = s.promptContext(ctx, sess, names, req.Origin == "composer")
+	case "usage":
+		s.recordUsage(sess, cleanUsageWindows(req.RateLimits))
 	case "bash":
 		// Shell call outcomes: integrations of before the "Run yourself" offer was retired still send
 		// them. Nothing is done with them any more (send_message `commands` replaced the offer).

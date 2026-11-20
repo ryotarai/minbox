@@ -13,6 +13,7 @@ import { shortcutLabel } from '../lib/shortcuts'
 import { useContextMenu } from '../components/ContextMenu'
 import { AgentActions } from './AgentActions'
 import { agentHint } from './parts'
+import { UsageLimits } from './UsageLimits'
 import { Resizer, type PaneKind, type SidePane } from './layout'
 import type { SideCtl } from './StreamView'
 
@@ -34,6 +35,7 @@ export function AgentHeadline({ sess }: { sess: Session }) {
         {agentKindLabel(sess.agent)}
         {sess.host_name ? ' · ' + sess.host_name : ''}
       </span>
+      {(sess.agent || 'claude') === 'claude' && sess.kind !== 'shell' && <UsageLimits className="v-hide-phone" />}
       <AgentActions session={sess} ctx={nameMenu} />
     </>
   )

@@ -400,6 +400,48 @@ test('compaction and session.end are forwarded', async ($, on) => {
   expect(types).toContain('session.end')
 })
 
+test("the subscription's usage windows go to the server when they move, and again after a while", async ($, on) => {
+  const clock = mock.clock(on)
+  mock.env(on, { MINBOX_TOKEN: 'tok', MINBOX_SERVER_FILE: SERVER_FILE })
+  const server = fakeServer(on, [])
+  on('session.measure', (_: any, e: any) => ({ changed: e.changed }))
+  await start($)
+  const measure = (five: number, changed = ['rateLimits']) =>
+    ($ as any).session.measure({
+      context: { window: 200000 },
+      rateLimits: [
+        { kind: 'five_hour', percentUsed: five, resetsAt: '2026-11-20T15:00:00.000Z' },
+        { kind: 'seven_day', percentUsed: 18 },
+      ],
+      changed,
+    })
+  const usage = () => server.events().filter((e) => e.type === 'usage')
+  await measure(62)
+  expect(usage()).toEqual([
+    {
+      type: 'usage',
+      rate_limits: [
+        { kind: 'five_hour', used_percent: 62, resets_at: '2026-11-20T15:00:00.000Z' },
+        { kind: 'seven_day', used_percent: 18, resets_at: '' },
+      ],
+    },
+  ])
+  // The same figures again (another turn's measurement): not sent, until a while has passed.
+  await measure(62, ['context'])
+  expect(usage().length).toBe(1)
+  await measure(63)
+  expect(usage().length).toBe(2)
+  expect(usage()[1].rate_limits[0].used_percent).toBe(63)
+  await clock.advance(5 * 60_000)
+  await measure(63, ['context'])
+  expect(usage().length).toBe(3)
+  // No reading (off a subscription): nothing is sent.
+  await ($ as any).session.measure({ context: { window: 200000 }, rateLimits: [], changed: ['context'] })
+  await clock.advance(5 * 60_000)
+  await ($ as any).session.measure({ context: { window: 200000 }, rateLimits: [], changed: ['context'] })
+  expect(usage().length).toBe(3)
+})
+
 test('a turn that died on an API error forwards its class (StopFailure) as turn.error', async ($, on) => {
   mock.clock(on)
   mock.env(on, { MINBOX_TOKEN: 'tok', MINBOX_SERVER_FILE: SERVER_FILE })

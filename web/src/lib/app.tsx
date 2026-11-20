@@ -437,6 +437,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (ev.type === 'settings') loadSettings()
         if (ev.type === 'hosts') reloadHosts()
         if (ev.type === 'notifications') window.dispatchEvent(new Event('minbox:notifications'))
+        if (ev.type === 'usage') window.dispatchEvent(new Event('minbox:usage'))
         if (ev.type === 'custom_agents') window.dispatchEvent(new Event('minbox:custom-agents'))
         if (ev.type === 'linear') window.dispatchEvent(new Event('minbox:linear'))
         if (ev.type === 'slack') window.dispatchEvent(new Event('minbox:slack'))
@@ -452,6 +453,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setThreadVersion((m) => ({ ...m, [ALL_THREADS]: (m[ALL_THREADS] ?? 0) + 1 })) // events were missed: the open thread too
         setTopicsVersion((v) => v + 1)
         window.dispatchEvent(new Event('minbox:v3'))
+        window.dispatchEvent(new Event('minbox:usage'))
       },
       setConn,
     )

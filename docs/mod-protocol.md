@@ -130,6 +130,7 @@ What happened in the agent; the answer says what to do.
 | `session.end` | | the conversation's state starts over (`/clear`, resume); status idle |
 | `session.compact` | | the next prompt carries the open threads |
 | `prompt` | `origin` (`composer`: the person typed) | `context: [text]`: the standing instructions on the first prompt of a conversation, after a hello, after a compaction (with the open threads) and every 20th prompt (`MINBOX_ORCHESTRATOR_EVERY` on the server overrides); else `[]` |
+| `usage` | `rate_limits: [{kind, used_percent, resets_at}]`: the Claude subscription's usage windows (`five_hour`, `seven_day`, or a gateway's `spend_limit`) as Claude Code measured them (the mod's `session.measure` hook; the status line's `rate_limits`). The Claude Code mod sends it when a window moved and at most every 5 minutes otherwise; no credential is involved | `ok`; the latest report from any agent is kept (`<data dir>/usage.json`), served at `GET /api/v3/usage` and announced as the SSE event `usage`. An empty list changes nothing. minbox cannot tell accounts apart: agents signed in to different accounts overwrite each other's figures |
 | `bash` | (anything) | accepted and ignored: integrations of before the "Run yourself" offer was retired report shell call outcomes; current ones send none (agents ask the person to run commands with `send_message` `commands`, docs/agent-commands.md) |
 
 

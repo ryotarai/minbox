@@ -101,6 +101,8 @@ type Server struct {
 	modStaleAfter       time.Duration
 	modUndeliveredAfter time.Duration
 	clock               func() time.Time // nil: time.Now (tests inject one)
+	// The latest Claude usage-limit report (usage.go).
+	usage usageState
 	// Stuck agents (stuck.go): per-agent state, thresholds, the watch's wake-up, the terminal reader.
 	stuckMu           sync.Mutex
 	stuck             map[string]*stuckState
@@ -397,6 +399,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v3/read", s.v3Read)
 	mux.HandleFunc("POST /api/v3/unread", s.v3Unread)
 	mux.HandleFunc("GET /api/v3/search", s.v3Search)
+	mux.HandleFunc("GET /api/v3/usage", s.v3Usage)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("GET /api/notifications", s.listNotifications)

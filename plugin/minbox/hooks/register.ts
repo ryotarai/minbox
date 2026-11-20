@@ -25,6 +25,10 @@
  *   session.end, session.compact and each prompt go
  *   to POST /api/agent/event. The answer says what to add to the prompt (context) and what to submit once
  *   idle (a reminder), which the person typing first cancels.
+ * - Usage: the subscription's rate-limit windows Claude Code measures (session.measure: five_hour,
+ *   seven_day; what its status line shows as rate_limits) go to the server as a `usage` event when
+ *   a window moved, and at most every USAGE_REFRESH_MS otherwise, so the person sees them in minbox.
+ *   No credential is read: the figures are the engine's own.
  * - Heartbeat every HEARTBEAT_MS (its state, last poll / delivery, protocol, and a tail of its own
  *   event log) so the server can tell a live mod from a silent one; see docs/mod-connection.md.
  *
@@ -62,6 +66,8 @@ const POLL_STUCK_TICKS = 60
 const BUSY_STALE_TICKS = 120
 /** The keys Claude Code adds to a tool call's input. */
 const HOST_KEYS = ['tool', 'tool_use_id', 'consent', 'agentId', 'requestMeta']
+/** Unchanged usage figures are reported again this often at most (so the server knows they are fresh). */
+const USAGE_REFRESH_MS = 5 * 60_000
 
 type Conn = { token: string; serverFile: string; owner: string }
 
@@ -130,6 +136,9 @@ let busy = false
 let idleTicks = 0
 /** The server's reminder to submit once Claude is idle (null: none). */
 let held: string | null = null
+/** The usage figures last reported (their JSON) and when (clock ms). */
+let usageSent = ''
+let usageSentAt = 0
 
 /** Records an event in the mod's ring buffer. Identical consecutive events are folded into a count. */
 function note($: any, kind: string, msg: string): void {
@@ -565,6 +574,25 @@ export const register: Register = (on) => {
   on('classic.StopFailure', async ($, e: any, next) => {
     if (conn && !e.agent_id) void event($, { type: 'turn.error', error: String(e.error ?? '') })
     return next(e)
+  })
+
+  // The engine's measurement (after each main-thread turn, and when a rate-limit window moves a
+  // point): the subscription's usage windows go to the server, which shows the latest to the person.
+  on('session.measure', async ($, e, next) => {
+    const res = await next(e)
+    if (conn) {
+      const windows = (e.rateLimits ?? []).map((w) => ({ kind: w.kind, used_percent: w.percentUsed, resets_at: w.resetsAt ?? '' }))
+      const json = JSON.stringify(windows)
+      const now = await $.clock.now()
+      if (windows.length > 0 && (json !== usageSent || now - usageSentAt >= USAGE_REFRESH_MS)) {
+        usageSent = json
+        usageSentAt = now
+        void event($, { type: 'usage', rate_limits: windows }).then((r) => {
+          if (!r.ok) usageSent = '' // sent again next time
+        })
+      }
+    }
+    return res
   })
 
   on('session.compact', async ($, e, next) => {

@@ -406,6 +406,15 @@ for raw in sys.stdin:  # the PTY is in cooked mode: it echoes and gives lines
         sys.stdout.write("\x1b[2J\x1b[H")
         out(text)
         continue
+    elif line.startswith("usage "):
+        # usage <5h %> <7d %>: report the subscription's usage windows as the mod does (session.measure)
+        five, week = (float(x) for x in line.split()[1:3])
+        iso = lambda s: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() + s))
+        api("POST", "/api/agent/event", {"type": "usage", "rate_limits": [
+            {"kind": "five_hour", "used_percent": five, "resets_at": iso(2 * 3600 + 900)},
+            {"kind": "seven_day", "used_percent": week, "resets_at": iso(4 * 86400)},
+        ]})
+        out(f"usage reported {five} {week}")
     elif line.startswith("title "):
         r = api("POST", "/api/agent/title", {"title": line[len("title "):]})
         out(f"titled {r['title']}")
