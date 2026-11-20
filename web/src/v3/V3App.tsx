@@ -1,6 +1,6 @@
 // minbox v3's screens (docs/v3/usecases.md): the project rail, the sidebar (Board, Search, Agents),
 // and the Board / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
-// Board · Agents · Search. Keys: ⌘K J/K Enter X N Z R ⇧N ⇧F / ? g b g a T Ctrl+` Esc.
+// Board · Agents · Search. Keys: ⌘K J/K Enter X N Z R ⇧N ⇧F / ? g b g a T Ctrl+` ⌥Tab ⌥Q Esc.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
@@ -30,6 +30,7 @@ import { AllTasksPane, TasksPane, agentTasks } from './AgentTasks'
 import { AllAgentsView } from './AllAgents'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
+import { Switcher, switcherKeys } from './Switcher'
 import { AgentOptions, NewGoalDialog, NewModeToggle, type NewMode } from './NewGoal'
 import { v3, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
@@ -486,6 +487,7 @@ export function V3App() {
           ))}
         </div>
       )}
+      <Switcher view={view} projectId={projectId} tasks={board?.tasks ?? []} unread={board?.agents ?? {}} />
       {overlay?.kind === 'palette' && <V3Palette ctx={paletteCtx} onClose={() => setOverlay(null)} />}
       {renaming && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
       {renamingTask && (
@@ -865,6 +867,8 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', on)
   }, [onClose])
   const mod = isMac() ? '⌘' : 'Ctrl+'
+  const sw = switcherKeys()
+  const hold = isMac() ? '⌥' : 'Alt'
   const rows: [string, string][] = [
     ['?', 'This help'],
     [mod + 'K', 'Quick actions: go to a task, an agent or a project, or run an action (> actions · @ agents · # tasks · ! projects)'],
@@ -882,6 +886,8 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     ['T', 'Terminal of the agent (show / hide; it stands beside the shell and the files)'],
     ['⇧T', 'Tasks pane of the agent (show / fold); check tasks there to see them side by side'],
     ['Ctrl+`', 'Shell of the agent (show / hide)'],
+    [sw.agents, 'Recent agents: tap to flip to the previous one; hold ' + hold + ' and press again for older ones (⇧ back), release to open, Esc to stay'],
+    [sw.tasks, 'Recent tasks of every agent, the same way'],
     ['⇧F', 'Files of the agent (show / hide)'],
     ['⇧D', 'Decision mode (when on in Settings)'],
     ['Esc', 'Close / back (where you came from, else the Board)'],
