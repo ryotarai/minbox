@@ -549,19 +549,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
       prev.current.set(s.id, now)
     }
     if (grew.length > 0 && document.visibilityState !== 'visible') {
-      if (settings.notifications) {
-        if (grew.length === 1) {
-          const s = grew[0]!
-          notify(
-            `${s.name}: Claude Code ${stoppedGrew ? 'stopped on you' : 'is waiting on you'}`,
-            s.top_thread?.subject ?? `${s.open_questions} open question${s.open_questions === 1 ? '' : 's'}`,
-            () => navigate({ s: s.id, t: s.top_thread?.id ?? null }),
-          )
-        } else {
-          notify(`${waiting} waiting in ${live.filter((s) => attentionOf(s) > 0).length} agents`, grew.map((s) => s.name).join(', '))
+      // An alert that cannot be given must never break the page (this runs in a render effect).
+      try {
+        if (settings.notifications) {
+          if (grew.length === 1) {
+            const s = grew[0]!
+            const t = s.top_thread?.id ?? null
+            // The link sw.js opens on a click: where navigate({ s, t }) leads from here.
+            const h = routeHash({ ...routeRef.current, s: s.id, t, f: s.id === routeRef.current.s ? routeRef.current.f : null })
+            notify(
+              `${s.name}: Claude Code ${stoppedGrew ? 'stopped on you' : 'is waiting on you'}`,
+              s.top_thread?.subject ?? `${s.open_questions} open question${s.open_questions === 1 ? '' : 's'}`,
+              { tag: `minbox:${s.id}`, url: h.startsWith('#') ? location.pathname + h : h, onClick: () => navigate({ s: s.id, t }) },
+            )
+          } else {
+            notify(`${waiting} waiting in ${live.filter((s) => attentionOf(s) > 0).length} agents`, grew.map((s) => s.name).join(', '), {
+              url: location.pathname + location.hash,
+            })
+          }
         }
+        if (settings.sound) dingDong()
+      } catch (e) {
+        console.warn('alert:', e)
       }
-      if (settings.sound) dingDong()
     }
   }, [sessions, settings.notifications, settings.sound, navigate])
 

@@ -202,7 +202,7 @@ function General({ about }: { about: About | null }) {
               let p = perm
               if (p === 'default') p = await requestNotifications()
               setPerm(p)
-              if (p === 'granted') notify('minbox: test notification', 'This is how minbox tells you Claude Code is waiting.')
+              if (p === 'granted') notify('minbox: test notification', 'This is how minbox tells you Claude Code is waiting.', { evenWithPush: true, url: location.pathname + location.hash })
               else toast('Notifications are blocked in this browser', { error: true })
             }}
           >

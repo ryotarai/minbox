@@ -39,21 +39,11 @@ export function setFaviconCount(n: number) {
     return
   }
   const draw = () => {
-    const c = document.createElement('canvas')
-    c.width = c.height = 64
-    const g = c.getContext('2d')
-    if (!g || !baseIcon) return
-    g.drawImage(baseIcon, 0, 0, 64, 64)
-    g.fillStyle = '#e5664a'
-    g.beginPath()
-    g.arc(46, 18, 18, 0, Math.PI * 2)
-    g.fill()
-    g.fillStyle = '#fff'
-    g.font = 'bold 26px system-ui, sans-serif'
-    g.textAlign = 'center'
-    g.textBaseline = 'middle'
-    g.fillText(n > 9 ? '9+' : String(n), 46, 19)
-    link.href = c.toDataURL('image/png')
+    try {
+      drawBadge(link, n)
+    } catch {
+      /* no canvas: the favicon stays as it is */
+    }
   }
   if (baseIcon?.complete) draw()
   else {
@@ -63,21 +53,100 @@ export function setFaviconCount(n: number) {
   }
 }
 
+function drawBadge(link: HTMLLinkElement, n: number) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')
+  if (!g || !baseIcon) return
+  g.drawImage(baseIcon, 0, 0, 64, 64)
+  g.fillStyle = '#e5664a'
+  g.beginPath()
+  g.arc(46, 18, 18, 0, Math.PI * 2)
+  g.fill()
+  g.fillStyle = '#fff'
+  g.font = 'bold 26px system-ui, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(n > 9 ? '9+' : String(n), 46, 19)
+  link.href = c.toDataURL('image/png')
+}
+
 export function notificationPermission(): NotificationPermission | 'unsupported' {
-  return 'Notification' in window ? Notification.permission : 'unsupported'
+  try {
+    return 'Notification' in window ? Notification.permission : 'unsupported'
+  } catch {
+    return 'unsupported'
+  }
 }
 
 export async function requestNotifications(): Promise<NotificationPermission | 'unsupported'> {
   if (!('Notification' in window)) return 'unsupported'
-  return Notification.requestPermission()
+  try {
+    return await Notification.requestPermission()
+  } catch {
+    return 'unsupported'
+  }
 }
 
-export function notify(title: string, body: string, onClick?: () => void) {
-  if (notificationPermission() !== 'granted') return
-  const n = new Notification(title, { body, tag: 'minbox', icon: '/favicon.svg' })
-  n.onclick = () => {
-    window.focus()
-    onClick?.()
-    n.close()
+export type NotifyOptions = {
+  /** The same-origin link a click opens when the service worker shows it ("/#s=…"); sw.js reads data.url. */
+  url?: string
+  /** Notifications with the same tag replace each other. Default: "minbox". */
+  tag?: string
+  /** Run on a click when the page itself shows the notification (desktop without a service worker). */
+  onClick?: () => void
+  /**
+   * Show it even when this browser has a Web Push subscription. By default it is skipped then: the
+   * server pushes the same agent message to this browser (sw.js shows it), and two notifications
+   * for one event is noise.
+   */
+  evenWithPush?: boolean
+}
+
+/** The service worker registration once it is active; null where there is none (never hangs). */
+async function activeRegistration(): Promise<ServiceWorkerRegistration | null> {
+  if (!('serviceWorker' in navigator)) return null
+  const reg = await navigator.serviceWorker.getRegistration()
+  if (!reg) return null
+  if (reg.active) return reg
+  // Registered but still installing: wait for it a little.
+  return Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 3000))])
+}
+
+/**
+ * Shows an OS notification: through the service worker when there is one (Android Chrome has no
+ * page notifications, `new Notification` always throws "Illegal constructor" there), else the
+ * page's own Notification (desktop). Never throws: a notification that cannot be shown is dropped.
+ */
+export function notify(title: string, body: string, opts: NotifyOptions = {}): void {
+  try {
+    if (notificationPermission() !== 'granted') return
+    show(title, body, opts).catch((e: unknown) => console.warn('notification:', e))
+  } catch (e) {
+    console.warn('notification:', e)
+  }
+}
+
+async function show(title: string, body: string, opts: NotifyOptions) {
+  const tag = opts.tag ?? 'minbox'
+  const reg = await activeRegistration().catch(() => null)
+  if (reg) {
+    if (!opts.evenWithPush) {
+      const sub = await Promise.resolve(reg.pushManager?.getSubscription()).catch(() => null)
+      if (sub) return
+    }
+    await reg.showNotification(title, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png', data: { url: opts.url ?? '/' } })
+    return
+  }
+  if (typeof Notification !== 'function') return
+  try {
+    const n = new Notification(title, { body, tag, icon: '/favicon.svg' })
+    n.onclick = () => {
+      window.focus()
+      opts.onClick?.()
+      n.close()
+    }
+  } catch {
+    /* no page notifications here (Android Chrome): nothing to show */
   }
 }
