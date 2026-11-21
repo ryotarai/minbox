@@ -97,7 +97,7 @@ export function shownWindows(snap: UsageSnapshot, now: number): Shown[] {
   return out
 }
 
-/** The compact readout: "5h ▮ 62% → out ~17:40 · wk ▮ 18% → ~42% used", the tooltip says the rest. */
+/** The compact readout: "5h ▮ 62% → out 17:40 · wk ▮ 18% → 42%", the tooltip says the rest. */
 export function UsageLimits({ className }: { className?: string }) {
   const snap = useUsage()
   const now = useMinute()
@@ -112,8 +112,8 @@ export function UsageLimits({ className }: { className?: string }) {
     ...shown.map((w) => {
       const r = w.resets ? (w.reset ? `reset at ${when(w.resets, now)}; no reading since` : `resets ${when(w.resets, now)} (in ${span(w.resets.getTime() - now)})`) : ''
       const f = w.forecast
-      const pace = !f ? '' : f.runsOutAt !== null ? `; at this pace it runs out ~${when(new Date(f.runsOutAt), now)}` : `; at this pace ~${Math.round(f.usedAtReset)}% used at reset`
-      return `${w.long}: ${Math.round(w.used)}% used${r ? ` — ${r}` : ''}${pace}`
+      const pace = !f ? '' : f.runsOutAt !== null ? `; at this pace it runs out ${when(new Date(f.runsOutAt), now)}` : `; at this pace ${Math.round(f.usedAtReset)}% at reset`
+      return `${w.long}: ${Math.round(w.used)}%${r ? ` — ${r}` : ''}${pace}`
     }),
     'The latest figures any Claude agent here reported; agents signed in to other accounts overwrite them.',
   ].join('\n')
@@ -133,12 +133,11 @@ export function UsageLimits({ className }: { className?: string }) {
               data-testid={`usage-forecast-${w.kind}`}
               data-used-at-reset={Math.round(w.forecast.usedAtReset)}
             >
-              → {w.forecast.runsOutAt !== null ? `out ~${short(new Date(w.forecast.runsOutAt), now)}` : `~${Math.round(w.forecast.usedAtReset)}%`}
+              → {w.forecast.runsOutAt !== null ? `out ${short(new Date(w.forecast.runsOutAt), now)}` : `${Math.round(w.forecast.usedAtReset)}%`}
             </span>
           )}
         </span>
       ))}
-      <span className="v-usage-k">used</span>
       {stale && <span className="v-usage-age">· {ago(age)}</span>}
     </span>
   )
