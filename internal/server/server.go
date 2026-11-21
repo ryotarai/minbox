@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -155,6 +156,8 @@ type Server struct {
 	// runCmdTimeout overrides their 10 min limit (tests).
 	runCmds       runCmdState
 	runCmdTimeout time.Duration
+	// clientErrs rate-limits the browser's error reports (clienterrors.go).
+	clientErrs clientErrLimiter
 
 	// binary is this server's build (termhost.BinaryID), to tell an outdated host.
 	binary string
@@ -417,6 +420,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("PATCH /api/v3/push/subscriptions/{id}", s.pushPatch)
 	mux.HandleFunc("DELETE /api/v3/push/subscriptions/{id}", s.pushUnsubscribe)
 	mux.HandleFunc("POST /api/v3/push/subscriptions/{id}/test", s.pushTest)
+	mux.HandleFunc("POST /api/v3/client-errors", s.clientError)
 	mux.HandleFunc("GET /api/storage", s.storage)
 	mux.HandleFunc("POST /api/storage/clear-scratch", s.clearScratch)
 	mux.HandleFunc("GET /api/about", s.about)
@@ -490,6 +494,14 @@ func (s *Server) static() http.Handler {
 				files.ServeHTTP(w, r)
 				return
 			}
+			// A build file that is not there (a page open across a redeploy asks for the old build's
+			// chunk): 404, not the app's HTML, so the import fails fast as a chunk-load error
+			// (web/src/lib/crash.ts) instead of as a script of the wrong type.
+			if missingAsset(p) {
+				w.Header().Set("Cache-Control", "no-cache")
+				http.NotFound(w, r)
+				return
+			}
 		}
 		// SPA: every other path is the app.
 		b, err := fs.ReadFile(s.web, "index.html")
@@ -501,6 +513,19 @@ func (s *Server) static() http.Handler {
 		w.Header().Set("Cache-Control", "no-cache")
 		_, _ = w.Write(b)
 	})
+}
+
+// missingAsset: a path that can only be a static build file (the content-hashed assets/ directory, or
+// a script, style, source map, wasm or font anywhere), never one of the app's pages.
+func missingAsset(p string) bool {
+	if strings.HasPrefix(p, "assets/") {
+		return true
+	}
+	switch strings.ToLower(path.Ext(p)) {
+	case ".js", ".mjs", ".css", ".map", ".wasm", ".woff", ".woff2", ".ttf", ".otf":
+		return true
+	}
+	return false
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

@@ -17,5 +17,21 @@
   <body class="h-full">
     <div id="root" class="h-full"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // The app's script did not run (it failed to load or to start): a Reload button, not a blank page.
+      // Module scripts run before 'load', so a page that loaded without __minboxBooted has no app.
+      window.addEventListener('load', function () {
+        setTimeout(function () {
+          if (window.__minboxBooted || document.getElementById('root-fallback')) return
+          var d = document.createElement('div')
+          d.id = 'root-fallback'
+          d.setAttribute('role', 'alert')
+          d.style.cssText = 'position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px 16px;background:#0b0b0d;color:#ededf0;font-family:system-ui,sans-serif;text-align:center'
+          d.innerHTML = '<strong style="font-size:17px">minbox could not start</strong><button type="button" style="height:44px;min-width:160px;border:0;border-radius:8px;background:#f2b14a;color:#1a1204;font-size:15px;font-weight:650">Reload</button>'
+          d.querySelector('button').onclick = function () { location.reload() }
+          document.body.appendChild(d)
+        }, 1500)
+      })
+    </script>
   </body>
 </html>
