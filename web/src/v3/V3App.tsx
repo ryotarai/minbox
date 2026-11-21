@@ -11,7 +11,7 @@ import { isMac } from '../lib/format'
 import { NotificationAsk } from '../components/Sidebar'
 import { V3Palette, type PaletteCtx } from './Palette'
 import { RenameAgentDialog } from './AgentActions'
-import { MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
+import { FLOAT_KINDS, MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
 import { defaultNewProject, rememberNewProject, useProjectReveal } from '../lib/projects'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
@@ -79,13 +79,13 @@ export function V3App() {
   // The view has an agent's panes (terminal | shell | files): an agent's page, or All agents on a task.
   const agentPanes = view === 'agent' || (view === 'alltasks' && !!current)
   const side = useSidePanes(current)
-  // The agent's terminal and its shell each float over the content from the right (the default; hidden
-  // again on a press or focus elsewhere), or are docked as panes like the files (their header's pin
+  // The agent's terminal, its shell and its files each float over the content from the right (the
+  // default; hidden again on a press or focus elsewhere), or are docked as panes (their header's pin
   // button switches). Each one's choice is kept in this browser. One float shows at a time: opening one
-  // hides the other (both stay mounted, their sessions running). A phone has neither: its sheet's tabs;
-  // a plain shell's terminal is its page, never floating.
-  const [floatModes, setFloatModes] = useState<Record<FloatKind, FloatMode>>(() => ({ terminal: readFloatMode('terminal'), shell: readFloatMode('shell') }))
-  const floating = (p: PaneKind): p is FloatKind => !isPhone && p !== 'files' && floatModes[p] === 'float' && !(p === 'terminal' && current?.kind === 'shell')
+  // hides the others (they stay mounted, their sessions running, the files' tree as it was). A phone has
+  // none: its sheet's tabs; a plain shell's terminal is its page, never floating.
+  const [floatModes, setFloatModes] = useState<Record<FloatKind, FloatMode>>(() => ({ terminal: readFloatMode('terminal'), shell: readFloatMode('shell'), files: readFloatMode('files') }))
+  const floating = (p: PaneKind): p is FloatKind => !isPhone && floatModes[p] === 'float' && !(p === 'terminal' && current?.kind === 'shell')
   const [over, setOver] = useState<FloatKind | null>(null)
   useEffect(() => setOver(null), [view, current?.id, isPhone])
   // A link to the agent's terminal (#…&tab=terminal) shows it.
@@ -132,7 +132,7 @@ export function V3App() {
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
   const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
   // Which panes float now (the callbacks below change with it).
-  const floatsNow = (['terminal', 'shell'] as const).filter(floating).join(' ')
+  const floatsNow = FLOAT_KINDS.filter(floating).join(' ')
   const hideFloat = (k: FloatKind) => setOver((o) => (o === k ? null : o))
   const showPane = useCallback((p: PaneKind) => (floating(p) ? setOver(p) : side.show(p)), [floatsNow, side.show]) // eslint-disable-line react-hooks/exhaustive-deps
   const closePane = useCallback((p: PaneKind) => (floating(p) ? hideFloat(p) : side.close(p)), [floatsNow, side.close]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -378,7 +378,7 @@ export function V3App() {
     close: closePane,
     only: side.only,
     drag: dragPane,
-    floats: { terminal: floatCtl('terminal'), shell: floatCtl('shell') },
+    floats: { terminal: floatCtl('terminal'), shell: floatCtl('shell'), files: floatCtl('files') },
   }
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />

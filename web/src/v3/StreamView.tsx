@@ -42,8 +42,8 @@ export type SideCtl = {
   close: (p: PaneKind) => void
   only: (p: SidePane) => void
   drag: (p: PaneKind) => (dx: number, start: number) => void
-  /** The terminal and the shell floating over the content (desktop and tablet, unless docked as a pane;
-   *  one shown at a time). */
+  /** The terminal, the shell and the files floating over the content (desktop and tablet, unless docked
+   *  as a pane; one shown at a time). */
   floats: Record<FloatKind, FloatCtl>
 }
 /** A floating pane: on (floating rather than docked), shown, its width, and switching it between

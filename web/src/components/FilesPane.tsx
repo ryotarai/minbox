@@ -4,7 +4,7 @@ import type { ContextMenuItem as FileTreeContextMenuItem, ContextMenuOpenContext
 import { api, type FileTreeListing, type Session, type TreeFile } from '../api'
 import { useApp } from '../lib/app'
 import { CODE_HIGHLIGHT_MAX_CHARS, CODE_WRAP_LINE_CHARS, langOf } from './AttachmentViewer'
-import { IconBack, IconCheck, IconClose, IconCopy, IconExpand, IconRefresh, IconWrapText } from './icons'
+import { IconBack, IconCheck, IconClose, IconCopy, IconExpand, IconPin, IconPinOff, IconRefresh, IconWrapText } from './icons'
 import { useHotkeys } from '../lib/hotkeys'
 import { insertFileMention } from './Files'
 import { cx, DownloadLink, IconButton, startDownload } from './ui'
@@ -53,7 +53,26 @@ const TREE_STYLE: React.CSSProperties = {
  * "Insert @mention" (the viewer's button, the row menu, or @ on a row) writes its path into the
  * thread's message box. Paths are relative to the session's folder, as the @ completion writes them.
  */
-export function FilesPane({ session, threadId, draftKey, phone, onClose }: { session: Session; threadId: string; /** Where @ mentions go (default: the thread's reply draft). */ draftKey?: string; phone?: boolean; onClose: () => void }) {
+export function FilesPane({
+  session,
+  threadId,
+  draftKey,
+  phone,
+  onClose,
+  mode,
+  onMode,
+}: {
+  session: Session
+  threadId: string
+  /** Where @ mentions go (default: the thread's reply draft). */
+  draftKey?: string
+  phone?: boolean
+  onClose: () => void
+  /** v3 on a desktop or tablet: floating over the content from the right, or docked as a pane; `onMode`
+   *  switches (a phone has neither, and no button). */
+  mode?: 'float' | 'pane'
+  onMode?: () => void
+}) {
   const { error, threadVersion } = useApp()
   const [listing, setListing] = useState<FileTreeListing | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -204,6 +223,18 @@ export function FilesPane({ session, threadId, draftKey, phone, onClose }: { ses
       <IconButton aria-label="Refresh" title="Refresh: files and git status" data-testid="files-refresh" size={28} onClick={() => load(true)} className={loading ? 'animate-pulse' : undefined}>
         <IconRefresh size={14} />
       </IconButton>
+      {!phone && mode && onMode && (
+        <IconButton
+          aria-label={mode === 'float' ? 'Dock as pane' : 'Float'}
+          title={mode === 'float' ? 'Dock as pane: keep the files beside the stream' : 'Float: slide the files in over the content, hidden again when you click elsewhere'}
+          data-testid="files-mode"
+          data-mode={mode}
+          size={28}
+          onClick={onMode}
+        >
+          {mode === 'float' ? <IconPin size={14} /> : <IconPinOff size={14} />}
+        </IconButton>
+      )}
       {!phone && (
         <IconButton aria-label="Hide files" title={`Hide files${keyHint('files')}`} data-testid="files-close" size={28} onClick={onClose}>
           <IconClose size={14} />

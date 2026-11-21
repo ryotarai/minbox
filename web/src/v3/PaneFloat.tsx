@@ -1,8 +1,9 @@
-// The agent's terminal or its shell floating over the content (desktop and tablet, the default; see
-// FloatMode in layout): it slides in from the right edge of the main area, under the column's header,
-// without moving the layout, and slides away when the person presses or focuses anything outside it.
-// Hidden, it stays mounted (the same terminal, its socket and scrollback), so showing it again is instant.
-// One shows at a time: opening one hides the other (V3App keeps which one is over the content).
+// The agent's terminal, its shell or its files floating over the content (desktop and tablet, the
+// default; see FloatMode in layout): it slides in from the right edge of the main area, under the
+// column's header, without moving the layout, and slides away when the person presses or focuses anything
+// outside it. Hidden, it stays mounted (the same terminal, its socket and scrollback; the files' tree as it
+// was), so showing it again is instant. One shows at a time: opening one hides the others (V3App keeps
+// which one is over the content).
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Session } from '../api'
 import type { TerminalHandle } from '../components/Terminal'
@@ -23,7 +24,7 @@ export function PaneFloat({
   children,
 }: {
   kind: FloatKind
-  /** Its name for assistive tech ("Shell", "Claude Code terminal"). */
+  /** Its name for assistive tech ("Shell", "Claude Code terminal", "Files"). */
   label: string
   sess: Session
   open: boolean
@@ -31,7 +32,8 @@ export function PaneFloat({
   width: number
   onClose: () => void
   onResize: (dx: number, start: number) => void
-  /** The pane in it; the ref is its terminal's, focused when the float shows. */
+  /** The pane in it; the ref is its terminal's, focused when the float shows (no terminal, as the
+   *  files': the float itself takes the focus). */
   children: (termRef: RefObject<TerminalHandle | null>) => ReactNode
 }) {
   const clip = useRef<HTMLDivElement>(null)
@@ -48,12 +50,15 @@ export function PaneFloat({
     return () => cancelAnimationFrame(id)
   }, [open])
 
-  // Focus goes into its terminal when it shows (the terminal also focuses itself when it first opens).
+  // Focus goes into its terminal when it shows (the terminal also focuses itself when it first opens);
+  // with none (the files), into the float, so its keys and a focus elsewhere work as with the others.
   useEffect(() => {
     if (!shown) return
     const timers = [0, 120, 400].map((ms) =>
       setTimeout(() => {
-        if (!ref.current?.contains(document.activeElement)) termRef.current?.focus()
+        if (ref.current?.contains(document.activeElement)) return
+        if (termRef.current) termRef.current.focus()
+        else ref.current?.focus({ preventScroll: true })
       }, ms),
     )
     return () => timers.forEach(clearTimeout)
@@ -97,9 +102,9 @@ export function PaneFloat({
   return (
     // Its clip: it slides out of view, never out of the page.
     <div ref={clip} className="v-floatclip" data-float={kind} style={{ top, width: width + 40 }}>
-      <aside ref={ref} className="v-panefloat" data-testid={kind + '-float'} data-session={sess.id} data-open={shown || undefined} aria-label={label} aria-hidden={!open || undefined} inert={!open} style={{ width }}>
+      <aside ref={ref} className="v-panefloat" data-testid={kind + '-float'} data-session={sess.id} data-open={shown || undefined} aria-label={label} aria-hidden={!open || undefined} inert={!open} tabIndex={-1} style={{ width }}>
         <Resizer testid={kind + '-float-resizer'} measure={() => ref.current?.offsetWidth ?? width} onDrag={onResize} />
-        <div style={{ flex: 1, minWidth: 0, minHeight: 0, paddingLeft: kind === 'shell' ? 12 : 0 }}>{children(termRef)}</div>
+        <div style={{ flex: 1, minWidth: 0, minHeight: 0, paddingLeft: kind === 'shell' ? 12 : 0, overflow: kind === 'files' ? 'hidden' : undefined }}>{children(termRef)}</div>
       </aside>
     </div>
   )

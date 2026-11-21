@@ -44,7 +44,7 @@ export function AgentHeadline({ sess }: { sess: Session }) {
 
 /** The header's buttons: the agent's terminal, its shell (not a plain shell's, not an ended agent's), its files (not on a phone). */
 export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl }) {
-  const on = (p: PaneKind) => (p !== 'files' && side.floats[p].float ? side.floats[p].open : side.shown.includes(p))
+  const on = (p: PaneKind) => (side.floats[p].float ? side.floats[p].open : side.shown.includes(p))
   return (
     <>
       <button
@@ -81,6 +81,7 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
         type="button"
         className={'v-btn v-hide-phone' + (on('files') ? ' pri' : '')}
         data-testid="files-toggle"
+        data-float-keep
         aria-pressed={on('files')}
         aria-label={on('files') ? 'Hide files' : 'Show files'}
         title={on('files') ? `Hide the files${keyHint('files')}` : `Files: the agent's folder as a tree${keyHint('files')}`}
@@ -97,8 +98,8 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
  * The agent's panes after its column. Phone: the pane open (or, as the sheet, #…&tab=tasks, the Tasks
  * tab first) full screen, with tabs; with no agent (All agents, nothing picked) the Tasks tab alone.
  * Desktop and tablet: each pane open on its own (terminal | shell | files), with its edge on the
- * column's side and its own × in its header; the terminal and the shell, unless docked, float over them
- * (PaneFloat, one at a time).
+ * column's side and its own × in its header; the terminal, the shell and the files, unless docked, float
+ * over them (PaneFloat, one at a time).
  */
 export function AgentSidePanes({
   sess,
@@ -172,7 +173,7 @@ export function AgentSidePanes({
                 <TerminalPane session={sess} onClose={() => side.close('terminal')} mode={sess.kind === 'shell' ? undefined : 'pane'} onMode={() => side.floats.terminal.setMode('float')} />
               )}
               {p === 'shell' && <ShellPane session={sess} onClose={() => side.close('shell')} mode="pane" onMode={() => side.floats.shell.setMode('float')} />}
-              {p === 'files' && threadId !== undefined && <FilesPane session={sess} threadId={threadId} draftKey={draftKey} onClose={() => side.close('files')} />}
+              {p === 'files' && threadId !== undefined && <FilesPane session={sess} threadId={threadId} draftKey={draftKey} onClose={() => side.close('files')} mode="pane" onMode={() => side.floats.files.setMode('float')} />}
             </div>
           </aside>
         </Fragment>
@@ -185,6 +186,11 @@ export function AgentSidePanes({
       {side.floats.shell.float && sess.kind !== 'shell' && sess.status !== 'ended' && (
         <PaneFloat key={'shell:' + sess.id} kind="shell" label="Shell" sess={sess} open={side.floats.shell.open} width={side.floats.shell.width} onClose={side.floats.shell.close} onResize={side.floats.shell.resize}>
           {(termRef) => <ShellPane session={sess} onClose={side.floats.shell.close} mode="float" onMode={() => side.floats.shell.setMode('pane')} termRef={termRef} />}
+        </PaneFloat>
+      )}
+      {side.floats.files.float && threadId !== undefined && (
+        <PaneFloat key={'files:' + sess.id} kind="files" label="Files" sess={sess} open={side.floats.files.open} width={side.floats.files.width} onClose={side.floats.files.close} onResize={side.floats.files.resize}>
+          {() => <FilesPane session={sess} threadId={threadId} draftKey={draftKey} onClose={side.floats.files.close} mode="float" onMode={() => side.floats.files.setMode('pane')} />}
         </PaneFloat>
       )}
     </>

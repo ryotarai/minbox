@@ -70,8 +70,14 @@ export function AllAgentsView({
   const ids = agents.map((a) => a.id)
   const openTasks = agentTasks(tasks, ids).open
   const sess = detail ? agent : undefined
-  // The agent's stream thread, for its Files pane (they refresh when it moves): fetched while it shows.
-  const [stream] = useLive<Stream>(sess && side.shown.includes('files') ? sess.id : null, () => v3.stream(sess!.id))
+  // The agent's stream thread, for its Files pane (they refresh when it moves): fetched while it shows;
+  // floating, from the first time it shows on (hidden, the float keeps its tree).
+  const filesShown = side.shown.includes('files') || side.floats.files.open
+  const [filesFloated, setFilesFloated] = useState<string | null>(null)
+  useEffect(() => {
+    if (sess && side.floats.files.open) setFilesFloated(sess.id)
+  }, [sess?.id, side.floats.files.open]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [stream] = useLive<Stream>(sess && (filesShown || (side.floats.files.float && filesFloated === sess.id)) ? sess.id : null, () => v3.stream(sess!.id))
   return (
     <>
       <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid="all-agents-view" data-detail={detail ?? undefined} data-session={sess?.id}>
