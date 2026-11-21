@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
-import { startAgent } from './v3'
+import { runAction, startAgent } from './v3'
 
 // The Files pane's viewer: a Word wrap toggle beside Copy. On, long lines wrap (no horizontal
 // scroll) and each line number stays on its line's first row; the choice is kept across reloads.
@@ -68,10 +68,7 @@ for (const [label, width, height] of [
     await page.setViewportSize({ width, height })
     await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
     await expect(page.getByTestId('composer-text')).toBeVisible()
-    if (!(await page.getByTestId('files-toggle').isVisible())) {
-      await page.locator('body').click({ position: { x: 1, y: 1 } })
-      await page.keyboard.press('Shift+F')
-    }
+    if (!(await page.getByTestId('files-toggle').isVisible())) await runAction(page, 'show files', 'files-pane')
     await openFile(page)
 
     const viewer = page.getByTestId('file-viewer')

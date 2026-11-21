@@ -11,7 +11,7 @@ import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Me
 import { SidebarButton } from './AgentNav'
 import { BackButton, MessageView, answersNearQuestions, msgTask, useNav, useSessionsById } from './parts'
 import { Composer, type Outgoing } from './Composer'
-import { CompactRow, NewPill, markUnreadFrom, useConversationKeys, useFirstNew, useFollow, useKeepPosition } from './conversation'
+import { CompactRow, NewPill, markUnreadFrom, useFirstNew, useFollow, useKeepPosition } from './conversation'
 import { QuoteBubble } from './quote'
 import { api } from '../api'
 import { getReplyDraft } from '../lib/drafts'
@@ -30,7 +30,7 @@ import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './St
 import type { FloatKind, FloatMode, PaneKind, SidePane } from './layout'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
-import { shortcutLabel } from '../lib/shortcuts'
+import { keyHint } from '../lib/shortcuts'
 
 /** The agent's side panes as V3App fits them: the ones showing (in order) and their widths, and the
  *  actions on them (see useSidePanes). */
@@ -119,7 +119,6 @@ export function StreamView({
   useLayoutEffect(() => keep.after(), [older.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const files = threadArtifacts(msgs)
   const streamShown = !detail
-  useConversationKeys(scroller, msgs, onOpenAttachment, streamShown)
   // Back from a task: the stream at its newest message.
   const wasShown = useRef(streamShown)
   useLayoutEffect(() => {
@@ -129,10 +128,11 @@ export function StreamView({
     }
     wasShown.current = streamShown
   })
-  // E: mark the conversation read (it moves to Quiet; its questions close), back to the Board.
+  // Mark the conversation read (it moves to Quiet; its questions close), back to the Board: the key
+  // picked for it in Settings › Keyboard (none by default).
   useHotkeys(
     {
-      e: () => {
+      '#mark-read': () => {
         const th = s?.stream_thread_id
         if (!th) return false
         api
@@ -357,7 +357,7 @@ export function StreamView({
           about={[]}
           tasks={tasks}
           draftKey={draftKey}
-          placeholder={`Message ${sess.name}… (${shortcutLabel('reply')})`}
+          placeholder={`Message ${sess.name}…${keyHint('reply')}`}
           onSend={send}
           messages={msgs}
           annotationKeys={[...new Set(msgs.map((m) => m.thread_id))]}

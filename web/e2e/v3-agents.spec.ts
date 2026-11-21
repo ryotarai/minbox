@@ -3,7 +3,7 @@
 // (menu: rename, set as main, restart, stop, archive, delete; Resume), the agents list grouped by
 // project with the row menu, the New agent dialog (kind, folder, host), plain shells listed.
 import { createSession, createShellSession, expect, expectTerminal, terminalText, test, typeInTerminal } from './fixtures'
-import { api, startAgent } from './v3'
+import { api, runAction, startAgent } from './v3'
 
 const row = (page: import('@playwright/test').Page, name: string) => page.getByTestId('agent-row').filter({ has: page.locator('.v-nm', { hasText: name }) })
 
@@ -50,7 +50,7 @@ test('stop ends the agent; Resume in its header starts it again; archive (with U
   await expect(page.getByTestId('agent-state')).not.toHaveAttribute('data-state', 'ended', { timeout: 15_000 })
   await expect(page.getByTestId('agent-resume')).toHaveCount(0)
 
-  // Archive needs it stopped; Z undoes it.
+  // Archive needs it stopped; the toast's Undo undoes it.
   await page.getByTestId('agent-menu').click()
   await expect(page.getByTestId('menu-archive')).toBeDisabled()
   await page.getByTestId('menu-stop').click()
@@ -59,7 +59,7 @@ test('stop ends the agent; Resume in its header starts it again; archive (with U
   await page.getByTestId('menu-archive').click()
   await expect(row(page, 'stopper')).toHaveCount(0)
   await page.getByTestId('nav-board').click()
-  await page.keyboard.press('z')
+  await page.getByTestId('undo').click()
   await expect(row(page, 'stopper')).toHaveCount(1)
 
   // Delete asks first.
@@ -162,9 +162,9 @@ test('New agent: the full dialog (folder, name) from the sidebar starts an agent
 
   // From the New message dialog's New agent… choice too.
   await page.keyboard.press('Escape')
-  // ⇧N (no sidebar button any more), out of the terminal.
+  // ⌘K › New message (no sidebar button any more), out of the terminal.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  await page.keyboard.press('Shift+N')
+  await runAction(page, 'new message', 'new-message')
   await page.getByTestId('new-to').selectOption('new')
   await page.getByTestId('new-agent-options').click()
   await expect(dlg).toBeVisible()

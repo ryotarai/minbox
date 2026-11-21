@@ -34,14 +34,14 @@ Background and design goals: [WHAT.md](WHAT.md) (Japanese); the v3 redesign: [do
   (`⌘K`) and **Agents**, grouped by project, with their state (working, idle) and unread counts. The ＋ beside a
   project's name starts a new agent there.
 - **Board** (home): NEEDS YOU, GOALS, WORKING, IDLE (open but quiet for more than 3 days), BLOCKED, DONE (last 2
-  days, folded). `J`/`K` move, `Enter` opens the task (a question: its task, at the question), `X` marks it done (or
-  reopens it), `I` ignores a question that no longer matters (the agent is not told).
+  days, folded). `↓`/`↑` move, `Enter` opens the task (a question: its task, at the question); its menu marks it
+  done (or reopens it).
 - **An agent's page**: its **Tasks** pane (OPEN TASKS; RECENTLY DONE, muted; DONE THIS WEEK, folded; unread tasks in
   bold) beside its stream. Click a task to select it: the page shows its card (title, summary, status, agents, and
   the checklist, whose steps you can tick too) above the messages about it; click it again for the whole stream.
-  `⇧T` folds the pane.
-- **Side panes** (header buttons, or keys): the agent's **Terminal** (`T`), its companion **Shell** (``Ctrl+` ``)
-  and its **Files** (`⇧F`: the folder's tree and a viewer with word wrap and full screen). Column edges can be dragged.
+  Its header button folds the pane.
+- **Side panes** (header buttons, or keys): the agent's **Terminal**, its companion **Shell** (``Ctrl+` ``)
+  and its **Files** (the folder's tree and a viewer with word wrap and full screen). Column edges can be dragged.
 
 <p align="center"><img src="docs/img/readme/terminal.png" alt="An agent's stream with its question card, and the agent's Claude Code terminal open beside it" width="900"></p>
 
@@ -114,7 +114,7 @@ The page goes on by itself. Upgrading from a version that trusted any browser on
 your browser shows that screen once; do the same.
 
 Add a project (the ＋ at the bottom of the projects rail, or **Start one in a folder…**) and start an agent in it:
-minbox starts `claude` there with its mod loaded. Then write to it in its stream, or press `⇧N` anywhere: with a
+minbox starts `claude` there with its mod loaded. Then write to it in its stream, or press **New message** on the Board: with a
 project selected, **Let minbox choose** sends the message to the agent whose work fits (a helper model picks among
 the project's running agents) or to a new one. The agent puts the request in a task, and when it needs you, the
 question shows on the Board under NEEDS YOU.
@@ -192,23 +192,19 @@ binary; the agents resume (or, if you untick that, end).
 
 ## Keyboard
 
-Press `?` for the full list. ⌘ is Ctrl on Linux and Windows. Single-key shortcuts can be turned
-off in **Settings → General**.
+There are no single-key shortcuts: every shortcut takes ⌘, ⌃ or ⌥ (⇧ alone is not enough). ⌘ is
+Ctrl on Linux and Windows. **Settings → Keyboard** gives the other actions a key (search, new message, reply,
+next unread agent, done, undo, the agent's terminal / files / Tasks pane, Decision mode…); they have none by
+default and are on their buttons and in `⌘K`. The palette's **Show keyboard shortcuts** lists the keys.
 
 | Keys | |
 | --- | --- |
 | `⌘K` | Quick actions (`>` actions, `@` agents, `#` tasks, `!` projects) |
-| `⇧N` | New message (minbox picks the agent by default) |
-| `/` | Search |
-| `g b` · `g a` | Board · first agent |
-| `J` / `K`, `Enter` | Move on the Board, open the task (at the question) |
-| `X` · `I` | Done / reopen the focused task · ignore the focused question |
-| `E` · `F2` | Rename the task |
-| `N` | Next agent with unread messages |
-| `R`, `⌘↵` | Reply (quotes the selected text), send |
-| `T` · ``Ctrl+` `` · `⇧F` · `⇧T` | Terminal · shell · files · Tasks pane of the agent |
-| `Z` | Undo the last action |
-| `⇧D` | Decision mode: every waiting question, one at a time, `1`–`9` to pick (when on in Settings) |
+| `↓` / `↑`, `Enter` | Move on the Board, open the task (at the question) |
+| `F2` | Rename the task |
+| `⌘↵` | Send |
+| ``Ctrl+` `` | Shell of the agent |
+| `⌥Q` | Recent tasks (hold to pick) |
 | `Esc` | Close / back |
 
 While the terminal has focus, only `⌘K` is minbox's (Ctrl+K stays the shell's), and Shift+Enter
@@ -361,8 +357,8 @@ OpenCode all run there (Settings → Hosts shows which that machine has); update
 
 ## Settings
 
-**General** (text size; theme: light, dark or system, the terminal follows it; browser notifications; single-key
-shortcuts), **Notifications**, **Integrations** (Linear, Slack personal), **Hosts**, **Devices**, **Prompts** (the
+**General** (text size; theme: light, dark or system, the terminal follows it; browser notifications),
+**Keyboard** (the key of each shortcut), **Notifications**, **Integrations** (Linear, Slack personal), **Hosts**, **Devices**, **Prompts** (the
 orchestrator prompt, extra instructions, Help me reply), **Capabilities** (the coding agents installed and the default
 for new agents; optional parts such as Decision mode), **Archived**, **Storage** and **About**.
 

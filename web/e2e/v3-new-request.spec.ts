@@ -4,13 +4,13 @@
 import { test, expect } from './fixtures'
 import { agentReply, api, board, shot, startAgent, taskOn } from './v3'
 
-test('⇧N to the default agent: new work becomes a task, a follow-up is about it, chit-chat is a small done task', async ({ page, minbox }) => {
+test('New message to the default agent: new work becomes a task, a follow-up is about it, chit-chat is a small done task', async ({ page, minbox }) => {
   const main = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await expect(page.getByTestId('board')).toBeVisible()
 
   // New work.
-  await page.keyboard.press('Shift+N')
+  await page.getByTestId('new-message').click()
   const dlg = page.getByTestId('new-message-dialog')
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
   await expect(page.getByTestId('new-body')).toBeFocused()
@@ -50,7 +50,7 @@ test('⇧N to the default agent: new work becomes a task, a follow-up is about i
   expect(b.tasks.find((t: any) => t.title === 'Is the staging server up').status).toBe('done')
 })
 
-test('⇧N to a new agent starts a session and its stream gets the message', async ({ page, minbox }) => {
+test('New message to a new agent starts a session and its stream gets the message', async ({ page, minbox }) => {
   const main = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await page.getByTestId('new-message').click()
@@ -67,10 +67,10 @@ test('⇧N to a new agent starts a session and its stream gets the message', asy
   await expect(page.getByTestId('agent-row')).toHaveCount(2)
 })
 
-test('⇧N in a project: "Let minbox choose" is the default; the helper picks the agent, or a new one', async ({ page, minbox }) => {
+test('New message in a project: "Let minbox choose" is the default; the helper picks the agent, or a new one', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api', 'api')
   await page.goto(minbox.url)
-  await page.keyboard.press('Shift+N')
+  await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
   await page.getByTestId('new-body').fill('is the staging server up?')
   await page.getByTestId('new-send').click()
@@ -78,7 +78,7 @@ test('⇧N in a project: "Let minbox choose" is the default; the helper picks th
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
   // Asked for a new agent, the helper starts one in the project.
   await page.getByTestId('nav-board').click()
-  await page.keyboard.press('Shift+N')
+  await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
   await page.getByTestId('new-body').fill('new agent please: look at the docs')
   await page.getByTestId('new-send').click()

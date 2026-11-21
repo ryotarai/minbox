@@ -95,3 +95,33 @@ export async function shot(page: Page, name: string, theme?: 'light' | 'dark') {
 function __dirname_v3() {
   return new URL('.', import.meta.url).pathname
 }
+
+/** A key as Settings › Keyboard keeps it (always with ⌥, ⌃ or ⌘: there are no single keys). */
+export type Combo = { code: string; alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }
+
+/** Keys for shortcuts that have none by default, as if picked in Settings › Keyboard (kept in this
+ *  browser); from the next page load on. */
+export async function bindKeys(page: Page, keys: Record<string, Combo>) {
+  await page.addInitScript((k) => {
+    try {
+      localStorage.setItem('minbox:shortcuts', JSON.stringify(k))
+    } catch {
+      /* none */
+    }
+  }, keys)
+}
+
+/** Runs a ⌘K action (query: what to type, id: the action's data-id), as the person would for an
+ *  action with no key. */
+export async function runAction(page: Page, query: string, id: string) {
+  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+k`)
+  await page.getByTestId('palette-input').fill('>' + query)
+  await page.locator(`[data-testid="palette-item"][data-id="${id}"]`).click()
+  await expect(page.getByTestId('palette')).toHaveCount(0)
+}
+
+/** Opens the keyboard help through ⌘K › Show keyboard shortcuts (it has no key by default). */
+export async function openHelp(page: Page) {
+  await runAction(page, 'keyboard shortcuts', 'shortcuts')
+  await expect(page.getByTestId('help-dialog')).toBeVisible()
+}

@@ -1,17 +1,18 @@
-// More of the conversation (as the thread view before v3): R right after a mouse selection quotes it;
+// More of the conversation (as the thread view before v3): the Reply key right after a mouse selection quotes it;
 // Accept recommended; action items' Done / Can't do go with Send; a task view opens at its newest
 // message; on a phone the message menu starts a new thread.
 import { test, expect, expectTerminal, typeInTerminal } from './fixtures'
-import { agentReply, api, say, startAgent, taskNamed } from './v3'
+import { agentReply, api, bindKeys, say, startAgent, taskNamed } from './v3'
 
-test('R right after a double-click selection quotes it into the reply box', async ({ page, minbox }) => {
+test('the Reply key (picked: ⌥R) right after a double-click selection quotes it into the reply box', async ({ page, minbox }) => {
+  await bindKeys(page, { reply: { code: 'KeyR', alt: true } })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'is the staging server up?')
   const r = await agentReply(minbox, a, /Sure — noted/)
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   const p = page.locator(`[data-testid="v3-message"][data-message-id="${r.id}"] .v-bd p`).first()
   await p.dblclick({ position: { x: 6, y: 6 } })
-  await page.keyboard.press('r')
+  await page.keyboard.press('Alt+KeyR')
   await expect(page.getByTestId('composer-text')).toHaveValue(/^> Sure/)
   await expect(page.getByTestId('composer-text')).toBeFocused()
 })
@@ -76,7 +77,8 @@ test.describe('phone', () => {
   })
 })
 
-test('E marks the conversation read and goes back to the Board', async ({ page, minbox }) => {
+test('the mark-read key (picked: ⌥E; a bare E does nothing) marks the conversation read and goes back to the Board', async ({ page, minbox }) => {
+  await bindKeys(page, { 'mark-read': { code: 'KeyE', alt: true } })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'hello')
   await agentReply(minbox, a, /Sure — noted/)
@@ -85,6 +87,9 @@ test('E marks the conversation read and goes back to the Board', async ({ page, 
   const st = (await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)).stream_thread_id
   await page.locator('body').click({ position: { x: 900, y: 10 } })
   await page.keyboard.press('e')
+  await page.waitForTimeout(200)
+  await expect(page.getByTestId('stream-view')).toBeVisible()
+  await page.keyboard.press('Alt+KeyE')
   await expect(page.getByTestId('board')).toBeVisible()
   await expect.poll(async () => (await api(minbox, 'GET', `/api/threads/${st}`)).marked_read_at).not.toBeNull()
 })

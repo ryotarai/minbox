@@ -221,7 +221,7 @@ function General({ about }: { about: About | null }) {
         </Row>
       </Group>
       <Group title="Keyboard">
-        <Row label="Shortcuts" desc="Single keys on or off, and the key of each shortcut">
+        <Row label="Shortcuts" desc="The key of each shortcut (with ⌘, ⌃ or ⌥)">
           <Button size="sm" data-testid="settings-keyboard-link" onClick={() => navigate({ ss: 'keyboard' })}>
             Change
           </Button>

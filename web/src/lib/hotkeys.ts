@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { isMac } from './format'
-import { SHORTCUT_BY_ID, bindingOf, hasModifier, matches, shortcutsFor, type ShortcutId } from './shortcuts'
+import { SHORTCUT_BY_ID, matches, shortcutsFor, type ShortcutId } from './shortcuts'
 
 // Keyboard shortcuts. Components register handlers by key; the newest
 // registration of a key wins (an open dialog over the list, for instance).
-// Single keys are off while typing, inside the terminal, or when the person
-// turned them off in Settings; ⌘K works everywhere.
+// There are no single-key shortcuts: a key runs a handler only with ⌘, ⌃ or ⌥,
+// except Esc, Enter and the arrows (closing, opening, moving in a list or a
+// viewer). Off while typing and inside the terminal; ⌘K works everywhere.
 //
 // A handler under "#<id>" is one of the configurable shortcuts (lib/shortcuts): it runs on the key the
 // person picked for it in Settings › Keyboard.
@@ -15,11 +16,6 @@ type Entry = { keys: Record<string, Handler>; order: number }
 
 const entries = new Set<Entry>()
 let counter = 0
-let singleKeys = true
-
-export function setSingleKeysEnabled(v: boolean) {
-  singleKeys = v
-}
 
 export function isTyping(target: EventTarget | null = document.activeElement): boolean {
   const el = target as HTMLElement | null
@@ -51,6 +47,9 @@ export function keyOf(e: KeyboardEvent): string {
 
 /** Keys that work while typing or in the terminal. */
 const GLOBAL = new Set(['mod+b', 'escape', 'mod+enter'])
+/** The keys with no modifier that still do something: close, open, move. */
+const BARE = new Set(['escape', 'enter', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'])
+const withModifier = (key: string) => /^(mod|ctrl|alt)\+/.test(key)
 
 function onKeyDown(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing) return
@@ -62,10 +61,9 @@ function onKeyDown(e: KeyboardEvent) {
   // The configurable shortcuts this key is, where they may run here.
   const ids = shortcutsFor(e).filter((id) => {
     if (terminal) return id === 'palette'
-    if (typing && !SHORTCUT_BY_ID.get(id)!.anywhere) return false
-    return singleKeys || hasModifier(bindingOf(id))
+    return !typing || !!SHORTCUT_BY_ID.get(id)!.anywhere
   })
-  const plain = !(terminal || (typing && !GLOBAL.has(key)) || (!singleKeys && !key.startsWith('mod+') && key !== 'escape' && !['arrowup', 'arrowdown', 'enter'].includes(key)))
+  const plain = !(terminal || (typing && !GLOBAL.has(key)) || (!withModifier(key) && !BARE.has(key)))
   if (!plain && !ids.length) return
   const sorted = [...entries].sort((a, b) => b.order - a.order)
   for (const en of sorted) {

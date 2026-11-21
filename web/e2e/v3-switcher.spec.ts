@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
-import { api, startAgent, type Agent } from './v3'
+import { api, openHelp, startAgent, type Agent } from './v3'
 
 /** SWITCHER_SHOTS=<dir>: screenshots of the lists (light and dark). */
 async function shot(page: Page, name: string) {
@@ -56,7 +56,7 @@ test('⌥Tab (and Alt+W, Ctrl+Tab) no longer switch agents', async ({ page, minb
   await expect(stream(page)).toHaveAttribute('data-session', b.id)
   // The help lists no agent switcher.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  await page.keyboard.press('Shift+Slash')
+  await openHelp(page)
   await expect(page.getByTestId('help-dialog')).toBeVisible()
   await expect(page.getByTestId('help-dialog')).not.toContainText('Recent agents')
   await expect(page.getByTestId('help-dialog')).toContainText('Recent tasks')

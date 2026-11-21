@@ -120,9 +120,11 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
       </button>
       <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
         <IconSearch /> Search{' '}
-        <span className="v-cnt">
-          <span className="v-kbd">/</span>
-        </span>
+        {shortcutLabel('search') && (
+          <span className="v-cnt">
+            <span className="v-kbd">{shortcutLabel('search')}</span>
+          </span>
+        )}
       </button>
       {screens.map((e) => (
         <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} aria-pressed={e.active} title={e.title} onClick={e.run}>

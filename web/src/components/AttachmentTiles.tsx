@@ -3,7 +3,7 @@ import { api, type Annotation, type Attachment, type AttachmentDetail, type Mess
 import { changeState, formatBytes, kindLabel, opensBeside, sizeLine, typeOf, videoTime, viewsAsCode } from '../lib/attachments'
 import { plural, shortTime } from '../lib/format'
 import { Diagram } from './Diagram'
-import { Kbd, MenuItem, cx } from './ui'
+import { MenuItem, cx } from './ui'
 import { ContextMenu, useContextMenu } from './ContextMenu'
 import { useApp } from '../lib/app'
 import { IconComment, IconDiagram, IconFile, IconFileCode, IconFileText, IconPaperclip, IconPlay, IconReview } from './icons'
@@ -148,7 +148,6 @@ export function AttachmentTiles({
                     {comments(a) > 0 && (typeOf(a) === 'video' ? ` · ${plural(comments(a), 'comment')}` : `, ${plural(comments(a), 'annotation')}`)}
                   </span>
                 </span>
-                {a.id === newestId && <Kbd>O</Kbd>}
                 <span className="text-[12.5px] font-semibold text-wait">
                   {a.kind !== 'review' && !opensBeside(a) ? 'Download' : open ? 'Open beside' : typeOf(a) === 'video' ? 'Play' : 'Open'}
                 </span>

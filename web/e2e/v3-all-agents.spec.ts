@@ -8,7 +8,10 @@ import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
-import { api, startAgent, type Agent } from './v3'
+import { api, bindKeys, startAgent, type Agent } from './v3'
+
+// The panes' keys, picked in Settings › Keyboard (they have none by default: no single keys).
+const PANE_KEYS = { terminal: { code: 'KeyT', alt: true }, files: { code: 'KeyF', alt: true }, 'tasks-pane': { code: 'KeyT', alt: true, shift: true } }
 
 /** ALL_AGENTS_SHOTS=<dir>: screenshots (for review). */
 async function shot(page: Page, name: string) {
@@ -36,6 +39,7 @@ async function setup(minbox: Parameters<typeof startAgent>[0]) {
 }
 
 test('All agents: the agent page’s panes; every agent’s tasks in the Tasks pane; a task shows beside it and its reply reaches its agent', async ({ page, minbox }) => {
+  await bindKeys(page, PANE_KEYS)
   const { a, b, apiOpen, webOpen, webDone, oldOpen } = await setup(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url + '/')
@@ -131,10 +135,10 @@ test('All agents: the agent page’s panes; every agent’s tasks in the Tasks p
   await expect(page).toHaveURL(/#v=alltasks$/)
   await expect(view.getByTestId('all-agents-empty')).toBeVisible()
 
-  // ⇧T folds the pane to its strip, as in an agent's page.
-  await page.keyboard.press('Shift+T')
+  // The Tasks pane's key (⌥⇧T here) folds the pane to its strip, as in an agent's page.
+  await page.keyboard.press('Alt+Shift+KeyT')
   await expect(pane).toHaveAttribute('data-shown', 'false')
-  await page.keyboard.press('Shift+T')
+  await page.keyboard.press('Alt+Shift+KeyT')
   await expect(pane).toHaveAttribute('data-shown', 'true')
 })
 
@@ -199,16 +203,17 @@ test('All agents on a phone: the agent page’s pattern (Tasks N › sheet); a t
   await expect(view.getByTestId('all-agents-empty')).toBeVisible()
 })
 
-test('All agents: a task picked gives its agent’s header and panes (T, ⇧F, Ctrl+`), staying in All agents; another agent’s task rebinds them', async ({ page, minbox }) => {
+test('All agents: a task picked gives its agent’s header and panes (their keys, Ctrl+`), staying in All agents; another agent’s task rebinds them', async ({ page, minbox }) => {
+  await bindKeys(page, PANE_KEYS)
   const { a, b, apiOpen, webOpen } = await setup(minbox)
   await page.setViewportSize({ width: 1900, height: 1000 })
   await page.goto(minbox.url + '/#v=alltasks')
   const view = page.locator('.v-main').getByTestId('all-agents-view')
   const rowOf = (id: string) => page.getByTestId('tasks-pane').locator(`[data-testid="agent-task"][data-task="${id}"]`)
   await expect(view.getByTestId('all-agents-empty')).toBeVisible()
-  // T with no task: nothing to open.
+  // The terminal's key with no task: nothing to open.
   await page.locator('body').click({ position: { x: 900, y: 10 } })
-  await page.keyboard.press('t')
+  await page.keyboard.press('Alt+KeyT')
   await expect(page.getByTestId('side-terminal')).toHaveCount(0)
 
   await rowOf(webOpen.id).click()
@@ -229,9 +234,9 @@ test('All agents: a task picked gives its agent’s header and panes (T, ⇧F, C
   await expect(page.getByTestId('agent-info')).toHaveCount(0)
   await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${webOpen.id}$`))
 
-  // T: that agent's terminal beside the task, still in All agents.
+  // The terminal's key: that agent's terminal beside the task, still in All agents.
   await page.locator('body').click({ position: { x: 900, y: 10 } })
-  await page.keyboard.press('t')
+  await page.keyboard.press('Alt+KeyT')
   const term = page.getByTestId('side-terminal')
   await expect(term).toBeVisible()
   await expect(term).toHaveAttribute('data-session', b.id)
@@ -243,9 +248,9 @@ test('All agents: a task picked gives its agent’s header and panes (T, ⇧F, C
   await expect(page.getByTestId('tasks-pane').getByTestId('agent-tasks')).toBeVisible()
   await expect(rowOf(apiOpen.id)).toBeVisible()
   await expect(view.getByTestId('task-title')).toHaveText('Restyle the login page')
-  // ⇧F: its files.
+  // The files' key: its files.
   await page.locator('body').click({ position: { x: 900, y: 10 } })
-  await page.keyboard.press('Shift+F')
+  await page.keyboard.press('Alt+KeyF')
   const files = page.getByTestId('side-files')
   await expect(files).toBeVisible()
   await expect(files.getByTestId('files-pane')).toHaveAttribute('data-session-id', b.id)
@@ -281,14 +286,14 @@ test('All agents: a task picked gives its agent’s header and panes (T, ⇧F, C
   await expect(page.getByTestId('shell-float')).toHaveAttribute('data-session', a.id)
   await page.keyboard.press('Control+`')
   await expect(page.getByTestId('shell-float')).toBeHidden()
-  // T again hides the terminal; ⇧F the files.
-  await page.keyboard.press('t')
+  // The terminal's key again hides the terminal; the files' key the files.
+  await page.keyboard.press('Alt+KeyT')
   await expect(term).toHaveCount(0)
-  await page.keyboard.press('Shift+F')
+  await page.keyboard.press('Alt+KeyF')
   await expect(files).toHaveCount(0)
 
   // The task again (none picked): the agent's controls go, the panes with them.
-  await page.keyboard.press('t')
+  await page.keyboard.press('Alt+KeyT')
   await expect(term).toBeVisible()
   await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
   await rowOf(apiOpen.id).click()

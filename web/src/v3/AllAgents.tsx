@@ -2,7 +2,7 @@
 // lists every agent's tasks, each naming its agent (see AllTasksPane); beside it, where an agent's
 // stream would be, the task picked there (#v=alltasks&k=…): its card, checklist and messages, as in an
 // agent's page, its reply going to the task's agent. With a task picked the header is that agent's, as
-// on its page (state, name, ⋯ actions, terminal / shell / files, T ⇧F Ctrl+`), its panes beside the
+// on its page (state, name, ⋯ actions, terminal / shell / files, their keys), its panes beside the
 // task, staying in All agents. With no task picked: "Select a task" and no agent controls (there is no
 // one agent they would act on). On a phone: "Tasks N ›" opens the tasks as a sheet (back closes it),
 // with the agent's Terminal, Shell and Files tabs once a task is picked, as an agent's page does.

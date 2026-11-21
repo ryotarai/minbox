@@ -35,13 +35,12 @@ test('the terminal pane stays open across agents and a reload; ⇧F shows the fi
   await expect(page.getByTestId('terminal-session-name')).toHaveText('beta')
   await expect(page.getByTestId('terminal-toggle')).toHaveAttribute('aria-pressed', 'true')
 
-  // No tab strip: ⇧F shows the files beside the terminal, and hides them again.
-  await page.getByTestId('stream-view').locator('.v-scroll').click()
-  await page.keyboard.press('Shift+F')
+  // No tab strip: Files shows the files beside the terminal, and hides them again.
+  await page.getByTestId('files-toggle').click()
   await expect(page.getByTestId('files-toggle')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-panes', 'terminal files')
   await expect(page.getByTestId('pane-files')).toHaveCount(0)
-  await page.keyboard.press('Shift+F')
+  await page.getByTestId('files-toggle').click()
   await expect(page.getByTestId('side-files')).toHaveCount(0)
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-panes', 'terminal')
   await page.getByTestId('terminal-close').click()
@@ -149,7 +148,7 @@ test('the side pane and sidebar edges drag; the widths are kept', async ({ page,
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   // A side pane (terminal, shell, files) shows when it is open.
   await expect(page.locator('[data-side-pane]')).toHaveCount(0)
-  await page.keyboard.press('Shift+F')
+  await page.getByTestId('files-toggle').click()
   const side0 = await box(page, 'side-files')
   const rz = await box(page, 'side-resizer-files')
   await page.mouse.move(rz.x + rz.width / 2, rz.y + 200)

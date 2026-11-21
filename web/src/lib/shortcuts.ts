@@ -5,9 +5,12 @@ import { isMac } from './format'
 // person picked in Settings › Keyboard (kept in this browser). Keys are matched by their place on the
 // keyboard (e.code) plus the modifiers, so a JIS or AZERTY keyboard has them in the same spot.
 //
-// Left fixed (not here): Esc, Enter, the arrows and F2 (aliases of J/K and E), the "g b" / "g a" key
-// sequences, and the keys local to one view or dialog (the stream's N/Q/O/F/[/]/E, Decision mode's
-// S/Z/1-9, the palette's and the editors' own keys).
+// Every shortcut needs ⌃, ⌥ or ⌘ (⇧ alone is not enough): there are no single-key shortcuts. Most
+// have no key by default (unbound: the buttons and the palette reach them); the person can give one a
+// key with a modifier in Settings. A key kept from an older version without a modifier is ignored.
+//
+// Left fixed (not here): Esc, Enter, the arrows and F2 (rename), ⌘↵, and the keys of the palette, the
+// menus and the editors.
 
 export type Combo = { code: string; alt?: boolean; ctrl?: boolean; meta?: boolean; shift?: boolean }
 
@@ -29,6 +32,7 @@ export type ShortcutId =
   | 'shell'
   | 'task-switcher'
   | 'decide'
+  | 'mark-read'
 
 export type Shortcut = {
   id: ShortcutId
@@ -37,53 +41,58 @@ export type Shortcut = {
   anywhere?: boolean
   /** Held to switch (the recent-tasks switcher): needs ⌥, ⌃ or ⌘, and no ⇧ (⇧ steps back). */
   hold?: boolean
-  def: () => Combo
+  /** The default key; null: none (unbound until the person picks one). */
+  def: () => Combo | null
 }
 
 const mod = (code: string): Combo => (isMac() ? { code, meta: true } : { code, ctrl: true })
 
+const none = () => null
+
 export const SHORTCUTS: Shortcut[] = [
   { id: 'palette', label: 'Quick actions', anywhere: true, def: () => mod('KeyK') },
-  { id: 'help', label: 'Keyboard help', def: () => ({ code: 'Slash', shift: true }) },
-  { id: 'new-message', label: 'New message', def: () => ({ code: 'KeyN', shift: true }) },
-  { id: 'search', label: 'Search', def: () => ({ code: 'Slash' }) },
-  { id: 'reply', label: 'Reply: quote the selection, or focus the reply box', def: () => ({ code: 'KeyR' }) },
-  { id: 'next-unread', label: 'Next agent with unread messages', def: () => ({ code: 'KeyN' }) },
-  { id: 'rename', label: 'Rename the task (also F2)', def: () => ({ code: 'KeyE' }) },
-  { id: 'board-down', label: 'Board: move down (also ↓)', def: () => ({ code: 'KeyJ' }) },
-  { id: 'board-up', label: 'Board: move up (also ↑)', def: () => ({ code: 'KeyK' }) },
-  { id: 'done', label: 'Done / reopen the focused task', def: () => ({ code: 'KeyX' }) },
-  { id: 'undo', label: 'Undo the last action', def: () => ({ code: 'KeyZ' }) },
-  { id: 'terminal', label: "Agent's terminal (show / hide)", def: () => ({ code: 'KeyT' }) },
-  { id: 'tasks-pane', label: "Agent's tasks pane (show / fold)", def: () => ({ code: 'KeyT', shift: true }) },
-  { id: 'files', label: "Agent's files (show / hide)", def: () => ({ code: 'KeyF', shift: true }) },
+  { id: 'help', label: 'Keyboard help', def: none },
+  { id: 'new-message', label: 'New message', def: none },
+  { id: 'search', label: 'Search', def: none },
+  { id: 'reply', label: 'Reply: quote the selection, or focus the reply box', def: none },
+  { id: 'next-unread', label: 'Next agent with unread messages', def: none },
+  { id: 'rename', label: 'Rename the task (also F2)', def: none },
+  { id: 'board-down', label: 'Board: move down (also ↓)', def: none },
+  { id: 'board-up', label: 'Board: move up (also ↑)', def: none },
+  { id: 'done', label: 'Done / reopen the focused task', def: none },
+  { id: 'undo', label: 'Undo the last action', def: none },
+  { id: 'terminal', label: "Agent's terminal (show / hide)", def: none },
+  { id: 'tasks-pane', label: "Agent's tasks pane (show / fold)", def: none },
+  { id: 'files', label: "Agent's files (show / hide)", def: none },
   { id: 'shell', label: "Agent's shell (show / hide)", anywhere: true, def: () => ({ code: 'Backquote', ctrl: true }) },
   { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
-  { id: 'decide', label: 'Decision mode (when on)', def: () => ({ code: 'KeyD', shift: true }) },
+  { id: 'decide', label: 'Decision mode (when on)', def: none },
+  { id: 'mark-read', label: "Mark the agent's stream read (back to the Board)", def: none },
 ]
 
 export const SHORTCUT_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))
-
-/** Keys that are not free to pick: [code, why] (with no modifier but ⇧, as they work). */
-const RESERVED: { c: Combo; why: string }[] = [
-  { c: { code: 'Escape' }, why: 'Esc closes and goes back' },
-  { c: { code: 'Enter' }, why: 'Enter opens' },
-  { c: { code: 'Tab' }, why: 'Tab moves the focus' },
-  { c: { code: 'ArrowUp' }, why: '↑ moves on the Board' },
-  { c: { code: 'ArrowDown' }, why: '↓ moves on the Board' },
-  { c: { code: 'F2' }, why: 'F2 renames the task' },
-  { c: { code: 'KeyG' }, why: 'G starts g b / g a (go to)' },
-]
 
 const STORE = 'minbox:shortcuts'
 
 function loadOverrides(): Partial<Record<ShortcutId, Combo>> {
   try {
-    const v = JSON.parse(localStorage.getItem(STORE) ?? '{}')
+    const raw = localStorage.getItem(STORE)
+    const v = JSON.parse(raw ?? '{}')
     if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
     const out: Partial<Record<ShortcutId, Combo>> = {}
+    let dropped = false
     for (const [k, c] of Object.entries(v)) {
-      if (SHORTCUT_BY_ID.has(k as ShortcutId) && c && typeof c === 'object' && typeof (c as Combo).code === 'string') out[k as ShortcutId] = norm(c as Combo)
+      if (!SHORTCUT_BY_ID.has(k as ShortcutId) || !c || typeof c !== 'object' || typeof (c as Combo).code !== 'string') continue
+      // A single key kept from before (no ⌃, ⌥ or ⌘): ignored, the shortcut is back to its default.
+      if (!hasModifier(c as Combo)) {
+        dropped = true
+        continue
+      }
+      out[k as ShortcutId] = norm(c as Combo)
+    }
+    if (dropped) {
+      if (Object.keys(out).length) localStorage.setItem(STORE, JSON.stringify(out))
+      else localStorage.removeItem(STORE)
     }
     return out
   } catch {
@@ -130,16 +139,18 @@ export function sameCombo(a: Combo, b: Combo): boolean {
   return a.code === b.code && !!a.alt === !!b.alt && !!a.ctrl === !!b.ctrl && !!a.meta === !!b.meta && !!a.shift === !!b.shift
 }
 
-export function bindingOf(id: ShortcutId): Combo {
+/** The shortcut's key; null when it has none. */
+export function bindingOf(id: ShortcutId): Combo | null {
   return overrides[id] ?? SHORTCUT_BY_ID.get(id)!.def()
 }
 
 export function isCustom(id: ShortcutId): boolean {
   const o = overrides[id]
-  return !!o && !sameCombo(o, SHORTCUT_BY_ID.get(id)!.def())
+  const d = SHORTCUT_BY_ID.get(id)!.def()
+  return !!o && !(d && sameCombo(o, d))
 }
 
-/** A key with ⌃, ⌥ or ⌘ (single keys go off with Settings › Single-key shortcuts). */
+/** A key with ⌃, ⌥ or ⌘ (every shortcut needs one; ⇧ alone is not enough). */
 export function hasModifier(c: Combo): boolean {
   return !!(c.alt || c.ctrl || c.meta)
 }
@@ -151,19 +162,21 @@ export function comboOf(e: KeyboardEvent): Combo {
 
 /** The key pressed is this shortcut's (its key and exactly its modifiers). */
 export function matches(id: ShortcutId, e: KeyboardEvent): boolean {
-  if (!e.code) return false
-  return sameCombo(bindingOf(id), comboOf(e))
+  const b = bindingOf(id)
+  if (!e.code || !b) return false
+  return sameCombo(b, comboOf(e))
 }
 
 /** The key is this hold shortcut's, Shift or not (Shift steps back). */
 export function matchesIgnoringShift(id: ShortcutId, e: KeyboardEvent): boolean {
   const b = bindingOf(id)
-  return !!e.code && e.code === b.code && !!b.alt === e.altKey && !!b.ctrl === e.ctrlKey && !!b.meta === e.metaKey
+  return !!b && !!e.code && e.code === b.code && !!b.alt === e.altKey && !!b.ctrl === e.ctrlKey && !!b.meta === e.metaKey
 }
 
 /** The modifiers of a hold shortcut are all still down. */
 export function holdHeld(id: ShortcutId, e: KeyboardEvent | { altKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean {
   const b = bindingOf(id)
+  if (!b) return false
   return (!b.alt || e.altKey) && (!b.ctrl || e.ctrlKey) && (!b.meta || e.metaKey)
 }
 
@@ -171,7 +184,10 @@ export function holdHeld(id: ShortcutId, e: KeyboardEvent | { altKey: boolean; c
 export function shortcutsFor(e: KeyboardEvent): ShortcutId[] {
   if (!e.code) return []
   const c = comboOf(e)
-  return SHORTCUTS.filter((s) => sameCombo(bindingOf(s.id), c)).map((s) => s.id)
+  return SHORTCUTS.filter((s) => {
+    const b = bindingOf(s.id)
+    return !!b && sameCombo(b, c)
+  }).map((s) => s.id)
 }
 
 /** Why a key cannot be this shortcut's ('' when it can). */
@@ -179,10 +195,7 @@ export function refusal(id: ShortcutId, c: Combo): string {
   const s = SHORTCUT_BY_ID.get(id)!
   if (s.hold && !hasModifier(c)) return `${s.label}: hold ${isMac() ? '⌥, ⌃ or ⌘' : 'Alt, Ctrl or Meta'} with the key`
   if (s.hold && c.shift) return `${s.label}: no ${isMac() ? '⇧' : 'Shift'} (it steps back)`
-  if (!hasModifier(c)) {
-    const r = RESERVED.find((x) => x.c.code === c.code)
-    if (r) return `${formatCombo(c)} is taken: ${r.why}`
-  }
+  if (!hasModifier(c)) return `${formatCombo(c)}: add ${isMac() ? '⌘, ⌃ or ⌥' : 'Ctrl, Alt or Meta'} (${isMac() ? '⇧' : 'Shift'} alone is not enough; single-key shortcuts are off)`
   const other = conflictWith(id, c)
   if (other) return `${formatCombo(c)} is already “${SHORTCUT_BY_ID.get(other)!.label}”`
   return ''
@@ -190,7 +203,12 @@ export function refusal(id: ShortcutId, c: Combo): string {
 
 /** The other shortcut that has this key now. */
 export function conflictWith(id: ShortcutId, c: Combo): ShortcutId | null {
-  return SHORTCUTS.find((s) => s.id !== id && sameCombo(bindingOf(s.id), c))?.id ?? null
+  return (
+    SHORTCUTS.find((s) => {
+      const b = bindingOf(s.id)
+      return s.id !== id && !!b && sameCombo(b, c)
+    })?.id ?? null
+  )
 }
 
 /** Sets a shortcut's key; the reason it was refused, or ''. */
@@ -198,8 +216,12 @@ export function setBinding(id: ShortcutId, c: Combo): string {
   const why = refusal(id, c)
   if (why) return why
   const n = norm(c)
-  if (sameCombo(n, SHORTCUT_BY_ID.get(id)!.def())) delete overrides[id]
-  else overrides = { ...overrides, [id]: n }
+  const d = SHORTCUT_BY_ID.get(id)!.def()
+  if (d && sameCombo(n, d)) {
+    const next = { ...overrides }
+    delete next[id]
+    overrides = next
+  } else overrides = { ...overrides, [id]: n }
   persist()
   return ''
 }
@@ -207,8 +229,8 @@ export function setBinding(id: ShortcutId, c: Combo): string {
 /** Back to the default key; the reason it was refused (another shortcut has it now), or ''. */
 export function resetBinding(id: ShortcutId): string {
   const d = SHORTCUT_BY_ID.get(id)!.def()
-  const other = conflictWith(id, d)
-  if (other) return `${formatCombo(d)} is already “${SHORTCUT_BY_ID.get(other)!.label}”: change that one first`
+  const other = d && conflictWith(id, d)
+  if (d && other) return `${formatCombo(d)} is already “${SHORTCUT_BY_ID.get(other)!.label}”: change that one first`
   const next = { ...overrides }
   delete next[id]
   overrides = next
@@ -279,9 +301,16 @@ export function formatCombo(c: Combo): string {
   return [c.ctrl && 'Ctrl', c.alt && 'Alt', c.shift && 'Shift', c.meta && 'Meta', k].filter(Boolean).join('+')
 }
 
-/** The shortcut's key as shown (help, tooltips, the palette). */
+/** The shortcut's key as shown (help, tooltips, the palette); '' when it has none. */
 export function shortcutLabel(id: ShortcutId): string {
-  return formatCombo(bindingOf(id))
+  const b = bindingOf(id)
+  return b ? formatCombo(b) : ''
+}
+
+/** " (⌘K)" after a tooltip's text, or '' when the shortcut has no key. */
+export function keyHint(id: ShortcutId): string {
+  const l = shortcutLabel(id)
+  return l ? ` (${l})` : ''
 }
 
 /** A key that only changes modifiers (no shortcut yet). */

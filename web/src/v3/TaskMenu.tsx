@@ -3,6 +3,7 @@
 // the stream's task lines). Where only a reference to the task is at hand (a chip), it has Open and
 // the copy items; with the task itself also rename, done / reopen, make it a goal and a goal's run.
 import { useApp } from '../lib/app'
+import { shortcutLabel } from '../lib/shortcuts'
 import { Kbd, MenuItem, MenuSep, Popover, type MenuAt } from '../components/ui'
 import { copyText } from '../components/ContextMenu'
 import { IconGoal } from '../components/icons'
@@ -43,7 +44,7 @@ export function TaskMenu({
   onRename?: () => void
   /** After a change made here (status, kind, run). */
   onChanged?: () => void
-  /** Show the Board's single-key shortcuts beside the items. */
+  /** Show the Board's keys beside the items (↵, F2, and the done key if one is picked). */
   keys?: boolean
   testid?: string
 }) {
@@ -75,10 +76,10 @@ export function TaskMenu({
       {full && (
         <>
           <MenuSep />
-          <MenuItem testid="menu-rename-task" hint={keys ? <Kbd>E</Kbd> : undefined} onClick={pick(onRename ?? (() => window.dispatchEvent(new CustomEvent(RENAME_TASK_DIALOG_EVENT, { detail: t }))))}>
+          <MenuItem testid="menu-rename-task" hint={keys ? <Kbd>{shortcutLabel('rename') || 'F2'}</Kbd> : undefined} onClick={pick(onRename ?? (() => window.dispatchEvent(new CustomEvent(RENAME_TASK_DIALOG_EVENT, { detail: t }))))}>
             Rename…
           </MenuItem>
-          <MenuItem testid="menu-done-task" hint={keys ? <Kbd>X</Kbd> : undefined} onClick={pick(() => done(v3.patchTask(t.id, { status: t.status === 'done' ? 'working' : 'done' })))}>
+          <MenuItem testid="menu-done-task" hint={keys && shortcutLabel('done') ? <Kbd>{shortcutLabel('done')}</Kbd> : undefined} onClick={pick(() => done(v3.patchTask(t.id, { status: t.status === 'done' ? 'working' : 'done' })))}>
             {t.status === 'done' ? 'Reopen' : 'Mark done'}
           </MenuItem>
           {!goal && (

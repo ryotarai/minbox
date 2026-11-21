@@ -126,13 +126,14 @@ test('Board row: right-click focuses the row; Copy link, Copy title; Shift+F10 o
   await rightClick(row.locator('.v-line'))
   await expect(menu).toBeVisible()
   await expect(row).toHaveClass(/focus/)
-  await expect(menu.getByTestId('menu-rename-task')).toContainText('E')
+  await expect(menu.getByTestId('menu-rename-task')).toContainText('F2')
+  await expect(menu.getByTestId('menu-done-task')).toHaveText(/^Mark done$/)
   await snap(page, 'board-row')
   await menu.getByTestId('menu-copy-task-link').click()
   await expect(menu).toHaveCount(0)
   expect(await clip(page)).toBe(`${minbox.url}/#v=task&k=${t.id}`)
 
-  // The context-menu key on the focused row (the Board's focus is J/K, not the browser's).
+  // The context-menu key on the focused row (the Board's focus is ↑/↓, not the browser's).
   await page.keyboard.press('Shift+F10')
   await expect(menu).toBeVisible()
   await menu.getByTestId('menu-copy-task-title').click()

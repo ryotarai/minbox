@@ -13,7 +13,7 @@ import { leaves, standing, useLive, useMarkRead, v3, hhmm, STATUS_LABEL, type Bo
 import { GoalRun } from './Board'
 import { Bar, MessageView, StatusDot, Steps, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
 import { Composer, type Outgoing } from './Composer'
-import { NewPill, markUnreadFrom, useConversationKeys, useFirstNew, useFollow } from './conversation'
+import { NewPill, markUnreadFrom, useFirstNew, useFollow } from './conversation'
 import { QuoteBubble } from './quote'
 import { CriteriaEditor } from './Criteria'
 import { RENAME_TASK_EVENT, TaskTitle } from './RenameTask'
@@ -68,7 +68,6 @@ export function TaskView({
       follow.atBottom.current = box.scrollHeight - box.scrollTop - box.clientHeight < 60
     }
   })
-  useConversationKeys(scroller, msgs, onOpenAttachment, true)
   const live = useMemo(() => (sessions ?? []).filter((s) => !s.archived_at && s.kind !== 'shell'), [sessions])
   if (!d)
     return (

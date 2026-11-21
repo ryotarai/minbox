@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { THREAD_STATUS_ORDER, api, type Thread } from '../api'
 import { threadLink, useApp } from '../lib/app'
 import { hm, plural } from '../lib/format'
-import { Button, Kbd, MenuItem, MenuLabel, MenuSep, Popover, type MenuAt } from './ui'
+import { Button, MenuItem, MenuLabel, MenuSep, Popover, type MenuAt } from './ui'
 import { IconChevronRight } from './icons'
 
 /**
@@ -187,7 +187,6 @@ export function ThreadMoreMenu({
         ) : (
           <MenuItem
             testid="thread-archive"
-            hint={<Kbd>⇧E</Kbd>}
             onClick={() => {
               close()
               onArchive()

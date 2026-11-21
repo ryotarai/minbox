@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { expect, test } from './fixtures'
-import { agentReply, say, startAgent, taskNamed } from './v3'
+import { agentReply, bindKeys, openHelp, say, startAgent, taskNamed } from './v3'
 
 const SHOTS = process.env.TASKS_PANE_SHOTS // a folder: screenshots (light and dark)
 async function snap(page: Page, name: string) {
@@ -19,7 +19,9 @@ async function snap(page: Page, name: string) {
 }
 const box = async (page: Page, id: string) => (await page.getByTestId(id).boundingBox())!
 
-test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · ⇧T · palette) and is kept; a task opens and back returns', async ({ page, minbox }) => {
+test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · its key · palette) and is kept; a task opens and back returns', async ({ page, minbox }) => {
+  // The pane's key, picked in Settings › Keyboard (none by default: no single keys).
+  await bindKeys(page, { 'tasks-pane': { code: 'KeyT', alt: true, shift: true } })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -82,12 +84,15 @@ test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · 
   await page.getByTestId('tasks-pane-toggle').click()
   await expect(pane).toHaveAttribute('data-shown', 'true')
 
-  // ⇧T folds and unfolds it.
+  // Its key folds and unfolds it; ⇧T alone does nothing.
   await page.getByTestId('stream-view').locator('.v-scroll').click()
   await page.keyboard.press('Shift+T')
+  await page.waitForTimeout(200)
+  await expect(pane).toHaveAttribute('data-shown', 'true')
+  await page.keyboard.press('Alt+Shift+KeyT')
   await expect(pane).toHaveAttribute('data-shown', 'false')
   await expect(page.getByTestId('terminal')).toHaveCount(0)
-  await page.keyboard.press('Shift+T')
+  await page.keyboard.press('Alt+Shift+KeyT')
   await expect(pane).toHaveAttribute('data-shown', 'true')
 
   // The palette has it too, with its key.
@@ -99,9 +104,9 @@ test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · 
   await expect(pane).toHaveAttribute('data-shown', 'false')
   await page.getByTestId('tasks-pane-toggle').click()
 
-  // The help lists ⇧T.
+  // The help lists its key.
   await page.getByTestId('stream-view').locator('.v-scroll').click()
-  await page.keyboard.press('Shift+Slash')
+  await openHelp(page)
   await expect(page.getByTestId('help-dialog')).toContainText('Tasks pane of the agent')
   await page.keyboard.press('Escape')
 

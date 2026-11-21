@@ -14,6 +14,7 @@ import { isTyping } from '../lib/hotkeys'
 import { usePullToRefresh } from '../lib/reload'
 import { Bar, ProjectChips, StatusDot, agentName, useNav, useSessionsById } from './parts'
 import { projectHueStyle } from '../lib/projectColor'
+import { shortcutLabel } from '../lib/shortcuts'
 
 export type BoardFocus = { key: string | null }
 
@@ -256,7 +257,7 @@ export function BoardView({
         <div className="v-r1">
           <h1>Board</h1>
           <button type="button" className="v-btn" data-testid="new-message" onClick={() => setOverlay({ kind: 'v3-new' } as never)}>
-            <IconPlus size={14} /> New message <span className="v-kbd v-hide-phone">⇧N</span>
+            <IconPlus size={14} /> New message {shortcutLabel('new-message') && <span className="v-kbd v-hide-phone">{shortcutLabel('new-message')}</span>}
           </button>
           <button type="button" className="v-btn" data-testid="new-goal" title="A goal: an outcome an agent keeps working toward until its criteria are met" onClick={() => setOverlay({ kind: 'v3-new', mode: 'goal' } as never)}>
             <IconGoal size={14} /> New goal
@@ -280,11 +281,11 @@ export function BoardView({
           needsN,
           <>
             {g.explicit.map((t) => row(t, false, true))}
-            {needsN === 0 && <div className="v-empty">Nothing needs you. New work: ⇧N.</div>}
+            {needsN === 0 && <div className="v-empty">Nothing needs you. New work: New message.</div>}
           </>,
         )}
         {g.goals.length > 0 && group('GOALS', 'goals', 'goals', g.goals.length, <>{g.goals.map((t) => row(t))}</>)}
-        {group('WORKING', '', 'working', g.working.length, <>{g.working.map((t) => row(t))}{g.working.length === 0 && <div className="v-empty">Nothing in progress. Ask an agent for something with ⇧N.</div>}</>)}
+        {group('WORKING', '', 'working', g.working.length, <>{g.working.map((t) => row(t))}{g.working.length === 0 && <div className="v-empty">Nothing in progress. Ask an agent for something with New message.</div>}</>)}
         {g.blocked.length > 0 && group('BLOCKED', 'blocked', 'blocked', g.blocked.length, <>{g.blocked.map((t) => row(t))}</>)}
         {g.quiet.length > 0 &&
           group(

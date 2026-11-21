@@ -1,11 +1,12 @@
 // Settings › Keyboard: each global shortcut's key is picked by pressing it (record mode), kept in this
-// browser (it survives a reload), put back with Reset (one, or all); a key another shortcut has, or one
-// minbox keeps, is refused with the reason. The help shows the keys as picked.
+// browser (it survives a reload), put back with Reset (one, or all). A key with no ⌘, ⌃ or ⌥ (there are
+// no single-key shortcuts; ⇧ alone is not enough), or one another shortcut has, is refused with the
+// reason; a single key stored by an older minbox is ignored. The help shows the keys as picked.
 import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
-import { api, startAgent } from './v3'
+import { api, openHelp, startAgent } from './v3'
 
 const mac = process.platform === 'darwin'
 
@@ -71,9 +72,8 @@ test('the recent-tasks switcher gets a new key in Settings; it works, survives a
   await expect(title).toContainText('Ship the footer')
   // The help shows the key as picked.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  await page.keyboard.press('Shift+Slash')
+  await openHelp(page)
   const help = page.getByTestId('help-dialog')
-  await expect(help).toBeVisible()
   await expect(help.locator('tr', { hasText: 'Recent tasks' }).locator('.v-kbd')).toHaveText(mac ? '⌥S' : 'Alt+S')
   // …and leads to the setting.
   await help.getByTestId('help-change-keys').click()
@@ -90,23 +90,26 @@ test('the recent-tasks switcher gets a new key in Settings; it works, survives a
   await expect(title).toContainText('Ship the footer')
 })
 
-test('a key another shortcut has, or one minbox keeps, is refused; Esc cancels; Reset refuses a default now taken; Reset all', async ({ page, minbox }) => {
+test('a bare key, ⇧ + a key or one another shortcut has is refused; Esc cancels; Reset refuses a default now taken; Reset all', async ({ page, minbox }) => {
   await startAgent(minbox, 'alpha')
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
   await expect(page.getByTestId('keyboard-shortcuts')).toBeVisible()
   const err = (id: string) => row(page, id).getByTestId('shortcut-error')
 
-  // Search (/) on R: that is Reply's. Refused, still recording; F2 is kept; Esc cancels (and stays in Settings).
+  // Search has no key by default. A bare key, ⇧ + a key, F2: refused, still recording; Esc cancels.
+  await expect(keyButton(page, 'search')).toHaveText('None')
   await keyButton(page, 'search').click()
-  await page.keyboard.press('KeyR')
-  await expect(err('search')).toContainText('already “Reply')
-  await expect(keyButton(page, 'search')).toHaveText('Press keys…')
-  await page.keyboard.press('F2')
-  await expect(err('search')).toContainText('F2 renames the task')
+  for (const k of ['KeyR', 'Slash', 'Shift+KeyR', 'Shift+Slash', 'F2']) {
+    await page.keyboard.press(k)
+    await expect(err('search')).toContainText(mac ? 'add ⌘, ⌃ or ⌥' : 'add Ctrl, Alt or Meta')
+    await expect(keyButton(page, 'search')).toHaveText('Press keys…')
+  }
+  await expect(err('search')).toContainText('single-key shortcuts are off')
   await page.keyboard.press('Escape')
-  await expect(keyButton(page, 'search')).toHaveText('/')
+  await expect(keyButton(page, 'search')).toHaveText('None')
   await expect(err('search')).toHaveCount(0)
   await expect(page.getByTestId('settings')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('minbox:shortcuts'))).toBeNull()
 
   // The switcher must be held with a modifier, and takes no ⇧.
   await keyButton(page, 'task-switcher').click()
@@ -117,50 +120,76 @@ test('a key another shortcut has, or one minbox keeps, is refused; Esc cancels; 
   await page.keyboard.press('Escape')
   await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
 
-  // Search on M; then Reply on / (free now); Search's Reset is refused (its default is Reply's now).
+  // Search on ⌥M; Reply on ⌥M is refused (Search has it).
   await keyButton(page, 'search').click()
-  await page.keyboard.press('KeyM')
-  await expect(keyButton(page, 'search')).toHaveText('M')
+  await page.keyboard.press('Alt+KeyM')
+  await expect(keyButton(page, 'search')).toHaveText(mac ? '⌥M' : 'Alt+M')
   await keyButton(page, 'reply').click()
-  await page.keyboard.press('Slash')
-  await expect(keyButton(page, 'reply')).toHaveText('/')
-  await page.getByTestId('shortcut-reset-search').click()
-  await expect(err('search')).toContainText('change that one first')
-  await expect(keyButton(page, 'search')).toHaveText('M')
+  await page.keyboard.press('Alt+KeyM')
+  await expect(err('reply')).toContainText('already “Search')
+  await page.keyboard.press('Escape')
+  await expect(keyButton(page, 'reply')).toHaveText('None')
 
-  // In use on the Board: M opens Search.
+  // The switcher on ⌥S, then Search on ⌥Q (free now): the switcher's Reset is refused.
+  await keyButton(page, 'task-switcher').click()
+  await page.keyboard.press('Alt+KeyS')
+  await keyButton(page, 'search').click()
+  await page.keyboard.press('Alt+KeyQ')
+  await expect(keyButton(page, 'search')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
+  await page.getByTestId('shortcut-reset-task-switcher').click()
+  await expect(err('task-switcher')).toContainText('change that one first')
+  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥S' : 'Alt+S')
+
+  // In use on the Board: ⌥Q opens Search; a bare Q does not.
   await page.getByTestId('settings-back').click()
   await expect(page.getByTestId('board')).toBeVisible()
-  await page.keyboard.press('m')
+  await page.keyboard.press('q')
+  await page.waitForTimeout(200)
+  await expect(page.getByTestId('search-view')).toHaveCount(0)
+  await page.keyboard.press('Alt+KeyQ')
   await expect(page.getByTestId('search-view')).toBeVisible()
 
-  // Reset all: every default back.
+  // Reset all: every default back (Search with no key again).
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
   await page.getByTestId('shortcuts-reset-all').click()
-  await expect(keyButton(page, 'search')).toHaveText('/')
-  await expect(keyButton(page, 'reply')).toHaveText('R')
+  await expect(keyButton(page, 'search')).toHaveText('None')
+  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
   await expect(page.getByTestId('shortcuts-reset-all')).toBeDisabled()
 })
 
-test('keys stored in conflict (another tab, an older minbox) are shown as such', async ({ page, minbox }) => {
+test('single keys stored by an older minbox are ignored (and dropped); keys stored in conflict are shown as such', async ({ page, minbox }) => {
   await startAgent(minbox, 'alpha')
   await page.addInitScript(() => {
     try {
-      localStorage.setItem('minbox:shortcuts', JSON.stringify({ search: { code: 'KeyR' } }))
+      if (sessionStorage.getItem('seeded')) return
+      sessionStorage.setItem('seeded', '1')
+      localStorage.setItem(
+        'minbox:shortcuts',
+        JSON.stringify({ terminal: { code: 'KeyT' }, 'new-message': { code: 'KeyN', shift: true }, search: { code: 'KeyR', alt: true }, reply: { code: 'KeyR', alt: true } }),
+      )
     } catch {
       /* none */
     }
   })
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
-  await expect(keyButton(page, 'search')).toHaveText('R')
+  // The single keys are gone: back to no key, and dropped from the browser's storage.
+  await expect(keyButton(page, 'terminal')).toHaveText('None')
+  await expect(keyButton(page, 'new-message')).toHaveText('None')
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('minbox:shortcuts'))) ?? '{}')).toEqual({ search: { code: 'KeyR', alt: true }, reply: { code: 'KeyR', alt: true } })
+  // The two on ⌥R: shown in conflict.
+  await expect(keyButton(page, 'search')).toHaveText(mac ? '⌥R' : 'Alt+R')
   await expect(row(page, 'search').getByTestId('shortcut-conflict')).toContainText('Reply')
   await expect(row(page, 'reply').getByTestId('shortcut-conflict')).toContainText('Search')
-  await keyButton(page, 'reply').click()
-  await page.keyboard.press('KeyN')
-  await expect(row(page, 'reply').getByTestId('shortcut-error')).toContainText('already “Next agent')
   await shot(page, 'keyboard-conflict')
-  await page.keyboard.press('Escape')
   await keyButton(page, 'search').click()
-  await page.keyboard.press('KeyM')
+  await page.keyboard.press('Alt+KeyM')
   await expect(page.getByTestId('shortcut-conflict')).toHaveCount(0)
+
+  // T and ⇧N do nothing on the Board.
+  await page.getByTestId('settings-back').click()
+  await expect(page.getByTestId('board')).toBeVisible()
+  await page.keyboard.press('Shift+N')
+  await page.keyboard.press('t')
+  await page.waitForTimeout(200)
+  await expect(page.getByTestId('new-message-dialog')).toHaveCount(0)
 })

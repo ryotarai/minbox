@@ -1,12 +1,7 @@
 // What the stream and the task view share around their messages (as in the thread view before v3):
-// "new since you looked" (a divider, N jumps to it), a pill for messages that arrive below the
-// fold, fold all, the conversation's files (artifacts, O / ] / [ open them), Q to the next open
-// question, and mark unread from a message.
+// "new since you looked" (a divider), a pill for messages that arrive below the fold, fold all, and
+// mark unread from a message.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { Attachment } from '../api'
-import { useApp } from '../lib/app'
-import { useHotkeys } from '../lib/hotkeys'
-import { steppable } from '../lib/attachments'
 import { call } from '../api'
 import { hhmm, lineOf, type V3Message } from './data'
 import { IconArrowDown } from '../components/icons'
@@ -131,42 +126,6 @@ export function useKeepPosition(box: RefObject<HTMLElement | null>) {
     requestAnimationFrame(() => (el.style.overflowAnchor = ''))
   }
   return { before, after, pending: () => !!keep.current }
-}
-
-/**
- * The conversation's keys: N to "new", Q to the next open question, O (and F) the newest file, ]
- * the first, [ the newest. Off while a file is open (its viewer has its own keys).
- */
-export function useConversationKeys(box: RefObject<HTMLElement | null>, messages: V3Message[], open: (a: Attachment, m: V3Message) => void, enabled = true) {
-  const { route } = useApp()
-  const files = steppable(messages)
-  const ownerOf = (a: Attachment) => messages.find((m) => (m.attachments ?? []).some((x) => x.id === a.id)) ?? messages[messages.length - 1]!
-  const openFile = (a: Attachment | undefined) => {
-    if (a) open(a, ownerOf(a))
-  }
-  const scrollTo = (sel: string) => {
-    const el = box.current?.querySelector(sel)
-    if (!el) return false
-    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    return true
-  }
-  const nextQuestion = useRef(0)
-  useHotkeys(
-    {
-      n: () => void scrollTo('[data-new-divider]'),
-      q: () => {
-        const all = Array.from(box.current?.querySelectorAll('[data-testid="question"][data-open="true"]') ?? [])
-        if (!all.length) return
-        const el = all[nextQuestion.current++ % all.length]!
-        el.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      },
-      o: () => openFile(files[files.length - 1]),
-      f: () => openFile(files[files.length - 1]),
-      ']': () => openFile(files[0]),
-      '[': () => openFile(files[files.length - 1]),
-    },
-    !route.f && enabled,
-  )
 }
 
 /** Mark unread from a message: it and the agent's later messages here count as new again. */

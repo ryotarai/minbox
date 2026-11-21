@@ -14,7 +14,7 @@ import type { Session } from '../api'
 import { IconCheck, IconFoldLeft, IconGoal, IconTasks } from '../components/icons'
 import { useListContextMenu } from '../components/ContextMenu'
 import { TaskMenu } from './TaskMenu'
-import { shortcutLabel } from '../lib/shortcuts'
+import { keyHint } from '../lib/shortcuts'
 
 /** The tasks an agent works on (or any of several agents: the All agents view): open first, then done. */
 export function agentTasks(tasks: BoardTask[], sessionId: string | string[]) {
@@ -256,7 +256,7 @@ function TasksPaneFrame({
       data-testid="tasks-pane-toggle"
       aria-expanded={shown}
       aria-label={`${shown ? 'Hide' : 'Show'} tasks (${open} open)`}
-      title={`${shown ? 'Hide' : 'Show'} ${stripTitle} (${shortcutLabel('tasks-pane')})`}
+      title={`${shown ? 'Hide' : 'Show'} ${stripTitle}${keyHint('tasks-pane')}`}
       onClick={() => onToggle(!shown)}
     >
       <IconTasks size={14} />
@@ -278,7 +278,7 @@ function TasksPaneFrame({
               data-testid={overlay ? 'tasks-pane-close' : 'tasks-pane-toggle'}
               aria-expanded={true}
               aria-label="Hide tasks"
-              title={`Hide the tasks (${shortcutLabel('tasks-pane')})`}
+              title={`Hide the tasks${keyHint('tasks-pane')}`}
               onClick={() => onToggle(false)}
             >
               <IconFoldLeft size={14} />

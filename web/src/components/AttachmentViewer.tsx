@@ -8,7 +8,7 @@ import { useHotkeys } from '../lib/hotkeys'
 import { renderMarkdown } from '../lib/markdown'
 import { Diagram } from './Diagram'
 import { IconCheck, IconChevronDown, IconClose, IconComment, IconExpand, IconFileText, IconImage, IconInfo, IconPackage, IconPen, IconSelect } from './icons'
-import { Button, DownloadLink, IconButton, Kbd, MenuItem, MenuLabel, Popover, cx, startDownload } from './ui'
+import { Button, DownloadLink, IconButton, MenuItem, MenuLabel, Popover, cx, startDownload } from './ui'
 import { useThread } from './ThreadView'
 
 // An attachment opened beside the thread: each kind in its own viewer, with
@@ -119,9 +119,6 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
     if (next) navigate({ f: next.id }, { push: false })
   }
   useHotkeys({
-    f: () => setFull((v) => !v),
-    ']': () => step(1),
-    '[': () => step(-1),
     arrowright: () => step(1),
     arrowleft: () => step(-1),
     escape: () => {
@@ -182,7 +179,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           <span className="hidden truncate text-[12.5px] text-subtle xl:inline">from {detail?.author === 'user' ? 'you' : `Claude Code in ${sessionName}`}</span>
           <span className="flex-1" />
           {siblings.length > 1 && (
-            <button type="button" onClick={(e) => setListAnchor(e.currentTarget)} className="mono shrink-0 border-0 bg-transparent text-[12px] text-muted hover:text-fg" title="] and [ step through the files">
+            <button type="button" onClick={(e) => setListAnchor(e.currentTarget)} className="mono shrink-0 border-0 bg-transparent text-[12px] text-muted hover:text-fg" title="← and → step through the files">
               {idx + 1}/{siblings.length} <IconChevronDown size={14} />
             </button>
           )}
@@ -190,7 +187,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
             Open in <IconChevronDown size={14} />
           </Button>
           <Button size="sm" onClick={() => setFull((v) => !v)} data-testid="fullscreen">
-            <IconExpand size={14} /> {full ? 'Exit full screen' : 'Full screen'} <Kbd>F</Kbd>
+            <IconExpand size={14} /> {full ? 'Exit full screen' : 'Full screen'}
           </Button>
           {detail && detail.kind !== 'review' && <DownloadLink href={api.attachmentDownloadUrl(detail.id, version)} name={detail.name} data-testid="attachment-download" />}
           <IconButton aria-label="Close file" data-testid="close-file" onClick={close}>

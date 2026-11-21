@@ -16,6 +16,7 @@ import { RunCommandsCard } from '../components/RunCommandsCard'
 import { IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
+import { shortcutLabel } from '../lib/shortcuts'
 import { projectHueStyle } from '../lib/projectColor'
 import { TaskMenu, messageLink } from './TaskMenu'
 import {
@@ -709,7 +710,7 @@ export function MessageView({
       {...ctxMenu.props}
     >
       <ContextMenu at={ctxMenu.at} onClose={ctxMenu.close} testid="message-context-menu" className="w-[250px]">
-        <MenuItem testid="message-reply" hint={<Kbd>R</Kbd>} onClick={() => (ctxMenu.close(), reply())}>
+        <MenuItem testid="message-reply" hint={shortcutLabel('reply') ? <Kbd>{shortcutLabel('reply')}</Kbd> : undefined} onClick={() => (ctxMenu.close(), reply())}>
           Reply
         </MenuItem>
         <MenuItem testid="message-copy" disabled={!(me ? textOf(m) : m.body).trim()} onClick={() => (ctxMenu.close(), copy())}>

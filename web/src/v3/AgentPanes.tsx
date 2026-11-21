@@ -9,7 +9,7 @@ import { IconAgentKind, IconBack, IconFiles, IconShell } from '../components/ico
 import { TerminalPane } from '../components/TerminalPane'
 import { ShellPane } from '../components/ShellPane'
 import { FilesPane } from '../components/FilesPane'
-import { shortcutLabel } from '../lib/shortcuts'
+import { keyHint } from '../lib/shortcuts'
 import { useContextMenu } from '../components/ContextMenu'
 import { AgentActions } from './AgentActions'
 import { agentHint } from './parts'
@@ -56,7 +56,7 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
         data-session={sess.id}
         aria-pressed={on('terminal')}
         aria-label={`${on('terminal') ? 'Hide' : 'Show'} ${agentKindLabel(sess.agent)} terminal`}
-        title={`${on('terminal') ? 'Hide' : 'Show'} the ${agentKindLabel(sess.agent)} terminal (${shortcutLabel('terminal')})`}
+        title={`${on('terminal') ? 'Hide' : 'Show'} the ${agentKindLabel(sess.agent)} terminal${keyHint('terminal')}`}
         style={{ display: 'inline-flex', alignItems: 'center' }}
         onClick={() => side.toggle('terminal')}
       >
@@ -70,7 +70,7 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
           data-float-keep
           aria-pressed={on('shell')}
           aria-label={on('shell') ? 'Hide shell' : 'Open shell'}
-          title={on('shell') ? `Hide the shell (${shortcutLabel('shell')})` : `Open shell: a shell in this agent's folder (${shortcutLabel('shell')})`}
+          title={on('shell') ? `Hide the shell${keyHint('shell')}` : `Open shell: a shell in this agent's folder${keyHint('shell')}`}
           style={{ display: 'inline-flex', alignItems: 'center' }}
           onClick={() => side.toggle('shell')}
         >
@@ -83,7 +83,7 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
         data-testid="files-toggle"
         aria-pressed={on('files')}
         aria-label={on('files') ? 'Hide files' : 'Show files'}
-        title={on('files') ? `Hide the files (${shortcutLabel('files')})` : `Files: the agent's folder as a tree (${shortcutLabel('files')})`}
+        title={on('files') ? `Hide the files${keyHint('files')}` : `Files: the agent's folder as a tree${keyHint('files')}`}
         style={{ display: 'inline-flex', alignItems: 'center' }}
         onClick={() => side.toggle('files')}
       >

@@ -52,9 +52,8 @@ test('agent stream: task links, put a message in a new task, the terminal beside
   await expect(taskOn(sent)).toHaveAttribute('title', 'Staging health')
   await expect(sent).not.toHaveClass(/pending/)
 
-  // T opens the terminal beside the stream (the fake agent's screen).
-  await page.locator('body').click({ position: { x: 700, y: 30 } })
-  await page.keyboard.press('t')
+  // The Terminal button opens the terminal beside the stream (the fake agent's screen).
+  await page.getByTestId('terminal-toggle').click()
   await expect(page.getByTestId('terminal')).toBeVisible()
   await expect(page.getByTestId('terminal-toggle')).toHaveAttribute('aria-pressed', 'true')
   await shot(page, 'uc6-terminal', 'light')

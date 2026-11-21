@@ -9,7 +9,7 @@ async function newTask(minbox: any, projectId: string, title: string) {
   return api(minbox, 'POST', '/api/v3/tasks', { project_id: projectId, title })
 }
 
-test('task view: double-click the title to rename, Esc cancels, E starts it again; the timeline records it', async ({ page, minbox }) => {
+test('task view: double-click the title to rename, Esc cancels, F2 starts it again; the timeline records it', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   const t = await newTask(minbox, a.project_id, 'Look into login')
   await page.goto(minbox.url + `/#v=task&k=${t.id}`)
@@ -34,9 +34,12 @@ test('task view: double-click the title to rename, Esc cancels, E starts it agai
   const d = await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)
   expect(d.task.title_by).toBe('person')
 
-  // E starts editing from the keyboard; the pencil does the same.
+  // F2 starts editing from the keyboard (a bare E does not); the pencil does the same.
   await page.locator('body').click({ position: { x: 5, y: 300 } })
   await page.keyboard.press('e')
+  await page.waitForTimeout(200)
+  await expect(input).toHaveCount(0)
+  await page.keyboard.press('F2')
   await expect(input).toBeFocused()
   await input.fill('Fix the login loop on Safari')
   await input.press('Enter')
@@ -69,13 +72,13 @@ test('Board: ⋯ › Rename and E on the focused row rename a task; other views 
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('task-row-menu')).toHaveCount(0)
 
-  // E on the focused row.
+  // F2 on the focused row.
   for (let i = 0; i < 5; i++) {
     if ((await page.locator(`[data-testid="task-row"][data-task="${t.id}"].focus`).count()) > 0) break
-    await page.keyboard.press('j')
+    await page.keyboard.press('ArrowDown')
   }
   await expect(row).toHaveClass(/focus/)
-  await page.keyboard.press('e')
+  await page.keyboard.press('F2')
   await input.fill('Gauge reading off by one')
   await page.getByTestId('rename-task-save').click()
   await expect(row).toContainText('Gauge reading off by one')

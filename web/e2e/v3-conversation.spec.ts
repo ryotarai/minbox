@@ -168,7 +168,7 @@ test('an ended agent: Send asks where the reply goes; Resume delivers it, or it 
   await expect(userMsgs(page).last().getByTestId('delivery')).toHaveAttribute('data-delivery', 'delivered', { timeout: 30_000 })
 })
 
-test('new since you looked: a divider, N jumps to it; mark unread from a message', async ({ page, minbox }) => {
+test('new since you looked: a divider, the stream opens at it; mark unread from a message', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'is the staging server up?')
   const r = await agentReply(minbox, a, /Sure — noted/)
@@ -178,7 +178,6 @@ test('new since you looked: a divider, N jumps to it; mark unread from a message
   // The divider sits right above the reply.
   const next = divider.locator('xpath=following-sibling::*[1]')
   await expect(next).toHaveAttribute('data-message-id', r.id)
-  await page.keyboard.press('n')
   await expect(divider).toBeInViewport()
   // Read now; mark unread from the reply: the agent counts it as new again.
   await expect.poll(async () => (await stream(minbox, a)).messages.find((m: any) => m.id === r.id).read_at).not.toBeNull()
@@ -271,17 +270,22 @@ test('fold all, the artifacts grid, O and ] [ open the files; a code comment goe
   await page.getByTestId('artifacts-button').click()
   await expect(page.getByTestId('stream-view').getByText('main.go').first()).toBeVisible()
   await page.getByTestId('artifacts-button').click()
-  // O: the newest file; ] steps on; Esc closes.
-  await page.locator('body').click({ position: { x: 900, y: 10 } })
-  await page.keyboard.press('o')
+  // A file opens in the viewer (no single keys: O, F, [ ] are gone); → steps on; Esc closes.
+  await page.getByRole('button', { name: /(Open|View) main\.go/ }).click()
   const viewer = page.getByTestId('attachment-viewer')
   await expect(viewer).toBeVisible()
   await expect(viewer.getByText(/^\d+\/\d+\s*$/)).toBeVisible()
   const name1 = await viewer.getByRole('tab', { selected: true }).textContent()
-  await page.keyboard.press(']')
-  await expect(viewer.getByRole('tab', { selected: true })).not.toHaveText(name1!)
-  // Full screen by F and back by Esc; Esc again closes.
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
   await page.keyboard.press('f')
+  await page.keyboard.press(']')
+  await page.waitForTimeout(200)
+  await expect(viewer.getByRole('tab', { selected: true })).toHaveText(name1!)
+  await expect(viewer.getByTestId('fullscreen')).toContainText('Full screen')
+  await page.keyboard.press('ArrowRight')
+  await expect(viewer.getByRole('tab', { selected: true })).not.toHaveText(name1!)
+  // Full screen by its button and back by Esc; Esc again closes.
+  await viewer.getByTestId('fullscreen').click()
   await expect(viewer.getByTestId('fullscreen')).toContainText('Exit full screen')
   await page.keyboard.press('Escape')
   await expect(viewer.getByTestId('fullscreen')).toContainText('Full screen')
@@ -303,16 +307,12 @@ test('fold all, the artifacts grid, O and ] [ open the files; a code comment goe
   await expectTerminal(page, /Feedback on the attached files/)
 })
 
-test('Q goes to the open question; a pick and typed words go in one message on Send', async ({ page, minbox }) => {
+test('a pick and typed words go in one message on Send', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'ASK about the deploy')
   const q = await agentReply(minbox, a, /One decision first/)
   await open(page, minbox, a)
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-  await page.getByTestId('stream-view').locator('.v-scroll').evaluate((el) => (el.scrollTop = 0))
-  await page.locator('body').click({ position: { x: 900, y: 10 } })
-  await page.keyboard.press('q')
-  await expect(msg.getByTestId('question')).toBeInViewport()
   await msg.getByTestId('question').getByText('Oregon', { exact: true }).click()
   await expect(page.getByTestId('picks-chip')).toContainText('1 pick')
   await box(page).fill('and use the blue build')

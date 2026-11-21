@@ -8,6 +8,7 @@ import { IconBack, IconCheck, IconClose, IconCopy, IconExpand, IconRefresh, Icon
 import { useHotkeys } from '../lib/hotkeys'
 import { insertFileMention } from './Files'
 import { cx, DownloadLink, IconButton, startDownload } from './ui'
+import { keyHint } from '../lib/shortcuts'
 
 /** How often the open pane looks for new files and git changes. */
 const REFRESH_MS = 15_000
@@ -137,8 +138,8 @@ export function FilesPane({ session, threadId, draftKey, phone, onClose }: { ses
     insertFileMention(draftKey ?? threadId, p)
   }
 
-  // Keys typed in the tree (its search box, type-ahead, arrows) stay there: the thread's single-key
-  // shortcuts (E, J, K…) must not see them. @ on a row inserts that row's path; ⌘ combinations pass.
+  // Keys typed in the tree (its search box, type-ahead, arrows) stay there: the page's keys (Enter,
+  // the arrows…) must not see them. @ on a row inserts that row's path; ⌘ combinations pass.
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey) return
     const inner = e.nativeEvent.composedPath()[0] as HTMLElement | undefined
@@ -204,7 +205,7 @@ export function FilesPane({ session, threadId, draftKey, phone, onClose }: { ses
         <IconRefresh size={14} />
       </IconButton>
       {!phone && (
-        <IconButton aria-label="Hide files" title="Hide files (⇧F)" data-testid="files-close" size={28} onClick={onClose}>
+        <IconButton aria-label="Hide files" title={`Hide files${keyHint('files')}`} data-testid="files-close" size={28} onClick={onClose}>
           <IconClose size={14} />
         </IconButton>
       )}

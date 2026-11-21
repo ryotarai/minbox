@@ -84,11 +84,11 @@ export function TaskTitle({ t, onShow, onSaved, goal }: { t: Task; onShow: (titl
     )
   return (
     <>
-      <h2 data-testid="task-title" title={`Double-click to rename (${shortcutLabel('rename')})`} onDoubleClick={start}>
+      <h2 data-testid="task-title" title={`Double-click to rename (${shortcutLabel('rename') || 'F2'})`} onDoubleClick={start}>
         {goal && <IconGoal size={14} className="v-goal" style={{ color: 'var(--mb-purple)' }} />}
         {t.title}
       </h2>
-      <button type="button" className="v-btn sm v-rename" data-testid="task-rename" aria-label="Rename task" title={`Rename (${shortcutLabel('rename')})`} onClick={start}>
+      <button type="button" className="v-btn sm v-rename" data-testid="task-rename" aria-label="Rename task" title={`Rename (${shortcutLabel('rename') || 'F2'})`} onClick={start}>
         <IconPencil size={14} />
       </button>
     </>

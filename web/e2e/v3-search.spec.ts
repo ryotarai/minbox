@@ -3,7 +3,7 @@
 import { test, expect } from './fixtures'
 import { agentReply, say, shot, startAgent, taskNamed } from './v3'
 
-test('/ finds tasks and messages; a message opens its stream at the message', async ({ page, minbox }) => {
+test('Search finds tasks and messages; a message opens its stream at the message', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the zeppelin gauge')
   await taskNamed(minbox, /zeppelin/)
@@ -13,7 +13,7 @@ test('/ finds tasks and messages; a message opens its stream at the message', as
     await agentReply(minbox, a, new RegExp('Sure — noted'))
   }
   await page.goto(minbox.url)
-  await page.keyboard.press('/')
+  await page.getByTestId('nav-search').click()
   await expect(page.getByTestId('search-input')).toBeFocused()
   await page.keyboard.type('zeppelin')
   await expect(page.getByTestId('search-task')).toHaveCount(1)
@@ -25,7 +25,7 @@ test('/ finds tasks and messages; a message opens its stream at the message', as
   await expect(hl).toContainText('please fix the zeppelin gauge')
   await expect(hl).toBeInViewport()
   // The task result opens the task.
-  await page.keyboard.press('/')
+  await page.getByTestId('nav-search').click()
   await page.keyboard.type('zeppelin')
   await page.getByTestId('search-task').click()
   await expect(page.getByTestId('task-title')).toContainText('zeppelin')

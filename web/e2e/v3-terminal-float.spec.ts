@@ -5,6 +5,7 @@
 // browser apart from the shell's choice. One float shows at a time.
 import type { Page } from '@playwright/test'
 import { createSession, expect, expectTerminal, terminalText, test } from './fixtures'
+import { bindKeys } from './v3'
 
 test.use({ agentTerminalMode: 'float' })
 
@@ -14,6 +15,7 @@ const focusIn = (page: Page, id: string) => page.evaluate((id) => !!document.act
 const clickOutside = (page: Page) => page.getByTestId('stream-view').locator('.v-scroll').click({ position: { x: 40, y: 120 } })
 
 test('the agent terminal floats over the content, hides on a press or focus outside, and keeps its session', async ({ page, minbox }) => {
+  await bindKeys(page, { terminal: { code: 'KeyT', alt: true } })
   const sockets: string[] = []
   const sent: string[] = []
   page.on('websocket', (ws) => {
@@ -76,7 +78,7 @@ test('the agent terminal floats over the content, hides on a press or focus outs
   await page.waitForTimeout(300)
   await expect(float).toBeVisible()
   await expect(page.getByTestId('stream-view')).toBeVisible()
-  // T typed in it is the TUI's, not the shortcut.
+  // T typed in it is the TUI's.
   await term.click()
   await page.keyboard.press('t')
   await page.waitForTimeout(300)
@@ -101,9 +103,13 @@ test('the agent terminal floats over the content, hides on a press or focus outs
   // The header button toggles it (hides it, not hide-and-show-again).
   await toggle.click()
   await expect(float).toBeHidden()
-  // T from outside the terminal, both ways.
+  // The terminal's key (picked: ⌥T; none by default) from outside the terminal, both ways; a bare T
+  // does nothing.
   await clickOutside(page)
   await page.keyboard.press('t')
+  await page.waitForTimeout(300)
+  await expect(float).toBeHidden()
+  await page.keyboard.press('Alt+KeyT')
   await expect(float).toBeVisible()
   await clickOutside(page)
   await expect(float).toBeHidden()

@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
 import { FAKE_USER_TOKEN } from './fake-slack-user'
-import { api, startAgent } from './v3'
+import { api, runAction, startAgent } from './v3'
 
 const SHOTS = process.env.PROJECT_LIST_SHOTS // a folder: screenshots for review
 
@@ -192,14 +192,14 @@ test('the Board and Search have their own project chips; Board rows name their p
   await expect(page.getByTestId('search-task')).toContainText('Fix the api login')
 })
 
-test('⇧N: a project picker in the dialog, the open agent\'s project by default, else the one used last', async ({ page, minbox }) => {
+test('New message: a project picker in the dialog, the open agent\'s project by default, else the one used last', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await page.goto(minbox.url)
   await expect(page.getByTestId('board')).toBeVisible()
   // From an agent's page: that agent and its project.
   await page.getByTestId('agent-row').filter({ hasText: 'docs-main' }).click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', d.id)
-  await page.keyboard.press('Shift+N')
+  await runAction(page, 'new message', 'new-message')
   await expect(page.getByTestId('new-project')).toHaveValue(d.project_id)
   await expect(page.getByTestId('new-to')).toHaveValue(d.id)
   // Another project: minbox chooses there.
@@ -210,7 +210,7 @@ test('⇧N: a project picker in the dialog, the open agent\'s project by default
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
   // From the Board: the project used last, "Let minbox choose".
   await page.getByTestId('nav-board').click()
-  await page.keyboard.press('Shift+N')
+  await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-project')).toHaveValue(a.project_id)
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
   // A goal: the same picker.

@@ -217,10 +217,9 @@ thread's status. The Board (cards, the agent `card` tool, `/api/cards`, `/api/ag
   `manual_status` + `manual_at` (the card shows it was moved; `list_tasks` tells the agent), and publishes SSE `topics`.
   The move lasts until the agent sets the task's status again.
 - UI: drag a card to another column (desktop), or its menu (right-click, long press, the "…" button, Shift+F10: Move to);
-  `⇧T` opens Tasks; on the board arrows / `H J K L` move the focus between cards, `Enter` opens its thread, `1` `2` `3`
-  move it to In progress / Waiting on you / Done. Empty board: "No tasks yet. Agents add a task here when they start a
+  on the board the arrows move the focus between cards, `Enter` opens its thread (no single-key shortcuts). Empty board: "No tasks yet. Agents add a task here when they start a
   piece of work you asked for, and keep it current."
-- The topic pane: a click / tap on a card, or `Space` on the focused card, selects it (highlighted) and opens its pane:
+- The topic pane: a click / tap on a card selects it (highlighted) and opens its pane:
   beside the board on a desktop, full screen on a phone (Back returns to the board). It shows the title, status, the
   thread (a link that opens it), `detail` as Markdown (else the summary), the tasks as read-only checkboxes with "n/m
   done" and a progress bar, and the related messages (author, relative time, excerpt; a click opens the thread and

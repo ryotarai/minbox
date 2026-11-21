@@ -4,6 +4,7 @@ import { useApp } from '../lib/app'
 import { getReplyDraft, replyDraftThreads, updateReplyDraft, useDraftsVersion } from '../lib/drafts'
 import { plural, shortTime } from '../lib/format'
 import { useHotkeys } from '../lib/hotkeys'
+import { shortcutLabel } from '../lib/shortcuts'
 import { answerIsEmpty, RecommendedTag } from './QuestionCard'
 import { Button, Modal, cx } from './ui'
 import { IconCheckSquare, IconClose, IconSquare } from './icons'
@@ -37,7 +38,7 @@ export function Toasts() {
               className="h-[30px] shrink-0 rounded-md border-0 bg-transparent px-2.5 text-[13px] font-[650] text-wait hover:bg-raised"
             >
               {t.action}
-              {t.undo && <span className="ml-1.5 text-[11px] font-normal text-subtle">Z</span>}
+              {t.undo && shortcutLabel('undo') && <span className="ml-1.5 text-[11px] font-normal text-subtle">{shortcutLabel('undo')}</span>}
             </button>
           )}
         </div>
@@ -270,15 +271,18 @@ export function DecisionMode({ onClose }: { onClose: () => void }) {
   }
 
   const choices = cur?.q.choices ?? []
-  const keys: Record<string, () => void> = { s: () => cur && pick({ key: cur.q.key, skipped: true }), z: undo, enter: () => cur?.q.kind === 'multi' && multi.length && pick({ key: cur.q.key, selected: multi }) }
-  choices.slice(0, 9).forEach((c, n) => {
-    keys[String(n + 1)] = () => {
-      if (!cur) return
-      if (cur.q.kind === 'multi') setMulti((m) => (m.includes(c.label) ? m.filter((x) => x !== c.label) : [...m, c.label]))
-      else pick({ key: cur.q.key, selected: [c.label] })
-    }
-  })
-  useHotkeys(keys)
+  // No single keys (S, Z, 1–9 are gone): the choices, Skip, Next and Undo are buttons; ↵ goes on.
+  const skip = () => cur && pick({ key: cur.q.key, skipped: true })
+  const next = () => {
+    if (cur?.q.kind !== 'multi' || !multi.length) return false
+    pick({ key: cur.q.key, selected: multi })
+  }
+  const choose = (label: string) => {
+    if (!cur) return
+    if (cur.q.kind === 'multi') setMulti((m) => (m.includes(label) ? m.filter((x) => x !== label) : [...m, label]))
+    else pick({ key: cur.q.key, selected: [label] })
+  }
+  useHotkeys({ enter: next })
 
   const waitingSessions = new Set(items?.map((x) => x.session.id)).size
   return (
@@ -343,7 +347,7 @@ export function DecisionMode({ onClose }: { onClose: () => void }) {
                   key={c.label}
                   type="button"
                   data-testid="decide-choice"
-                  onClick={() => keys[String(n + 1)]?.()}
+                  onClick={() => choose(c.label)}
                   className={cx(
                     'flex min-h-11 items-center gap-2 rounded-[9px] border px-3 text-left text-[13.5px]',
                     c.recommended || on ? 'border-wait/50 bg-wait/8' : 'border-linestrong bg-transparent',
@@ -354,8 +358,16 @@ export function DecisionMode({ onClose }: { onClose: () => void }) {
               )
             })
           )}
-          <div className="flex justify-between text-[12px] text-subtle">
-            <span>{cur.q.kind === 'multi' ? '1–9 to pick, ↵ to go on · S to skip' : '1–9 to pick · S to skip'}</span>
+          <div className="flex items-center gap-2 text-[12px] text-subtle">
+            {cur.q.kind === 'multi' && (
+              <Button size="sm" variant="primary" data-testid="decide-next" disabled={!multi.length} onClick={next}>
+                Next
+              </Button>
+            )}
+            <Button size="sm" variant="quiet" data-testid="decide-skip" onClick={skip}>
+              Skip
+            </Button>
+            <span className="flex-1" />
             <span>Sent per thread</span>
           </div>
         </>

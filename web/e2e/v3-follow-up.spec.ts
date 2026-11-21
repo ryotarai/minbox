@@ -26,8 +26,8 @@ test('task view: its messages, show context, reply to the last agent about the t
   await expect(view.locator('.v-msg.ctx').first()).toContainText('is the staging server up?')
   await shot(page, 'uc4-task', 'light')
 
-  // R focuses the reply; ⌘↵ sends it to the last agent, tagged with the task.
-  await page.keyboard.press('r')
+  // The reply box; ⌘↵ sends it to the last agent, tagged with the task.
+  await page.locator('.v-main textarea[data-composer]').first().click()
   await expect(page.getByTestId('composer-to')).toHaveValue(a.id)
   await page.keyboard.type('what is left on this?')
   await page.keyboard.press('ControlOrMeta+Enter')

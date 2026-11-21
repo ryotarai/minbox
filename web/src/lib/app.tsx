@@ -11,7 +11,6 @@ import {
   type Settings,
 } from '../api'
 import { dingDong, notify } from './alerts'
-import { setSingleKeysEnabled } from './hotkeys'
 import { checkForUpdate, reloadApp } from './reload'
 
 // ---- route: the URL hash ----
@@ -517,7 +516,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const z = (settings.text_size || 13) / 13
     ;(document.getElementById('root') as HTMLElement).style.zoom = z === 1 ? '' : String(z)
   }, [settings.text_size])
-  useEffect(() => setSingleKeysEnabled(settings.single_key), [settings.single_key])
 
   // Layout.
   const setLayout = useCallback((patch: Partial<Layout>) => {

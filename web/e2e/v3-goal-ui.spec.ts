@@ -91,11 +91,11 @@ test('New goal from the Board: criteria one per line; it shows in GOALS; criteri
   expect(d.task.status).toBe('done')
 })
 
-test('⇧N switches to Goal and ⌘K › New goal; the run can start at once with its turns', async ({ page, minbox }) => {
+test('New message switches to Goal and ⌘K › New goal; the run can start at once with its turns', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await expect(page.getByTestId('board')).toBeVisible()
-  await page.keyboard.press('Shift+N')
+  await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-message-dialog')).toBeVisible()
   await page.getByTestId('new-mode-goal').click()
   await expect(page.getByTestId('new-goal-dialog')).toBeVisible()
