@@ -166,8 +166,10 @@ test('All agents: an unread task is bold there too', async ({ page, minbox }) =>
   await expect(title).toHaveClass(/v-unr-t/)
 })
 
-test('All agents on a phone: the agent page’s pattern (Tasks N › sheet); a task shows in All agents', async ({ page, minbox }) => {
-  const { b, apiOpen, webOpen } = await setup(minbox)
+test('All agents on a phone: no task picked, the tasks list is the page (blocked ones too); a row opens the task there, back comes back to the list, then to Agents', async ({ page, minbox }) => {
+  const { a, b, apiOpen, webOpen, webDone } = await setup(minbox)
+  const waiting = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Wait for CI', session_id: a.id })
+  await api(minbox, 'PATCH', `/api/v3/tasks/${waiting.id}`, { status: 'blocked' })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(minbox.url + '/#v=agents')
   const row = page.getByTestId('agents-view').getByTestId('all-agents-row')
@@ -176,37 +178,72 @@ test('All agents on a phone: the agent page’s pattern (Tasks N › sheet); a t
   await expect(page).toHaveURL(/#v=alltasks$/)
   await expect(page.getByTestId('tab-agents')).toHaveClass(/\bon\b/)
   const view = page.getByTestId('all-agents-view')
-  await expect(view.getByTestId('all-agents-empty')).toContainText('Select a task')
-  await expect(page.getByTestId('composer')).toHaveCount(0)
-  // As in an agent's page: "Tasks N ›" opens the tasks as a sheet.
-  const open = view.getByTestId('agent-sheet-open')
-  await expect(open).toContainText('Tasks 2')
-  await open.click()
-  await expect(page).toHaveURL(/#v=alltasks&tab=tasks$/)
-  const sheet = page.getByTestId('agent-side')
-  const rowOf = (id: string) => sheet.locator(`[data-testid="agent-task"][data-task="${id}"]`)
+  // The list itself, full width: no "Select a task" hint and no "Tasks N ›" (it is the list already).
+  const list = view.getByTestId('all-agents-list').getByTestId('agent-tasks')
+  const rowOf = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]`)
+  await expect(list.locator('.v-sec').first()).toContainText('OPEN TASKS 2')
   await expect(rowOf(apiOpen.id).getByTestId('task-agent-badge')).toBeVisible()
   await expect(rowOf(webOpen.id).getByTestId('task-agent-badge')).toHaveText(b.name)
+  await expect(list.getByTestId('agent-tasks-blocked').locator('summary')).toContainText('BLOCKED TASKS 1')
+  await expect(list.getByTestId('agent-tasks-blocked').locator(`[data-task="${waiting.id}"]`)).toBeVisible()
+  await expect(list.getByTestId('agent-tasks-recent').locator(`[data-task="${webDone.id}"]`)).toBeVisible()
+  await expect(view.getByTestId('all-agents-empty')).toHaveCount(0)
+  await expect(view.getByTestId('all-agents-hint')).toHaveCount(0)
+  await expect(view.getByTestId('agent-sheet-open')).toHaveCount(0)
+  await expect(page.getByTestId('agent-side')).toHaveCount(0)
+  await expect(page.getByTestId('composer')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   const box = (await rowOf(webOpen.id).boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(390)
-  await shot(page, 'all-agents-phone')
+  expect(box.width).toBeGreaterThan(300)
+  await shot(page, 'phone-all-agents')
+
+  // A row: that task, in All agents.
   await rowOf(webOpen.id).click()
   await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${webOpen.id}$`))
-  await expect(page.getByTestId('agent-side')).toHaveCount(0)
   await expect(view.getByTestId('task-title')).toHaveText('Restyle the login page')
   await expect(view.getByTestId('task-composer')).toBeVisible()
+  await expect(view.getByTestId('all-agents-list')).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await shot(page, 'all-agents-phone-task')
-  // The phone keeps its ‹ (no sidebar there), and no "All agents ›".
+  // The phone keeps its ‹ (no sidebar there), and no "All agents ›"; "Tasks N ›" is back (the sheet
+  // with the agent's terminal, shell and files).
   await expect(view.getByTestId('back')).toBeVisible()
   await expect(view.getByTestId('all-agents-title')).toHaveCount(0)
-  // Back: the sheet, then All agents' "Select a task".
-  await page.getByTestId('back').first().click()
-  await expect(page).toHaveURL(/#v=alltasks&tab=tasks$/)
-  await page.getByTestId('agent-sheet-close').click()
+  await expect(view.getByTestId('agent-sheet-open')).toContainText('Tasks 3')
+
+  // Back: the list again.
+  await view.getByTestId('back').click()
   await expect(page).toHaveURL(/#v=alltasks$/)
-  await expect(view.getByTestId('all-agents-empty')).toBeVisible()
+  await expect(rowOf(webOpen.id)).toBeVisible()
+  await expect(view.getByTestId('agent-sheet-open')).toHaveCount(0)
+
+  // From the sheet (a task picked): a row there opens it here too, back comes back to the sheet.
+  await rowOf(apiOpen.id).click()
+  await expect(view.getByTestId('task-title')).toHaveText('Fix the gauge reading')
+  await view.getByTestId('agent-sheet-open').click()
+  await expect(page).toHaveURL(/[&]tab=tasks/)
+  await expect(page).toHaveURL(new RegExp(`k=${apiOpen.id}`))
+  const sheet = page.getByTestId('agent-side')
+  await sheet.locator(`[data-testid="agent-task"][data-task="${webOpen.id}"]`).click()
+  await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${webOpen.id}$`))
+  await expect(view.getByTestId('task-title')).toHaveText('Restyle the login page')
+  await page.goBack()
+  await page.goBack()
+  await page.goBack()
+  await expect(page).toHaveURL(/#v=alltasks$/)
+  await expect(rowOf(webOpen.id)).toBeVisible()
+
+  // Back from the list: the Agents tab (its root, no ‹ there).
+  await view.getByTestId('back').click()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
+  await expect(page.getByTestId('tab-agents')).toHaveClass(/\bon\b/)
+
+  // Opened directly (no history): its ‹ still goes to the Agents tab.
+  await page.goto(minbox.url + '/#v=alltasks')
+  await expect(rowOf(apiOpen.id)).toBeVisible()
+  await view.getByTestId('back').click()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
 })
 
 test('All agents: a task picked gives its agent’s header and panes (their keys, Ctrl+`), staying in All agents; another agent’s task rebinds them', async ({ page, minbox }) => {

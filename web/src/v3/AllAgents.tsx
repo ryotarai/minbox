@@ -4,8 +4,10 @@
 // agent's page, its reply going to the task's agent. With a task picked the header is that agent's, as
 // on its page (state, name, ⋯ actions, terminal / shell / files, their keys), its panes beside the
 // task, staying in All agents. With no task picked: "Select a task" and no agent controls (there is no
-// one agent they would act on). On a phone: "Tasks N ›" opens the tasks as a sheet (back closes it),
-// with the agent's Terminal, Shell and Files tabs once a task is picked, as an agent's page does.
+// one agent they would act on). On a phone: with no task picked, the tasks list itself fills the page
+// (a row opens that task here; back from it comes back to the list, back from the list to Agents); with
+// a task picked, "Tasks N ›" opens the tasks as a sheet (back closes it), with the agent's Terminal,
+// Shell and Files tabs, as an agent's page does.
 import { useEffect, useMemo, useState } from 'react'
 import type { Attachment, Session } from '../api'
 import { useApp } from '../lib/app'
@@ -71,6 +73,8 @@ export function AllAgentsView({
   const ids = agents.map((a) => a.id)
   const openTasks = agentTasks(tasks, ids).open
   const sess = detail ? agent : undefined
+  // A task from a phone's list (the page's or the sheet's): shown here, pushed, so back comes back to the list.
+  const select = (k: string | null) => navigate({ view: 'alltasks', k, m: null, tab: 'inbox' }, { push: true })
   // The agent's stream thread, for its Files pane (they refresh when it moves): fetched while it shows;
   // floating, from the first time it shows on (hidden, the float keeps its tree).
   const filesShown = side.shown.includes('files') || side.floats.files.open
@@ -101,7 +105,7 @@ export function AllAgentsView({
                 {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
               </span>
             )}
-            {isPhone && (
+            {isPhone && detail && (
               <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open)` + (sess ? ', terminal, shell and files' : '')} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
                 Tasks <b>{openTasks.length}</b> <IconChevronRight size={12} />
               </button>
@@ -117,17 +121,14 @@ export function AllAgentsView({
               <TaskView key={detail} id={detail} highlight={highlight} tasks={tasks} onOpenAttachment={onOpenAttachment} />
             </div>
           </div>
+        ) : isPhone ? (
+          // A phone has no Tasks pane beside: the list is the page (the sheet's rows, full width).
+          <div className="v-tasks-body" data-testid="all-agents-list">
+            <AgentTaskList tasks={tasks} sessionId={ids} owner={owner} onSelect={select} />
+          </div>
         ) : (
           <div className="v-empty" data-testid="all-agents-empty">
             Select a task
-            {isPhone && (
-              <>
-                {' · '}
-                <button type="button" className="v-link" data-testid="all-agents-show-tasks" onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
-                  Show the tasks
-                </button>
-              </>
-            )}
             <div className="v-hint" data-testid="all-agents-hint" style={{ marginTop: 4 }}>
               Picked, its agent’s actions, terminal, shell and files are here, as on the agent’s page.
             </div>
@@ -142,7 +143,7 @@ export function AllAgentsView({
         closeTitle="Back"
         threadId={stream?.stream_thread_id}
         draftKey={detail ? 'v3:task:' + detail : ''}
-        tasksList={<AgentTaskList tasks={tasks} sessionId={ids} owner={owner} selected={detail} onSelect={(k) => (side.only('tasks'), navigate({ view: 'alltasks', k: k === detail ? null : k, m: null, tab: 'inbox' }, { push: true }))} />}
+        tasksList={<AgentTaskList tasks={tasks} sessionId={ids} owner={owner} selected={detail} onSelect={(k) => (side.only('tasks'), select(k === detail ? null : k))} />}
       />
     </>
   )
