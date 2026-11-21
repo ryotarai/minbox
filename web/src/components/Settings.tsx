@@ -6,6 +6,7 @@ import { leaveTarget, useApp } from '../lib/app'
 import { notificationPermission, notify, requestNotifications, dingDong } from '../lib/alerts'
 import { bytes, homeRelative, shortTime } from '../lib/format'
 import { useHotkeys } from '../lib/hotkeys'
+import { isStandalone, reloadApp } from '../lib/reload'
 import { IconBack } from './icons'
 import { routeLabel, useSessionsById } from '../v3/parts'
 import { useOpenOnboarding } from '../v3/Onboarding'
@@ -87,7 +88,7 @@ export function SettingsPage() {
           {section === 'general' && about && <span className="mono text-[12px] text-subtle">minbox {about.version}</span>}
         </div>
         <SectionBoundary key={section}>
-        {section === 'general' && <General />}
+        {section === 'general' && <General about={about} />}
         {section === 'keyboard' && <KeyboardSection />}
         {section === 'agents' && <CustomAgentsSection />}
         {section === 'projects' && <ProjectsSection />}
@@ -148,12 +149,22 @@ function Row({ label, desc, children }: { label: string; desc?: string; children
   )
 }
 
-function General() {
+function General({ about }: { about: About | null }) {
   const { settings, saveSettings, toast, navigate } = useApp()
   const openOnboarding = useOpenOnboarding()
   const [perm, setPerm] = useState(notificationPermission())
   return (
     <>
+      <Group title="App">
+        <Row
+          label="Reload"
+          desc={`${about ? `minbox ${about.version} · ` : ''}Loads the page again${isStandalone() ? ' (the installed app has no browser reload)' : ''}, with the newest version`}
+        >
+          <Button size="sm" data-testid="settings-reload" onClick={reloadApp}>
+            Reload
+          </Button>
+        </Row>
+      </Group>
       <Group title="Appearance">
         <Row label="Theme">
           <Segmented

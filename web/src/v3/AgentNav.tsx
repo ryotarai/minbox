@@ -19,7 +19,7 @@ import { SessionMenu } from '../components/Sidebar'
 import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { ProjectBadges, ProjectDot, ProjectIcon, ProjectMenu, RenameProject } from '../components/ProjectMenu'
 import { MenuItem, Popover } from '../components/ui'
-import { IconBoard, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
+import { IconBoard, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
 import { StaleMark } from './StaleAgent'
 import { StuckMark } from './StuckAgent'
@@ -28,6 +28,7 @@ import { BackButton, agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
 import { RenameAgentDialog } from './AgentActions'
 import { needsCount } from './Board'
+import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board, type BoardTask } from './data'
 
 /** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
@@ -558,9 +559,13 @@ export function AgentsList({ counts, tasks, onNewAgent, onRename }: { counts: Co
   const { setOverlay, projects } = useApp()
   const { agents, shells } = useAgentLists()
   const entries = [...useScreenEntries(), ...useGlobalEntries()]
+  // The installed app has no browser reload: ⋯ offers one (and a pull down at the top of the list).
+  if (isStandalone()) entries.push({ id: 'reload', testid: 'phone-reload', label: 'Reload', title: 'Reload minbox', icon: IconRefresh, active: false, run: reloadApp })
   const [more, setMore] = useState<HTMLElement | null>(null)
+  const col = useRef<HTMLDivElement>(null)
+  usePullToRefresh(col)
   return (
-    <div className="v-col" data-testid="agents-view">
+    <div className="v-col" data-testid="agents-view" ref={col}>
       <div className="v-head">
         <div className="v-r1">
           <BackButton />

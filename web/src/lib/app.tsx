@@ -12,6 +12,7 @@ import {
 } from '../api'
 import { dingDong, notify } from './alerts'
 import { setSingleKeysEnabled } from './hotkeys'
+import { checkForUpdate, reloadApp } from './reload'
 
 // ---- route: the URL hash ----
 
@@ -420,11 +421,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ms: 60_000,
     })
   }
+  // The server was redeployed (its events reconnected, or the app came back to the front): when it
+  // serves a newer build than this page, offer a reload. A toast, not a dialog: nothing is blocked.
+  const offerUpdate = useRef((_ms: number) => {})
+  offerUpdate.current = (ms) => toast('minbox was updated', { action: 'Reload', onAction: reloadApp, ms })
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === 'visible') void checkForUpdate((ms) => offerUpdate.current(ms))
+    }
+    document.addEventListener('visibilitychange', onShow)
+    return () => document.removeEventListener('visibilitychange', onShow)
+  }, [])
   useEffect(() => {
     reloadSessions()
     loadSettings()
     reloadHosts()
     reloadProjects()
+    let opened = false
     return subscribe(
       (ev) => {
         if (ev.type === 'sessions') reloadSessions()
@@ -445,6 +458,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (ev.type === 'open' && ev.url) openForClaude.current(ev.url, ev.session_id)
       },
       () => {
+        if (opened) void checkForUpdate((ms) => offerUpdate.current(ms), true)
+        opened = true
         reloadSessions()
         loadSettings()
         reloadHosts()

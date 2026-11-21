@@ -8,6 +8,7 @@ import { IconGoal } from '../components/icons'
 import { ContextMenu, copyText, useListContextMenu } from '../components/ContextMenu'
 import { MenuItem, MenuSep } from '../components/ui'
 import { TaskMenu, messageLink } from './TaskMenu'
+import { usePullToRefresh } from '../lib/reload'
 
 type Hit = SearchResult['messages'][number]
 
@@ -38,6 +39,9 @@ export function SearchView() {
   const msgMenu = useListContextMenu<Hit>({ key: (m) => m.id })
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => input.current?.focus(), [])
+  // The installed app (no browser reload): a pull down at the top of the results reloads it.
+  const results = useRef<HTMLDivElement>(null)
+  usePullToRefresh(results)
   useEffect(() => {
     const qq = q.trim()
     if (!qq) {
@@ -72,7 +76,7 @@ export function SearchView() {
           }}
         />
       </div>
-      <div className="v-scroll" style={{ background: 'var(--mb-surface)' }}>
+      <div className="v-scroll" style={{ background: 'var(--mb-surface)' }} ref={results}>
         {!res && <div className="v-empty">Type to search tasks and messages across all agents{project ? ' of this project' : ''}.</div>}
         {res && (
           <>

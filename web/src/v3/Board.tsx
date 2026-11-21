@@ -4,13 +4,14 @@
 // and DONE (the last 2 days). Questions are answered where they were asked (the task, the agent's stream).
 // Every project's tasks, unless its project chips (two projects or more) narrow it to one; each row then
 // names its project.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { ago, short, standing, unreadCls, v3, type Board, type BoardTask } from './data'
 import { TaskMenu } from './TaskMenu'
 import { useListContextMenu } from '../components/ContextMenu'
 import { IconGoal, IconMore, IconPlus } from '../components/icons'
 import { isTyping } from '../lib/hotkeys'
+import { usePullToRefresh } from '../lib/reload'
 import { Bar, ProjectChips, StatusDot, agentName, useNav, useSessionsById } from './parts'
 import { projectHueStyle } from '../lib/projectColor'
 
@@ -119,6 +120,9 @@ export function BoardView({
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [focus, board, openMenu])
+  // The installed app (no browser reload): a pull down at the top of the Board reloads it.
+  const col = useRef<HTMLDivElement>(null)
+  usePullToRefresh(col, !!board)
   if (!board) return <div className="v-col"><div className="v-empty">Loading…</div></div>
   const g = groups(board)
   const needsN = needsCount(board)
@@ -247,7 +251,7 @@ export function BoardView({
     </section>
   )
   return (
-    <div className="v-col" data-testid="board">
+    <div className="v-col" data-testid="board" ref={col}>
       <div className="v-head">
         <div className="v-r1">
           <h1>Board</h1>

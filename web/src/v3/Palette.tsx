@@ -19,6 +19,7 @@ import { v3, STATUS_LABEL, type BoardTask } from './data'
 import type { PaneKind } from './layout'
 import { taskOwner } from './parts'
 import { useOpenOnboarding } from './Onboarding'
+import { reloadApp } from '../lib/reload'
 
 type Kind = 'action' | 'agent' | 'task' | 'project'
 type Item = {
@@ -148,6 +149,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     if (isPhone) act('agents', 'Open Agents', () => go({ view: 'agents' }), { keywords: 'sessions list' })
     if (linear.available) act('my-issues', 'Open My issues', () => go({ view: 'issues' }), { keywords: 'linear issues assigned' })
     if (slack.available) act('slack', 'Open Slack', () => go({ view: 'slack' }), { keywords: 'slack threads reply personal' })
+    act('reload', 'Reload minbox', reloadApp, { keywords: 'refresh reload page app update restart' })
     act('settings', 'Open Settings', () => go({ view: 'settings', ss: 'general' }), { keywords: 'preferences options' })
     act('devices', 'Open Devices', () => go({ view: 'settings', ss: 'devices' }), { keywords: 'paired browsers trust' })
     act('hosts', 'Open Hosts', () => go({ view: 'settings', ss: 'hosts' }), { keywords: 'remote machines servers' })
