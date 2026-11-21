@@ -18,7 +18,7 @@ var taskTools = []string{"create_task", "update_task", "list_tasks"}
 var navDescription = map[string]string{
 	"list_projects": "List the person's minbox projects (a project is a folder on a host): id, name, folder, host, default agent, session and thread counts, how many threads wait on the person, last activity. Read-only. Archived projects only with `archived`.",
 	"get_project":   "One minbox project by `project_id` (from list_projects): its folder, host, default agent, counts and its sessions (id, name, title, agent, status). Read-only.",
-	"list_sessions": "List minbox sessions (one coding-agent session each, Claude Code or Pi): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read-only; returns at most `limit` rows and says how many exist.",
+	"list_sessions": "List minbox sessions (one coding-agent session each: Claude Code, Pi or OpenCode): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read-only; returns at most `limit` rows and says how many exist.",
 	"list_threads":  "List minbox threads across ALL sessions and projects (read_thread without an id lists only this session's), newest first: id, subject, project, session, status, unread and open-question counts, who wrote last, the start of the last message. Filters: `project_id`, `session_id` (\"self\" = this session), `status`, `awaiting` (person = waits on the person, agent = the person wrote last), `unread`, `query` (words in the subject or last message), `archived`. Read a thread with read_thread. Read-only; returns at most `limit` rows and says how many exist.",
 	"search":        "Full-text search of minbox for the words in `query`: thread titles, message bodies of the agent and of the person, and attachment names/text. Returns hits with thread id, session, a snippet and the date; open one with read_thread. Narrow it with `project_id`, `session_id` (\"self\" = this session) or `from` (agent | person); at most `limit` hits per kind. Read-only.",
 }
@@ -33,7 +33,7 @@ func navSchema(tool string) jobj {
 		return jobj{"type": "object", "properties": jobj{
 			"project_id": jobj{"type": "string"},
 			"status":     jobj{"type": "string", "enum": []string{"starting", "working", "idle", "ended"}, "description": "The session's state."},
-			"agent":      jobj{"type": "string", "enum": []string{"claude", "pi"}},
+			"agent":      jobj{"type": "string", "enum": []string{"claude", "pi", "opencode"}},
 			"archived":   jobj{"type": "boolean", "description": "List archived sessions instead of live ones."},
 			"limit":      jobj{"type": "number", "description": "Most rows (default 50, at most 200)."},
 		}, "additionalProperties": true}
@@ -406,7 +406,10 @@ var taskDescription = map[string]string{
 		"A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only.",
 		"Parameters: task_id (required), title, summary, detail, report, status, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids.",
 	}, " "),
-	"list_tasks": "List your tasks and goals on the person's minbox Board (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before update_task or send_message task_id.",
+	"list_tasks": strings.Join([]string{
+		"List your tasks and goals on the person's minbox Board (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before update_task or send_message task_id.",
+		"Other projects can be read too: `project_id` (from list_projects) lists that project's tasks, `all_projects: true` the tasks of every project, and `session_id` (from list_sessions; \"self\" = this session) only the tasks that agent works on, in any project. Tasks of another project are read-only: update_task and send_message task_id take only your project's tasks.",
+	}, " "),
 }
 
 func taskSchema(tool string) jobj {
@@ -442,7 +445,10 @@ func taskSchema(tool string) jobj {
 		}, "required": []string{"task_id"}, "additionalProperties": true}
 	case "list_tasks":
 		return jobj{"type": "object", "properties": jobj{
-			"all": jobj{"type": "boolean", "description": "Every open task of the project, not only yours."},
+			"all":          jobj{"type": "boolean", "description": "Every open task of the project, not only yours."},
+			"project_id":   jobj{"type": "string", "description": "List the tasks of this project (any project; ids from list_projects). Read-only for another project."},
+			"all_projects": jobj{"type": "boolean", "description": "The open tasks of every project."},
+			"session_id":   jobj{"type": "string", "description": "Only the tasks this agent session works on (ids from list_sessions; \"self\" = this session), in any project unless project_id is set."},
 		}, "additionalProperties": true}
 	}
 	return nil
@@ -563,8 +569,15 @@ func taskCall(tool string, e jobj) (apiCall, string) {
 		return apiCall{Method: "PATCH", Path: "/api/agent/tasks/" + id, Body: body}, ""
 	case "list_tasks":
 		q := url.Values{}
-		if e["all"] == true {
-			q.Set("all", "1")
+		for _, k := range []string{"all", "all_projects"} {
+			if e[k] == true {
+				q.Set(k, "1")
+			}
+		}
+		for _, k := range []string{"project_id", "session_id"} {
+			if v := argStr(e, k); v != "" {
+				q.Set(k, v)
+			}
 		}
 		return apiCall{Method: "GET", Path: "/api/agent/tasks", Query: q}, ""
 	}
@@ -677,12 +690,27 @@ func taskText(tool string, v any) string {
 				ts = append(ts, jarr(jget(th, "tasks"))...)
 			}
 		}
+		other := truthy(jget(v, "other_projects"))
 		if len(ts) == 0 {
+			if other {
+				return "No tasks match."
+			}
 			return "No tasks yet."
 		}
 		var out []string
 		for _, x := range ts {
-			out = append(out, taskLines(x)...)
+			lines := taskLines(x)
+			// Tasks that may be of another project say which one.
+			if p := jstr(jget(x, "project_id")); other && p != "" {
+				name := squashAny(jget(x, "project_name"))
+				if name == "" {
+					name = p
+				} else {
+					name += " (" + p + ")"
+				}
+				lines[0] += " · project " + name
+			}
+			out = append(out, lines...)
 		}
 		return strings.Join(out, "\n")
 	}

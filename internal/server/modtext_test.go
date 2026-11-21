@@ -233,4 +233,14 @@ func TestTaskCallsAndText(t *testing.T) {
 	if taskText("list_tasks", jobj{}) != "No tasks yet." {
 		t.Fatal("empty")
 	}
+	if c, _ := taskCall("list_tasks", jobj{"project_id": " prj_2 ", "session_id": "self", "all_projects": true, "all": false}); c.Query.Encode() != "all_projects=1&project_id=prj_2&session_id=self" {
+		t.Fatal(c.Query)
+	}
+	other := taskText("list_tasks", js(t, `{"other_projects":true,"tasks":[{"id":"tsk_1","status":"working","title":"Deploy","project_id":"prj_2","project_name":"beta"},{"id":"tsk_2","status":"done","title":"Old","project_id":"prj_3"}]}`))
+	if other != "- tsk_1 [working] Deploy · project beta (prj_2)\n- tsk_2 [done] Old · project prj_3" {
+		t.Fatal(other)
+	}
+	if taskText("list_tasks", jobj{"other_projects": true}) != "No tasks match." {
+		t.Fatal("empty other")
+	}
 }

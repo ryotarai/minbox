@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "4532e5f7f979",
+  "version": "2e96097ba371",
   "tools": [
     {
       "name": "send_message",
@@ -439,13 +439,25 @@
     },
     {
       "name": "list_tasks",
-      "description": "List your tasks and goals on the person's minbox Board (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before update_task or send_message task_id.",
+      "description": "List your tasks and goals on the person's minbox Board (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before update_task or send_message task_id. Other projects can be read too: `project_id` (from list_projects) lists that project's tasks, `all_projects: true` the tasks of every project, and `session_id` (from list_sessions; \"self\" = this session) only the tasks that agent works on, in any project. Tasks of another project are read-only: update_task and send_message task_id take only your project's tasks.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
           "all": {
             "description": "Every open task of the project, not only yours.",
             "type": "boolean"
+          },
+          "all_projects": {
+            "description": "The open tasks of every project.",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "List the tasks of this project (any project; ids from list_projects). Read-only for another project.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "Only the tasks this agent session works on (ids from list_sessions; \"self\" = this session), in any project unless project_id is set.",
+            "type": "string"
           }
         },
         "type": "object"
@@ -487,14 +499,15 @@
     },
     {
       "name": "list_sessions",
-      "description": "List minbox sessions (one coding-agent session each, Claude Code or Pi): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read-only; returns at most `limit` rows and says how many exist.",
+      "description": "List minbox sessions (one coding-agent session each: Claude Code, Pi or OpenCode): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read-only; returns at most `limit` rows and says how many exist.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
           "agent": {
             "enum": [
               "claude",
-              "pi"
+              "pi",
+              "opencode"
             ],
             "type": "string"
           },

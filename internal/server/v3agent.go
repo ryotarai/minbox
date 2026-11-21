@@ -590,19 +590,68 @@ func (s *Server) setReplyTaskStatus(ctx context.Context, sess *store.Session, ta
 	return t, nil
 }
 
-// GET /api/agent/tasks?all=1: the tasks and goals the caller is an agent of (open ones, and the ones
-// done in the last week); all=1: every open task of the project.
+// agentTaskRow is a task as list_tasks returns it: the task and the name of its project.
+type agentTaskRow struct {
+	store.Task
+	ProjectName string `json:"project_name,omitempty"`
+}
+
+// GET /api/agent/tasks: the tasks and goals the caller is an agent of (open ones, and the ones done
+// in the last week). Reading only: every write path keeps to the caller's project.
+//   - all=1: every task of the caller's project;
+//   - project_id=P: every task of project P (any project);
+//   - all_projects=1: every task of every live project;
+//   - session_id=S ("self" = the caller): only the tasks S is an agent of (alone: in any project).
+//
+// other_projects in the answer: it may hold tasks of projects other than the caller's.
 func (s *Server) agentListTasks(w http.ResponseWriter, r *http.Request, sess *store.Session) {
+	ctx := r.Context()
+	qs := r.URL.Query()
 	q := store.TaskQuery{ProjectID: sess.ProjectID, DoneSince: time.Now().Add(-v3DoneWindow), DoneLimit: 20}
-	if r.URL.Query().Get("all") == "" {
+	projectID := strings.TrimSpace(qs.Get("project_id"))
+	sessionID := strings.TrimSpace(qs.Get("session_id"))
+	if sessionID == sess.ID {
+		sessionID = "self"
+	}
+	allProjects := queryFlag(r, "all_projects")
+	switch {
+	case projectID != "":
+		if _, err := s.store.GetProject(ctx, projectID); err != nil {
+			httpError(w, 404, "no project "+projectID+" (list_projects lists them)")
+			return
+		}
+		q.ProjectID = projectID
+	case allProjects, sessionID != "" && sessionID != "self":
+		q.ProjectID = ""
+	}
+	switch {
+	case sessionID == "self":
+		q.SessionID = sess.ID
+	case sessionID != "":
+		if _, err := s.store.GetSession(ctx, sessionID); err != nil {
+			httpError(w, 404, "no session "+sessionID+" (list_sessions lists them)")
+			return
+		}
+		q.SessionID = sessionID
+	case qs.Get("all") == "" && projectID == "" && !allProjects:
 		q.SessionID = sess.ID
 	}
-	ts, err := s.store.ListTasks(r.Context(), q)
+	ts, err := s.store.ListTasks(ctx, q)
 	if err != nil {
 		storeError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"tasks": ts})
+	names := map[string]string{}
+	if ps, err := s.store.ListProjects(ctx, true); err == nil {
+		for _, p := range ps {
+			names[p.ID] = p.Name
+		}
+	}
+	out := make([]agentTaskRow, len(ts))
+	for i, t := range ts {
+		out[i] = agentTaskRow{Task: t, ProjectName: names[t.ProjectID]}
+	}
+	writeJSON(w, 200, map[string]any{"tasks": out, "other_projects": q.ProjectID != sess.ProjectID})
 }
 
 // peekJSON decodes the request's JSON into v and leaves a fresh copy of the body for the next handler.
