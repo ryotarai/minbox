@@ -4,7 +4,6 @@ import { useEffect, useState, type RefObject } from 'react'
 import { useApp } from '../lib/app'
 import { selectedQuote } from '../components/ThreadView'
 import { IconReply } from '../components/icons'
-import { keyHint, shortcutLabel } from '../lib/shortcuts'
 
 const QUOTE_EVENT = 'minbox:v3-quote'
 
@@ -92,10 +91,10 @@ export function QuoteBubble({ box }: { box: RefObject<HTMLElement | null> }) {
         quoteIntoComposer(quote.text)
         setQuote(null)
       }}
-      title={isPhone ? undefined : `Reply${keyHint('reply')}`}
+      title={isPhone ? undefined : 'Reply (R)'}
       style={{ left: quote.x, top: quote.y, transform: quote.below ? 'translateX(-100%)' : 'translate(-100%, -100%)' }}
     >
-      <IconReply size={14} /> Reply {!isPhone && shortcutLabel('reply') && <span className="v-kbd">{shortcutLabel('reply')}</span>}
+      <IconReply size={14} /> Reply {!isPhone && <span className="v-kbd">R</span>}
     </button>
   )
 }

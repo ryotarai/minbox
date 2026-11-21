@@ -237,6 +237,15 @@ export function V3App() {
     }
     if (typing) return
     const plainKey = !(e.metaKey || e.ctrlKey || e.altKey)
+    // R with text selected in the messages: reply quoting it (as the Reply bubble does). A key of the
+    // selection, not a shortcut: without a selection a bare R does nothing.
+    if (plainKey && !e.shiftKey && e.code === 'KeyR') {
+      const sel = selectedInConversation()
+      if (sel) {
+        e.preventDefault()
+        return quoteIntoComposer(sel)
+      }
+    }
     // One of the configurable shortcuts (its key from Settings › Keyboard; always with ⌘, ⌃ or ⌥).
     const hit = (id: ShortcutId) => matches(id, e)
     // F2 (or the key picked for it): rename the open task (in place) or the focused Board row (a dialog).
@@ -704,6 +713,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('undo'), 'Undo the last action (done, archive)'],
       [k('next-unread'), 'Next agent with unread messages'],
       [k('reply'), 'Reply: quote the selected text, or focus the reply box'],
+      ['R with text selected', 'Reply quoting it (the selected text in a message)'],
       [k('terminal'), 'Terminal of the agent (show / hide; it stands beside the shell and the files)'],
       [k('tasks-pane'), 'Tasks pane of the agent (show / fold); check tasks there to see them side by side'],
       [k('shell'), 'Shell of the agent (show / hide)'],
@@ -742,7 +752,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           >
             Change the keys
           </button>{' '}
-          in Settings › Keyboard. There are no single-key shortcuts: the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
+          in Settings › Keyboard. Apart from R on selected text, there are no single-key shortcuts: the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
         </p>
         <p className="v-help-note">
           New to minbox?{' '}

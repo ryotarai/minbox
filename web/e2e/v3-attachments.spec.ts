@@ -53,7 +53,7 @@ test('task view: a file only (no words) is sent about the task', async ({ page, 
   expect(d.messages.some((m: any) => m.author === 'user' && m.attachments?.length === 1)).toBe(true)
 })
 
-test('quote: select text in a reply, Reply puts it in the box as a quote; so does the Reply key (picked: ⌥R), not a bare R', async ({ page, minbox }) => {
+test('quote: select text in a reply, Reply puts it in the box as a quote; so do R and the Reply key (picked: ⌥R)', async ({ page, minbox }) => {
   await bindKeys(page, { reply: { code: 'KeyR', alt: true } })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'is the staging server up?')
@@ -68,8 +68,10 @@ test('quote: select text in a reply, Reply puts it in the box as a quote; so doe
   await page.locator('body').click({ position: { x: 700, y: 30 } })
   await body.locator('p').first().selectText()
   await page.keyboard.press('r')
-  await page.waitForTimeout(200)
-  await expect(page.getByTestId('composer-text')).toHaveValue('')
+  await expect(page.getByTestId('composer-text')).toHaveValue(/^> Sure/)
+  await page.getByTestId('composer-text').fill('')
+  await page.locator('body').click({ position: { x: 700, y: 30 } })
+  await body.locator('p').first().selectText()
   await page.keyboard.press('Alt+KeyR')
   await expect(page.getByTestId('composer-text')).toHaveValue(/^> Sure/)
 })

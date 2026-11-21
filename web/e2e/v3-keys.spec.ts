@@ -1,6 +1,7 @@
 // No single-key shortcuts: a bare key (or ⇧ + a key) does nothing on the Board or an agent's page, and
 // typing in a text box is untouched; ⌘K, Ctrl+` and the arrows still work. The actions that had a
 // single key (next unread agent, done, undo…) take a key with a modifier picked in Settings › Keyboard.
+// The one exception: R with text selected in a message replies quoting it (a key of the selection).
 import { expect, test } from './fixtures'
 import { agentReply, bindKeys, board, openHelp, say, startAgent, taskNamed } from './v3'
 
@@ -100,4 +101,42 @@ test('the help lists only keys with a modifier (and the fixed ones)', async ({ p
   const mac = process.platform === 'darwin'
   for (const k of [mac ? '⌘K' : 'Ctrl+K', mac ? '⌃`' : 'Ctrl+`', mac ? '⌥Q' : 'Alt+Q', 'Esc', 'Enter', 'F2']) expect(keys.some((x) => x.includes(k))).toBe(true)
   for (const k of keys) expect(k).not.toMatch(/^(⇧?[A-Z/?]|g b · g a)$/)
+})
+
+test('R with text selected in a message replies quoting it; in the reply box R types', async ({ page, minbox }) => {
+  const a = await startAgent(minbox, 'api')
+  await say(minbox, a, 'is the staging server up?')
+  const r = await agentReply(minbox, a, /Sure — noted/)
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  const composer = page.getByTestId('composer-text')
+  await expect(composer).toBeVisible()
+
+  // No selection: R does nothing.
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
+  await page.keyboard.press('r')
+  await page.waitForTimeout(200)
+  await expect(composer).toHaveValue('')
+  await expect(composer).not.toBeFocused()
+
+  // Text selected in the agent's message: R quotes it into the reply box and focuses it.
+  const p = page.locator(`[data-testid="v3-message"][data-message-id="${r.id}"] .v-bd p`).first()
+  await p.selectText()
+  await expect(page.getByTestId('quote-reply')).toContainText('R')
+  await page.keyboard.press('r')
+  await expect(composer).toHaveValue(/^> Sure.*\n\n$/s)
+  await expect(composer).toBeFocused()
+
+  // In the reply box R is a character, also with text selected there.
+  await composer.fill('')
+  await composer.pressSequentially('rr')
+  await expect(composer).toHaveValue('rr')
+  await composer.selectText()
+  await page.keyboard.press('r')
+  await expect(composer).toHaveValue('r')
+
+  // The help mentions it.
+  await composer.fill('')
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
+  await openHelp(page)
+  await expect(page.getByTestId('help-dialog')).toContainText('R with text selected')
 })

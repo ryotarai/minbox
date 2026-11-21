@@ -201,6 +201,7 @@ default and are on their buttons and in `⌘K`. The palette's **Show keyboard sh
 | --- | --- |
 | `⌘K` | Quick actions (`>` actions, `@` agents, `#` tasks, `!` projects) |
 | `↓` / `↑`, `Enter` | Move on the Board, open the task (at the question) |
+| `R` with text selected in a message | Reply quoting it (the one single key) |
 | `F2` | Rename the task |
 | `⌘↵` | Send |
 | ``Ctrl+` `` | Shell of the agent |
