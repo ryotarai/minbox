@@ -18,8 +18,11 @@ import { Resizer, type PaneKind, type SidePane } from './layout'
 import { PaneFloat } from './PaneFloat'
 import type { SideCtl } from './StreamView'
 
-/** The header's agent: its state, its name (right-click: its ⋯ menu), its kind and host, its actions. */
-export function AgentHeadline({ sess }: { sess: Session }) {
+const STATE_TITLE: Record<string, string> = { 'in a turn': 'Working', ended: 'Ended', starting: 'Starting', idle: 'Idle' }
+
+/** The header's agent: its state, its name (right-click: its ⋯ menu), its kind and host, its actions.
+ *  onOpen: a task is shown in place of the stream; the name is a plain link to the agent's stream. */
+export function AgentHeadline({ sess, onOpen }: { sess: Session; onOpen?: () => void }) {
   const { sessions } = useApp()
   // Right-click on the agent's name in the header: its ⋯ menu.
   const nameMenu = useContextMenu()
@@ -27,9 +30,15 @@ export function AgentHeadline({ sess }: { sess: Session }) {
   const hint = agentHint(sessions ?? [], sess)
   return (
     <>
-      <span className={'v-dot ' + (sess.status === 'working' ? 'd-work v-live' : sess.status === 'ended' ? 'd-done' : 'd-idle')} data-testid="agent-state" data-state={state} title={state} aria-label={state} role="img" />
+      <span className={'v-dot ' + (sess.status === 'working' ? 'd-work v-live' : sess.status === 'ended' ? 'd-done' : 'd-idle')} data-testid="agent-state" data-state={state} title={STATE_TITLE[state]} aria-label={state} role="img" />
       <h2 data-testid="agent-name" className="v-tline" title={sess.title || undefined} {...nameMenu.props}>
-        <span>{sess.name}</span>
+        {onOpen ? (
+          <button type="button" className="v-hl-open" data-testid="agent-open-stream" title={`Open ${sess.name}'s stream`} onClick={onOpen}>
+            {sess.name}
+          </button>
+        ) : (
+          <span>{sess.name}</span>
+        )}
         {hint && <small className="v-hint">· {hint}</small>}
       </h2>
       <span className="v-hide-phone v-kind" style={{ color: 'var(--mb-subtle)', fontSize: 12 }} title={[agentKindLabel(sess.agent), sess.host_name].filter(Boolean).join(' · ')}>

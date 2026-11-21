@@ -12,16 +12,14 @@ import { useApp } from '../lib/app'
 import { shortcutLabel, useShortcuts } from '../lib/shortcuts'
 import { useLinearStatus } from '../lib/issues'
 import { useSlackStatus } from '../lib/slack'
-import { projectHueStyle } from '../lib/projectColor'
 import { agentKindLabel } from '../lib/agents'
 import { setProjectCollapsed, statOf, useCollapsedProjects, useProjectReveal, useProjectStats } from '../lib/projects'
 import { SessionMenu } from '../components/Sidebar'
 import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
-import { ProjectBadges, ProjectDot, ProjectIcon, ProjectMenu, RenameProject } from '../components/ProjectMenu'
+import { ProjectBadges, ProjectIcon, needsYouText, unreadText, ProjectMenu, RenameProject } from '../components/ProjectMenu'
 import { MenuItem, Popover } from '../components/ui'
 import { IconBoard, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
-import { StaleMark } from './StaleAgent'
 import { StuckMark } from './StuckAgent'
 import { agentTasks } from './AgentTasks'
 import { BackButton, agentHint, useNav } from './parts'
@@ -116,7 +114,14 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
     <>
       <div style={{ height: 8 }} />
       <button type="button" className={'v-sb-item' + (onBoard ? ' sel' : '')} data-testid="nav-board" onClick={nav.board}>
-        <IconBoard /> Board <span className="v-cnt">{needs > 0 && <span className="v-badge w" data-testid="board-badge">{needs}</span>}</span>
+        <IconBoard /> Board{' '}
+        <span className="v-cnt">
+          {needs > 0 && (
+            <span className="v-badge w" data-testid="board-badge" title={needsYouText(needs)}>
+              {needs}
+            </span>
+          )}
+        </span>
       </button>
       <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
         <IconSearch /> Search{' '}
@@ -385,18 +390,15 @@ function AgentGroups({ agents, shells, sel, counts, onRename, onNewAgent }: { ag
                 }}
               >
                 {p && <IconChevronRight size={11} className="v-pg-chev" aria-hidden />}
-                {p?.icon ? (
-                  <span style={projectHueStyle(p.id)} className="v-pg-icon proj-tint">
+                {p?.icon && (
+                  <span className="v-pg-icon">
                     <ProjectIcon icon={p.icon} size={16} />
                   </span>
-                ) : (
-                  <span className="v-proj-dot" style={projectHueStyle(g.id)} />
                 )}
                 <span className="v-ag-proj-nm" data-testid="agent-group-name">
                   {g.name}
                 </span>
-                {p && <ProjectDot stat={stat} size={6} />}
-                {p && (fold ? <ProjectBadges stat={sum} /> : <ProjectBadges stat={{ ...sum, unread: 0 }} />)}
+                {p && <ProjectBadges stat={fold ? sum : { ...sum, unread: 0 }} />}
               </button>
               {p && <NewAgentButton project={p} onNewAgent={onNewAgent} />}
               {p && (
@@ -478,7 +480,13 @@ function AllAgentsRow({ agents, tasks, sel, counts }: { agents: Session[]; tasks
       <span className="v-nm v-tline">
         <span>All agents</span>
       </span>
-      {u > 0 ? <span className="v-badge u">{u}</span> : <span />}
+      {u > 0 ? (
+        <span className="v-badge u" title={unreadText(u)}>
+          {u}
+        </span>
+      ) : (
+        <span />
+      )}
       <span className="v-doing">
         {open} open {open === 1 ? 'task' : 'tasks'} · {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
       </span>
@@ -495,6 +503,9 @@ function AgentRow({ a, sel, counts, onRename }: { a: Session; sel: boolean; coun
   // Right-click / long press / Shift+F10: the session menu (rename, restart, stop, archive, delete).
   const menu = useContextMenu()
   const shell = a.kind === 'shell'
+  // One meaning per colour: blue = working, amber = needs you, grey = idle or ended.
+  const dot = a.status === 'working' ? 'd-work v-live' : waits ? 'd-wait' : a.status === 'ended' ? 'd-done' : 'd-idle'
+  const dotTitle = a.status === 'working' ? 'Working' : waits ? 'Needs you' : a.status === 'ended' ? 'Ended' : a.status === 'starting' ? 'Starting' : 'Idle'
   return (
     <>
       <button
@@ -508,24 +519,23 @@ function AgentRow({ a, sel, counts, onRename }: { a: Session; sel: boolean; coun
         onClick={() => navigate({ view: 'agent', s: a.id, m: null, tab: shell ? 'terminal' : 'inbox' }, { push: true })}
         onDoubleClick={() => onRename(a)}
       >
-        <span className={'v-dot ' + (a.status === 'working' ? 'd-work v-live' : waits ? 'd-wait' : a.status === 'ended' ? 'd-done' : 'd-idle')} />
+        <span className={'v-dot ' + dot} data-testid="agent-dot" data-state={dotTitle} role="img" aria-label={dotTitle} title={dotTitle} />
         <span className="v-nm v-tline">
           <span>{a.name}</span>
-          <StaleMark session={a} />
-          <StuckMark session={a} />
           <small>
             {hint ? hint + ' · ' : ''}
             {shell ? 'shell' : agentKindLabel(a.agent)}
             {a.host_name && a.host_id !== 'local' ? ' · ' + a.host_name : ''}
           </small>
         </span>
-        {u > 0 ? (
-          <span className="v-badge u" data-testid="agent-unread">
-            {u}
-          </span>
-        ) : (
-          <span />
-        )}
+        <span className="v-ag-marks" data-testid="agent-marks">
+          <StuckMark session={a} />
+          {u > 0 && (
+            <span className="v-badge u" data-testid="agent-unread" title={unreadText(u)}>
+              {u}
+            </span>
+          )}
+        </span>
         <span className="v-doing">
           {a.status === 'working' ? 'working…' + (a.title ? ' · ' : '') : ''}
           {a.title || (a.status === 'working' ? '' : a.status === 'ended' ? 'ended' : a.status === 'starting' ? 'starting' : 'idle')}

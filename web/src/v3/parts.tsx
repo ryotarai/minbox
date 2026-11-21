@@ -17,7 +17,6 @@ import { IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconMore
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
 import { shortcutLabel } from '../lib/shortcuts'
-import { projectHueStyle } from '../lib/projectColor'
 import { TaskMenu, messageLink } from './TaskMenu'
 import {
   STATUS_LABEL,
@@ -150,10 +149,8 @@ export function ProjectChips({ value, onChange, testid }: { value: string; onCha
           className={'v-pchip' + (cur === p.id ? ' on' : '')}
           data-testid="project-chip"
           data-project={p.id}
-          style={p.id ? projectHueStyle(p.id) : undefined}
           onClick={() => onChange(p.id)}
         >
-          {p.id && <span className="v-proj-dot" />}
           {p.name}
         </button>
       ))}
@@ -243,7 +240,8 @@ export function WorkingLine({ name, after }: { name: string; after?: ReactNode }
 export function StatusDot({ t, live }: { t: Pick<BoardTask, 'status' | 'kind'>; live?: boolean }) {
   const c = t.status === 'needs_you' ? 'd-wait' : t.status === 'blocked' ? 'd-block' : t.status === 'done' ? 'd-done' : t.kind === 'goal' ? 'd-goal' : 'd-work'
   // A working task's blue dot pulses like a working agent's dot (v-live), wherever it is shown.
-  return <span className={`v-dot ${c}${live || c === 'd-work' ? ' v-live' : ''}`} data-status={t.status} />
+  const title = t.status === 'needs_you' ? 'Needs you' : t.status === 'blocked' ? 'Blocked' : t.status === 'done' ? 'Done' : 'Working'
+  return <span className={`v-dot ${c}${live || c === 'd-work' ? ' v-live' : ''}`} data-status={t.status} title={title} />
 }
 
 /** A task's progress: a bar of segments (one per step or criterion) and, unless count is false, "n/m". */

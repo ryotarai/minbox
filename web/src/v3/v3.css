@@ -473,8 +473,11 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-stuck { background: color-mix(in srgb, var(--mb-wait) 16%, var(--mb-surface)); color: var(--mb-fg); }
 .v-stuck-icon { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; background: var(--mb-wait); color: var(--mb-surface); font-weight: 700; font-size: 11px; flex: none; }
 .v-stuck-hint { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: color-mix(in srgb, var(--mb-wait) 10%, var(--mb-surface)); color: var(--mb-fg2); overflow-wrap: anywhere; }
-.v-tline > .v-stuck-mark, .v-stuck-mark { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; min-width: 13px; border-radius: 50%; background: var(--mb-wait); color: var(--mb-surface); font-size: 9.5px; font-weight: 700; line-height: 1; flex: none; align-self: center; overflow: visible; }
-.v-tline > .v-stale-mark, .v-stale-mark { display: inline-block; width: 6px; height: 6px; min-width: 6px; border-radius: 50%; background: var(--mb-wait); flex: none; align-self: center; overflow: visible; }
+.v-stuck-mark { display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; min-width: 13px; border-radius: 50%; background: var(--mb-wait); color: var(--mb-surface); font-size: 9.5px; font-weight: 700; line-height: 1; flex: none; align-self: center; overflow: visible; }
+.v-hl-open { border: 0; background: none; padding: 0; margin: 0; font: inherit; color: inherit; letter-spacing: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-hl-open:hover { text-decoration: underline; text-underline-offset: 2px; }
+.v-hl-open:focus-visible { outline: 2px solid var(--mb-accent, currentColor); outline-offset: 1px; border-radius: 3px; }
+.v-ag-marks { display: inline-flex; align-items: center; gap: 5px; justify-self: end; }
 
 /* The item a context menu is open on (right-click, long press, Shift+F10): outlined while the menu is open. */
 .v-ag[data-menu-open], .v-mt[data-menu-open], .v-res[data-menu-open], .v-row[data-menu-open] .v-line { background: var(--mb-rowsel); outline: 1px solid var(--mb-linestrong); outline-offset: -1px; }

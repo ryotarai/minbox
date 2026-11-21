@@ -19,7 +19,6 @@ import { CustomAgentsSection } from './CustomAgents'
 import { KeyboardSection } from './KeyboardSettings'
 import { ProjectIcon, ProjectMenu, RenameProject } from './ProjectMenu'
 import { shortDir } from '../lib/projects'
-import { projectHueStyle } from '../lib/projectColor'
 import { IconMore } from './icons'
 
 const NAV: { id: string; label: string }[] = [
@@ -447,7 +446,7 @@ function ProjectsSection() {
           <div key={p.id} data-testid="settings-project" data-project={p.id}>
             <Row label={p.name} desc={`${shortDir(p.dir, 60)}${p.host_id !== 'local' ? ` · ${p.host_name ?? p.host_id}` : ''} · ${p.live_sessions} running`}>
               {p.icon && (
-                <span style={projectHueStyle(p.id)} className="proj-tint flex shrink-0 rounded-[6px]">
+                <span className="flex shrink-0 rounded-[6px]">
                   <ProjectIcon icon={p.icon} size={22} />
                 </span>
               )}

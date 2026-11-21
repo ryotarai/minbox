@@ -11,7 +11,7 @@ import type { Attachment, Session } from '../api'
 import { useApp } from '../lib/app'
 import { IconChevronRight } from '../components/icons'
 import { useLive, v3, type BoardTask, type Stream, type V3Message } from './data'
-import { BackButton, taskOwner } from './parts'
+import { BackButton, taskOwner, useNav } from './parts'
 import { SidebarButton } from './AgentNav'
 import { AgentTaskList, agentTasks, useAllTasksSelect, useOwnerName } from './AgentTasks'
 import { TaskView } from './TaskView'
@@ -66,6 +66,7 @@ export function AllAgentsView({
 }) {
   const { isPhone, navigate } = useApp()
   const { detail } = useAllTasksSelect(tasks)
+  const nav = useNav()
   const owner = useOwnerName()
   const ids = agents.map((a) => a.id)
   const openTasks = agentTasks(tasks, ids).open
@@ -94,7 +95,7 @@ export function AllAgentsView({
               </h2>
             )}
             {sess ? (
-              <AgentHeadline sess={sess} />
+              <AgentHeadline sess={sess} onOpen={() => nav.agent(sess.id)} />
             ) : (
               <span className="v-hide-phone v-kind" style={{ color: 'var(--mb-subtle)', fontSize: 12 }}>
                 {agents.length} {agents.length === 1 ? 'agent' : 'agents'}

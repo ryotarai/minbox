@@ -116,9 +116,3 @@ export function StaleAgentBanner({ session }: { session: Session }) {
   )
 }
 
-/** The small mark on the agent's row in the sidebar. */
-export function StaleMark({ session }: { session: Session }) {
-  const shown = useStaleShown(session)
-  if (!shown) return null
-  return <span className="v-stale-mark" data-testid="agent-stale-mark" role="img" aria-label="Restart needed" title={unknown(session) ? 'Started by an older minbox: restart the agent to pick up the current mod and instructions' : `Running ${what(session)}: restart the agent to pick up the changes`} />
-}

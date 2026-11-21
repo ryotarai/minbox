@@ -152,19 +152,13 @@ export function TaskView({
   const askTo = assignedLive || (toId !== 'new' ? toId : '')
   const st = standing(t)
   const working = typing.length > 0
-  const agentChips = t.agents.map((a) => (
-    <button type="button" key={a.session_id} className="v-chip" data-testid="task-agent" onClick={() => nav.agent(a.session_id)}>
-      <span className={'v-dot ' + (byId.get(a.session_id)?.status === 'working' ? 'd-work v-live' : 'd-idle')} />
-      {agentName(byId, a.session_id)}
-    </button>
-  ))
   const sub = st && (
     <div className="v-colsub" data-testid="column-subtitle" data-from={st.from} title={st.text}>
       {st.from === 'step' ? 'now: ' : ''}
       {st.text}
     </div>
   )
-  // The card: its title (renamed in place), where it stands, its status (set here), its agents, and
+  // The card: its title (renamed in place), where it stands, its status (set here), and
   // its checklist beside them (below them when narrow).
   const head = (
     <div className="v-head v-colhead v-taskcard" data-testid="task-card">
@@ -183,7 +177,6 @@ export function TaskView({
               </option>
             ))}
           </select>
-          {agentChips}
           {t.kind === 'goal' && <GoalRun t={t} reload={reload} />}
         </div>
       </div>

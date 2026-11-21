@@ -62,7 +62,7 @@ test("the task card: its checklist (just the steps: no progress bar, no n/m) bes
   expect(list.x).toBeGreaterThan(title.x + title.width - 1)
   expect(list.y).toBeLessThan(title.y + title.height)
   await expect(card.getByTestId('task-status')).toHaveValue('working')
-  await expect(card.getByTestId('task-agent')).toContainText('api')
+  await expect(card.getByTestId('task-agent')).toHaveCount(0) // no agent-name chip: the header names the agent
   await shot(page, 'card-desktop')
 
   // A click ticks a step.

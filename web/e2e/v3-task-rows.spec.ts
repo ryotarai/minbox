@@ -117,8 +117,9 @@ test('a task title shows that task in the agent page, the Tasks pane kept and th
   await page.goto(minbox.url + `/#v=task&k=${t1.id}`)
   await expect(detail.getByTestId('task-column')).toHaveAttribute('data-task', t1.id)
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t1.id}`))
-  // From the task's card, an agent opens on its stream (the task's k does not carry over).
-  await detail.getByTestId('task-agent').first().click()
+  // From the header's agent name, the agent opens on its stream (the task's k does not carry over).
+  await expect(detail.getByTestId('task-agent')).toHaveCount(0)
+  await page.getByTestId('stream-view').getByTestId('agent-open-stream').click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
   await expect(detail).toHaveCount(0)
 })

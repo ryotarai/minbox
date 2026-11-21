@@ -37,7 +37,7 @@ async function openTask(page: Page, t: { id: string }, tap = false) {
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${t.id}`))
 }
 
-/** Board → the task (its row) → the agent (the task's agent chip). */
+/** Board → the task (its row) → the agent (its name in the header: the agent-name chip is gone). */
 async function boardTaskAgent(page: Page, url: string, a: Agent, t: { id: string }, prefix: string, tap = false) {
   await page.goto(url)
   await expect(view(page)).toHaveAttribute('data-view', 'board')
@@ -45,7 +45,8 @@ async function boardTaskAgent(page: Page, url: string, a: Agent, t: { id: string
   await openTask(page, t, tap)
   await expect(back(page)).toHaveAccessibleName('Back to Board')
   await snap(page, prefix + '-task')
-  const chip = page.getByTestId('task-agent').filter({ hasText: a.name })
+  const chip = page.getByTestId('agent-open-stream').filter({ hasText: a.name })
+  await expect(page.getByTestId('task-agent')).toHaveCount(0)
   await (tap ? chip.tap() : chip.click())
   await expect(page.getByTestId('agent-name')).toContainText('api')
   await expect(back(page)).toHaveAccessibleName('Back to Fix the gauge reading')
@@ -109,7 +110,7 @@ test.describe('desktop', () => {
     await page.goBack()
     await expect(view(page)).toHaveAttribute('data-view', 'board')
     await openTask(page, t)
-    await page.getByTestId('task-agent').filter({ hasText: a.name }).click()
+    await page.getByTestId('agent-open-stream').filter({ hasText: a.name }).click()
     await expect(page.getByTestId('agent-name')).toContainText('api')
     await page.getByTestId('stream-view').locator('.v-scroll').click()
     await page.keyboard.press('Escape')
@@ -185,7 +186,7 @@ test.describe('tablet', () => {
     expect(b.y + b.height).toBeLessThanOrEqual(title.y + 1)
     expect(b.height).toBeGreaterThanOrEqual(38) // a touch target
     await snap(page, 'tablet-task')
-    await page.getByTestId('task-agent').filter({ hasText: a.name }).tap()
+    await page.getByTestId('agent-open-stream').filter({ hasText: a.name }).tap()
     await expect(page.getByTestId('agent-name')).toContainText('api')
     await expect(back(page)).toHaveText('Fix the gauge reading')
     await snap(page, 'tablet-agent')

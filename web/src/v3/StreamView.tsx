@@ -222,7 +222,7 @@ export function StreamView({
           <div className="v-r1">
             <SidebarButton />
             <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
-            <AgentHeadline sess={sess} />
+            <AgentHeadline sess={sess} onOpen={detail ? () => nav.agent(sess.id) : undefined} />
             {isPhone && (
               <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open), terminal, shell and files`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
                 Tasks <b>{openTasks.length}</b> <IconChevronRight size={12} />

@@ -13,7 +13,6 @@ import { IconGoal, IconMore, IconPlus } from '../components/icons'
 import { isTyping } from '../lib/hotkeys'
 import { usePullToRefresh } from '../lib/reload'
 import { Bar, ProjectChips, StatusDot, agentName, useNav, useSessionsById } from './parts'
-import { projectHueStyle } from '../lib/projectColor'
 import { shortcutLabel } from '../lib/shortcuts'
 
 export type BoardFocus = { key: string | null }
@@ -166,13 +165,12 @@ export function BoardView({
                   {t.kind === 'goal' && <IconGoal size={14} className="v-goal" style={{ color: 'var(--mb-purple)' }} />}
                   {t.title}
                 </span>
-                {t.open_questions > 0 && <span className="v-qmark">? {t.open_questions}</span>}
+                {t.open_questions > 0 && <span className="v-qmark" title={`${t.open_questions} open ${t.open_questions === 1 ? 'question' : 'questions'}`}>? {t.open_questions}</span>}
                 {t.unread > 0 && <span className="v-unread" data-testid="unread-dot" title={`${t.unread} unread`} />}
               </div>
               <div className="v-sub">
                 {projectName(t.project_id) && (
-                  <span className="v-rowproj" data-testid="task-row-project" style={projectHueStyle(t.project_id)}>
-                    <span className="v-proj-dot" />
+                  <span className="v-rowproj" data-testid="task-row-project">
                     {projectName(t.project_id)} ›
                   </span>
                 )}

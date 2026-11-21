@@ -131,7 +131,7 @@ export function StuckAgentBanners({ ids }: { ids: string[] }) {
   )
 }
 
-/** The small mark on the agent's row in the sidebar. */
+/** The small "!" on the agent's row in the sidebar, in its badge column before the unread count. */
 export function StuckMark({ session }: { session: Session }) {
   const shown = useStuckShown(session)
   if (!shown) return null

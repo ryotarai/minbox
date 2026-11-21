@@ -1,6 +1,6 @@
 // A running agent that loaded an older minbox mod or older instructions than a restart would give it
-// (internal/server/stale.go): a banner under its header with Restart, a mark on its sidebar row,
-// Dismiss for this version. The change here is the person's prompt setting (prompt_extra): it is
+// (internal/server/stale.go): a banner under its header with Restart and Dismiss for this version
+// (no mark on its sidebar row: the sidebar shows no stale state). The change here is the person's prompt setting (prompt_extra): it is
 // part of the instructions an agent gets at its start, so a running agent has the older text until
 // it restarts, the same as after a minbox upgrade with new prompts or a new mod.
 import { execFileSync } from 'node:child_process'
@@ -20,7 +20,7 @@ async function snap(page: Page, name: string) {
 
 const staleOf = async (m: Parameters<typeof api>[0], id: string) => (await api(m, 'GET', '/api/sessions')).find((x: any) => x.id === id)?.stale ?? false
 
-test('a stale agent shows the banner and a sidebar mark; Restart resumes it and clears them', async ({ page, minbox }) => {
+test('a stale agent shows the banner (no sidebar mark); Restart resumes it and clears it', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await page.getByTestId('agent-row').filter({ hasText: 'api' }).click()
@@ -39,7 +39,7 @@ test('a stale agent shows the banner and a sidebar mark; Restart resumes it and 
   await expect(banner).toHaveAttribute('data-reasons', 'prompt')
   await expect(banner).toContainText('Restart it to pick up the changes')
   await expect(banner).not.toContainText(/session/i)
-  await expect(mark).toBeVisible()
+  await expect(mark).toHaveCount(0) // the banner only: no mark on the sidebar row
   await snap(page, 'desktop')
 
   // Restart: the agent resumes its conversation (the same restart as the menu's) and is current.
@@ -85,7 +85,7 @@ test('an agent with nothing recorded shows the banner; Dismiss holds across relo
   await expect(banner).toBeVisible()
   await expect(banner).toHaveAttribute('data-reasons', 'unknown')
   await expect(banner).toContainText('started by an older minbox')
-  await expect(mark).toBeVisible()
+  await expect(mark).toHaveCount(0) // the banner only: no mark on the sidebar row
   await snap(page, 'desktop-unknown')
 
   // Dismiss: the key (run_version "unrecorded") is stable, so it holds across a reload.
@@ -112,7 +112,8 @@ test.describe('phone', () => {
     await api(minbox, 'PUT', '/api/settings', { prompt_extra: 'be brief' })
     await page.goto(minbox.url)
     await page.getByTestId('tab-agents').tap()
-    await expect(page.getByTestId('agent-row').filter({ hasText: 'api' }).getByTestId('agent-stale-mark')).toBeVisible()
+    await expect(page.getByTestId('agent-row').filter({ hasText: 'api' })).toBeVisible()
+    await expect(page.getByTestId('agent-row').filter({ hasText: 'api' }).getByTestId('agent-stale-mark')).toHaveCount(0)
     await page.getByTestId('agent-row').filter({ hasText: 'api' }).tap()
     const banner = page.getByTestId('stale-agent-banner')
     await expect(banner).toBeVisible()

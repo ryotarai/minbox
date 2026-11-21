@@ -52,7 +52,6 @@
 
 /* The agents list: a project's agents under its name (all projects), plain shells last. */
 .v-ag-proj { display: flex; align-items: center; gap: 6px; padding: 8px 14px 2px; font-size: 11px; font-weight: 600; color: var(--mb-subtle); letter-spacing: .02em; }
-.v-proj-dot { width: 7px; height: 7px; border-radius: 2px; background: hsl(var(--h) 55% 55%); flex: none; }
 /* A project header's ＋ (a new agent in it): always shown, muted at rest, stronger on hover or focus. */
 .v-ag-proj-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v-proj-new { margin-left: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: 5px; background: none; color: var(--mb-subtle); cursor: pointer; padding: 0; }

@@ -1,32 +1,10 @@
-// A project's pieces outside the agent list's headings (v3/AgentNav.tsx): its dot, icon and badges, its
+// A project's pieces outside the agent list's headings (v3/AgentNav.tsx): its icon and badges, its
 // menu (rename, folder and default agent, icon, pin, move, archive, delete) and the dialogs it opens.
 import { useEffect, useRef, useState } from 'react'
 import { api, type Project } from '../api'
 import { useApp } from '../lib/app'
-import { initials } from '../lib/format'
-import { projectHueStyle } from '../lib/projectColor'
 import { type ProjectStat } from '../lib/projects'
 import { Button, MenuItem, MenuSep, Modal, Popover, cx, type MenuAt } from './ui'
-
-/** The dot of a project: its busiest session. */
-export function ProjectDot({ stat, size = 8 }: { stat?: ProjectStat; size?: number }) {
-  const state = stat?.state ?? 'empty'
-  return (
-    <span
-      aria-hidden="true"
-      data-testid="project-dot"
-      data-state={state}
-      style={{ width: size, height: size }}
-      className={cx(
-        'inline-block shrink-0 rounded-full box-border',
-        state === 'waiting' && 'bg-wait',
-        state === 'working' && 'bg-work mb-pulse',
-        state === 'idle' && 'bg-ok',
-        (state === 'ended' || state === 'empty') && 'border-[1.5px] border-faint',
-      )}
-    />
-  )
-}
 
 /** A project's icon: an emoji, or its image (square, rounded, object-cover). */
 export function ProjectIcon({ icon, size }: { icon: NonNullable<Project['icon']>; size: number }) {
@@ -61,7 +39,12 @@ export function needsYouText(n: number): string {
   return `${n} ${n === 1 ? 'task needs' : 'tasks need'} you`
 }
 
-/** Needs-you (amber: tasks whose status is needs_you) and unread (grey) counts of a project. */
+/** "N unread". */
+export function unreadText(n: number): string {
+  return `${n} unread`
+}
+
+/** Needs-you (amber: tasks whose status is needs_you) and unread (blue, as an agent row's) counts of a project. */
 export function ProjectBadges({ stat }: { stat?: ProjectStat }) {
   if (!stat) return null
   return (
@@ -78,7 +61,7 @@ export function ProjectBadges({ stat }: { stat?: ProjectStat }) {
         </span>
       )}
       {stat.unread > 0 && (
-        <span data-testid="project-unread" className="shrink-0 rounded-full bg-chip px-1.5 text-[11px] font-bold leading-[18px] text-fg2">
+        <span data-testid="project-unread" role="img" aria-label={unreadText(stat.unread)} title={unreadText(stat.unread)} className="v-badge u shrink-0">
           {stat.unread}
         </span>
       )}
@@ -210,10 +193,9 @@ export function ProjectIconDialog({ project, onClose }: { project: Project; onCl
       <div className="flex items-center gap-3">
         <div
           data-testid="project-icon-preview"
-          style={projectHueStyle(project.id)}
-          className={cx('flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl text-[34px] leading-none', shown || emoji.trim() ? 'proj-tint border border-line' : 'proj-badge')}
+          className={cx('flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl text-[34px] leading-none', shown || emoji.trim() ? 'border border-line' : 'border border-dashed border-line')}
         >
-          {shown ? <img src={shown} alt="" className="h-full w-full object-cover" /> : emoji.trim() || <span className="text-[14px] font-bold">{initials(project.name)}</span>}
+          {shown ? <img src={shown} alt="" className="h-full w-full object-cover" /> : emoji.trim() || <span className="text-[11px] text-subtle">No icon</span>}
         </div>
         <input
           autoFocus

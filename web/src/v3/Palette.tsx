@@ -12,7 +12,7 @@ import { fuzzyFields } from '../lib/fuzzy'
 import { revealProject, shortDir, useProjectStats } from '../lib/projects'
 import { useLinearStatus } from '../lib/issues'
 import { useSlackStatus } from '../lib/slack'
-import { ProjectDot } from '../components/ProjectMenu'
+import { ProjectIcon } from '../components/ProjectMenu'
 import { IconAt, IconChevronRight, IconHash, IconSearch } from '../components/icons'
 import { Kbd, Modal, cx } from '../components/ui'
 import { v3, STATUS_LABEL, type BoardTask } from './data'
@@ -215,7 +215,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
         title: p.name,
         detail: shortDir(p.dir, 40) + (p.host_id !== 'local' ? ` · ${p.host_name ?? p.host_id}` : ''),
         keywords: `project ${p.dir} ${p.host_name ?? ''}`,
-        leading: <ProjectDot stat={stats.get(p.id)} size={8} />,
+        leading: p.icon ? <ProjectIcon icon={p.icon} size={16} /> : undefined,
         waiting: (stats.get(p.id)?.needsYou ?? 0) > 0,
         run: () => {
           // The agent list: the phone's Agents tab; from Settings, Slack or My issues the Board's sidebar
@@ -407,7 +407,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
                 <span className={cx('min-w-0 truncate text-[14px]', (item.waiting || item.unread) && item.kind !== 'action' ? 'font-semibold' : 'font-medium')}>
                   <Highlight text={item.title} idx={idx} />
                 </span>
-                {item.unread && item.kind !== 'action' && <span aria-label="Unread" data-testid="palette-unread" className="h-[7px] w-[7px] shrink-0 rounded-full bg-wait" />}
+                {item.unread && item.kind !== 'action' && <span aria-label="Unread" title="Unread" data-testid="palette-unread" className="h-[7px] w-[7px] shrink-0 rounded-full bg-work" />}
                 {item.waiting && (
                   <span data-testid="palette-waiting" className="shrink-0 rounded-full bg-wait/15 px-2 text-[11px] font-semibold leading-[18px] text-waitfg">
                     Needs you

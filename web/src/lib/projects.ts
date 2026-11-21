@@ -21,8 +21,6 @@ export type ProjectStat = {
   /** Sessions that are not ended or archived. */
   live: number
   working: number
-  /** The busiest state, for the dot: 'waiting' when a task needs you. */
-  state: 'waiting' | 'working' | 'idle' | 'ended' | 'empty'
 }
 
 export function statOf(sessions: Session[], needsYou: number): ProjectStat {
@@ -30,8 +28,7 @@ export function statOf(sessions: Session[], needsYou: number): ProjectStat {
   const unread = live.reduce((n, s) => n + (s.unread ?? 0), 0)
   const running = live.filter((s) => s.status !== 'ended')
   const working = running.filter((s) => s.status === 'working').length
-  const state = needsYou > 0 ? 'waiting' : working > 0 ? 'working' : running.length > 0 ? 'idle' : live.length > 0 ? 'ended' : 'empty'
-  return { needsYou, unread, live: running.length, working, state }
+  return { needsYou, unread, live: running.length, working }
 }
 
 /** Stats per project id (and '' = all projects), from the sessions list and the projects' needs_you counts. */
