@@ -1199,19 +1199,23 @@ function MessageForkControls({ onFork, phone }: { onFork: () => void; phone?: bo
   )
 }
 
-/** Under the message a thread was started from: derived from the link, not a message of the thread. */
+/** Under the message new work was started from: derived from the link, not a message. A fork into an
+ *  agent's stream (v3) started a task: the marker names it and opens it in that agent's page. */
 export function ForkMarker({ f }: { f: ForkChild }) {
   const { navigate } = useApp()
-  const label = f.status === 'working' ? 'working' : f.status === 'need_action' ? 'needs you' : 'finished'
+  const label =
+    f.status === 'working' ? 'working' : f.status === 'need_action' || f.status === 'needs_you' ? 'needs you' : f.status === 'blocked' ? 'blocked' : f.task_id ? 'done' : 'finished'
   return (
-    <div data-testid="fork-marker" data-thread-id={f.thread_id} className="ml-9 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-r-md border-l-[3px] border-accent bg-accent/[0.07] px-2.5 py-1 text-[12px] text-muted">
+    <div data-testid="fork-marker" data-thread-id={f.thread_id} data-task-id={f.task_id || undefined} className="ml-9 flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-r-md border-l-[3px] border-accent bg-accent/[0.07] px-2.5 py-1 text-[12px] text-muted">
       <IconFork size={12} className="shrink-0 text-accent" />
       <span>
-        Started thread{' '}
+        {f.task_id ? 'Started task' : 'Started thread'}{' '}
         <button
           type="button"
           data-testid="fork-marker-link"
-          onClick={() => navigate({ s: f.session_id, t: f.thread_id, f: null })}
+          onClick={() =>
+            f.task_id ? navigate({ view: 'agent', s: f.session_id, k: f.task_id, t: null, f: null, m: null, tab: 'inbox' }, { push: true }) : navigate({ s: f.session_id, t: f.thread_id, f: null })
+          }
           className="max-w-full cursor-pointer border-0 bg-transparent p-0 text-left font-semibold text-accent underline-offset-2 hover:underline"
         >
           “{f.subject}”

@@ -7,7 +7,7 @@ import { IconClose } from './icons'
 
 type Dest = 'same' | 'new' | 'other'
 
-/** The first line of a message, for the new thread's title. */
+/** The first line of a message, for the new task's title. */
 function firstLineOf(text: string): string {
   const line = text
     .trim()
@@ -21,7 +21,7 @@ export function messageText(m: Message): string {
 }
 
 /**
- * Start a new thread from one message ("Start new thread from here"). The agent cannot copy its
+ * Start new work from one message ("Start new task from here": a task in an agent's stream). The agent cannot copy its
  * conversation, so it is handed the context: the preview on the right is the real text the new
  * agent receives first (composed by the server, POST /api/threads/{id}/fork/preview).
  */
@@ -96,7 +96,8 @@ export function ForkDialog({ thread, message, seq, onClose }: { thread: Thread; 
       reloadSessions()
       reloadProjects()
       onClose()
-      navigate({ s: r.session.id, t: r.thread.id, f: null, view: 'main', tab: 'inbox' })
+      // Since v3 the fork is a new task in the agent's stream: open it there.
+      navigate(r.task ? { view: 'agent', s: r.session.id, k: r.task.id, t: null, f: null, m: null, tab: 'inbox' } : { s: r.session.id, t: r.thread.id, f: null, view: 'main', tab: 'inbox' }, { push: true })
     } catch (e) {
       error(e)
     } finally {
@@ -123,9 +124,9 @@ export function ForkDialog({ thread, message, seq, onClose }: { thread: Thread; 
   const label = 'flex flex-col gap-1.5 text-[12.5px] text-muted'
 
   return (
-    <Modal label="Start new thread from here" onClose={onClose} top={!isPhone} className={cx('flex max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-2xl bg-raised', isPhone ? 'w-full' : 'w-[min(1020px,100%)]')}>
+    <Modal label="Start new task from here" onClose={onClose} top={!isPhone} className={cx('flex max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-2xl bg-raised', isPhone ? 'w-full' : 'w-[min(1020px,100%)]')}>
       <div className="flex h-14 shrink-0 items-center border-b border-line2 pl-[22px] pr-3">
-        <h2 className="m-0 flex-1 text-[16px] font-[650]">Start new thread from here</h2>
+        <h2 className="m-0 flex-1 text-[16px] font-[650]">Start new task from here</h2>
         <IconButton size={36} aria-label="Close (Esc)" onClick={onClose}>
           <IconClose size={18} />
         </IconButton>
@@ -195,7 +196,7 @@ export function ForkDialog({ thread, message, seq, onClose }: { thread: Thread; 
                   </option>
                 ))}
               </select>
-              <span className="text-[11.5px] text-subtle">That agent has one conversation across its threads: the new thread queues behind its current work.</span>
+              <span className="text-[11.5px] text-subtle">It goes into that agent's stream, after its current work.</span>
             </label>
           )}
           <label className={label}>
@@ -214,7 +215,7 @@ export function ForkDialog({ thread, message, seq, onClose }: { thread: Thread; 
               data-testid="fork-instruction"
               rows={3}
               value={instruction}
-              placeholder="What should the new thread do with this?"
+              placeholder="What should the new task do with this?"
               onChange={(e) => setInstruction(e.target.value)}
               className={cx(field, 'resize-y py-2 text-[13.5px]')}
             />
@@ -253,7 +254,7 @@ export function ForkDialog({ thread, message, seq, onClose }: { thread: Thread; 
         </div>
       </div>
       <div className="flex h-16 shrink-0 items-center gap-2.5 border-t border-line2 px-5">
-        <span className="min-w-0 flex-1 truncate text-[12px] text-subtle">The source thread is not changed; it gets a marker under this message.</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-subtle">The source conversation is not changed; it gets a marker under this message.</span>
         <Button variant="quiet" className="h-[38px] text-[13.5px]" onClick={onClose}>
           Cancel
         </Button>

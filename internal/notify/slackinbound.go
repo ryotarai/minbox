@@ -49,9 +49,11 @@ type Inbound interface {
 	// taskID is the task whose Slack thread it was written in ("" none): the reply is about it, as
 	// a reply written in the task's view is.
 	DeliverReply(ctx context.Context, threadID, taskID, text string, files []InFile) error
-	// NewThread starts a thread from a DM. project "" is the destination's default project;
-	// ErrUnknownProject when project names none, ErrNoTarget when there is no project to put it in.
-	NewThread(ctx context.Context, project, defaultProject, text string, files []InFile) (threadID string, err error)
+	// NewThread passes a DM that starts a request to an agent of the project: into its stream (threadID),
+	// about a new task named for it (taskID: the DM's Slack thread becomes the task's). project "" is the
+	// destination's default project; ErrUnknownProject when project names none, ErrNoTarget when there is
+	// no project to put it in.
+	NewThread(ctx context.Context, project, defaultProject, text string, files []InFile) (threadID, taskID string, err error)
 	// PickProject asks a model which project (id or name, as NewThread takes it) the text of a new
 	// DM belongs to. "" with no error: unsure. Any error: the caller falls back.
 	PickProject(ctx context.Context, text string) (project string, err error)

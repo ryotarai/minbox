@@ -389,14 +389,13 @@ SSE event types: `sessions`, `threads`, `thread`, `topics`, `settings`.
 - Pending items add `urgent: bool`: every message of the person (kind `message` or `note`), Send now, or one queued longer than 5 minutes; minbox's own requests (a goal's `continue`) are not. The mod
   delivers an urgent item even while the agent is busy (into its running turn).
 - Delivery format (the mod's turn text, `wakeText`): per delivered message a header
-  `minbox inbox: <subject> (thread_id: <id>)`, a line saying reply or new thread, the answer-in-thread
-  hint, the body, and a last line `(Thread <id>. Earlier messages in this thread: call <read_thread tool> with this thread_id.)`.
-  The same for replies, answers to questions, quick-compose threads, queued and urgent messages.
-  The answer-in-thread hint is worded as IMPORTANT (reply with the send tool and that thread id, even for a
-  short answer; terminal text is not shown). The system prompt (`AgentSystemPrompt`) says the same. If a turn started by a delivered message ends (reason `answer`) without a
+  `minbox: a message from the person (message <id>)`, the task it is about (`Task: <id> "<title>"`) or how to pick
+  one, the answer hint (reply with the send tool and the task_id, even for a short answer; terminal text is not
+  shown) and the body. A message in one of the agent's earlier conversations (before v3, or one started from a
+  Linear issue or a Slack thread) also names that conversation (`read_stream` with its thread_id reads it). The system prompt (`AgentSystemPrompt`) says the same. If a turn started by a delivered message ends (reason `answer`) without a
   `send_message` call, the server answers the mod's `turn.complete` event with one reminder (`replyNudgeText`), which
   the mod submits once idle; the reminder's own turn never reminds again.
-- `hello` answers `instructions`: the one instructions text, built by the same server function as `--append-system-prompt` (`AgentSystemPrompt`, plus the orchestration prompt while `orchestrator_prompt` is on, plus `The person adds: <prompt_extra>` when set). The server adds it to a prompt (wrapped as "minbox: standing instructions (still in force)", the answer to the mod's `prompt` event; docs/mod-protocol.md) on the first prompt after each hello, on the first prompt after a compaction (with the open-threads list) and on every 20th prompt (`MINBOX_ORCHESTRATOR_EVERY` overrides), never twice in one prompt; without instructions it falls back to a short reminder. `prompt_extra` and `orchestrator` are still answered, for older mods only; the current mod ignores them.
+- `hello` answers `instructions`: the one instructions text, built by the same server function as `--append-system-prompt` (`AgentSystemPrompt`, plus the orchestration prompt while `orchestrator_prompt` is on, plus `The person adds: <prompt_extra>` when set). The server adds it to a prompt (wrapped as "minbox: standing instructions (still in force)", the answer to the mod's `prompt` event; docs/mod-protocol.md) on the first prompt after each hello, on the first prompt after a compaction (with the session's open tasks) and on every 20th prompt (`MINBOX_ORCHESTRATOR_EVERY` overrides), never twice in one prompt; without instructions it falls back to a short reminder. `prompt_extra` and `orchestrator` are still answered, for older mods only; the current mod ignores them.
 
 ## Task tools (the agent keeps the Tasks board)
 
@@ -408,8 +407,11 @@ Schemas: `create_task {thread_id?, title, summary?, detail?, status?, steps?: [{
 
 ## Navigation tools (read-only agent API)
 
-Tools `list_projects`, `get_project`, `list_sessions`, `list_threads`, `search` (Claude: `mcp__minbox__*`, deferred, found with ToolSearch; Pi: `minbox_*`)
-and the extended `read_thread` are GETs on `/api/agent/*` with the session's bearer token (401 without; `internal/server/agentread.go`).
+Tools `list_projects`, `get_project`, `list_sessions`, `search` (Claude: `mcp__minbox__*`, deferred, found with ToolSearch; Pi: `minbox_*`)
+and `read_stream` (`GET /api/agent/stream`: an agent's stream, `session_id`, `before`, `limit`) are GETs on `/api/agent/*` with the
+session's bearer token (401 without; `internal/server/agentread.go`). `search` finds tasks (title, summary, detail, report, steps),
+messages and files; `list_projects` counts open tasks and `needs_you` ones. `read_thread` and `list_threads` (before v3) are hidden
+aliases: no manifest lists them, a call still answers (`read_stream`; `list_sessions`).
 They answer projections of the stored rows, never tokens, notification destinations, Slack or device data, project icons or the agent's
 conversation ids. Text and schemas: `internal/server/modtools_text.go` (served to every integration, docs/mod-protocol.md). Lists are bounded (`limit`, default 50, at most 200) and say `total` and `has_more`.
 

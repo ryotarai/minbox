@@ -2,13 +2,16 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/ryotarai/minbox/internal/notify"
 	"github.com/ryotarai/minbox/internal/store"
 )
 
-func TestSlackInboundUsesTheReplyAndThreadPaths(t *testing.T) {
+// A DM that starts a request goes to the agent's stream (no thread of its own), about a new task
+// named for it; the replies in its Slack thread come back about that task.
+func TestSlackInboundNewRequestGoesToTheStreamAboutATask(t *testing.T) {
 	e := newEnv(t)
 	sess := e.createSession()
 	ctx := context.Background()
@@ -16,28 +19,50 @@ func TestSlackInboundUsesTheReplyAndThreadPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	before, _ := e.st.ListThreads(ctx, sess.ID)
 	in := slackInbound{e.srv}
 
-	id, err := in.NewThread(ctx, "", proj.Name, "Please look at the build\nmore", nil)
+	id, taskID, err := in.NewThread(ctx, "", proj.Name, "Please look at the build\nmore", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	stream, _ := e.st.StreamThread(ctx, sess.ID)
 	th, err := e.st.GetThread(ctx, id)
-	if err != nil || th.Subject != "Please look at the build" || len(th.Messages) != 1 || th.Messages[0].Author != store.AuthorUser {
-		t.Fatalf("thread = %+v %v", th, err)
+	if err != nil || id != stream || th.Kind != store.ThreadStream || len(th.Messages) != 1 || th.Messages[0].Author != store.AuthorUser || th.Messages[0].Body != "Please look at the build\nmore" {
+		t.Fatalf("stream = %+v %v", th, err)
 	}
-	if _, err := in.NewThread(ctx, "", "", "x", nil); err != notify.ErrNoTarget {
+	if after, _ := e.st.ListThreads(ctx, sess.ID); len(after) != max(len(before), 1) {
+		t.Fatalf("a thread of its own: %d threads, %d before", len(after), len(before))
+	}
+	task, err := e.st.GetTask(ctx, taskID)
+	if err != nil || task.Title != "Please look at the build" || task.ProjectID != sess.ProjectID || len(task.Agents) != 1 || task.Agents[0].SessionID != sess.ID {
+		t.Fatalf("task = %+v %v", task, err)
+	}
+	if tid, _ := e.st.TaskOfMessage(ctx, th.Messages[0].ID); tid != taskID {
+		t.Fatalf("message's task = %q", tid)
+	}
+	// The agent is woken with it, about the task.
+	code, obj, _ := e.do("GET", "/api/agent/pending?owner=o&proto=1", nil, bearer(sess))
+	items, _ := obj["items"].([]any)
+	if code != 200 || len(items) != 1 || !strings.Contains(items[0].(map[string]any)["text"].(string), "Task: "+taskID+" \"Please look at the build\"") {
+		t.Fatalf("pending: %d %v", code, obj)
+	}
+	if _, _, err := in.NewThread(ctx, "", "", "x", nil); err != notify.ErrNoTarget {
 		t.Fatalf("no default: %v", err)
 	}
-	if _, err := in.NewThread(ctx, "nope", proj.Name, "x", nil); err != notify.ErrUnknownProject {
+	if _, _, err := in.NewThread(ctx, "nope", proj.Name, "x", nil); err != notify.ErrUnknownProject {
 		t.Fatalf("unknown project: %v", err)
 	}
-	if err := in.DeliverReply(ctx, id, "", "and a reply", nil); err != nil {
+	// A reply in the request's Slack thread (the task's): in the stream, about the task.
+	if err := in.DeliverReply(ctx, id, taskID, "and a reply", nil); err != nil {
 		t.Fatal(err)
 	}
 	th, _ = e.st.GetThread(ctx, id)
 	if len(th.Messages) != 2 || th.Messages[1].Body != "and a reply" || th.Messages[1].Author != store.AuthorUser {
 		t.Fatalf("messages = %+v", th.Messages)
+	}
+	if tid, _ := e.st.TaskOfMessage(ctx, th.Messages[1].ID); tid != taskID {
+		t.Fatalf("reply's task = %q", tid)
 	}
 	if err := in.DeliverReply(ctx, "thr_missing", "", "x", nil); err != notify.ErrGone {
 		t.Fatalf("gone: %v", err)
@@ -55,13 +80,12 @@ func TestSlackInboundFilesBecomeAttachments(t *testing.T) {
 	in := slackInbound{e.srv}
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\rIDATx\x9cc\xf8\xff\xff?\x00\x05\xfe\x02\xfe\xa7\x9a\x9c\x9f\x00\x00\x00\x00IEND\xaeB`\x82")
 	files := []notify.InFile{{Name: "shot.png", Mime: "image/png", Data: png}, {Name: ".env", Mime: "text/plain", Data: []byte("A=1")}, {Name: "../x/note.txt", Mime: "text/plain", Data: []byte("hi")}}
-	id, err := in.NewThread(ctx, "", proj.Name, "", files)
+	id, taskID, err := in.NewThread(ctx, "", proj.Name, "", files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	th, err := e.st.GetThread(ctx, id)
-	if err != nil || th.Subject != "shot.png" {
-		t.Fatalf("thread = %+v %v", th, err)
+	if task, err := e.st.GetTask(ctx, taskID); err != nil || task.Title != "shot.png" {
+		t.Fatalf("task = %+v %v", task, err)
 	}
 	atts, err := e.st.ListAttachments(ctx, id)
 	if err != nil || len(atts) != 2 || atts[0].Author != store.AuthorUser || atts[0].Type != "image" || atts[1].Name != "note.txt" {

@@ -4,6 +4,13 @@
 context. An agent's conversation cannot be copied, so a fork is not a clone: the new agent is **handed the
 context** (the quoted message, the id of the source thread, how to read the rest) and the person's own request.
 
+**Since v3** ("Start new task from here"): the fork does not make a thread. The person's request goes into the
+target agent's stream, about a new task named as the dialog names it (the agent is put on it), and the handoff is
+put in front of that message. `thread_forks.child_thread_id` is then the agent's stream (no longer unique: many
+forks go into one stream) with the task in `task_id` and its title in `child_subject`; the source's marker names
+the task and opens it. The handoff names the source agent (`source_session_id`) and says to read it with
+`read_stream session_id=… [before=<id of the next message>]`. The rest of this page describes the forks of before.
+
 ## What the person sees
 
 - **Entry points**: the fork icon in a message's header (shows on hover or keyboard focus), and the "…" menu of

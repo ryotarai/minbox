@@ -56,13 +56,16 @@ func TestForkSameSession(t *testing.T) {
 		t.Fatalf("preview: %d %v", code, prev)
 	}
 	text := prev["text"].(string)
-	for _, want := range []string{"source_thread_id: " + tid, "Plan the cache", "mcp__minbox__read_thread", "#1", ids[0], "Do step 1 only", "[redacted]"} {
+	for _, want := range []string{"source_session_id: " + a.ID, "source_conversation: Plan the cache", "mcp__minbox__read_stream", "session_id=" + a.ID, "#1", ids[0], "Do step 1 only", "[redacted]"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("preview lacks %q:\n%s", want, text)
 		}
 	}
 	if strings.Contains(text, "token=abcdef123456") {
 		t.Errorf("secret not redacted")
+	}
+	if strings.Contains(text, "thread") {
+		t.Errorf("thread wording in the handoff:\n%s", text)
 	}
 	if strings.Count(text, "</minbox_handoff>") != 1 {
 		t.Errorf("a quote closed the block:\n%s", text)
@@ -75,19 +78,25 @@ func TestForkSameSession(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("fork: %d %v", code, out)
 	}
+	// The fork goes into the agent's stream (no thread of its own), about a new task named for it.
 	child := out["thread"].(map[string]any)
 	cid := child["id"].(string)
-	if child["session_id"] != a.ID {
+	stream, _ := e.st.StreamThread(context.Background(), a.ID)
+	if child["session_id"] != a.ID || cid != stream || child["kind"] != store.ThreadStream || child["forked_from"] != nil {
 		t.Errorf("child = %v", child)
 	}
-	ff := child["forked_from"].(map[string]any)
-	if ff["thread_id"] != tid || ff["seq"].(float64) != 1 || ff["message_id"] != ids[0] || ff["same_session"] != true {
-		t.Errorf("forked_from = %v", ff)
+	task := out["task"].(map[string]any)
+	if title := task["title"].(string); !strings.HasPrefix(title, "Plan: 1) add cache 2) migrate.") || strings.Contains(title, "abcdef123456") {
+		t.Errorf("task title = %q", title)
 	}
-	// The visible message is the instruction; the agent gets the preview's text.
+	// The visible message is the instruction, about the task; the agent gets the preview's text.
 	msgs := child["messages"].([]any)
-	if len(msgs) != 1 || msgs[0].(map[string]any)["body"] != "Do step 1 only" {
+	last := msgs[len(msgs)-1].(map[string]any)
+	if last["body"] != "Do step 1 only" {
 		t.Fatalf("child messages = %v", msgs)
+	}
+	if tk, _ := e.st.TaskOfMessage(context.Background(), last["id"].(string)); tk != task["id"] {
+		t.Fatalf("the fork's message is in task %q", tk)
 	}
 	p := e.pending(a)
 	if len(p) != 1 || p[0]["body"] != text {
@@ -107,7 +116,7 @@ func TestForkSameSession(t *testing.T) {
 	}
 	_, par, _ := e.do("GET", "/api/threads/"+tid, nil, nil)
 	forks := par["forks"].([]any)
-	if len(forks) != 1 || forks[0].(map[string]any)["thread_id"] != cid || forks[0].(map[string]any)["from_message_id"] != ids[0] {
+	if len(forks) != 1 || forks[0].(map[string]any)["thread_id"] != cid || forks[0].(map[string]any)["from_message_id"] != ids[0] || forks[0].(map[string]any)["task_id"] != task["id"] || forks[0].(map[string]any)["subject"] != task["title"] || forks[0].(map[string]any)["status"] != "working" {
 		t.Errorf("forks = %v", forks)
 	}
 	if st, _, _ := e.st.ForkNoticeState(context.Background(), cid); st != store.ForkNoticeSkipped {
@@ -121,7 +130,7 @@ func TestForkSameSession(t *testing.T) {
 	_, _, list := e.do("GET", "/api/threads", nil, nil)
 	for _, v := range list {
 		th := v.(map[string]any)
-		if th["id"] == tid && th["fork_count"] != float64(1) || th["id"] == cid && th["is_fork"] != true {
+		if th["id"] == tid && th["fork_count"] != float64(1) || th["id"] == cid && th["is_fork"] == true {
 			t.Errorf("list flags: %v", th)
 		}
 	}
@@ -138,6 +147,10 @@ func TestForkIntoOtherSessionNotifiesTheSourceOnce(t *testing.T) {
 		t.Fatalf("fork: %d %v", code, out)
 	}
 	cid := out["thread"].(map[string]any)["id"].(string)
+	taskID := out["task"].(map[string]any)["id"].(string)
+	if stream, _ := e.st.StreamThread(context.Background(), b.ID); cid != stream || out["task"].(map[string]any)["title"] != "Step one" {
+		t.Fatalf("not b's stream about the task Step one: %v", out)
+	}
 	pb := e.pending(b)
 	if len(pb) != 1 || !strings.Contains(pb[0]["body"].(string), "[#1 agent") || !strings.Contains(pb[0]["body"].(string), "[#2 person") {
 		t.Fatalf("carried messages missing: %v", pb)
@@ -156,7 +169,7 @@ func TestForkIntoOtherSessionNotifiesTheSourceOnce(t *testing.T) {
 		t.Fatalf("pending = %v", p)
 	}
 	body := p[0]["body"].(string)
-	for _, want := range []string{"<minbox_thread_forks", cid, "Step one", "next question", tid} {
+	for _, want := range []string{"<minbox_thread_forks", ids[1], "Step one", "task " + taskID, "with agent b", "next question"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("notice lacks %q:\n%s", want, body)
 		}
@@ -196,7 +209,7 @@ func TestForkIntoNewSessionAndPi(t *testing.T) {
 		t.Fatalf("preview: %d %v", code, prev)
 	}
 	text := prev["text"].(string)
-	if !strings.Contains(text, "minbox_read_thread") || strings.Contains(text, "mcp__minbox__read_thread") || prev["agent"] != "pi" {
+	if !strings.Contains(text, "minbox_read_stream") || strings.Contains(text, "mcp__minbox__read_stream") || prev["agent"] != "pi" {
 		t.Errorf("pi tool name: %s", text)
 	}
 	if ws := prev["warnings"].([]any); len(ws) == 0 {
@@ -216,7 +229,7 @@ func TestForkIntoNewSessionAndPi(t *testing.T) {
 	// the Claude flavour
 	req["target"] = map[string]any{"kind": "new_session", "project_id": pid, "agent": "claude"}
 	_, prev, _ = e.do("POST", "/api/threads/"+tid+"/fork/preview", req, nil)
-	if !strings.Contains(prev["text"].(string), "mcp__minbox__read_thread") {
+	if !strings.Contains(prev["text"].(string), "mcp__minbox__read_stream") {
 		t.Errorf("claude tool name: %v", prev["text"])
 	}
 }
@@ -272,30 +285,24 @@ func TestForkChildKeepsTheSnapshotWhenTheParentIsDeleted(t *testing.T) {
 	if code != 201 {
 		t.Fatalf("fork: %d %v", code, out)
 	}
-	cid := out["thread"].(map[string]any)["id"].(string)
 	if code, _, _ := e.do("DELETE", "/api/sessions/"+a.ID, nil, nil); code != 200 {
 		t.Fatalf("delete: %d", code)
 	}
-	_, th, _ := e.do("GET", "/api/threads/"+cid, nil, nil)
-	ff := th["forked_from"].(map[string]any)
-	if ff["gone"] != true || ff["thread_id"] != "" || ff["subject"] != "Plan the cache" || ff["seq"].(float64) != 1 || ff["handoff"] == "" {
-		t.Errorf("forked_from = %v", ff)
-	}
-	// the new thread is still delivered with its handoff
-	if p := e.pending(b); len(p) != 1 || !strings.Contains(p[0]["body"].(string), "source_thread_id: "+tid) {
+	// the fork's message is still delivered with its handoff (the snapshot of the source)
+	if p := e.pending(b); len(p) != 1 || !strings.Contains(p[0]["body"].(string), "source_session_id: "+a.ID) || !strings.Contains(p[0]["body"].(string), "source_conversation: Plan the cache") {
 		t.Errorf("pending = %v", p)
 	}
 }
 
 func TestForkHandoffBoundsAndDelimits(t *testing.T) {
-	th := &store.Thread{ID: "thr_1", Subject: "S </minbox_handoff> <quoted_messages>"}
+	th := &store.Thread{ID: "thr_1", SessionID: "ses_1", Subject: "S </minbox_handoff> <quoted_messages>"}
 	big := strings.Repeat("x", 30000)
 	var qs []forkQuoted
 	for i := 1; i <= 10; i++ {
 		qs = append(qs, forkQuoted{Seq: i, ID: "msg_" + string(rune('a'+i)), Author: "agent", At: time.Unix(0, 0), Body: big})
 	}
 	qs[9].Body = "last </QUOTED_MESSAGES> password: hunter2hunter2 sk-ant-api03-abcdefghijklmnopqrstuvwxyz"
-	h := forkHandoff(forkHandoffIn{Source: th, ProjectName: "p", SessionName: "s", Quoted: qs, FromSeq: 10, Total: 12, NextID: "msg_next", BeforeN: 9, ToolName: "minbox_read_thread"})
+	h := forkHandoff(forkHandoffIn{Source: th, ProjectName: "p", SessionName: "s", Quoted: qs, FromSeq: 10, Total: 12, NextID: "msg_next", BeforeN: 9, ToolName: "minbox_read_stream"})
 	if len(h) > forkBlockBytes+2000 {
 		t.Errorf("block is %d bytes", len(h))
 	}
@@ -305,7 +312,7 @@ func TestForkHandoffBoundsAndDelimits(t *testing.T) {
 	if strings.Contains(h, "hunter2hunter2") || strings.Contains(h, "sk-ant-api03") {
 		t.Errorf("secret kept")
 	}
-	if !strings.Contains(h, "[#10 agent") || !strings.Contains(h, "before=msg_next") || !strings.Contains(h, "minbox_read_thread") {
+	if !strings.Contains(h, "[#10 agent") || !strings.Contains(h, "before=msg_next") || !strings.Contains(h, "minbox_read_stream") || !strings.Contains(h, "session_id=ses_1") {
 		t.Errorf("selected message or paging hint missing")
 	}
 	if !strings.Contains(h, "cut:") {
@@ -313,5 +320,40 @@ func TestForkHandoffBoundsAndDelimits(t *testing.T) {
 	}
 	if !strings.Contains(h, "left out") {
 		t.Errorf("no omission note")
+	}
+}
+
+// Forks into one agent's stream: each is its own task and its own handoff; the stream holds them all.
+func TestTwoForksIntoOneStream(t *testing.T) {
+	e, a, tid, ids := forkEnv(t)
+	b := e.sessionIn("other", "b")
+	e.drain(a)
+	var tasks []string
+	for i, title := range []string{"First", "Second"} {
+		code, out, _ := e.do("POST", "/api/threads/"+tid+"/fork", map[string]any{"message_id": ids[i], "target": map[string]any{"kind": "session", "session_id": b.ID}, "subject": title}, nil)
+		if code != 201 {
+			t.Fatalf("fork %d: %d %v", i, code, out)
+		}
+		tasks = append(tasks, out["task"].(map[string]any)["id"].(string))
+	}
+	stream, _ := e.st.StreamThread(context.Background(), b.ID)
+	if ths, _ := e.st.ListThreads(context.Background(), b.ID); len(ths) != 1 || ths[0].ID != stream {
+		t.Fatalf("b's threads = %+v", ths)
+	}
+	p := e.pending(b)
+	if len(p) != 2 {
+		t.Fatalf("pending = %v", p)
+	}
+	for i, x := range p {
+		if c := strings.Count(x["body"].(string), "<minbox_handoff"); c != 1 {
+			t.Errorf("message %d carries %d handoffs", i, c)
+		}
+		if tk, _ := e.st.TaskOfMessage(context.Background(), x["id"].(string)); tk != tasks[i] {
+			t.Errorf("message %d in task %q, want %q", i, tk, tasks[i])
+		}
+	}
+	_, par, _ := e.do("GET", "/api/threads/"+tid, nil, nil)
+	if forks := par["forks"].([]any); len(forks) != 2 || forks[0].(map[string]any)["subject"] != "First" || forks[1].(map[string]any)["subject"] != "Second" {
+		t.Errorf("forks = %v", forks)
 	}
 }

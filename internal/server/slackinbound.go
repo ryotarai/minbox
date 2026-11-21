@@ -13,7 +13,8 @@ import (
 )
 
 // slackInbound turns messages received from Slack into what the person's own messages are in the
-// web UI: the same store calls as POST /api/threads/{id}/reply and POST /api/sessions/{id}/threads.
+// web UI: replies as POST /api/threads/{id}/reply stores them, new requests as the composer's
+// messages to an agent's stream (POST /api/v3/sessions/{id}/messages).
 type slackInbound struct{ s *Server }
 
 func (in slackInbound) DeliverReply(ctx context.Context, threadID, taskID, text string, files []notify.InFile) error {
@@ -43,18 +44,22 @@ func (in slackInbound) DeliverReply(ctx context.Context, threadID, taskID, text 
 	return nil
 }
 
-func (in slackInbound) NewThread(ctx context.Context, project, defaultProject, text string, files []notify.InFile) (string, error) {
+// NewThread passes a DM that starts a request to an agent of the project (the helper picks one of
+// its live agents, or a new one starts): into the agent's stream, about a new task named for the
+// request, so the DM's Slack thread is that task's (the agent's answers about it go there, and the
+// person's replies there come back about it). It returns the stream's id and the task's.
+func (in slackInbound) NewThread(ctx context.Context, project, defaultProject, text string, files []notify.InFile) (string, string, error) {
 	s := in.s
 	name, explicit := strings.TrimSpace(project), project != ""
 	if !explicit {
 		name = strings.TrimSpace(defaultProject)
 	}
 	if name == "" {
-		return "", notify.ErrNoTarget
+		return "", "", notify.ErrNoTarget
 	}
 	projects, err := s.store.ListProjects(ctx, false)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	var target *store.Project
 	for i := range projects {
@@ -65,34 +70,32 @@ func (in slackInbound) NewThread(ctx context.Context, project, defaultProject, t
 	}
 	if target == nil {
 		if explicit {
-			return "", notify.ErrUnknownProject
+			return "", "", notify.ErrUnknownProject
 		}
-		return "", notify.ErrNoTarget
+		return "", "", notify.ErrNoTarget
 	}
 	if target.Dir == "" {
 		// The catch-all project has no folder to start an agent in.
-		return "", notify.ErrNoTarget
+		return "", "", notify.ErrNoTarget
 	}
 	ups := in.storeFiles(ctx, files)
-	subject := firstLine(text)
-	if subject == "" && len(ups) > 0 {
-		subject = ups[0].Name
+	title := firstLine(text)
+	if title == "" && len(ups) > 0 {
+		title = ups[0].Name
 	}
-	// The helper picks one of the project's live agents, or a new one is started.
 	sess, _, err := s.agentFor(ctx, target.ID, "", "", text, "slack inbound")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	th, msg, err := s.store.CreateThread(ctx, sess.ID, subject, store.NewMessage{Author: store.AuthorUser, Body: text, Words: text})
+	task, err := s.personTask(ctx, sess, title)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	if err := s.attachUploads(ctx, ups, th.ID, msg.ID); err != nil {
-		return "", err
+	stream, _, err := s.postToStream(ctx, sess.ID, store.NewMessage{Body: text, Words: text}, ups, task.ID, nil)
+	if err != nil {
+		return "", "", err
 	}
-	s.publishThread(sess.ID, th.ID)
-	s.wakePending(sess.ID)
-	return th.ID, nil
+	return stream, task.ID, nil
 }
 
 // RunSlackInbound polls Slack for the destinations that receive messages, until ctx ends.

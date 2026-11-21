@@ -8,19 +8,23 @@ import (
 )
 
 // The task tools (create_task, update_task, list_tasks) and the read-only navigation tools
-// (list_projects, get_project, list_sessions, list_threads, search): their descriptions and schemas,
+// (list_projects, get_project, list_sessions, search): their descriptions and schemas,
 // the API request a call becomes and the text an answer becomes. Ported from the integrations'
 // tasks.ts and nav.ts (mod protocol 1, docs/mod-protocol.md).
 
-var navTools = []string{"list_projects", "get_project", "list_sessions", "list_threads", "search"}
+var navTools = []string{"list_projects", "get_project", "list_sessions", "search"}
+
+// toolListThreadsOld is a navigation tool of before v3 (threads across sessions): a hidden alias of
+// list_sessions now (every agent's conversation is its stream); no manifest lists it.
+const toolListThreadsOld = "list_threads"
+
 var taskTools = []string{"create_task", "update_task", "list_tasks"}
 
 var navDescription = map[string]string{
-	"list_projects": "List the person's minbox projects (a project is a folder on a host): id, name, folder, host, default agent, session and thread counts, how many threads wait on the person, last activity. Read-only. Archived projects only with `archived`.",
-	"get_project":   "One minbox project by `project_id` (from list_projects): its folder, host, default agent, counts and its sessions (id, name, title, agent, status). Read-only.",
-	"list_sessions": "List minbox sessions (one coding-agent session each: Claude Code, Pi or OpenCode): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read-only; returns at most `limit` rows and says how many exist.",
-	"list_threads":  "List minbox threads across ALL sessions and projects (read_thread without an id lists only this session's), newest first: id, subject, project, session, status, unread and open-question counts, who wrote last, the start of the last message. Filters: `project_id`, `session_id` (\"self\" = this session), `status`, `awaiting` (person = waits on the person, agent = the person wrote last), `unread`, `query` (words in the subject or last message), `archived`. Read a thread with read_thread. Read-only; returns at most `limit` rows and says how many exist.",
-	"search":        "Full-text search of minbox for the words in `query`: thread titles, message bodies of the agent and of the person, and attachment names/text. Returns hits with thread id, session, a snippet and the date; open one with read_thread. Narrow it with `project_id`, `session_id` (\"self\" = this session) or `from` (agent | person); at most `limit` hits per kind. Read-only.",
+	"list_projects": "List the person's minbox projects (a project is a folder on a host): id, name, folder, host, default agent, session count, open tasks and how many of them need the person (needs_you), unread messages, last activity. Read-only. Archived projects only with `archived`.",
+	"get_project":   "One minbox project by `project_id` (from list_projects): its folder, host, default agent, counts and its sessions (id, name, title, agent, status). Its tasks: list_tasks with project_id. Read-only.",
+	"list_sessions": "List minbox sessions (agents: one coding-agent session each, Claude Code, Pi or OpenCode): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read an agent's conversation with read_stream (session_id). Read-only; returns at most `limit` rows and says how many exist.",
+	"search":        "Full-text search of minbox for the words in `query`: tasks (title, summary, detail, report, steps), message bodies of the agents and of the person, and attachment names/text. Returns tasks with their id, status and project, and messages and files with the agent (session) they are in, a snippet and the date; read a task's agent with read_stream (session_id) or list its tasks with list_tasks. Narrow it with `project_id`, `session_id` (\"self\" = this session) or `from` (agent | person: messages only); at most `limit` hits per kind. Read-only.",
 }
 
 func navSchema(tool string) jobj {
@@ -37,23 +41,12 @@ func navSchema(tool string) jobj {
 			"archived":   jobj{"type": "boolean", "description": "List archived sessions instead of live ones."},
 			"limit":      jobj{"type": "number", "description": "Most rows (default 50, at most 200)."},
 		}, "additionalProperties": true}
-	case "list_threads":
-		return jobj{"type": "object", "properties": jobj{
-			"project_id": jobj{"type": "string"},
-			"session_id": jobj{"type": "string", "description": "A session id, or \"self\" for this session."},
-			"status":     jobj{"type": "string", "enum": []string{"working", "need_action", "blocked", "finished"}, "description": "The thread's status."},
-			"awaiting":   jobj{"type": "string", "enum": []string{"person", "agent"}, "description": "person: waits on the person (need_action or open questions); agent: the person wrote last and waits on the agent."},
-			"unread":     jobj{"type": "boolean", "description": "Only threads with unread agent messages."},
-			"query":      jobj{"type": "string", "description": "Words that must all appear in the subject, name or last message (case-insensitive). For full text use search."},
-			"archived":   jobj{"type": "boolean", "description": "List archived threads instead of live ones."},
-			"limit":      jobj{"type": "number", "description": "Most rows (default 50, at most 200)."},
-		}, "additionalProperties": true}
 	case "search":
 		return jobj{"type": "object", "properties": jobj{
 			"query":      jobj{"type": "string", "description": "Words that must all appear (case-insensitive)."},
 			"project_id": jobj{"type": "string"},
 			"session_id": jobj{"type": "string", "description": "A session id, or \"self\" for this session."},
-			"from":       jobj{"type": "string", "enum": []string{"agent", "person"}, "description": "Only messages written by the agent or by the person."},
+			"from":       jobj{"type": "string", "enum": []string{"agent", "person"}, "description": "Only messages written by an agent or by the person (tasks are left out)."},
 			"limit":      jobj{"type": "number", "description": "Most hits per kind (default 20, at most 50)."},
 		}, "required": []string{"query"}, "additionalProperties": true}
 	}
@@ -108,16 +101,6 @@ func navCall(tool string, e jobj) (apiCall, string) {
 		flag("archived")
 		argLimit(e, q)
 		return apiCall{Method: "GET", Path: "/api/agent/sessions", Query: q}, ""
-	case "list_threads":
-		str("project_id", "project_id")
-		str("session_id", "session_id")
-		str("status", "status")
-		str("awaiting", "awaiting")
-		flag("unread")
-		str("query", "q")
-		flag("archived")
-		argLimit(e, q)
-		return apiCall{Method: "GET", Path: "/api/agent/inbox", Query: q}, ""
 	case "search":
 		if argStr(e, "query") == "" {
 			return apiCall{}, "query is required."
@@ -186,22 +169,13 @@ func navText(tool string, v any) string {
 			out = append(out, sessionLine(s))
 		}
 		return strings.Join(append(out, more(len(ss), jget(v, "total"), "sessions")...), "\n")
-	case "list_threads":
-		ts := jarr(jget(v, "threads"))
-		if len(ts) == 0 {
-			return "No threads match."
-		}
-		var out []string
-		for _, t := range ts {
-			out = append(out, navThreadLine(t))
-		}
-		return strings.Join(append(out, more(len(ts), jget(v, "total"), "threads")...), "\n")
 	case "search":
+		tasks := jarr(jget(v, "tasks"))
 		kinds := []struct {
 			label string
 			hits  []any
-		}{{"Threads", jarr(jget(v, "threads"))}, {"Messages", jarr(jget(v, "messages"))}, {"Files", jarr(jget(v, "files"))}}
-		empty := true
+		}{{"Messages", jarr(jget(v, "messages"))}, {"Files", jarr(jget(v, "files"))}}
+		empty := len(tasks) == 0
 		for _, k := range kinds {
 			if len(k.hits) > 0 {
 				empty = false
@@ -211,6 +185,20 @@ func navText(tool string, v any) string {
 			return "No matches."
 		}
 		var out []string
+		if len(tasks) > 0 {
+			out = append(out, "Tasks:")
+			for _, t := range tasks {
+				line := "- " + jtext(jget(t, "id")) + " [" + jtext(jget(t, "status")) + "] " + squash(jstr(jget(t, "title")))
+				if p := jstr(jget(t, "project_name")); p != "" {
+					line += " (project " + p + ")"
+				}
+				line += " · " + day(jget(t, "updated_at"))
+				if sn := squash(jstr(jget(t, "snippet"))); sn != "" {
+					line += ": " + cut(sn, 200)
+				}
+				out = append(out, line)
+			}
+		}
 		for _, k := range kinds {
 			if len(k.hits) == 0 {
 				continue
@@ -233,15 +221,22 @@ func navText(tool string, v any) string {
 					}
 					file = " file " + jtext(name)
 				}
-				sess := jget(h, "session_name")
-				if sess == nil {
-					sess = jget(h, "session_id")
+				sess := jstr(jget(h, "session_name"))
+				if sess == "" {
+					sess = jtext(jget(h, "session_id"))
 				}
 				arch := ""
 				if truthy(jget(h, "archived")) {
 					arch = ", archived"
 				}
-				out = append(out, "- thread "+jtext(jget(h, "thread_id"))+" \""+squash(jstr(jget(h, "subject")))+"\" (session "+jtext(sess)+arch+")"+file+" ·"+who+" "+day(jget(h, "created_at"))+": "+cut(squash(jstr(jget(h, "snippet"))), 200))
+				where := sess + " (session_id " + jtext(jget(h, "session_id")) + arch + ")"
+				if mid := jstr(jget(h, "message_id")); mid != "" {
+					where += " message " + mid
+				}
+				if task := jstr(jget(h, "task_id")); task != "" {
+					where += " · task " + task
+				}
+				out = append(out, "- "+where+file+" ·"+who+" "+day(jget(h, "created_at"))+": "+cut(squash(jstr(jget(h, "snippet"))), 200))
 			}
 		}
 		return strings.Join(out, "\n")
@@ -274,7 +269,7 @@ func projectLine(p any) string {
 		dir,
 		agentPart,
 		plural(numOr(jget(p, "session_count"), 0), "session") + " (" + fmtNum(numOr(jget(p, "live_sessions"), 0)) + " live)",
-		plural(numOr(jget(p, "thread_count"), 0), "thread") + ", " + fmtNum(numOr(jget(p, "need_action"), 0)) + " waiting on the person, " + fmtNum(numOr(jget(p, "unread"), 0)) + " unread",
+		plural(numOr(jget(p, "open_tasks"), 0), "open task") + ", " + fmtNum(numOr(jget(p, "needs_you"), 0)) + " needs_you, " + fmtNum(numOr(jget(p, "unread"), 0)) + " unread",
 		archived,
 		last,
 	}, " · ")
@@ -307,50 +302,6 @@ func sessionLine(s any) string {
 		last = "last " + day(l)
 	}
 	return joinNonEmpty([]string{head, state, cwd, project, waiting, unread, last}, " · ")
-}
-
-func navThreadLine(t any) string {
-	where := jstr(jget(t, "project_name"))
-	if where == "" {
-		where = jtext(jget(t, "project_id"))
-	}
-	sess := jstr(jget(t, "session_name"))
-	if sess == "" {
-		sess = jtext(jget(t, "session_id"))
-	}
-	self := ""
-	if truthy(jget(t, "self")) {
-		self = " (this session)"
-	}
-	oq := ""
-	if n := numOr(jget(t, "open_questions"), 0); n != 0 {
-		s := ""
-		if n > 1 {
-			s = "s"
-		}
-		oq = fmtNum(n) + " open question" + s
-	}
-	unread := ""
-	if u := jget(t, "unread"); truthy(u) {
-		unread = jtext(u) + " unread"
-	}
-	who := "the agent"
-	if jstr(jget(t, "last_author")) == "user" {
-		who = "the person"
-	}
-	status := ""
-	if st := jget(t, "status"); truthy(st) {
-		status = jtext(st)
-	}
-	head := joinNonEmpty([]string{
-		"- " + jtext(jget(t, "id")) + " \"" + squash(jstr(jget(t, "subject"))) + "\"",
-		status,
-		where + " / " + sess + self,
-		oq,
-		unread,
-		plural(numOr(jget(t, "message_count"), 0), "message") + ", " + who + " wrote last " + day(jget(t, "updated_at")),
-	}, " · ")
-	return head + ": " + cut(squash(jstr(jget(t, "last_body"))), 100)
 }
 
 // ---- tasks ----

@@ -671,7 +671,7 @@ export function MessageView({
               Copy text
             </button>
             <button type="button" role="menuitem" data-testid="message-fork-item" onClick={() => (setMenu(false), startFork())}>
-              Start new thread from here
+              Start new task from here
             </button>
             {!me && onUnread && (
               <button type="button" role="menuitem" data-testid="message-unread" onClick={() => (setMenu(false), onUnread(m))}>
@@ -715,7 +715,7 @@ export function MessageView({
           Copy text
         </MenuItem>
         <MenuItem testid="message-fork-ctx" onClick={() => (ctxMenu.close(), startFork())}>
-          <IconFork size={14} /> Start new thread from here
+          <IconFork size={14} /> Start new task from here
         </MenuItem>
         {!me && onUnread && (
           <MenuItem testid="message-unread-ctx" onClick={() => (ctxMenu.close(), onUnread(m))}>

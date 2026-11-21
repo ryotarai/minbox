@@ -38,9 +38,9 @@ func (p *pendingPayload) conversation() string {
 // a message of an allowed member.
 func (w *pollWorker) newThread(ctx context.Context, channel, threadTS, text string, files []InFile) error {
 	if m := projectPrefix.FindStringSubmatch(text); m != nil {
-		tid, err := w.p.In.NewThread(ctx, m[1], w.project, m[2], files)
+		tid, task, err := w.p.In.NewThread(ctx, m[1], w.project, m[2], files)
 		if err == nil {
-			w.bindThread(ctx, tid, channel, threadTS)
+			w.bindThread(ctx, tid, task, channel, threadTS)
 		}
 		if !errors.Is(err, ErrUnknownProject) {
 			if err == nil {
@@ -70,9 +70,9 @@ func (w *pollWorker) newThread(ctx context.Context, channel, threadTS, text stri
 		}
 		why = "the fallback project (Claude was unsure and no project can be asked about)"
 	} else {
-		tid, err := w.p.In.NewThread(ctx, p, w.project, text, files)
+		tid, task, err := w.p.In.NewThread(ctx, p, w.project, text, files)
 		if err == nil {
-			w.bindThread(ctx, tid, channel, threadTS)
+			w.bindThread(ctx, tid, task, channel, threadTS)
 			log.Printf("slack inbound: %s: new thread: project picked by Claude", w.dest.ID)
 			return nil
 		}
@@ -81,9 +81,9 @@ func (w *pollWorker) newThread(ctx context.Context, channel, threadTS, text stri
 		}
 		why = "the fallback project (the picked project cannot take a thread)"
 	}
-	tid, err := w.p.In.NewThread(ctx, "", w.project, text, files)
+	tid, task, err := w.p.In.NewThread(ctx, "", w.project, text, files)
 	if err == nil {
-		w.bindThread(ctx, tid, channel, threadTS)
+		w.bindThread(ctx, tid, task, channel, threadTS)
 		log.Printf("slack inbound: %s: new thread: %s", w.dest.ID, why)
 	}
 	if errors.Is(err, ErrNoTarget) && !w.noTargetWarned {
@@ -93,19 +93,39 @@ func (w *pollWorker) newThread(ctx context.Context, channel, threadTS, text stri
 	return err
 }
 
-// bindThread roots the Slack thread of a new minbox thread at the person's own message, so every
-// notification is a reply under it and no second parent post is made. Failing to store it only
-// costs the grouping (the first notification then opens its own Slack thread), so it is logged,
-// not returned: the message is already delivered and must not be retried.
-func (w *pollWorker) bindThread(ctx context.Context, tid, channel, ts string) {
+// bindThread roots the Slack thread of the person's new request at their own message, so every
+// notification is a reply under it and no second parent post is made: the Slack thread of the
+// request's task (task, as a task's Slack thread: the agent's messages about the task are replies
+// there, and the person's replies there go to the agent's stream tid, about the task), or (no task)
+// the Slack thread of the minbox thread tid. Failing to store it only costs the grouping (the first
+// notification then opens its own Slack thread), so it is logged, not returned: the message is
+// already delivered and must not be retried.
+func (w *pollWorker) bindThread(ctx context.Context, tid, task, channel, ts string) {
+	if err := w.bind(ctx, tid, task, channel, ts); err != nil {
+		log.Printf("slack inbound: %s: could not bind the new request to the Slack message: %v", w.dest.ID, err)
+	}
+}
+
+// bind stores the Slack thread at channel/ts as the one of task (or of the minbox thread tid when
+// there is no task) and starts reading replies after cursor.
+func (w *pollWorker) bind(ctx context.Context, tid, task, channel, cursor string, parentTS ...string) error {
 	if tid == "" {
-		return
+		return nil
+	}
+	ts := cursor
+	if len(parentTS) > 0 {
+		ts = parentTS[0]
+	}
+	if task != "" {
+		if err := w.p.Store.PutSlackTaskThread(ctx, w.dest.ID, task, tid, store.SlackThread{ChannelID: channel, TS: ts}); err != nil {
+			return err
+		}
+		return w.p.Store.SetSlackRefCursor(ctx, w.dest.ID, store.SlackThreadRef{ThreadID: tid, TaskID: task}, cursor)
 	}
 	if err := w.p.Store.PutSlackThread(ctx, w.dest.ID, tid, store.SlackThread{ChannelID: channel, TS: ts}); err != nil {
-		log.Printf("slack inbound: %s: could not bind the new thread to the Slack message: %v", w.dest.ID, err)
-		return
+		return err
 	}
-	_ = w.p.Store.SetSlackReplyCursor(ctx, w.dest.ID, tid, ts)
+	return w.p.Store.SetSlackReplyCursor(ctx, w.dest.ID, tid, cursor)
 }
 
 // post replies in a Slack thread; it returns the new message's ts.
@@ -238,30 +258,29 @@ func (w *pollWorker) resolvePending(ctx context.Context, pd *store.SlackPending,
 	return true, w.startPending(ctx, pd, replyTS, &pp, project)
 }
 
-// startPending creates the minbox thread of a pending Slack thread (project "": the fallback
-// project, if one is set; else the person is told it stops here) and links the Slack thread to it.
+// startPending passes a pending Slack thread's message to an agent (project "": the fallback
+// project, if one is set; else the person is told it stops here) and links the Slack thread to its task.
 func (w *pollWorker) startPending(ctx context.Context, pd *store.SlackPending, replyTS string, pp *pendingPayload, project string) error {
 	del := func() error { return w.p.Store.DeleteSlackPending(ctx, w.dest.ID, pd.ChannelID, pd.ThreadTS) }
 	if project == "" && strings.TrimSpace(w.project) == "" {
 		_, _ = w.post(ctx, pd.ChannelID, pd.ThreadTS, "I could not tell which project this is for, and no fallback project is set, so I dropped the message. Start again with #project-name at the beginning of a new DM.")
 		return del()
 	}
-	tid, err := w.p.In.NewThread(ctx, project, w.project, pp.Orig, pp.Files)
+	tid, task, err := w.p.In.NewThread(ctx, project, w.project, pp.Orig, pp.Files)
 	if errors.Is(err, ErrUnknownProject) || errors.Is(err, ErrNoTarget) {
-		_, _ = w.post(ctx, pd.ChannelID, pd.ThreadTS, "I could not start a thread there (no such project, or it has no folder for an agent). The message was dropped.")
+		_, _ = w.post(ctx, pd.ChannelID, pd.ThreadTS, "I could not pass it to an agent there (no such project, or it has no folder for an agent). The message was dropped.")
 		return del()
 	}
 	if err != nil {
 		return err
 	}
-	if e := w.p.Store.PutSlackThread(ctx, w.dest.ID, tid, store.SlackThread{ChannelID: pd.ChannelID, TS: pd.ThreadTS}); e != nil {
+	if e := w.bind(ctx, tid, task, pd.ChannelID, replyTS, pd.ThreadTS); e != nil {
 		return e
 	}
-	_ = w.p.Store.SetSlackReplyCursor(ctx, w.dest.ID, tid, replyTS)
 	if project == "" {
 		_, _ = w.post(ctx, pd.ChannelID, pd.ThreadTS, "I still could not tell, so I used the fallback project.")
 	} else {
-		_, _ = w.post(ctx, pd.ChannelID, pd.ThreadTS, "Started a thread. Replies here go to it.")
+		_, _ = w.post(ctx, pd.ChannelID, pd.ThreadTS, "Passed it to an agent. Replies here go to it.")
 	}
 	return del()
 }

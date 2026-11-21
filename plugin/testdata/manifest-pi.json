@@ -1,16 +1,16 @@
 {
   "protocol": 1,
-  "version": "4428e4e08443",
+  "version": "6b2e076c9876",
   "tools": [
     {
       "name": "minbox_send_message",
       "label": "minbox: send message",
-      "description": "Send a message to the person in minbox: your conversation with them (your stream) is how they hear from you; they may not be watching the terminal. Use it EVERY time you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at. Ask each decision as a `:::question` block (see `body`). It does not block: their reply arrives later as a new message in this conversation. Never wait or poll for it, and do not also ask the same thing in the chat. It reaches the person at once and cannot be taken back: never send placeholder, test or draft text, only the final message. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id): wait for that result, then send; never guess ids. Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message). Every message belongs to exactly one task; the person's messages it answers that are in no task yet go in the same one,. Without task_id it goes in the one task you created in this turn, else in the task of the person's message it answers. About two tasks: send one message per task. `task_ids` is the older name (one id). `thread_id` and `thread_title` are legacy, not needed. Pass `task_status` (required): that task's status once the person reads this message (as update_task sets it): needs_you when it asks them something and your work waits on it; done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. A call without it is refused. attachments: files to show the person beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes. commands: shell commands you want run that you cannot or should not run yourself (denied to you, or needing the person's say-so), as [{command, cwd?, description?}]; the person sees each one with Allow and Deny buttons, so do not ask them to copy and run commands by hand.",
+      "description": "Send a message to the person in minbox: your conversation with them (your stream) is how they hear from you; they may not be watching the terminal. Use it EVERY time you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at. Ask each decision as a `:::question` block (see `body`). It does not block: their reply arrives later as a new message in this conversation. Never wait or poll for it, and do not also ask the same thing in the chat. It reaches the person at once and cannot be taken back: never send placeholder, test or draft text, only the final message. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id): wait for that result, then send; never guess ids. Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message). Every message belongs to exactly one task; the person's messages it answers that are in no task yet go in the same one,. Without task_id it goes in the one task you created in this turn, else in the task of the person's message it answers. About two tasks: send one message per task. `task_ids` is the older name (one id). Pass `task_status` (required): that task's status once the person reads this message (as update_task sets it): needs_you when it asks them something and your work waits on it; done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. A call without it is refused. attachments: files to show the person beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes. commands: shell commands you want run that you cannot or should not run yourself (denied to you, or needing the person's say-so), as [{command, cwd?, description?}]; the person sees each one with Allow and Deny buttons, so do not ask them to copy and run commands by hand.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
           "attachments": {
-            "description": "Files to show the person beside your message, e.g. [\"docs/plan.md\", \"/tmp/checkout.png\", \"src/retry.mjs\"]: absolute (anywhere you can read) or relative to the session's folder. For something visual, a screenshot or image usually reads fastest; attach the HTML or source too when they should open or click through it. Any regular file, any size. Markdown, plain text, config and data files, Mermaid and Graphviz sources and HTML (its relative images and frames load from its folder) open in minbox's viewers; images (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO) show in the message; videos (MP4, MOV, WebM) play beside it, and the person comments at moments (each comment comes back with its time and the paused frame's path); source code, scripts and other text open as code with line comments; PDFs and anything else are offered as a download. Folders and .env files are refused. The inbox keeps the version you sent and shows the file as it is now, saying when it changed. The person's annotations, including comments on images and code lines, come back in their reply. Each attachment's kind in the result is markdown, text, html, mermaid, graphviz, code, image, video, pdf or file; treat any other as file. A markdown link to an attached file in the body, e.g. [the mock](proto/admin.html), opens it beside the thread.",
+            "description": "Files to show the person beside your message, e.g. [\"docs/plan.md\", \"/tmp/checkout.png\", \"src/retry.mjs\"]: absolute (anywhere you can read) or relative to the session's folder. For something visual, a screenshot or image usually reads fastest; attach the HTML or source too when they should open or click through it. Any regular file, any size. Markdown, plain text, config and data files, Mermaid and Graphviz sources and HTML (its relative images and frames load from its folder) open in minbox's viewers; images (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO) show in the message; videos (MP4, MOV, WebM) play beside it, and the person comments at moments (each comment comes back with its time and the paused frame's path); source code, scripts and other text open as code with line comments; PDFs and anything else are offered as a download. Folders and .env files are refused. The inbox keeps the version you sent and shows the file as it is now, saying when it changed. The person's annotations, including comments on images and code lines, come back in their reply. Each attachment's kind in the result is markdown, text, html, mermaid, graphviz, code, image, video, pdf or file; treat any other as file. A markdown link to an attached file in the body, e.g. [the mock](proto/admin.html), opens it beside the message.",
             "items": {
               "type": "string"
             },
@@ -114,14 +114,6 @@
               "done"
             ],
             "type": "string"
-          },
-          "thread_id": {
-            "description": "Legacy, not needed: the id of an older thread; the message goes to your conversation with the person, about that thread's task.",
-            "type": "string"
-          },
-          "thread_title": {
-            "description": "Legacy, not needed (ignored).",
-            "type": "string"
           }
         },
         "required": [
@@ -133,9 +125,9 @@
       "deferred": false
     },
     {
-      "name": "minbox_read_thread",
-      "label": "minbox: read thread",
-      "description": "Read the person's minbox inbox. With `thread_id` (the id every reply from the person carries, or one from minbox_list_threads / search): that thread's messages and the answers given. Any thread can be read, also one of another session (read-only). It returns the newest `limit` messages (default 30, at most 100), oldest first, and says how many exist; pass `before` (the message id the answer names) to page back to older ones. Long messages are cut and the whole answer is bounded, with a marker where text is missing. Without `thread_id`: the list of this session's threads (use minbox_list_threads for other sessions and filters).",
+      "name": "minbox_read_stream",
+      "label": "minbox: read stream",
+      "description": "Read a conversation in minbox: an agent's stream, the person's conversation with that agent (its messages and the person's, with the task each one is about). Without `session_id`: your own stream. With `session_id` (from minbox_list_sessions or search; \"self\" = this session): that agent's stream, read-only when it is not yours. It returns the newest `limit` messages (default 30, at most 100), oldest first, and says how many exist; pass `before` (the message id the answer names) to page back to older ones. Long messages are cut and the whole answer is bounded, with a marker where text is missing.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -147,8 +139,8 @@
             "description": "Most messages to return: the newest ones (default 30, at most 100).",
             "type": "number"
           },
-          "thread_id": {
-            "description": "The thread to read. Leave out to list this session's threads.",
+          "session_id": {
+            "description": "The agent whose stream to read (a session id, or \"self\"). Leave out for your own.",
             "type": "string"
           }
         },
@@ -159,7 +151,7 @@
     {
       "name": "minbox_list_projects",
       "label": "minbox: list projects",
-      "description": "List the person's minbox projects (a project is a folder on a host): id, name, folder, host, default agent, session and thread counts, how many threads wait on the person, last activity. Read-only. Archived projects only with `archived`.",
+      "description": "List the person's minbox projects (a project is a folder on a host): id, name, folder, host, default agent, session count, open tasks and how many of them need the person (needs_you), unread messages, last activity. Read-only. Archived projects only with `archived`.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -175,7 +167,7 @@
     {
       "name": "minbox_get_project",
       "label": "minbox: get project",
-      "description": "One minbox project by `project_id` (from list_projects): its folder, host, default agent, counts and its sessions (id, name, title, agent, status). Read-only.",
+      "description": "One minbox project by `project_id` (from list_projects): its folder, host, default agent, counts and its sessions (id, name, title, agent, status). Its tasks: minbox_list_tasks with project_id. Read-only.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -194,7 +186,7 @@
     {
       "name": "minbox_list_sessions",
       "label": "minbox: list sessions",
-      "description": "List minbox sessions (one coding-agent session each: Claude Code, Pi or OpenCode): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read-only; returns at most `limit` rows and says how many exist.",
+      "description": "List minbox sessions (agents: one coding-agent session each, Claude Code, Pi or OpenCode): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read an agent's conversation with minbox_read_stream (session_id). Read-only; returns at most `limit` rows and says how many exist.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -233,67 +225,14 @@
       "deferred": false
     },
     {
-      "name": "minbox_list_threads",
-      "label": "minbox: list threads",
-      "description": "List minbox threads across ALL sessions and projects (minbox_read_thread without an id lists only this session's), newest first: id, subject, project, session, status, unread and open-question counts, who wrote last, the start of the last message. Filters: `project_id`, `session_id` (\"self\" = this session), `status`, `awaiting` (person = waits on the person, agent = the person wrote last), `unread`, `query` (words in the subject or last message), `archived`. Read a thread with minbox_read_thread. Read-only; returns at most `limit` rows and says how many exist.",
-      "input_schema": {
-        "additionalProperties": true,
-        "properties": {
-          "archived": {
-            "description": "List archived threads instead of live ones.",
-            "type": "boolean"
-          },
-          "awaiting": {
-            "description": "person: waits on the person (need_action or open questions); agent: the person wrote last and waits on the agent.",
-            "enum": [
-              "person",
-              "agent"
-            ],
-            "type": "string"
-          },
-          "limit": {
-            "description": "Most rows (default 50, at most 200).",
-            "type": "number"
-          },
-          "project_id": {
-            "type": "string"
-          },
-          "query": {
-            "description": "Words that must all appear in the subject, name or last message (case-insensitive). For full text use search.",
-            "type": "string"
-          },
-          "session_id": {
-            "description": "A session id, or \"self\" for this session.",
-            "type": "string"
-          },
-          "status": {
-            "description": "The thread's status.",
-            "enum": [
-              "working",
-              "need_action",
-              "blocked",
-              "finished"
-            ],
-            "type": "string"
-          },
-          "unread": {
-            "description": "Only threads with unread agent messages.",
-            "type": "boolean"
-          }
-        },
-        "type": "object"
-      },
-      "deferred": false
-    },
-    {
       "name": "minbox_search",
       "label": "minbox: search",
-      "description": "Full-text search of minbox for the words in `query`: thread titles, message bodies of the agent and of the person, and attachment names/text. Returns hits with thread id, session, a snippet and the date; open one with minbox_read_thread. Narrow it with `project_id`, `session_id` (\"self\" = this session) or `from` (agent | person); at most `limit` hits per kind. Read-only.",
+      "description": "Full-text search of minbox for the words in `query`: tasks (title, summary, detail, report, steps), message bodies of the agents and of the person, and attachment names/text. Returns tasks with their id, status and project, and messages and files with the agent (session) they are in, a snippet and the date; read a task's agent with minbox_read_stream (session_id) or list its tasks with minbox_list_tasks. Narrow it with `project_id`, `session_id` (\"self\" = this session) or `from` (agent | person: messages only); at most `limit` hits per kind. Read-only.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
           "from": {
-            "description": "Only messages written by the agent or by the person.",
+            "description": "Only messages written by an agent or by the person (tasks are left out).",
             "enum": [
               "agent",
               "person"
@@ -575,7 +514,7 @@
     {
       "name": "minbox_list_tasks",
       "label": "minbox: list tasks",
-      "description": "List your tasks and goals on the person's minbox Board (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before minbox_update_task or minbox_send_message task_id. Other projects can be read too: `project_id` (from list_projects) lists that project's tasks, `all_projects: true` the tasks of every project, and `session_id` (from list_sessions; \"self\" = this session) only the tasks that agent works on, in any project. Tasks of another project are read-only: minbox_update_task and minbox_send_message task_id take only your project's tasks.",
+      "description": "List your tasks and goals on the person's minbox Board (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before minbox_update_task or minbox_send_message task_id. Other projects can be read too: `project_id` (from list_projects) lists that project's tasks, `all_projects: true` the tasks of every project, and `session_id` (from minbox_list_sessions; \"self\" = this session) only the tasks that agent works on, in any project. Tasks of another project are read-only: minbox_update_task and minbox_send_message task_id take only your project's tasks.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {

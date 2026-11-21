@@ -26,6 +26,7 @@ type fakeInbound struct {
 	names    []string // projects that can be asked about
 	files    []string // "where:name:size" of received files
 	pickSeq  []string // when set, the model's answers in order (the last repeats)
+	task     string   // the task NewThread names for a new request ("" none)
 }
 
 func (f *fakeInbound) ProjectNames(context.Context) ([]string, error) { return f.names, nil }
@@ -58,20 +59,20 @@ func (f *fakeInbound) DeliverReply(_ context.Context, threadID, taskID, text str
 	return nil
 }
 
-func (f *fakeInbound) NewThread(_ context.Context, project, def, text string, files []InFile) (string, error) {
+func (f *fakeInbound) NewThread(_ context.Context, project, def, text string, files []InFile) (string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if project == "nope" {
-		return "", ErrUnknownProject
+		return "", "", ErrUnknownProject
 	}
 	if f.noTarget || (project == "" && def == "") {
-		return "", ErrNoTarget
+		return "", "", ErrNoTarget
 	}
 	f.threads = append(f.threads, project+"|"+def+"|"+text)
 	for _, x := range files {
 		f.files = append(f.files, "new:"+x.Name+":"+fmt.Sprint(len(x.Data)))
 	}
-	return "thr_new", nil
+	return "thr_new", f.task, nil
 }
 
 type inRig struct {
@@ -385,6 +386,55 @@ func TestInboundNewThreadRootedAtUserMessage(t *testing.T) {
 		if p["thread_ts"] == nil {
 			t.Fatalf("a top-level post: %v", p)
 		}
+	}
+}
+
+// A DM that starts a request names its task (the agent's stream gets it, about a new task): the DM
+// becomes that task's Slack thread. The agent's messages about the task are replies under the DM,
+// and the person's replies there go to the stream, about the task.
+func TestInboundNewRequestRootsItsTaskThreadAtTheDM(t *testing.T) {
+	r := newInRig(t, nil)
+	r.in.task = "tsk_new"
+	ctx := context.Background()
+	userTS := ts(r.now.Unix()+10, 1)
+	s := &slackScript{history: []map[string]any{msg("U0ME", "please check the build", userTS, nil)}}
+	var posts []map[string]any
+	h := s.handler()
+	newFakeSlackAPI(t, func(c appCall, n int) (int, http.Header, string) {
+		if c.method == "chat.postMessage" {
+			posts = append(posts, c.body)
+			return 200, nil, `{"ok":true,"channel":"` + dmChan + `","ts":"` + ts(r.now.Unix()+20, 1) + `"}`
+		}
+		return h(c, n)
+	})
+	w := r.worker(t)
+	w.cycle(ctx)
+	if len(r.in.threads) != 1 {
+		t.Fatalf("threads = %q", r.in.threads)
+	}
+	if _, ok, _ := r.st.GetSlackThread(ctx, r.dest.ID, "thr_new"); ok {
+		t.Fatal("bound to the stream: every message of the agent would go under the DM")
+	}
+	th, ok, _ := r.st.GetSlackTaskThread(ctx, r.dest.ID, "tsk_new")
+	if !ok || th.ChannelID != dmChan || th.TS != userTS || th.ThreadID != "thr_new" {
+		t.Fatalf("task binding = %+v ok=%v", th, ok)
+	}
+	// The agent's reply about the task: a reply under the DM, no new parent.
+	if err := w.app.Send(ctx, Notification{Title: "t", Body: "b", ThreadID: "thr_new", TaskID: "tsk_new", TaskTitle: "Check the build"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(posts) != 1 || posts[0]["thread_ts"] != userTS {
+		t.Fatalf("posts = %v", posts)
+	}
+	// The person answers under the DM: delivered to the stream, about the task.
+	s.replies = map[string][]map[string]any{userTS: {
+		msg("", "bot", ts(r.now.Unix()+20, 1), map[string]any{"bot_id": "B1"}),
+		msg("U0ME", "more", ts(r.now.Unix()+30, 1), nil),
+	}}
+	w.cycle(ctx)
+	w.cycle(ctx)
+	if fmt.Sprint(r.in.replies) != "[thr_new#tsk_new:more]" || len(r.in.threads) != 1 {
+		t.Fatalf("replies=%q threads=%q", r.in.replies, r.in.threads)
 	}
 }
 

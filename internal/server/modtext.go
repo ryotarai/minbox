@@ -112,19 +112,21 @@ type toolNames struct{ prefix string }
 func (n toolNames) of(tool string) string { return n.prefix + tool }
 
 // localNames rewrites the tool names in a shared description with the prefix (Pi, OpenCode).
-var sharedToolWords = regexp.MustCompile(`\b(read_thread|list_threads|send_message|create_task|update_task|list_tasks)\b`)
+var sharedToolWords = regexp.MustCompile(`\b(read_stream|list_sessions|send_message|create_task|update_task|list_tasks)\b`)
 
 func localNames(prefix, text string) string {
 	return sharedToolWords.ReplaceAllString(text, prefix+"$1")
 }
 
-// ---- send_message, read_thread, set_session_title, open_url ----
+// ---- send_message, read_stream, set_session_title, open_url ----
 
 const (
-	toolSend  = "send_message"
-	toolRead  = "read_thread"
-	toolTitle = "set_session_title"
-	toolOpen  = "open_url"
+	toolSend = "send_message"
+	toolRead = "read_stream"
+	// toolReadOld is read_stream's name before v3 (a hidden alias: no manifest lists it).
+	toolReadOld = "read_thread"
+	toolTitle   = "set_session_title"
+	toolOpen    = "open_url"
 )
 
 var sendDescription = strings.Join([]string{
@@ -133,7 +135,6 @@ var sendDescription = strings.Join([]string{
 	"It does not block: their reply arrives later as a new message in this conversation. Never wait or poll for it, and do not also ask the same thing in the chat.",
 	"It reaches the person at once and cannot be taken back: never send placeholder, test or draft text, only the final message. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id): wait for that result, then send; never guess ids.",
 	"Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message). Every message belongs to exactly one task; the person's messages it answers that are in no task yet go in the same one,. Without task_id it goes in the one task you created in this turn, else in the task of the person's message it answers. About two tasks: send one message per task. `task_ids` is the older name (one id).",
-	"`thread_id` and `thread_title` are legacy, not needed.",
 	"Pass `task_status` (required): that task's status once the person reads this message (as update_task sets it): needs_you when it asks them something and your work waits on it; done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. A call without it is refused.",
 	"attachments: files to show the person beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes.",
 	"commands: shell commands you want run that you cannot or should not run yourself (denied to you, or needing the person's say-so), as [{command, cwd?, description?}]; the person sees each one with Allow and Deny buttons, so do not ask them to copy and run commands by hand.",
@@ -169,7 +170,7 @@ const attachmentsGuide = "Files to show the person beside your message, e.g. [\"
 	"The inbox keeps the version you sent and shows the file as it is now, saying when it changed. " +
 	"The person's annotations, including comments on images and code lines, come back in their reply. " +
 	"Each attachment's kind in the result is markdown, text, html, mermaid, graphviz, code, image, video, pdf or file; treat any other as file. " +
-	"A markdown link to an attached file in the body, e.g. [the mock](proto/admin.html), opens it beside the thread."
+	"A markdown link to an attached file in the body, e.g. [the mock](proto/admin.html), opens it beside the message."
 
 // Every tool's top-level input schema allows properties it does not declare: Claude Code keeps a
 // conversation's schema as first sent, so a parameter added later reaches a running conversation
@@ -194,11 +195,6 @@ func sendSchema() jobj {
 				"enum":        taskStatuses,
 				"description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer. done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session).",
 			},
-			"thread_id": jobj{
-				"type":        "string",
-				"description": "Legacy, not needed: the id of an older thread; the message goes to your conversation with the person, about that thread's task.",
-			},
-			"thread_title": jobj{"type": "string", "description": "Legacy, not needed (ignored)."},
 			"attachments": jobj{
 				"type":        "array",
 				"items":       jobj{"type": "string"},
@@ -248,19 +244,18 @@ func sendSchema() jobj {
 }
 
 var readDescription = strings.Join([]string{
-	"Read the person's minbox inbox.",
-	"With `thread_id` (the id every reply from the person carries, or one from list_threads / search): that thread's messages and the answers given. Any thread can be read, also one of another session (read-only).",
+	"Read a conversation in minbox: an agent's stream, the person's conversation with that agent (its messages and the person's, with the task each one is about).",
+	"Without `session_id`: your own stream. With `session_id` (from list_sessions or search; \"self\" = this session): that agent's stream, read-only when it is not yours.",
 	"It returns the newest `limit` messages (default 30, at most 100), oldest first, and says how many exist; pass `before` (the message id the answer names) to page back to older ones. Long messages are cut and the whole answer is bounded, with a marker where text is missing.",
-	"Without `thread_id`: the list of this session's threads (use list_threads for other sessions and filters).",
 }, " ")
 
 func readSchema() jobj {
 	return jobj{
 		"type": "object",
 		"properties": jobj{
-			"thread_id": jobj{"type": "string", "description": "The thread to read. Leave out to list this session's threads."},
-			"limit":     jobj{"type": "number", "description": "Most messages to return: the newest ones (default 30, at most 100)."},
-			"before":    jobj{"type": "string", "description": "A message id from an earlier answer (\"older messages: before <id>\"): returns the messages before it."},
+			"session_id": jobj{"type": "string", "description": "The agent whose stream to read (a session id, or \"self\"). Leave out for your own."},
+			"limit":      jobj{"type": "number", "description": "Most messages to return: the newest ones (default 30, at most 100)."},
+			"before":     jobj{"type": "string", "description": "A message id from an earlier answer (\"older messages: before <id>\"): returns the messages before it."},
 		},
 		"additionalProperties": true,
 	}
@@ -326,8 +321,6 @@ func questionDeny(sendTool string) string {
 
 // ---- the person's messages, as the agent receives them ----
 
-const replyLine = "The person replied to you in the minbox inbox. Their reply follows as they wrote it: it is their answer to you."
-const newThreadLine = "The person started a new thread with you in the minbox inbox: a request of their own, not an answer to something you asked. It may be unrelated to what you were doing; say how you will handle it before you start."
 const streamLine = "Decide which task it is about: an open task (reply with send_message and its task_id; prefer this when one fits), or new work the person asked for (create_task, then reply). Every message must be about a task: a quick question that fits none gets a small task of its own (create_task, status done once answered)."
 
 // wakeJoiner separates the person's messages delivered in one turn.
@@ -338,15 +331,13 @@ type wakeTask struct {
 	ID, Title, Status string
 }
 
-// wakeMsg is what the delivered text needs of a pending message.
+// wakeMsg is what the delivered text needs of a pending message. Stream: the message is in the
+// agent's stream; else it continues one of the agent's earlier conversations (from before v3, or
+// started from a Linear issue or a Slack thread), named by Subject.
 type wakeMsg struct {
 	ID, ThreadID, Subject, Body, Kind string
 	NewThread, Stream                 bool
 	Tasks                             []wakeTask
-}
-
-func readHint(threadID, readTool string) string {
-	return "(Thread " + threadID + ". Earlier messages in this thread: call " + readTool + " with this thread_id.)"
 }
 
 // tasksLine names the task the person's message is about (a message belongs to one task).
@@ -367,48 +358,38 @@ func doneTaskLine(sendTool string) string {
 	return "The task is done: reply with " + sendTool + " task_status done, unless their message asks for more work (then task_status working reopens it); a remark or a quick question leaves it done."
 }
 
-// wakeText is the turn text of one of the person's messages.
+// wakeText is the turn text of one of the person's messages. Every message reads the same: the
+// task it is about (or how to pick one) and how to answer; one that continues an earlier
+// conversation of the agent says which (read_stream reads it).
 func wakeText(p wakeMsg, sendTool, readTool string) string {
-	if p.Stream {
-		// A goal's run ("continue"), a command's results and the nudge of a quiet agent are
-		// minbox's own words: as they are.
-		if p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge {
-			return strings.TrimSpace(p.Body)
-		}
-		tl := tasksLine(p)
-		dot := "."
-		if tl != "" {
-			dot = ""
-		}
-		lines := []string{"minbox: a message from the person (message " + p.ID + ")" + dot}
-		if tl != "" {
-			lines = append(lines, tl+" (they wrote it about this task; reply with its task_id).")
-			if p.Tasks[0].Status == "done" {
-				lines = append(lines, doneTaskLine(sendTool))
-			}
-		} else {
-			lines = append(lines, streamLine)
-		}
-		lines = append(lines, "Answer it with "+sendTool+", even briefly: text only in the terminal is not shown to them.", "", strings.TrimSpace(p.Body))
-		return strings.Join(lines, "\n")
+	// A goal's run ("continue"), a command's results and the nudge of a quiet agent are
+	// minbox's own words: as they are.
+	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge) {
+		return strings.TrimSpace(p.Body)
 	}
-	subject := squash(p.Subject)
-	if subject == "" {
-		subject = "a reply"
+	tl := tasksLine(p)
+	dot := "."
+	if tl != "" {
+		dot = ""
 	}
-	kind := replyLine
-	if p.NewThread {
-		kind = newThreadLine
+	lines := []string{"minbox: a message from the person (message " + p.ID + ")" + dot}
+	if !p.Stream {
+		about := "an earlier conversation"
+		if subject := squash(p.Subject); subject != "" {
+			about = "the earlier conversation \"" + subject + "\""
+		}
+		lines = append(lines, "It continues "+about+" with you (it is in your stream: "+readTool+" reads it).")
 	}
-	return strings.Join([]string{
-		"minbox inbox: " + subject + " (thread_id: " + p.ThreadID + ")",
-		kind,
-		"IMPORTANT: answer this message in the inbox, in this thread: call " + sendTool + " with thread_id " + p.ThreadID + ", even for a short answer. Text you only write in the terminal is not shown to the person.",
-		"",
-		strings.TrimSpace(p.Body),
-		"",
-		readHint(p.ThreadID, readTool),
-	}, "\n")
+	if tl != "" {
+		lines = append(lines, tl+" (they wrote it about this task; reply with its task_id).")
+		if p.Tasks[0].Status == "done" {
+			lines = append(lines, doneTaskLine(sendTool))
+		}
+	} else {
+		lines = append(lines, streamLine)
+	}
+	lines = append(lines, "Answer it with "+sendTool+", even briefly: text only in the terminal is not shown to them.", "", strings.TrimSpace(p.Body))
+	return strings.Join(lines, "\n")
 }
 
 // ---- nudges and reminders ----
@@ -479,40 +460,25 @@ func fallbackReminderText(sendTool string) string {
 	}, " ")
 }
 
-func threadState(t any) string {
-	oq := numOr(jget(t, "open_questions"), 0)
-	if oq > 0 {
-		s := ""
-		if oq > 1 {
-			s = "s"
-		}
-		return fmtNum(oq) + " open question" + s
-	}
-	if jstr(jget(t, "last_author")) == "user" {
-		return "the person wrote last"
-	}
-	return "you wrote last"
-}
-
-// openThreadsText: after a compaction, the threads this session has open ("" for none).
-func openThreadsText(threads []any) string {
+// openTasksText: after a compaction, the open tasks of this session ("" for none), so the agent
+// keeps answering about them with their task_id.
+func openTasksText(tasks []any) string {
 	var open []any
-	for _, t := range threads {
-		switch jstr(jget(t, "section")) {
-		case "quiet", "archived", "snoozed":
+	for _, t := range tasks {
+		if jstr(jget(t, "status")) == "done" {
 			continue
 		}
 		open = append(open, t)
-		if len(open) == 5 {
+		if len(open) == 10 {
 			break
 		}
 	}
 	if len(open) == 0 {
 		return ""
 	}
-	lines := []string{"Your open minbox threads (" + strconv.Itoa(len(open)) + "); answer in one with its thread_id:"}
+	lines := []string{"Your open minbox tasks (" + strconv.Itoa(len(open)) + "); reply about one with its task_id:"}
 	for _, t := range open {
-		lines = append(lines, "- "+jtext(jget(t, "id"))+" \""+squash(jstr(jget(t, "subject")))+"\" · "+threadState(t))
+		lines = append(lines, "- "+jtext(jget(t, "id"))+" ["+jtext(jget(t, "status"))+"] "+squash(jstr(jget(t, "title"))))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -592,23 +558,32 @@ func sentText(r any) string {
 	return strings.Join(lines, " ")
 }
 
-// threadText is read_thread's answer for one thread.
-func threadText(t any, readTool string) string {
-	lines := []string{"Thread " + jtext(jget(t, "id")) + ": " + jtext(jget(t, "subject"))}
+// streamText is read_stream's answer: a stream (or an earlier conversation of an agent).
+func streamText(t any, readTool string) string {
 	own, ownSet := jget(t, "own").(bool)
-	var meta []string
-	if s := jstr(jget(t, "status")); s != "" {
-		meta = append(meta, s)
+	var head string
+	if jstr(jget(t, "kind")) == "stream" {
+		name := jstr(jget(t, "session_name"))
+		if name == "" {
+			name = jtext(jget(t, "session_id"))
+		}
+		head = "Stream of " + name + " (session " + jtext(jget(t, "session_id")) + ")"
+		if ownSet && own {
+			head = "Your stream (session " + jtext(jget(t, "session_id")) + ")"
+		}
+	} else {
+		head = "Earlier conversation " + jtext(jget(t, "id")) + " \"" + squash(jstr(jget(t, "subject"))) + "\""
+		if sn := jstr(jget(t, "session_name")); sn != "" {
+			head += " of " + sn
+		}
 	}
+	lines := []string{head}
+	var meta []string
 	if p := jstr(jget(t, "project_name")); p != "" {
 		meta = append(meta, "project "+p)
 	}
-	if sn := jstr(jget(t, "session_name")); sn != "" {
-		x := "session " + sn
-		if ownSet && !own {
-			x += " (not yours)"
-		}
-		meta = append(meta, x)
+	if ownSet && !own {
+		meta = append(meta, "not yours (read-only)")
 	}
 	if len(meta) > 0 {
 		lines = append(lines, strings.Join(meta, " · "))
@@ -620,7 +595,11 @@ func threadText(t any, readTool string) string {
 		if o, ok := jnum(jget(t, "older")); ok {
 			older = o
 		}
-		lines = append(lines, "Showing the newest "+fmtNum(shown)+" of "+fmtNum(count)+" messages; "+fmtNum(older)+" older ones are not shown. For them call "+readTool+" with this thread_id and before \""+jtext(jget(t, "next_before"))+"\".")
+		how := "with this session_id and before"
+		if jstr(jget(t, "kind")) != "stream" {
+			how = "again with before" // an earlier conversation, read by the id the agent passed
+		}
+		lines = append(lines, "Showing the newest "+fmtNum(shown)+" of "+fmtNum(count)+" messages; "+fmtNum(older)+" older ones are not shown. For them call "+readTool+" "+how+" \""+jtext(jget(t, "next_before"))+"\".")
 	}
 	for _, m := range msgs {
 		who := "person"
@@ -630,7 +609,17 @@ func threadText(t any, readTool string) string {
 				who = "agent"
 			}
 		}
-		lines = append(lines, "", "["+who+" · "+jtext(jget(m, "created_at"))+" · "+jtext(jget(m, "id"))+"]", strings.TrimSpace(jstr(jget(m, "body"))))
+		meta := "[" + who + " · " + jtext(jget(m, "created_at")) + " · " + jtext(jget(m, "id"))
+		if tid := jstr(jget(m, "task_id")); tid != "" {
+			meta += " · task " + tid
+			if tt := squash(jstr(jget(m, "task_title"))); tt != "" {
+				meta += " \"" + tt + "\""
+			}
+		}
+		if seg := squash(jstr(jget(m, "segment"))); seg != "" {
+			meta += " · earlier conversation \"" + seg + "\""
+		}
+		lines = append(lines, "", meta+"]", strings.TrimSpace(jstr(jget(m, "body"))))
 		for _, a := range jarr(jget(m, "attachments")) {
 			if jstr(jget(a, "kind")) == "review" {
 				lines = append(lines, "Guided review: "+jtext(jget(a, "name")))
@@ -650,24 +639,15 @@ func threadText(t any, readTool string) string {
 			lines = append(lines, "Image shown: "+jtext(ref)+" ("+jtext(jget(a, "path"))+")")
 		}
 	}
+	if len(msgs) == 0 {
+		lines = append(lines, "", "No messages yet.")
+	}
 	if oq := numOr(jget(t, "open_questions"), 0); oq > 0 {
 		x := " is"
 		if oq > 1 {
 			x = "s are"
 		}
-		lines = append(lines, "", "("+fmtNum(oq)+" question"+x+" still open; the person will answer in the inbox.)")
+		lines = append(lines, "", "("+fmtNum(oq)+" question"+x+" still open; the person will answer in minbox.)")
 	}
 	return strings.Join(lines, "\n")
-}
-
-// threadListText is read_thread's answer without a thread: the session's threads.
-func threadListText(threads []any) string {
-	if len(threads) == 0 {
-		return "No threads in the minbox inbox for this session yet."
-	}
-	out := make([]string, len(threads))
-	for i, t := range threads {
-		out[i] = "- " + jtext(jget(t, "id")) + " \"" + jtext(jget(t, "subject")) + "\" · " + threadState(t) + ": " + cut(squash(jstr(jget(t, "last_body"))), 80)
-	}
-	return strings.Join(out, "\n")
 }

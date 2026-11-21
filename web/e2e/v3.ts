@@ -1,6 +1,7 @@
 // Helpers of the v3 specs (docs/v3/usecases.md): agents are started through the API (with the fake
 // claude, which answers stream messages by itself: see fake-claude.py's decide()), and the person's
 // messages are sent through the API when a test only needs data.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
@@ -22,6 +23,30 @@ export async function startAgent(m: Minbox, name: string, dir = 'proj', extra: R
   const s = await api(m, 'POST', '/api/sessions', { cwd, name, ...extra })
   await expect.poll(async () => (await api(m, 'GET', '/api/sessions')).find((x: any) => x.id === s.id)?.status, { timeout: 15_000 }).toBe('idle')
   return { id: s.id, name, project_id: s.project_id }
+}
+
+/**
+ * Writes an older-style thread of the agent (as every thread was before v3: since then no path makes
+ * one, so it is put in the database directly) with one delivered message of the person, a minute old.
+ */
+export function seedOldThread(m: Minbox, a: Agent, subject: string, body: string): string {
+  const id = 'thr_old' + Math.random().toString(36).slice(2, 10)
+  const py = `
+import sqlite3, sys, time
+c = sqlite3.connect(sys.argv[1], timeout=10)
+at = int(time.time() * 1000) - 60000
+def put(table, vals):
+    cols = []
+    for _, n, t, notnull, dflt, _pk in c.execute('PRAGMA table_info(%s)' % table).fetchall():
+        if n in vals: cols.append(n)
+        elif notnull and dflt is None: vals[n] = 0 if 'INT' in t.upper() else ''; cols.append(n)
+    c.execute('INSERT INTO %s (%s) VALUES (%s)' % (table, ','.join(cols), ','.join('?' * len(cols))), [vals[n] for n in cols])
+put('threads', {'id': sys.argv[2], 'session_id': sys.argv[3], 'subject': sys.argv[4], 'created_at': at, 'updated_at': at, 'status': 'working'})
+put('messages', {'id': 'msg_' + sys.argv[2][4:], 'thread_id': sys.argv[2], 'author': 'user', 'body': sys.argv[5], 'words': sys.argv[5], 'created_at': at, 'delivered_at': at, 'kind': 'message'})
+c.commit()
+`
+  execFileSync('python3', ['-I', '-c', py, join(m.dataDir, 'minbox.db'), id, a.id, subject, body])
+  return id
 }
 
 /** The person writes to an agent (as the composer does). */

@@ -20,26 +20,32 @@ func js(t *testing.T, s string) any {
 	return v
 }
 
-func TestWakeTextOfAThreadReply(t *testing.T) {
+func TestWakeTextOfAnEarlierConversation(t *testing.T) {
+	// A message in one of the agent's earlier conversations (before v3, or one started from a Linear
+	// issue): told like a stream message, naming the conversation; no thread wording to answer in.
 	p := wakeMsg{ID: "msg_r1", ThreadID: "thr_1", Subject: "Plan", Body: "Answered 1 question.\n\n## Answers to your questions\n\n### Q1. A or B?\nAnswer: A"}
-	got := wakeText(p, "mcp__minbox__send_message", "mcp__minbox__read_thread")
-	for _, want := range []string{"minbox inbox: Plan (thread_id: thr_1)", "Answer: A", "mcp__minbox__send_message with thread_id thr_1", replyLine} {
+	got := wakeText(p, "mcp__minbox__send_message", "mcp__minbox__read_stream")
+	for _, want := range []string{
+		"minbox: a message from the person (message msg_r1).",
+		`It continues the earlier conversation "Plan" with you (it is in your stream: mcp__minbox__read_stream reads it).`,
+		streamLine, "Answer it with mcp__minbox__send_message, even briefly", "Answer: A",
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
 	}
-	lines := strings.Split(strings.TrimRight(got, "\n"), "\n")
-	if last := lines[len(lines)-1]; last != "(Thread thr_1. Earlier messages in this thread: call mcp__minbox__read_thread with this thread_id.)" {
-		t.Fatalf("last line = %q", last)
+	if strings.Contains(strings.ToLower(got), " inbox") || strings.Contains(strings.ToLower(got), "thread") {
+		t.Fatalf("thread wording:\n%s", got)
 	}
-	p.NewThread, p.Subject = true, " "
-	if got := wakeText(p, "s", "r"); !strings.Contains(got, newThreadLine) || !strings.HasPrefix(got, "minbox inbox: a reply (thread_id: thr_1)") {
-		t.Fatalf("new thread:\n%s", got)
+	p.NewThread, p.Subject, p.Tasks = true, " ", []wakeTask{{ID: "tsk_1", Title: "Plan"}}
+	got = wakeText(p, "s", "r")
+	if !strings.Contains(got, "It continues an earlier conversation with you") || !strings.Contains(got, `Task: tsk_1 "Plan" (they wrote it about this task`) || strings.Contains(got, streamLine) {
+		t.Fatalf("with a task:\n%s", got)
 	}
 }
 
 func TestWakeTextOfAStreamMessage(t *testing.T) {
-	plain := wakeText(wakeMsg{ID: "m1", ThreadID: "thr_s", Body: "fix the gauge", Stream: true}, "minbox_send_message", "minbox_read_thread")
+	plain := wakeText(wakeMsg{ID: "m1", ThreadID: "thr_s", Body: "fix the gauge", Stream: true}, "minbox_send_message", "minbox_read_stream")
 	if !strings.Contains(plain, "a message from the person (message m1).") || !regexp.MustCompile(`open task .*task_id\b.*new work the person asked for \(create_task`).MatchString(plain) || strings.Contains(plain, "thread_id") {
 		t.Fatalf("plain:\n%s", plain)
 	}
@@ -89,32 +95,35 @@ func TestSentText(t *testing.T) {
 	}
 }
 
-func TestThreadText(t *testing.T) {
-	read := threadText(js(t, `{"id":"thr_9","subject":"S","open_questions":0,"section":"quiet","last_author":"user",
-		"messages":[{"id":"m","author":"user","body":"see","created_at":"t","attachments":[{"id":"a","name":"n.png","type":"image","kind":"file","path":"/d/uploads/a/n.png"}]}]}`), "read_thread")
-	if !strings.Contains(read, "Attached: n.png (/d/uploads/a/n.png) [image]") || !strings.Contains(read, "[person · t · m]\nsee") {
-		t.Fatalf("read:\n%s", read)
+func TestStreamText(t *testing.T) {
+	read := streamText(js(t, `{"id":"thr_s","kind":"stream","session_id":"ses_1","session_name":"api","own":true,"open_questions":0,
+		"messages":[{"id":"m","author":"user","body":"see","created_at":"t","task_id":"tsk_1","task_title":"Fix\n it","attachments":[{"id":"a","name":"n.png","type":"image","kind":"file","path":"/d/uploads/a/n.png"}]},
+		{"id":"m2","author":"agent","body":"old","created_at":"t0","segment":"Old plan"}]}`), "read_stream")
+	for _, want := range []string{"Your stream (session ses_1)", "Attached: n.png (/d/uploads/a/n.png) [image]", "[person · t · m · task tsk_1 \"Fix it\"]\nsee", "[you · t0 · m2 · earlier conversation \"Old plan\"]\nold"} {
+		if !strings.Contains(read, want) {
+			t.Errorf("missing %q in\n%s", want, read)
+		}
 	}
-	paged := threadText(js(t, `{"id":"thr_5","subject":"Long","status":"working","own":false,"session_name":"other","open_questions":2,"message_count":40,"has_more":true,"older":38,"next_before":"msg_1",
-		"messages":[{"id":"msg_1","author":"agent","body":"hello","created_at":"t1","inline_images":[{"name":"x.png","ref":"shots/x.png","path":"/p"}]}]}`), "mcp__minbox__read_thread")
+	paged := streamText(js(t, `{"id":"thr_5","kind":"stream","session_id":"ses_2","project_name":"minbox","own":false,"session_name":"other","open_questions":2,"message_count":40,"has_more":true,"older":38,"next_before":"msg_1",
+		"messages":[{"id":"msg_1","author":"agent","body":"hello","created_at":"t1","inline_images":[{"name":"x.png","ref":"shots/x.png","path":"/p"}]}]}`), "mcp__minbox__read_stream")
 	for _, want := range []string{
-		"Thread thr_5: Long\nworking · session other (not yours)",
+		"Stream of other (session ses_2)\nproject minbox · not yours (read-only)",
 		"Showing the newest 1 of 40 messages; 38 older ones are not shown.",
-		`mcp__minbox__read_thread with this thread_id and before "msg_1"`,
+		`mcp__minbox__read_stream with this session_id and before "msg_1"`,
 		"[agent · t1 · msg_1]",
 		"Image shown: shots/x.png (/p)",
-		"(2 questions are still open; the person will answer in the inbox.)",
+		"(2 questions are still open; the person will answer in minbox.)",
 	} {
 		if !strings.Contains(paged, want) {
 			t.Errorf("missing %q in\n%s", want, paged)
 		}
 	}
-	if got := threadListText(nil); got != "No threads in the minbox inbox for this session yet." {
-		t.Fatal(got)
+	old := streamText(js(t, `{"id":"thr_9","kind":"","subject":"Plan","session_name":"api","own":true,"messages":[]}`), "r")
+	if old != "Earlier conversation thr_9 \"Plan\" of api\n\nNo messages yet." {
+		t.Fatalf("earlier:\n%s", old)
 	}
-	list := threadListText(js(t, `[{"id":"thr_1","subject":"Plan","open_questions":1,"last_author":"agent","last_body":"A or B?"},{"id":"thr_2","subject":"X","open_questions":0,"last_author":"user","last_body":"go\n on"}]`).([]any))
-	if list != "- thr_1 \"Plan\" · 1 open question: A or B?\n- thr_2 \"X\" · the person wrote last: go on" {
-		t.Fatalf("list:\n%s", list)
+	if strings.Contains(read+paged, "Thread") || strings.Contains(read+paged, " inbox") {
+		t.Fatalf("thread wording:\n%s\n%s", read, paged)
 	}
 }
 
@@ -144,11 +153,11 @@ func TestNudgesAndReminders(t *testing.T) {
 	if got := fallbackReminderText("S"); !strings.Contains(got, "send it with S") || strings.Contains(got, "standing instructions") {
 		t.Fatal(got)
 	}
-	open := openThreadsText(js(t, `[{"id":"thr_1","subject":"Plan","section":"waiting","open_questions":1},{"id":"thr_2","subject":"Q","section":"quiet"}]`).([]any))
-	if open != "Your open minbox threads (1); answer in one with its thread_id:\n- thr_1 \"Plan\" · 1 open question" {
+	open := openTasksText(js(t, `[{"id":"tsk_1","title":"Plan\n it","status":"needs_you"},{"id":"tsk_2","title":"Q","status":"done"},{"id":"tsk_3","title":"R","status":"working"}]`).([]any))
+	if open != "Your open minbox tasks (2); reply about one with its task_id:\n- tsk_1 [needs_you] Plan it\n- tsk_3 [working] R" {
 		t.Fatal(open)
 	}
-	if openThreadsText(nil) != "" {
+	if openTasksText(nil) != "" {
 		t.Fatal("empty")
 	}
 }
@@ -165,9 +174,12 @@ func TestOpenDenyNamesTheTool(t *testing.T) {
 }
 
 func TestNavCallsAndText(t *testing.T) {
-	c, bad := navCall("list_threads", jobj{"status": "need_action", "awaiting": "person", "query": " plan ", "unread": true, "limit": 7.9})
-	if bad != "" || c.Path != "/api/agent/inbox" || c.Query.Encode() != "awaiting=person&limit=7&q=plan&status=need_action&unread=1" {
+	c, bad := navCall("list_sessions", jobj{"status": "idle", "project_id": " prj_1 ", "archived": true, "limit": 7.9})
+	if bad != "" || c.Path != "/api/agent/sessions" || c.Query.Encode() != "archived=1&limit=7&project_id=prj_1&status=idle" {
 		t.Fatalf("%+v %q", c, bad)
+	}
+	if _, bad := navCall("list_threads", jobj{}); bad != "unknown tool list_threads" {
+		t.Fatal(bad)
 	}
 	if _, bad := navCall("search", jobj{"query": " "}); bad != "query is required." {
 		t.Fatal(bad)
@@ -178,20 +190,19 @@ func TestNavCallsAndText(t *testing.T) {
 	if c, _ := navCall("search", jobj{"query": "x", "from": "person"}); c.Query.Get("from") != "user" {
 		t.Fatal(c.Query)
 	}
-	threads := navText("list_threads", js(t, `{"threads":[{"id":"thr_9","subject":"Plan","status":"need_action","project_name":"minbox","session_name":"s","open_questions":0,"unread":0,"message_count":2,"last_author":"user","updated_at":"2026-11-10T01:02:03Z","last_body":"go"}],"total":3}`))
-	if threads != "- thr_9 \"Plan\" · need_action · minbox / s · 2 messages, the person wrote last 2026-11-10 01:02: go\n\n(1 of 3 threads shown; narrow the filters or raise limit.)" {
-		t.Fatalf("threads:\n%s", threads)
-	}
-	proj := navText("get_project", js(t, `{"id":"prj_1","name":"minbox","dir":"/w","host_name":"mac","default_agent":"claude","session_count":1,"live_sessions":1,"thread_count":2,"need_action":1,"unread":0,
+	proj := navText("get_project", js(t, `{"id":"prj_1","name":"minbox","dir":"/w","host_name":"mac","default_agent":"claude","session_count":1,"live_sessions":1,"open_tasks":2,"needs_you":1,"unread":0,
 		"sessions":[{"id":"ses_1","name":"s","title":"Fix it","agent":"claude","status":"idle","self":true,"cwd":"/w","waiting":2}]}`))
-	if proj != "- prj_1 \"minbox\" · /w on mac · default agent claude · 1 session (1 live) · 2 threads, 1 waiting on the person, 0 unread\nSessions:\n- ses_1 \"s\" (Fix it) · claude idle (this session) · /w · 2 waiting" {
+	if proj != "- prj_1 \"minbox\" · /w on mac · default agent claude · 1 session (1 live) · 2 open tasks, 1 needs_you, 0 unread\nSessions:\n- ses_1 \"s\" (Fix it) · claude idle (this session) · /w · 2 waiting" {
 		t.Fatalf("project:\n%s", proj)
 	}
-	search := navText("search", js(t, `{"threads":[],"messages":[{"thread_id":"thr_1","subject":"A","session_name":"s","author":"user","created_at":"2026-11-10T01:02:03Z","snippet":"hello\nthere"}],"files":[{"thread_id":"thr_2","subject":"B","session_id":"ses_2","name":"a.md","archived":true,"created_at":"2026-11-11T00:00:00Z","snippet":"x"}]}`))
-	if search != "Messages:\n- thread thr_1 \"A\" (session s) · person 2026-11-10 01:02: hello there\nFiles:\n- thread thr_2 \"B\" (session ses_2, archived) file a.md · 2026-11-11 00:00: x" {
+	search := navText("search", js(t, `{"tasks":[{"id":"tsk_1","title":"Fix\nthe gauge","status":"needs_you","project_name":"minbox","updated_at":"2026-11-09T00:00:00Z","snippet":"the needle"}],"messages":[{"thread_id":"thr_1","subject":"A","session_id":"ses_1","session_name":"s","message_id":"msg_1","task_id":"tsk_1","author":"user","created_at":"2026-11-10T01:02:03Z","snippet":"hello\nthere"}],"files":[{"thread_id":"thr_2","subject":"B","session_id":"ses_2","name":"a.md","archived":true,"created_at":"2026-11-11T00:00:00Z","snippet":"x"}]}`))
+	if search != "Tasks:\n- tsk_1 [needs_you] Fix the gauge (project minbox) · 2026-11-09 00:00: the needle\nMessages:\n- s (session_id ses_1) message msg_1 · task tsk_1 · person 2026-11-10 01:02: hello there\nFiles:\n- ses_2 (session_id ses_2, archived) file a.md · 2026-11-11 00:00: x" {
 		t.Fatalf("search:\n%s", search)
 	}
-	for tool, want := range map[string]string{"list_projects": "No projects.", "list_sessions": "No sessions match.", "list_threads": "No threads match.", "search": "No matches."} {
+	if strings.Contains(search, "thread") {
+		t.Fatal("thread wording in search")
+	}
+	for tool, want := range map[string]string{"list_projects": "No projects.", "list_sessions": "No sessions match.", "search": "No matches."} {
 		if got := navText(tool, jobj{}); got != want {
 			t.Errorf("%s: %q", tool, got)
 		}

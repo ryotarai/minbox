@@ -16,7 +16,7 @@ function manifest(version = 'v1', extra: any[] = []) {
     version,
     tools: [
       { name: 'send_message', description: 'SEND-DESC', input_schema: { type: 'object', properties: { body: { type: 'string' } } }, deferred: false },
-      { name: 'list_threads', description: 'NAV-DESC', input_schema: { type: 'object' }, deferred: true },
+      { name: 'list_sessions', description: 'NAV-DESC', input_schema: { type: 'object' }, deferred: true },
       ...extra,
     ],
     guards: [{ tools: ['Bash'], patterns: ['(?:^|[;&|(`]|\\$\\()\\s*open\\s+https?:\\/\\/'], deny: OPEN_DENY }],
@@ -110,7 +110,7 @@ test("the server's tools are registered as served, deferred or not", async ($, o
   const server = fakeServer(on, [])
   await start($)
   expect(server.registered.send_message).toEqual({ name: 'send_message', description: 'SEND-DESC', inputSchema: { type: 'object', properties: { body: { type: 'string' } } }, isDeferred: false })
-  expect(server.registered.list_threads.isDeferred).toBe(true)
+  expect(server.registered.list_sessions.isDeferred).toBe(true)
 })
 
 test('a tool call goes to the server with its arguments; its text is the result, a failure the refusal', async ($, on) => {
@@ -133,7 +133,7 @@ test('a tool call the server cannot answer is refused with the HTTP failure', as
   mock.env(on, { MINBOX_TOKEN: 'tok', MINBOX_SERVER_FILE: SERVER_FILE })
   fakeServer(on, [], { failPaths: /\/api\/agent\/tool$/ })
   await start($)
-  const res: any = await $.tool.call({ tool: 'mcp__minbox__list_threads' } as any)
+  const res: any = await $.tool.call({ tool: 'mcp__minbox__list_sessions' } as any)
   expect(res.deny).toBe('minbox: down')
 })
 
@@ -182,9 +182,9 @@ test('at session start no tool breaks the prompt cache and nothing is described 
   mock.env(on, { MINBOX_TOKEN: 'tok', MINBOX_SERVER_FILE: SERVER_FILE })
   const server = fakeServer(on, [])
   await start($)
-  expect(server.registrations).toEqual(['send_message', 'list_threads'])
+  expect(server.registrations).toEqual(['send_message', 'list_sessions'])
   expect(server.invalidated).toEqual([])
-  for (const name of ['send_message', 'list_threads']) {
+  for (const name of ['send_message', 'list_sessions']) {
     const res: any = await describe($, server, name)
     expect(res.breakPromptCache).toBeUndefined()
     expect(res.description).toBe(server.registered[name].description)
@@ -203,7 +203,7 @@ test('a refresh with one changed tool registers only that one and sends its new 
   expect(server.invalidated).toEqual(['tool.describe'])
   const changed: any = await describe($, server, 'send_message')
   expect(changed).toEqual({ description: 'SEND-DESC-2', breakPromptCache: true })
-  const same: any = await describe($, server, 'list_threads')
+  const same: any = await describe($, server, 'list_sessions')
   expect(same.breakPromptCache).toBeUndefined()
   expect(same.description).toBe('NAV-DESC')
 })
@@ -212,16 +212,16 @@ test('a refresh to the same definitions under a new version registers nothing an
   const { server, again } = await refreshTo($, on, manifest('v2'))
   expect(again).toEqual([])
   expect(server.invalidated).toEqual([])
-  for (const name of ['send_message', 'list_threads']) expect(((await describe($, server, name)) as any).breakPromptCache).toBeUndefined()
+  for (const name of ['send_message', 'list_sessions']) expect(((await describe($, server, name)) as any).breakPromptCache).toBeUndefined()
 })
 
 test('a changed schema alone is registered but asks for no description again', async ($, on) => {
   const next = manifest('v2')
   next.tools[1] = { ...next.tools[1]!, input_schema: { type: 'object', properties: { q: { type: 'string' } } } }
   const { server, again } = await refreshTo($, on, next)
-  expect(again).toEqual(['list_threads'])
+  expect(again).toEqual(['list_sessions'])
   expect(server.invalidated).toEqual([])
-  expect(((await describe($, server, 'list_threads')) as any).breakPromptCache).toBeUndefined()
+  expect(((await describe($, server, 'list_sessions')) as any).breakPromptCache).toBeUndefined()
 })
 
 test('a description changed back to the first one is answered plainly again', async ($, on) => {
@@ -377,10 +377,10 @@ test("each prompt asks the server for its context and adds what it answers", asy
   mock.clock(on)
   mock.env(on, { MINBOX_TOKEN: 'tok', MINBOX_SERVER_FILE: SERVER_FILE })
   let n = 0
-  const server = fakeServer(on, [], { event: (b) => (b.type === 'prompt' ? { context: ++n === 1 ? ['STANDING', 'THREADS'] : [] } : { ok: true }) })
+  const server = fakeServer(on, [], { event: (b) => (b.type === 'prompt' ? { context: ++n === 1 ? ['STANDING', 'OPEN-TASKS'] : [] } : { ok: true }) })
   await start($)
   const first: any = await $.prompt.submit({ text: 'hello', origin: { kind: 'composer' } } as any)
-  expect(first.context).toEqual(['STANDING', 'THREADS'])
+  expect(first.context).toEqual(['STANDING', 'OPEN-TASKS'])
   const second: any = await $.prompt.submit({ text: 'again' })
   expect(second.context ?? []).toEqual([])
   expect(server.events().filter((e) => e.type === 'prompt')[0]).toEqual({ type: 'prompt', origin: 'composer' })

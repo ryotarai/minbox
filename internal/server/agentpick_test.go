@@ -117,18 +117,18 @@ func TestSlackInboundRoutesToAPickedAgent(t *testing.T) {
 		return th.SessionID
 	}
 	e.srv.agentPickRun = func(context.Context, string) ([]byte, error) { return agentEnvelope(`"` + a.ID + `"`), nil }
-	tid, err := in.NewThread(ctx, a.ProjectID, "", "the login redirect again", nil)
+	tid, _, err := in.NewThread(ctx, a.ProjectID, "", "the login redirect again", nil)
 	if err != nil || threadSession(tid) != a.ID {
 		t.Fatalf("helper pick: %v %v", tid, err)
 	}
 	e.srv.agentPickRun = func(context.Context, string) ([]byte, error) { return nil, errors.New("no helper") }
 	// Without the helper: the most recently active live agent, a now (it just got the thread).
-	tid, err = in.NewThread(ctx, a.ProjectID, "", "hello", nil)
+	tid, _, err = in.NewThread(ctx, a.ProjectID, "", "hello", nil)
 	if err != nil || threadSession(tid) != a.ID {
 		t.Fatalf("fallback: %v %v", tid, err)
 	}
 	e.srv.agentPickRun = func(context.Context, string) ([]byte, error) { return agentEnvelope(`"new"`), nil }
-	tid, err = in.NewThread(ctx, a.ProjectID, "", "an unrelated chore", nil)
+	tid, _, err = in.NewThread(ctx, a.ProjectID, "", "an unrelated chore", nil)
 	if sid := threadSession(tid); err != nil || sid == a.ID || sid == b.ID {
 		t.Fatalf("new agent: %v %v", sid, err)
 	}
@@ -138,7 +138,7 @@ func TestSlackInboundRoutesToAPickedAgent(t *testing.T) {
 	if code != 201 && code != 200 {
 		t.Fatalf("project: %d %v", code, pr)
 	}
-	tid, err = in.NewThread(ctx, pr["name"].(string), "", "start here", nil)
+	tid, _, err = in.NewThread(ctx, pr["name"].(string), "", "start here", nil)
 	if err != nil {
 		t.Fatalf("project without agents: %v", err)
 	}

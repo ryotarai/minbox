@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"sort"
 	"strconv"
@@ -11,8 +12,8 @@ import (
 	"github.com/ryotarai/minbox/internal/store"
 )
 
-// The mod's read-only navigation API: projects, sessions, threads (across sessions), search and
-// paged thread reads. Every answer is bounded and a projection of the stored rows: no tokens,
+// The mod's read-only navigation API: projects, sessions, search and paged reads of an agent's
+// stream (and the older thread lists and reads, for integrations of before v3). Every answer is bounded and a projection of the stored rows: no tokens,
 // notification destinations, Slack settings or device data ever pass through here.
 
 const (
@@ -62,9 +63,9 @@ type agentProject struct {
 	Archived     bool       `json:"archived"`
 	SessionCount int        `json:"session_count"`
 	LiveSessions int        `json:"live_sessions"`
-	ThreadCount  int        `json:"thread_count"`
-	NeedAction   int        `json:"need_action"` // threads waiting on the person
-	Unread       int        `json:"unread"`      // unread agent messages
+	OpenTasks    int        `json:"open_tasks"` // tasks not done
+	NeedsYou     int        `json:"needs_you"`  // open tasks waiting on the person (needs_you)
+	Unread       int        `json:"unread"`     // unread agent messages
 	LastActivity time.Time  `json:"last_activity"`
 	Sessions     []agentSes `json:"sessions,omitempty"`
 }
@@ -93,28 +94,42 @@ func agentSessionOf(sess store.Session, names map[string]string, self string) ag
 		Unread: sess.Unread, Waiting: sess.Waiting, LastActivity: sess.LastActivity, Self: sess.ID == self}
 }
 
-type projectCounts struct{ threads, needAction, unread int }
+// projectCounts: per project, its open tasks, how many of them need the person, and the unread
+// agent messages of its agents' conversations.
+type projectCounts struct{ openTasks, needsYou, unread int }
 
 func (s *Server) projectCounts(r *http.Request) (map[string]*projectCounts, error) {
+	out := map[string]*projectCounts{}
+	of := func(id string) *projectCounts {
+		c := out[id]
+		if c == nil {
+			c = &projectCounts{}
+			out[id] = c
+		}
+		return c
+	}
+	tasks, err := s.store.ListTasks(r.Context(), store.TaskQuery{DoneLimit: 1})
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range tasks {
+		if t.Status == store.TaskDone {
+			continue
+		}
+		c := of(t.ProjectID)
+		c.openTasks++
+		if t.Status == store.TaskNeedsYou {
+			c.needsYou++
+		}
+	}
 	threads, err := s.store.ListAllThreads(r.Context())
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]*projectCounts{}
 	for _, t := range threads {
-		if t.ArchivedAt != nil {
-			continue
+		if t.ArchivedAt == nil && t.Unread > 0 {
+			of(t.ProjectID).unread += t.Unread
 		}
-		c := out[t.ProjectID]
-		if c == nil {
-			c = &projectCounts{}
-			out[t.ProjectID] = c
-		}
-		c.threads++
-		if t.Status == store.ThreadNeedAction {
-			c.needAction++
-		}
-		c.unread += t.Unread
 	}
 	return out, nil
 }
@@ -124,7 +139,7 @@ func agentProjectOf(p store.Project, names map[string]string, counts map[string]
 		Pinned: p.PinnedAt != nil, Archived: p.ArchivedAt != nil, SessionCount: p.SessionCount,
 		LiveSessions: p.LiveSessions, LastActivity: p.LastActivity}
 	if c := counts[p.ID]; c != nil {
-		out.ThreadCount, out.NeedAction, out.Unread = c.threads, c.needAction, c.unread
+		out.OpenTasks, out.NeedsYou, out.Unread = c.openTasks, c.needsYou, c.unread
 	}
 	return out
 }
@@ -350,6 +365,10 @@ type agentMsg struct {
 	Questions    []string   `json:"questions,omitempty"`
 	Attachments  []agentAtt `json:"attachments,omitempty"`
 	InlineImages []agentAtt `json:"inline_images,omitempty"`
+	// The task the message is about, and (in a stream) the earlier conversation it was written in.
+	TaskID    string `json:"task_id,omitempty"`
+	TaskTitle string `json:"task_title,omitempty"`
+	Segment   string `json:"segment,omitempty"`
 }
 
 func attsOf(in []store.Attachment) []agentAtt {
@@ -363,14 +382,78 @@ func attsOf(in []store.Attachment) []agentAtt {
 // agentReadThread answers any thread by id (read-only, also another session's): the newest
 // `limit` messages (default 30, at most 100), older ones with `before` (a message id from
 // next_before). Each body is cut at 8000 bytes and the bodies together at 60000 (the oldest of
-// the page drop first, so the newest stay); has_more and next_before say how to go on.
+// the page drop first, so the newest stay); has_more and next_before say how to go on. The API of
+// read_thread before v3 (integrations of before protocol 1); read_stream is GET /api/agent/stream.
 func (s *Server) agentReadThread(w http.ResponseWriter, r *http.Request, sess *store.Session) {
 	th, err := s.store.GetThread(r.Context(), r.PathValue("id"))
 	if err != nil {
 		httpError(w, 404, "no such thread")
 		return
 	}
-	msgs := th.Messages
+	s.agentReadMessages(w, r, sess, []store.Thread{*th}, th)
+}
+
+// agentReadStream answers an agent's stream (read_stream), read-only when it is another agent's:
+// session_id (a session id; "" or "self" = the caller's), or thread_id (the older read_thread's
+// argument): a stream's id reads that stream, an earlier conversation's id just that conversation.
+// The stream is the session's conversations together, oldest first (as the person's view shows
+// it); paging as agentReadThread.
+func (s *Server) agentReadStream(w http.ResponseWriter, r *http.Request, sess *store.Session) {
+	ctx := r.Context()
+	q := r.URL.Query()
+	sid := strings.TrimSpace(q.Get("session_id"))
+	if sid == "" || sid == "self" {
+		sid = sess.ID
+	}
+	if tid := strings.TrimSpace(q.Get("thread_id")); tid != "" {
+		th, err := s.store.GetThread(ctx, tid)
+		if err != nil {
+			httpError(w, 404, "no conversation "+tid)
+			return
+		}
+		if th.Kind != store.ThreadStream {
+			s.agentReadMessages(w, r, sess, []store.Thread{*th}, th)
+			return
+		}
+		sid = th.SessionID
+	}
+	owner, err := s.store.GetSession(ctx, sid)
+	if err != nil || owner.Kind == store.KindShell {
+		httpError(w, 404, "no agent session "+sid+" (list_sessions lists them)")
+		return
+	}
+	ths, err := s.store.ListThreads(ctx, sid)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	stream, err := s.store.StreamThread(ctx, sid)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	var head *store.Thread
+	for i := range ths {
+		if ths[i].ID == stream {
+			head = &ths[i]
+		}
+	}
+	if head == nil {
+		head = &store.Thread{ID: stream, SessionID: sid, Kind: store.ThreadStream}
+	}
+	s.agentReadMessages(w, r, sess, ths, head)
+}
+
+// agentReadMessages pages the messages of the threads (one conversation, or a session's stream with
+// its earlier conversations) as agentReadThread describes; head is what the answer says it is.
+func (s *Server) agentReadMessages(w http.ResponseWriter, r *http.Request, sess *store.Session, ths []store.Thread, head *store.Thread) {
+	ctx := r.Context()
+	v, err := s.loadView(ctx, ths)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	msgs := v.msgs
 	total := len(msgs)
 	end := total
 	if before := r.URL.Query().Get("before"); before != "" {
@@ -382,7 +465,7 @@ func (s *Server) agentReadThread(w http.ResponseWriter, r *http.Request, sess *s
 			}
 		}
 		if end < 0 {
-			httpError(w, 400, "before is not a message of this thread")
+			httpError(w, 400, "before is not a message of this conversation")
 			return
 		}
 	}
@@ -390,6 +473,10 @@ func (s *Server) agentReadThread(w http.ResponseWriter, r *http.Request, sess *s
 	start := max(0, end-limit)
 	page := []agentMsg{}
 	size := 0
+	openQuestions := 0
+	for _, m := range msgs {
+		openQuestions += m.Open
+	}
 	// Newest first until the byte budget is spent, then back to chronological order.
 	i := end - 1
 	for ; i >= start; i-- {
@@ -410,6 +497,12 @@ func (s *Server) agentReadThread(w http.ResponseWriter, r *http.Request, sess *s
 		for _, q := range m.Questions {
 			am.Questions = append(am.Questions, q.Prompt)
 		}
+		if len(m.Tasks) > 0 {
+			am.TaskID, am.TaskTitle = m.Tasks[0].TaskID, m.Tasks[0].Title
+		}
+		if m.Segment != nil && head.Kind == store.ThreadStream {
+			am.Segment = m.Segment.Subject
+		}
 		page = append(page, am)
 	}
 	for a, b := 0, len(page)-1; a < b; a, b = a+1, b-1 {
@@ -417,25 +510,51 @@ func (s *Server) agentReadThread(w http.ResponseWriter, r *http.Request, sess *s
 	}
 	older := i + 1 // messages before the page's first
 	out := map[string]any{
-		"id": th.ID, "subject": th.Subject, "session_id": th.SessionID, "project_id": th.ProjectID, "project_name": th.ProjectName,
-		"status": th.Status, "section": th.Section, "updated_at": th.UpdatedAt, "unread": th.Unread, "open_questions": th.OpenQuestions,
+		"id": head.ID, "kind": head.Kind, "subject": head.Subject, "session_id": head.SessionID, "project_id": head.ProjectID, "project_name": head.ProjectName,
+		"status": head.Status, "section": head.Section, "updated_at": head.UpdatedAt, "unread": head.Unread, "open_questions": openQuestions,
 		"message_count": total, "messages": page, "has_more": older > 0, "older": older,
-		"own": th.SessionID == sess.ID,
+		"own": head.SessionID == sess.ID,
 	}
 	if older > 0 && len(page) > 0 {
 		out["next_before"] = page[0].ID
 	}
-	if owner, err := s.store.GetSession(r.Context(), th.SessionID); err == nil {
+	if owner, err := s.store.GetSession(ctx, head.SessionID); err == nil {
 		out["session_name"] = owner.Name
+		if head.ProjectID == "" {
+			out["project_id"] = owner.ProjectID
+			if p, err := s.store.GetProject(ctx, owner.ProjectID); err == nil {
+				out["project_name"] = p.Name
+			}
+		}
 	}
 	writeJSON(w, 200, out)
 }
 
 // ---- search ----
 
-// agentSearch is the palette's search for the mod: threads, messages and files (names), with
-// snippets, optionally within a project or a session.
+// agentTaskHit is a task search finds.
+type agentTaskHit struct {
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Status      string    `json:"status"`
+	Kind        string    `json:"kind,omitempty"`
+	ProjectID   string    `json:"project_id"`
+	ProjectName string    `json:"project_name,omitempty"`
+	Snippet     string    `json:"snippet,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+// agentHit is a message or file hit, with the task its message is about.
+type agentHit struct {
+	store.Hit
+	TaskID string `json:"task_id,omitempty"`
+}
+
+// agentSearch is the search for the mod: tasks (title, summary, detail, report, steps), messages
+// and files (names), with snippets, optionally within a project or a session (an agent: its tasks
+// and its stream).
 func (s *Server) agentSearch(w http.ResponseWriter, r *http.Request, sess *store.Session) {
+	ctx := r.Context()
 	q := r.URL.Query()
 	if strings.TrimSpace(q.Get("q")) == "" {
 		httpError(w, 400, "q is required")
@@ -451,14 +570,15 @@ func (s *Server) agentSearch(w http.ResponseWriter, r *http.Request, sess *store
 		return
 	}
 	lim := queryLimit(r, 20, 50)
-	res, err := s.store.Search(r.Context(), store.SearchQuery{Q: q.Get("q"), SessionID: sessionID, From: from, Limit: lim})
+	projectID := q.Get("project_id")
+	res, err := s.store.Search(ctx, store.SearchQuery{Q: q.Get("q"), SessionID: sessionID, From: from, Limit: lim})
 	if err != nil {
 		storeError(w, err)
 		return
 	}
 	projectOf := map[string]string{}
-	if v := q.Get("project_id"); v != "" {
-		all, err := s.store.ListSessions(r.Context())
+	if projectID != "" {
+		all, err := s.store.ListSessions(ctx)
 		if err != nil {
 			storeError(w, err)
 			return
@@ -467,19 +587,97 @@ func (s *Server) agentSearch(w http.ResponseWriter, r *http.Request, sess *store
 			projectOf[x.ID] = x.ProjectID
 		}
 	}
-	keep := func(hs []store.Hit) []store.Hit {
-		out := []store.Hit{}
+	keep := func(hs []store.Hit) []agentHit {
+		out := []agentHit{}
 		for _, h := range hs {
-			if v := q.Get("project_id"); v != "" && projectOf[h.SessionID] != v {
+			if projectID != "" && projectOf[h.SessionID] != projectID {
 				continue
 			}
 			h.Snippet, _ = cutBytes(h.Snippet, 400)
-			out = append(out, h)
+			out = append(out, agentHit{Hit: h})
 			if len(out) >= lim {
 				break
 			}
 		}
 		return out
 	}
-	writeJSON(w, 200, store.SearchResult{Threads: keep(res.Threads), Messages: keep(res.Messages), Files: keep(res.Files)})
+	msgs, files := keep(res.Messages), keep(res.Files)
+	var ids []string
+	for _, h := range append(append([]agentHit{}, msgs...), files...) {
+		if h.MessageID != "" {
+			ids = append(ids, h.MessageID)
+		}
+	}
+	if tags, err := s.store.TasksOf(ctx, ids); err == nil {
+		for _, hs := range [][]agentHit{msgs, files} {
+			for i := range hs {
+				if ts := tags[hs[i].MessageID]; len(ts) > 0 {
+					hs[i].TaskID = ts[0].TaskID
+				}
+			}
+		}
+	}
+	tasks := []agentTaskHit{}
+	if from == "" {
+		tasks, err = s.searchTasks(ctx, q.Get("q"), projectID, sessionID, lim)
+		if err != nil {
+			storeError(w, err)
+			return
+		}
+	}
+	writeJSON(w, 200, map[string]any{"tasks": tasks, "messages": msgs, "files": files})
+}
+
+// searchTasks finds the tasks whose title, summary, detail, report or steps hold every word of q
+// (case-insensitive): open ones first, newest change first.
+func (s *Server) searchTasks(ctx context.Context, q, projectID, sessionID string, lim int) ([]agentTaskHit, error) {
+	words := strings.Fields(strings.ToLower(q))
+	ts, err := s.store.ListTasks(ctx, store.TaskQuery{ProjectID: projectID, SessionID: sessionID})
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	if ps, err := s.store.ListProjects(ctx, false); err == nil {
+		for _, p := range ps {
+			names[p.ID] = p.Name
+		}
+	}
+	out := []agentTaskHit{}
+	for _, t := range ts {
+		parts := []string{t.Title, t.Summary, t.Detail, t.Report}
+		for _, st := range store.FlatSteps(t.Steps) {
+			parts = append(parts, st.Text)
+		}
+		for _, c := range t.Criteria {
+			parts = append(parts, c.Text)
+		}
+		hay := strings.ToLower(strings.Join(parts, "\n"))
+		ok := len(words) > 0
+		for _, w := range words {
+			ok = ok && strings.Contains(hay, w)
+		}
+		if !ok {
+			continue
+		}
+		snip := ""
+		if !strings.Contains(strings.ToLower(t.Title), words[0]) {
+			// Where the first word is, when the title does not show it.
+			for _, part := range parts[1:] {
+				if i := strings.Index(strings.ToLower(part), words[0]); i >= 0 {
+					from := max(0, i-80)
+					for from > 0 && !utf8.RuneStart(part[from]) {
+						from--
+					}
+					snip, _ = cutBytes(strings.Join(strings.Fields(part[from:]), " "), 240)
+					break
+				}
+			}
+		}
+		out = append(out, agentTaskHit{ID: t.ID, Title: t.Title, Status: t.Status, Kind: t.Kind, ProjectID: t.ProjectID,
+			ProjectName: names[t.ProjectID], Snippet: snip, UpdatedAt: t.UpdatedAt})
+		if len(out) >= lim {
+			break
+		}
+	}
+	return out, nil
 }

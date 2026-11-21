@@ -603,6 +603,9 @@ func migrate(db *sql.DB) error {
 	if err := addColumns(db, append(addedColumns[:len(addedColumns):len(addedColumns)], topicAddedColumns...)); err != nil {
 		return err
 	}
+	if err := migrateForks(db); err != nil {
+		return fmt.Errorf("thread_forks: %w", err)
+	}
 	if err := migrateSlackTaskThreads(db); err != nil {
 		return fmt.Errorf("notification_slack_threads: %w", err)
 	}
@@ -1128,6 +1131,12 @@ func insertMessage(ctx context.Context, tx *sql.Tx, threadID string, m NewMessag
 
 // AddMessage appends a message to an existing thread.
 func (s *Store) AddMessage(ctx context.Context, threadID string, m NewMessage) (*Message, error) {
+	return s.AddMessageWith(ctx, threadID, m, nil)
+}
+
+// AddMessageWith is AddMessage plus a step in the same transaction (a link to write, as
+// CreateThreadWith's).
+func (s *Store) AddMessageWith(ctx context.Context, threadID string, m NewMessage, after func(tx *sql.Tx, msg *Message) error) (*Message, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -1143,6 +1152,11 @@ func (s *Store) AddMessage(ctx context.Context, threadID string, m NewMessage) (
 	msg, err := insertMessage(ctx, tx, threadID, m, s.now())
 	if err != nil {
 		return nil, err
+	}
+	if after != nil {
+		if err := after(tx, msg); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

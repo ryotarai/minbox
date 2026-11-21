@@ -97,7 +97,7 @@ func manifestFor(kind string) modManifest {
 		title := modTool{Name: prefix + toolTitle, Description: titleDescription, InputSchema: titleSchema()}
 		open := modTool{Name: prefix + toolOpen, Description: strings.Replace(openDescription, "the machine Claude runs on", "the machine you run on", 1), InputSchema: openSchema()}
 		if kind == agent.Pi {
-			send.Label, read.Label, title.Label, open.Label = "minbox: send message", "minbox: read thread", "minbox: set session title", "minbox: open url"
+			send.Label, read.Label, title.Label, open.Label = "minbox: send message", "minbox: read stream", "minbox: set session title", "minbox: open url"
 		}
 		var navs, tasks []modTool
 		for _, t := range navTools {
@@ -171,6 +171,8 @@ func (s *Server) agentRoutes() []struct {
 		{"POST /api/agent/tasks", s.agentCreateTask},
 		{"PATCH /api/agent/tasks/{id}", s.agentUpdateTask},
 		{"POST /api/agent/messages", s.agentSend},
+		{"GET /api/agent/stream", s.agentReadStream},
+		// The thread API of before v3 (integrations of before protocol 1).
 		{"GET /api/agent/threads", s.agentListThreads},
 		{"GET /api/agent/threads/{id}", s.agentReadThread},
 		{"GET /api/agent/inbox", s.agentInbox},
@@ -295,16 +297,11 @@ func (s *Server) runTool(ctx context.Context, sess *store.Session, names toolNam
 		} else if v, ok := e["task_ids"].(string); ok && strings.TrimSpace(v) != "" {
 			req["task_ids"] = []any{v}
 		}
-		// task_status (required; the server refuses a call without it), status its older name.
-		for _, k := range []string{"task_status", "status", "thread_id"} {
+		// task_status (required; the server refuses a call without it), status its older name. The
+		// thread_id and thread_title (subject) of before v3 are ignored: the task is task_id.
+		for _, k := range []string{"task_status", "status"} {
 			if v, ok := e[k].(string); ok && strings.TrimSpace(v) != "" {
 				req[k] = v
-			}
-		}
-		for _, k := range []string{"thread_title", "subject"} {
-			if v, ok := e[k].(string); ok && strings.TrimSpace(v) != "" {
-				req["thread_title"] = v
-				break
 			}
 		}
 		if v := argStrs(e["attachments"]); v != nil {
@@ -322,27 +319,41 @@ func (s *Server) runTool(ctx context.Context, sess *store.Session, names toolNam
 		}
 		s.proxyUpdate(sess.ID, func(p *proxyState) { p.sent = true })
 		return sentText(v), nil, ""
-	case toolRead:
-		id, _ := e["thread_id"].(string)
-		if id == "" {
-			v, fail := call(apiCall{Method: "GET", Path: "/api/agent/threads"})
-			if fail != "" {
-				return "", nil, fail
-			}
-			return threadListText(jarr(v)), nil, ""
-		}
+	case toolRead, toolReadOld:
+		// read_thread (before v3) is the same read: its thread_id names a conversation, and without one
+		// it read this session's own.
 		q := url.Values{}
+		if v := argStr(e, "session_id"); v != "" {
+			q.Set("session_id", v)
+		}
+		if v := argStr(e, "thread_id"); v != "" {
+			q.Set("thread_id", v)
+		}
 		if f, ok := e["limit"].(float64); ok && f > 0 {
 			q.Set("limit", strconv.Itoa(int(f)))
 		}
 		if b, ok := e["before"].(string); ok && b != "" {
 			q.Set("before", b)
 		}
-		v, fail := call(apiCall{Method: "GET", Path: "/api/agent/threads/" + url.PathEscape(id), Query: q})
+		v, fail := call(apiCall{Method: "GET", Path: "/api/agent/stream", Query: q})
 		if fail != "" {
 			return "", nil, fail
 		}
-		return threadText(v, names.of(toolRead)), nil, ""
+		return streamText(v, names.of(toolRead)), nil, ""
+	case toolListThreadsOld:
+		// list_threads (before v3): every agent's conversation is its stream, so it lists the agents.
+		args := jobj{}
+		for _, k := range []string{"project_id", "archived", "limit"} {
+			if v, ok := e[k]; ok {
+				args[k] = v
+			}
+		}
+		c, _ := navCall("list_sessions", args)
+		v, fail := call(c)
+		if fail != "" {
+			return "", nil, fail
+		}
+		return "Every agent's conversation is its stream: read one with " + names.of(toolRead) + " session_id.\n" + navText("list_sessions", v), nil, ""
 	case toolTitle:
 		t := argStr(e, "title")
 		if t == "" {
@@ -418,7 +429,7 @@ type proxyState struct {
 	nudgeIssued bool     // a reminder was handed out; the next turn is it
 	nudging     bool     // the running turn is a reminder
 	remind      bool     // the next prompt carries the instructions (a new conversation)
-	threadsNext bool     // the next prompt carries the open threads (after a compaction)
+	threadsNext bool     // the next prompt carries the open tasks (after a compaction)
 	fresh       bool     // a hello came: the next prompt carries the instructions
 	prompts     int
 }
@@ -576,7 +587,7 @@ func turnFailed(reason, answer string) bool {
 }
 
 // promptContext is what a prompt carries: the instructions on the first prompt of a conversation,
-// after a hello, after a compaction (with the open threads) and every Nth prompt; else nothing.
+// after a hello, after a compaction (with the session's open tasks) and every Nth prompt; else nothing.
 func (s *Server) promptContext(ctx context.Context, sess *store.Session, names toolNames, typed bool) []string {
 	var remind, threads bool
 	every := orchestratorEvery()
@@ -601,8 +612,8 @@ func (s *Server) promptContext(ctx context.Context, sess *store.Session, names t
 		added = append(added, fallbackReminderText(names.of(toolSend)))
 	}
 	if threads {
-		if status, v := s.agentDo(ctx, sess, apiCall{Method: "GET", Path: "/api/agent/threads"}); status == 200 {
-			if list := openThreadsText(jarr(v)); list != "" {
+		if status, v := s.agentDo(ctx, sess, apiCall{Method: "GET", Path: "/api/agent/tasks"}); status == 200 {
+			if list := openTasksText(jarr(jget(v, "tasks"))); list != "" {
 				added = append(added, list)
 			}
 		}

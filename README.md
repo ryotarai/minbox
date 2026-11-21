@@ -234,10 +234,10 @@ themselves after a network drop or a server restart.
   | --- | --- |
   | `send_message` | Send a message, `:::question` blocks, attachments or a guided review, about one task (`task_id`) |
   | `create_task`, `update_task`, `list_tasks` | Keep its tasks and goals: title, summary, status, checklist (`check_steps`), criteria |
-  | `read_thread` | Read a conversation, also another agent's: the newest 30 messages (`limit` up to 100), older ones with `before` |
+  | `read_stream` | Read an agent's stream (its conversation with you), also another agent's: the newest 30 messages with their tasks (`limit` up to 100), older ones with `before` |
   | `set_session_title` | Say what it is working on now |
   | `open_url` | Open a page in your browser, wherever you are (`open URL` on the host is refused) |
-  | `list_projects`, `get_project`, `list_sessions`, `list_threads`, `search` | Read-only lookups across projects, agents and messages |
+  | `list_projects`, `get_project`, `list_sessions`, `search` | Read-only lookups across projects, agents, tasks and messages |
 
   Any one of Claude Code, Pi and OpenCode alone is enough. How agents are modelled, Pi's specifics (including its
   `minbox_subagent` tool) and OpenCode's: [docs/agents.md](docs/agents.md), [docs/opencode.md](docs/opencode.md).

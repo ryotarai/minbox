@@ -211,8 +211,8 @@ func TestCommandInNewThreadIsRefused(t *testing.T) {
 		t.Errorf("code %d", code)
 	}
 	code, obj, _ := e.do("POST", "/api/sessions/"+sess.ID+"/threads", map[string]any{"body": `\!ls`}, nil)
-	if code != 201 || obj["subject"] != "!ls" {
-		t.Errorf("escape in a new thread: %d %v", code, obj)
+	if code != 201 || obj["message"].(map[string]any)["body"] != "!ls" {
+		t.Errorf("escape in a new message: %d %v", code, obj)
 	}
 }
 

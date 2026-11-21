@@ -2,7 +2,7 @@
 // is about, ⋯ → Put in a task…, the agent's open tasks beside it, and its terminal one key away. Older
 // threads read as segments of the stream (divider with their subject).
 import { test, expect } from './fixtures'
-import { agentReply, api, say, shot, startAgent, taskOn, taskNamed } from './v3'
+import { agentReply, api, say, seedOldThread, shot, startAgent, taskOn, taskNamed } from './v3'
 
 test('agent stream: task links, put a message in a new task, the terminal beside the stream', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
@@ -69,9 +69,10 @@ test('agent stream: task links, put a message in a new task, the terminal beside
 
 test('older threads are segments of the stream, with a divider', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
-  // An older-style thread (as every thread was before v3): the person's message to it via the old reply API.
-  const th = await api(minbox, 'POST', `/api/sessions/${a.id}/threads`, { subject: 'Old deploy plan', body: 'ship it friday' })
-  await expect.poll(async () => (await api(minbox, 'GET', `/api/threads/${th.id}`)).messages[0].delivery).toBe('delivered')
+  // An older-style thread (as every thread was before v3; nothing makes one now), with the person's
+  // delivered message.
+  const th = seedOldThread(minbox, a, 'Old deploy plan', 'ship it friday')
+  expect((await api(minbox, 'GET', `/api/threads/${th}`)).messages[0].delivery).toBe('delivered')
   await say(minbox, a, 'is the staging server up?')
   await agentReply(minbox, a, /Sure — noted/)
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)

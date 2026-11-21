@@ -45,23 +45,32 @@ func TestManifestPerAgent(t *testing.T) {
 		}
 		return out
 	}
-	if got := strings.Join(names("claude"), ","); got != "send_message,read_thread,set_session_title,open_url,create_task,update_task,list_tasks,list_projects,get_project,list_sessions,list_threads,search" {
+	if got := strings.Join(names("claude"), ","); got != "send_message,read_stream,set_session_title,open_url,create_task,update_task,list_tasks,list_projects,get_project,list_sessions,search" {
 		t.Fatal(got)
 	}
-	if got := strings.Join(names("pi"), ","); got != "minbox_send_message,minbox_read_thread,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_list_threads,minbox_search,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_set_session_title,minbox_open_url" {
+	if got := strings.Join(names("pi"), ","); got != "minbox_send_message,minbox_read_stream,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_search,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_set_session_title,minbox_open_url" {
 		t.Fatal(got)
 	}
-	if got := strings.Join(names("opencode"), ","); got != "minbox_send_message,minbox_read_thread,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_list_threads,minbox_search,minbox_set_session_title,minbox_open_url" {
+	if got := strings.Join(names("opencode"), ","); got != "minbox_send_message,minbox_read_stream,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_search,minbox_set_session_title,minbox_open_url" {
 		t.Fatal(got)
 	}
 	for _, tl := range manifestFor("claude").Tools {
-		if tl.Deferred != (tl.Name == "list_projects" || tl.Name == "get_project" || tl.Name == "list_sessions" || tl.Name == "list_threads" || tl.Name == "search") {
+		if tl.Deferred != (tl.Name == "list_projects" || tl.Name == "get_project" || tl.Name == "list_sessions" || tl.Name == "search") {
 			t.Errorf("%s deferred=%v", tl.Name, tl.Deferred)
 		}
 	}
 	pi := manifestFor("pi")
-	if pi.Tools[1].Label != "minbox: read thread" || pi.Tools[2].Label != "minbox: list projects" || !strings.Contains(pi.Tools[1].Description, "minbox_list_threads") || strings.Contains(pi.Tools[11].Description, "Claude runs on") {
+	if pi.Tools[1].Label != "minbox: read stream" || pi.Tools[2].Label != "minbox: list projects" || !strings.Contains(pi.Tools[1].Description, "minbox_list_sessions") || strings.Contains(pi.Tools[10].Description, "Claude runs on") {
 		t.Fatalf("pi: %+v", pi.Tools[1])
+	}
+	// No tool the agent sees speaks of threads: the stream and tasks replaced them (v3).
+	for _, kind := range []string{"claude", "pi", "opencode"} {
+		for _, tl := range manifestFor(kind).Tools {
+			b, _ := json.Marshal(tl)
+			if strings.Contains(strings.ToLower(string(b)), "thread") {
+				t.Errorf("%s %s mentions threads: %s", kind, tl.Name, b)
+			}
+		}
 	}
 	if manifestFor("claude").Version == manifestFor("pi").Version || len(manifestFor("opencode").Guards) != 3 || manifestFor("claude").Guards[0].Deny != openDeny("mcp__minbox__open_url") {
 		t.Fatal("versions or guards")
@@ -103,7 +112,7 @@ func newProto(t *testing.T) protoEnv {
 
 func TestToolCallsGoThroughTheAgentAPI(t *testing.T) {
 	p := newProto(t)
-	if code, o, _ := p.do("GET", "/api/agent/tools", nil, bearer(p.sess)); code != 200 || o["version"] != manifestFor("claude").Version || len(o["tools"].([]any)) != 12 {
+	if code, o, _ := p.do("GET", "/api/agent/tools", nil, bearer(p.sess)); code != 200 || o["version"] != manifestFor("claude").Version || len(o["tools"].([]any)) != 11 {
 		t.Fatalf("tools: %d %v", code, o)
 	}
 	if o := p.tool("mcp__minbox__send_message", map[string]any{"body": "  "}); o["ok"] != false || o["error"] != "body is required." {
@@ -137,10 +146,14 @@ func TestToolCallsGoThroughTheAgentAPI(t *testing.T) {
 	if o := p.tool("list_tasks", nil); !strings.Contains(o["text"].(string), id) {
 		t.Fatal(o)
 	}
-	if o := p.tool("read_thread", nil); !strings.HasPrefix(o["text"].(string), "- thr_") {
+	if o := p.tool("read_stream", nil); !strings.HasPrefix(o["text"].(string), "Your stream (session "+p.sess.ID+")") || !strings.Contains(o["text"].(string), "Pick one") {
 		t.Fatal(o)
 	}
-	if o := p.tool("list_threads", map[string]any{"session_id": "self"}); !strings.Contains(o["text"].(string), "(this session)") {
+	// read_thread and list_threads (before v3) still answer, though no manifest lists them.
+	if o := p.tool("read_thread", nil); !strings.HasPrefix(o["text"].(string), "Your stream (session "+p.sess.ID+")") {
+		t.Fatal(o)
+	}
+	if o := p.tool("list_threads", map[string]any{"session_id": "self", "status": "need_action"}); !strings.Contains(o["text"].(string), "(this session)") || !strings.Contains(o["text"].(string), "read_stream session_id") {
 		t.Fatal(o)
 	}
 	if o := p.tool("search", map[string]any{"query": ""}); o["error"] != "query is required." {
@@ -234,11 +247,11 @@ func TestPromptContextFollowsTheConversation(t *testing.T) {
 	if got := [][]any{ctx(""), ctx(""), ctx(""), ctx("")}; len(got[0]) != 0 || len(got[1]) != 1 || len(got[2]) != 0 || len(got[3]) != 0 {
 		t.Fatalf("every 3rd: %v", got)
 	}
-	// After a compaction: the instructions and the open threads, once.
-	p.do("POST", "/api/agent/messages", map[string]any{"task_status": "working", "body": "A or B?\n\n:::question\nA or B?\n- [ ] A\n- [ ] B\n:::"}, bearer(p.sess))
+	// After a compaction: the instructions and the session's open tasks, once.
+	p.tool("create_task", map[string]any{"title": "Pick a database", "status": "needs_you"})
 	p.event(map[string]any{"type": "session.compact"})
 	got := ctx("")
-	if len(got) != 2 || !strings.Contains(got[1].(string), "Your open minbox threads (1)") {
+	if len(got) != 2 || !strings.Contains(got[1].(string), "Your open minbox tasks (1); reply about one with its task_id:\n- tsk_") || !strings.Contains(got[1].(string), "[needs_you] Pick a database") {
 		t.Fatalf("after compaction: %v", got)
 	}
 	// A /clear (session.end) and a new hello: the instructions again.
@@ -480,6 +493,7 @@ func TestUnknownToolArgsAreIgnored(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
+		{"read_stream", map[string]any{"format": "full"}},
 		{"read_thread", map[string]any{"format": "full"}},
 		{"list_tasks", map[string]any{"sort": "new"}},
 		{"list_threads", map[string]any{"session_id": "self", "color": "red"}},

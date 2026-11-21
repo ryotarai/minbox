@@ -295,6 +295,10 @@ func (s *Server) listThreads(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, threads)
 }
 
+// POST /api/sessions/{id}/threads {body, uploads?, subject?, name?}: the "new thread" of before v3.
+// Since v3 the person's message goes to the agent's stream like the composer's (the agent files it
+// in a task; subject and name are not kept). It answers {id, thread_id: the stream, session_id,
+// message} (201).
 func (s *Server) createUserThread(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Subject string   `json:"subject"`
@@ -303,6 +307,17 @@ func (s *Server) createUserThread(w http.ResponseWriter, r *http.Request) {
 		Uploads []string `json:"uploads"`
 	}
 	if !decode(w, r, &req) {
+		return
+	}
+	ctx := r.Context()
+	sessionID := r.PathValue("id")
+	sess, err := s.store.GetSession(ctx, sessionID)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if sess.Kind == store.KindShell {
+		httpError(w, 400, "a shell has no stream")
 		return
 	}
 	ups, err := s.takeUploads(r, req.Uploads)
@@ -320,30 +335,12 @@ func (s *Server) createUserThread(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, "body is required")
 		return
 	}
-	subject := strings.TrimSpace(req.Subject)
-	if subject == "" {
-		subject = firstLine(body)
-	}
-	if subject == "" && len(ups) > 0 {
-		subject = ups[0].Name
-	}
-	sessionID := r.PathValue("id")
-	th, msg, err := s.store.CreateThread(r.Context(), sessionID, subject, store.NewMessage{Author: store.AuthorUser, Body: body, Words: body})
+	stream, msg, err := s.postToStream(ctx, sessionID, store.NewMessage{Body: body, Words: body}, ups, "", nil)
 	if err != nil {
 		storeError(w, err)
 		return
 	}
-	if err := s.attachUploads(r.Context(), ups, th.ID, msg.ID); err != nil {
-		storeError(w, err)
-		return
-	}
-	if name := strings.TrimSpace(req.Name); name != "" {
-		_ = s.store.UpdateThread(r.Context(), th.ID, nil, &name)
-		th.Name = name
-	}
-	s.publishThread(sessionID, th.ID)
-	s.wakePending(sessionID)
-	writeJSON(w, 201, th)
+	writeJSON(w, 201, map[string]any{"id": stream, "thread_id": stream, "session_id": sessionID, "message": msg})
 }
 
 // cleanTitle makes a thread title: one line, whitespace collapsed. No length limit (the ~30 characters in the agent's instructions is only guidance).
@@ -509,25 +506,24 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.ForwardTo != "" {
-		// Where should this reply go: a new thread in another session.
+		// Where should this reply go: another agent, in its stream (about the reply's task, handed
+		// to that agent, when the reply names one).
 		target, err := s.store.GetSession(ctx, req.ForwardTo)
-		if err != nil {
+		if err != nil || target.Kind == store.KindShell {
 			httpError(w, 404, "no agent "+req.ForwardTo)
 			return
 		}
-		nt, msg, err := s.store.CreateThread(ctx, target.ID, th.Subject, store.NewMessage{Author: store.AuthorUser, Body: body, Words: words, Urgent: req.Urgent, Annotations: annotations})
-		if err != nil {
-			storeError(w, err)
-			return
+		task := ""
+		if len(req.TaskIDs) > 0 {
+			task = req.TaskIDs[0]
 		}
-		if err := s.attachUploads(r.Context(), ups, nt.ID, msg.ID); err != nil {
+		stream, msg, err := s.postToStream(ctx, target.ID, store.NewMessage{Body: body, Words: words, Urgent: req.Urgent, Annotations: annotations}, ups, task, nil)
+		if err != nil {
 			storeError(w, err)
 			return
 		}
 		s.publishThread(th.SessionID, id)
-		s.publishThread(target.ID, nt.ID)
-		s.wakePending(target.ID)
-		writeJSON(w, 201, map[string]any{"thread_id": nt.ID, "session_id": target.ID, "message": msg})
+		writeJSON(w, 201, map[string]any{"thread_id": stream, "session_id": target.ID, "message": msg})
 		return
 	}
 

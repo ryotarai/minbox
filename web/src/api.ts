@@ -462,12 +462,15 @@ export type ForkChild = {
   session_id: string
   session_name: string
   agent: string
-  status: ThreadStatus
+  /** The thread's status, or (a fork into an agent's stream, task_id set) its task's. */
+  status: ThreadStatus | 'needs_you' | 'blocked' | 'done'
   from_message_id: string
   seq: number
   same_session: boolean
   archived_at: string | null
   created_at: string
+  /** A fork into an agent's stream (v3): the task it started; subject is its title. */
+  task_id?: string
 }
 
 export type ForkRequest = {
@@ -1089,7 +1092,7 @@ export const api = {
   threads: (sessionId: string) => call<Thread[]>('GET', `/api/sessions/${sessionId}/threads`),
   thread: (id: string) => call<Thread>('GET', `/api/threads/${id}`),
   forkPreview: (threadId: string, req: ForkRequest) => call<ForkPreview>('POST', `/api/threads/${threadId}/fork/preview`, req),
-  fork: (threadId: string, req: ForkRequest) => call<{ thread: Thread; session: Session }>('POST', `/api/threads/${threadId}/fork`, req),
+  fork: (threadId: string, req: ForkRequest) => call<{ thread: Thread; session: Session; task?: { id: string; title: string } }>('POST', `/api/threads/${threadId}/fork`, req),
   createThread: (sessionId: string, subject: string, body: string, name?: string, uploads?: string[]) =>
     call<Thread>('POST', `/api/sessions/${sessionId}/threads`, { subject, body, name, uploads }),
   updateThread: (id: string, patch: { name?: string; subject?: string }) => call<Ok>('PATCH', `/api/threads/${id}`, patch),

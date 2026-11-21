@@ -114,7 +114,7 @@ after the project moved (all go through `sessionManager.spawn`). Pi, OpenCode an
   where the old session file is (`agent.pi.RelocationNote`). Resuming the old file across folders with
   `--session <path>` might work in Pi but is **not verified**; it would be better than a new conversation.
 * **Extension** (`plugin/pi/minbox.ts`, loaded by Pi's jiti, no build): a thin proxy of mod protocol 1
-  (docs/mod-protocol.md). Its tools (`minbox_send_message`, `minbox_read_thread`, `minbox_set_session_title`,
+  (docs/mod-protocol.md). Its tools (`minbox_send_message`, `minbox_read_stream`, `minbox_set_session_title`,
   `minbox_open_url`, the task tools and the read-only navigation tools) are the server's (`GET /api/agent/tools`,
   calls through `POST /api/agent/tool`); `tool_call` applies the server's guards (Bash commands that open a page on the host);
   `agent_start` / `agent_settled` go to the server as turn events (working / idle); a long poll on `/api/agent/pending?proto=1`
