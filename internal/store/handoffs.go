@@ -64,6 +64,9 @@ type LinkedThread struct {
 	Status    string    `json:"status"`
 	ProjectID string    `json:"project_id"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// TaskID is set for a message minbox posted into the agent's stream (msgsources.go) that a task
+	// took: ThreadID is then the agent's stream, Subject and Status the task's.
+	TaskID string `json:"task_id,omitempty"`
 }
 
 // ThreadsByIssue lists the threads linked to Linear issues, by upper-cased identifier (newest
@@ -88,5 +91,16 @@ func (s *Store) ThreadsByIssue(ctx context.Context) (map[string][]LinkedThread, 
 		id = strings.ToUpper(id)
 		out[id] = append(out[id], lt)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Since v3 an issue sent to an agent goes into its stream (message_sources), newest first.
+	srcs, err := s.SourceLinks(ctx, SourceLinearIssue)
+	if err != nil {
+		return nil, err
+	}
+	for id, lts := range srcs {
+		out[id] = append(lts, out[id]...)
+	}
+	return out, nil
 }

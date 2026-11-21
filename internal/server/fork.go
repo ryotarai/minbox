@@ -205,8 +205,12 @@ func (s *Server) forkInject(ctx context.Context, sessionID string, pending []sto
 		if h, ok := s.store.ForkHandoffFor(ctx, pending[i].ID); ok {
 			pre = append(pre, h)
 		}
-		// A thread started from a Linear issue (linearissues.go): same mechanism.
+		// An older dedicated thread started from a Linear issue or a Slack thread: same mechanism.
 		if h, ok := s.store.ThreadHandoffFor(ctx, pending[i].ID); ok {
+			pre = append(pre, h)
+		}
+		// A Slack thread or a Linear issue sent into the agent's stream (streampost.go postSourced).
+		if h, ok := s.store.SourceHandoffFor(ctx, pending[i].ID); ok {
 			pre = append(pre, h)
 		}
 		if len(pre) > 0 {

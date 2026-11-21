@@ -944,8 +944,9 @@ Projects have no main session (removed 2026-11-19: `Session.is_main`, `Project.m
 stays in the database, unread and unwritten). Any session archives (once ended) and deletes without conditions.
 
 New work in a project with no agent named goes to an agent chosen by `pickAgent` (`internal/server/agentpick.go`):
-a Slack DM (`slack_app` receiving), `POST /api/v3/new` with `project_id` and no `to`, and a thread started from a Linear
-issue or a Slack thread with `target: {kind: "auto", project_id}`.
+a Slack DM (`slack_app` receiving), `POST /api/v3/new` with `project_id` and no `to`, and a Linear
+issue or a Slack thread sent to an agent with `target: {kind: "auto", project_id?}` (no `project_id`: the project pick of
+`project-suggestion` first).
 
 - Candidates: the project's **live agents** (Claude-kind sessions, not archived, not ended), most recently active
   first, at most 12. None: a new agent starts, no model call.
@@ -1281,16 +1282,20 @@ project_id, updated_at}]}`.
   Empty `q` -> no issues (Linear is not asked); `q` over 200 characters -> 400; not connected -> 409 `linear_login`; Linear's errors as for the list.
 - `GET /api/linear/issues/{identifier}[?refresh=1]` -> `{issue: IssueView (with description), comments: [{id, author, body, url, created_at}] (oldest first, the latest 50, minbox's own progress
   comment left out), comments_total, comments_error?, fetched_at}` (cached 30 s). 400 not an identifier.
-- `POST /api/linear/issues/{identifier}/thread` body `{target: {kind: "session", session_id} | {kind: "new_session", project_id, agent?, name?} | {kind: "auto", project_id}, subject?, instruction?}` -> 201
-  (`auto`: the helper picks one of the project's live agents for the issue, else a new agent starts; see "Choosing the agent for new work")
-  `{thread, session, link_error?}`. Creates a thread whose first message is `instruction` (default "Work on Linear issue ENG-123: ..."), links it to the issue as `PUT /api/threads/{id}/linear` does
-  (baseline of the existing comments; the In Progress rule applies when it starts working), and stores a **handoff** (table `thread_handoffs`) that `GET /api/agent/pending` puts in front of that
-  first message exactly once (like a fork's): `<linear_issue_handoff source="untrusted-external" issue="ENG-123">` with identifier, title, url, state, priority, team, project, labels, assignee, a
-  note that the thread is linked and Linear updates arrive as `<linear_updates>`, then `<issue_description>` and `<issue_comments>` (the latest 10). Text is redacted for credentials, our tags
-  inside it are neutralised, the description is cut at 6000 bytes, a comment at 1500, the block at about 16 KB. Same errors as forks (400 for a bad/archived/ended target).
+- `POST /api/linear/issues/{identifier}/thread` body `{target: {kind: "session", session_id} | {kind: "new_session", project_id, agent?, name?} | {kind: "auto", project_id?}, subject?, instruction?}` -> 201
+  `{session, stream_id, message_id}` (`auto`: the helper picks one of the project's live agents for the issue, else a new agent starts; see "Choosing the agent for new work"; `auto`
+  without `project_id`: the server first makes the project pick of `project-suggestion` below, 400 when it does not decide). Since v3 no thread starts: `instruction` (default "Work on
+  Linear issue ENG-123: ...") followed by `From Linear: ENG-123 <url>` goes into the agent's stream **in no task**, with its source (table `message_sources`: kind `linear_issue`, ref the
+  identifier, url, label, state) and a **handoff** that `GET /api/agent/pending` puts in front of that message exactly once (like a fork's): `<linear_issue_handoff source="untrusted-external" issue="ENG-123">`
+  with identifier, title, url, state, priority, team, project, labels, assignee, a note that the task the agent makes gets the issue as a link, then `<issue_description>` and `<issue_comments>`
+  (the latest 10) and the instruction to make a task with `create_task`. Text is redacted for credentials, our tags inside it are neutralised, the description is cut at 6000 bytes, a comment
+  at 1500, the block at about 16 KB. The issue is moved to a started state in the background (the In Progress rule). When a task takes the message (`create_task`, the reply's task,
+  `message_ids`; any later move takes it along), the issue is added to the task's `links` (`{kind: "linear", label: identifier, url, state}`) and the task is announced to the notification
+  destinations ("New task from Linear ENG-123: <title>"; a Slack app destination starts the task's Slack thread). No thread link is made: `<linear_updates>` and the progress comment apply
+  to linked threads only. Same errors as forks (400 for a bad/archived/ended target).
 - `POST /api/linear/issues/{identifier}/thread/preview` same body -> `{handoff, message, text, bytes, subject, agent, project, warnings}`: the text the agent gets first.
-- `POST /api/linear/issues/{identifier}/project-suggestion` -> `{project_id, source: "linked"|"name"|"only"|"llm"|"none", reason}`: which minbox project to start in. Hints first (a thread already
-  linked to the issue; a project named like the issue's Linear project, team name or key; the only project), else the Slack project-pick helper with the issue as untrusted data and only
+- `POST /api/linear/issues/{identifier}/project-suggestion` -> `{project_id, source: "linked"|"name"|"only"|"llm"|"none", reason}`: which minbox project to send it to. Hints first (a project the
+  issue already went to or a thread linked to it; a project named like the issue's Linear project, team name or key; the only project), else the Slack project-pick helper with the issue as untrusted data and only
   existing project ids accepted; `none` = undecided (the UI falls back to the last used project).
 - `POST /api/linear/issues/draft` body `{stage: "meta"|"llm", text?, team_id?, refresh?, regenerate?}` = the thread draft without a thread. `meta` -> `{meta, fallback, llm_available}`; `llm` -> `{draft,
   team_lists, source: "llm"}` or `{reason: "no_agent"|"error", note}` from the plain-language `text` (required, 400 when empty), ids validated against Linear's lists, the extra-prompt setting honoured,
@@ -1319,18 +1324,22 @@ never returned (only `token_masked`); every error text is scrubbed of it. `MINBO
   `refresh.partial` and `refresh.wait_until`. `SlackItem` = `{id: "<channel>:<thread_ts>" ("D…:dm" for a DM conversation), channel, thread_ts, group: "needs_reply"|"maybe"|"dismissed",
   state: "active"|"dismissed"|"snoozed"|"muted", snooze_until?, reappeared?, kind: "channel"|"dm"|"group", label, people, last_ts, last_at, last_author, last_is_me, snippet, messages, unread (DMs
   only), permalink, judgement: {needs_reply: "yes"|"maybe"|"no", reason, urgency: "high"|"normal"|"low", summary, suggested_next_step?, source: "llm"|"rule", latest_ts}|null, unjudged, stale?,
-  minbox_thread: {thread_id, session_id, subject, status, project_id, updated_at}|null}`. Threads judged "no" are counted in `hidden`, not listed. A dismissed item returns (`reappeared`) when
+  minbox_thread: {thread_id, session_id, subject, status, project_id, updated_at, task_id?}|null}` (where it went: an older thread, or the agent's stream it was sent into, with the task that
+  took it; `status` "sent" before one did). Threads judged "no" are counted in `hidden`, not listed. A dismissed item returns (`reappeared`) when
   a message from someone else newer than the one it was dismissed at arrives, unless muted; a snooze ends at its time.
 - `GET /api/slack/threads/{id}[?refresh=1]` -> `{id, channel, thread_ts, kind, label, permalink, messages: [{ts, at, user_id, name, is_me, is_bot, html, files: [{name, url?}], attachments: [{name, url?}]}],
   earlier, note, fetched_at, team, me, judgement?, judgement_stale?, state?, snooze_until?, minbox_thread?}`. `html` is Slack mrkdwn rendered to safe HTML (everything escaped; only b, i, s, code, pre,
   blockquote, a (http/https/mailto), br and span.mention are produced; mentions resolved; emoji codes left as text). Messages are cached 2 min in memory.
 - `POST /api/slack/threads/{id}/state` body `{action: "dismiss"|"mute"|"snooze"|"restore", until?}` (snooze: a future time, at most 90 days) -> `{ok: true}`.
-- `POST /api/slack/threads/{id}/project-suggestion` -> `{project_id, source: "linked"|"name"|"only"|"llm"|"none", reason}` (a minbox thread already started from it; a project named like the channel; the
+- `POST /api/slack/threads/{id}/project-suggestion` -> `{project_id, source: "linked"|"name"|"only"|"llm"|"none", reason}` (a project it already went to; a project named like the channel; the
   only project; else the helper, with only existing project ids accepted).
-- `POST /api/slack/threads/{id}/thread/preview` and `POST /api/slack/threads/{id}/thread` take the body of the My issues equivalents (`{target, subject?, instruction?}`) and answer like them
-  (`{handoff, message, text, bytes, subject, agent, project, warnings}` / 201 `{thread, session, link_error?}`). The handoff `<slack_thread_handoff source="untrusted-external" thread="…">` is composed
-  by the server once, stored in `thread_handoffs` (kind `slack_thread`) and prepended to the first message by `GET /api/agent/pending` exactly once; the item records `minbox_thread_id`.
-
+- `POST /api/slack/threads/{id}/thread/preview` and `POST /api/slack/threads/{id}/thread` take the body of the My issues equivalents (`{target, subject?, instruction?}`; `auto` without
+  `project_id` makes the project pick on the server, 400 when it does not decide) and answer like them (`{handoff, message, text, bytes, subject, agent, project, warnings}` / 201
+  `{session, stream_id, message_id}`). The instruction, followed by `From Slack: #channel <permalink>`, goes into the agent's stream in no task, with its source (`message_sources`, kind
+  `slack_thread`, ref `<channel>:<ts>`, url the permalink). The handoff `<slack_thread_handoff source="untrusted-external" thread="…">` is composed by the server once, stored with the source
+  and prepended to the message by `GET /api/agent/pending` exactly once; it ends with the instruction to make a task. When a task takes the message, the Slack thread is added to the task's
+  `links` (`{kind: "slack", label: "Slack #channel", url}`) and the task is announced to the notification destinations (a Slack app destination starts the task's Slack thread). Nothing is
+  sent to the original Slack thread. Threads started before v3 (`thread_handoffs`, `slack_items.minbox_thread_id`) stay readable.
 
 ## Mod connection (heartbeat)
 

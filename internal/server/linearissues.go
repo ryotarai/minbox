@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log"
@@ -17,8 +16,8 @@ import (
 	"github.com/ryotarai/minbox/internal/store"
 )
 
-// "My issues": the Linear issues assigned to the logged-in person, an issue's detail, and starting
-// a minbox thread from an issue. Everything goes through the server's MCP client; the browser never
+// "My issues": the Linear issues assigned to the logged-in person, an issue's detail, and sending
+// an issue to an agent (into its stream). Everything goes through the server's MCP client; the browser never
 // sees a token. Nothing here polls: the list is fetched when the screen opens or the person
 // refreshes (cached per user for a short while, served stale while it is revalidated). See
 // docs/linear.md ("My issues").
@@ -565,7 +564,7 @@ func issueHandoff(d *issueDetail) string {
 	if is.Assignee != "" {
 		fmt.Fprintf(&b, "assignee: %s\n", issueLine(is.Assignee, 80))
 	}
-	b.WriteString("This minbox thread is linked to the issue: new comments and changes of state on it are put in front of the person's next messages automatically (as <linear_updates>), and minbox keeps the issue's progress comment. You have no Linear tools.\n")
+	b.WriteString("The task you make for this request gets the issue as a link, and minbox moves the issue to a started state when it is not started yet. Later comments on the issue are not sent to you. You have no Linear tools.\n")
 	b.WriteString("<issue_description>\n")
 	if strings.TrimSpace(is.Description) == "" {
 		b.WriteString("  (no description)\n")
@@ -605,6 +604,7 @@ func issueHandoff(d *issueDetail) string {
 		}
 	}
 	b.WriteString("</issue_comments>\n")
+	b.WriteString(sourceTaskInstruction + "\n")
 	b.WriteString("</linear_issue_handoff>")
 	return b.String()
 }
@@ -636,11 +636,21 @@ func (s *Server) planIssueThread(ctx context.Context, ident string, req issueThr
 		return nil, &wrapErr{msg: fmt.Sprintf("could not read issue %s: %s", ident, l.errText(err)), err: err}
 	}
 	p := &issuePlan{d: d, warnings: []string{}}
+	var picked []string
+	if req.Target.Kind == "auto" && strings.TrimSpace(req.Target.ProjectID) == "" {
+		// No project chosen: the same pick the dialog shows (the helper when the hints do not decide).
+		res := s.issueProjectFor(ctx, ident, d)
+		if res.ProjectID == "" {
+			return nil, fe(400, "minbox could not pick a project for %s; pick one", d.Issue.Identifier)
+		}
+		req.Target.ProjectID = res.ProjectID
+		picked = append(picked, "Project picked by minbox: "+res.Reason+".")
+	}
 	sess, proj, ak, pname, warns, err := s.resolveThreadTarget(ctx, req.Target)
 	if err != nil {
 		return nil, err
 	}
-	p.sess, p.project, p.agentKind, p.projectName, p.warnings = sess, proj, ak, pname, warns
+	p.sess, p.project, p.agentKind, p.projectName, p.warnings = sess, proj, ak, pname, append(picked, warns...)
 	p.handoff = issueHandoff(d)
 	p.subject = cleanTitle(req.Subject)
 	if p.subject == "" {
@@ -650,6 +660,11 @@ func (s *Server) planIssueThread(ctx context.Context, ident string, req issueThr
 	if p.body == "" {
 		p.body = fmt.Sprintf("Work on Linear issue %s: %s (see the issue above).", d.Issue.Identifier, oneLine(d.Issue.Title, 120))
 	}
+	ref := "From Linear: " + issueLine(d.Issue.Identifier, 40)
+	if d.Issue.URL != "" {
+		ref += " " + issueLine(d.Issue.URL, 300)
+	}
+	p.body += "\n\n" + ref
 	if len(p.text()) > issueHandoffBytes {
 		p.warnings = append(p.warnings, "The issue text is long; it was cut to keep the handoff short.")
 	}
@@ -689,8 +704,8 @@ func (s *Server) issuePlanErr(w http.ResponseWriter, err error) {
 	s.lin.linearFail(w, err)
 }
 
-// POST /api/linear/issues/{id}/thread: a new thread, linked to the issue at once, whose first message
-// is the person's request and whose agent gets the issue as a handoff block in front of it.
+// POST /api/linear/issues/{id}/thread: the person's request goes into the chosen agent's stream in no task,
+// the issue as a handoff block in front of it. No thread of its own starts (since v3).
 func (s *Server) linearIssueStartThread(w http.ResponseWriter, r *http.Request) {
 	l := s.lin
 	ctx := r.Context()
@@ -717,29 +732,50 @@ func (s *Server) linearIssueStartThread(w http.ResponseWriter, r *http.Request) 
 		httpError(w, 400, err.Error())
 		return
 	}
-	th, _, err := s.store.CreateThreadWith(ctx, sess.ID, p.subject, store.NewMessage{Author: store.AuthorUser, Body: p.body, Words: p.body},
-		func(tx *sql.Tx, th *store.Thread, m *store.Message) error {
-			return s.store.InsertHandoff(ctx, tx, store.ThreadHandoff{ThreadID: th.ID, Kind: "linear_issue", Ref: p.d.Issue.Identifier, Handoff: p.handoff, MessageID: m.ID})
-		})
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	out := map[string]any{"session": sess}
-	// Link at once (the usual link flow: identifier, URL, title, state; the comments that exist now
-	// are the baseline), then wake the agent. A failed link leaves the thread and says so.
+	// Into the agent's stream, in no task: the agent makes the task, which takes the issue as a link
+	// (store.MessageSource) and is announced (sourceTaskTaken).
 	is := p.d.Issue
-	if _, err := l.linkIssue(ctx, th, &is, nil); err != nil {
-		log.Printf("linear: linking the new thread %s to %s: %v", th.ID, is.Identifier, l.scrub(ctx, err.Error()))
-		out["link_error"] = l.scrub(ctx, err.Error())
-	}
-	s.publishThread(sess.ID, th.ID)
-	s.wakePending(sess.ID)
-	full, err := s.store.GetThread(ctx, th.ID)
+	src := store.MessageSource{Kind: store.SourceLinearIssue, Ref: is.Identifier, URL: is.URL, Label: is.Identifier, State: is.State, Handoff: p.handoff}
+	stream, msg, err := s.postSourced(ctx, sess.ID, store.NewMessage{Body: p.body, Words: p.body}, src)
 	if err != nil {
 		storeError(w, err)
 		return
 	}
-	out["thread"] = full
-	writeJSON(w, 201, out)
+	// The work starts: the issue moves to a started state (the rule linked threads follow), in the
+	// background; the source (and the task's link, once there is one) records the state.
+	go func(msgID string, lk store.ThreadLink) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		st, err := l.startIssue(ctx, &lk, func(*linear.Issue, string) {})
+		if err != nil {
+			log.Printf("linear: starting %s: %s", lk.Identifier, l.scrub(ctx, err.Error()))
+		}
+		if st != "" {
+			_ = s.store.SetSourceState(ctx, msgID, st)
+			s.publishTasks()
+		}
+	}(msg.ID, store.ThreadLink{IssueID: is.ID, Identifier: is.Identifier, TeamID: is.TeamID, TeamName: is.TeamName})
+	writeJSON(w, 201, map[string]any{"session": sess, "stream_id": stream, "message_id": msg.ID})
+}
+
+// issueProjectFor is the project suggestion for an issue, cached for a while per issue (as the
+// dialog's POST /api/linear/issues/{id}/project-suggestion).
+func (s *Server) issueProjectFor(ctx context.Context, ident string, d *issueDetail) projectSuggestion {
+	l := s.lin
+	st := &l.iss
+	st.mu.Lock()
+	e, ok := st.picks[ident]
+	st.mu.Unlock()
+	if ok && l.now().Sub(e.at) < pickIssueTTL {
+		if _, err := s.store.GetProject(ctx, e.res.ProjectID); e.res.ProjectID == "" || err == nil {
+			return e.res
+		}
+	}
+	res := s.suggestProject(ctx, d)
+	if ctx.Err() == nil {
+		st.mu.Lock()
+		st.picks[ident] = pickEntry{at: l.now(), res: res}
+		st.mu.Unlock()
+	}
+	return res
 }

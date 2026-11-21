@@ -295,7 +295,8 @@ func (s *Store) ClearSlackFetched(ctx context.Context) error {
 	return err
 }
 
-// SlackLinkedThreads: Slack item key "channel:ts" -> the minbox thread (live sessions only).
+// SlackLinkedThreads: Slack item key "channel:ts" -> the minbox thread started from it (live sessions
+// only): an older dedicated thread, or (since v3) the agent stream it was sent into and its task.
 func (s *Store) SlackLinkedThreads(ctx context.Context) (map[string]LinkedThread, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT i.channel, i.thread_ts, t.id, t.session_id, t.subject, t.status, COALESCE(ss.project_id,''), t.updated_at
 	  FROM slack_items i JOIN threads t ON t.id=i.minbox_thread_id JOIN sessions ss ON ss.id=t.session_id
@@ -315,5 +316,16 @@ func (s *Store) SlackLinkedThreads(ctx context.Context) (map[string]LinkedThread
 		lt.UpdatedAt = fromMs(upd)
 		out[ch+":"+ts] = lt
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Since v3 a Slack thread sent to an agent goes into its stream (message_sources): the newest wins.
+	srcs, err := s.SourceLinks(ctx, SourceSlackThread)
+	if err != nil {
+		return nil, err
+	}
+	for key, lts := range srcs {
+		out[key] = lts[0]
+	}
+	return out, nil
 }

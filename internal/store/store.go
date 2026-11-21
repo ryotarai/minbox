@@ -366,6 +366,8 @@ type Store struct {
 	now func() time.Time
 	// onTaskChange is called after UpdateTask changed a task's title or status (nil: nothing).
 	onTaskChange func(old, cur Task)
+	// onSourceTask is called after a task took a message with a source (msgsources.go; nil: nothing).
+	onSourceTask func(src MessageSource, t Task)
 }
 
 // OnTaskChange sets what is called after a task's title or status changed (UpdateTask). Set it once,
@@ -574,6 +576,9 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 	if _, err := db.Exec(handoffSchema); err != nil {
+		return err
+	}
+	if _, err := db.Exec(messageSourceSchema); err != nil {
 		return err
 	}
 	if _, err := db.Exec(slackPersonalSchema); err != nil {
@@ -1749,6 +1754,9 @@ func (s *Store) MarkDelivered(ctx context.Context, sessionID, messageID string) 
 			return true, err
 		}
 		if err := s.markHandoffDelivered(ctx, messageID); err != nil {
+			return true, err
+		}
+		if err := s.markSourceDelivered(ctx, messageID); err != nil {
 			return true, err
 		}
 		if err := s.markCommandsDelivered(ctx, messageID); err != nil {

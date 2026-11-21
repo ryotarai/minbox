@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/ryotarai/minbox/internal/slackuser"
+	"github.com/ryotarai/minbox/internal/store"
 )
 
 // The personal Slack integration against a fake Slack: connect/test/scopes/errors, the candidate
@@ -809,19 +811,33 @@ func TestSlackStartThreadHandoffOnceAndProjectPick(t *testing.T) {
 	if strings.Contains(text, e.f.token) {
 		t.Errorf("token in the handoff")
 	}
+	sink := newSlackSink(t)
+	e.addDest(sink, nil)
 	code, out, _ := e.do("POST", "/api/slack/threads/"+c1+"/thread", req, nil)
 	if code != 201 {
 		t.Fatalf("start %d %v", code, out)
 	}
-	th := out["thread"].(map[string]any)
-	tid := th["id"].(string)
-	msgs := th["messages"].([]any)
-	if len(msgs) != 1 || msgs[0].(map[string]any)["body"] != "Draft a reply for me" {
-		t.Fatalf("messages %v", msgs)
-	}
 	sess, _ := e.st.GetSession(ctx, engMain)
+	stream, _ := e.st.StreamThread(ctx, engMain)
+	// into the agent's stream: no thread of its own, and the message is in no task
+	if out["stream_id"] != stream || out["thread"] != nil {
+		t.Fatalf("start answer %v", out)
+	}
+	if ths, _ := e.st.ListThreads(ctx, engMain); len(ths) != 1 || ths[0].ID != stream {
+		t.Fatalf("threads of the agent: %+v", ths)
+	}
+	mid := out["message_id"].(string)
+	th, _ := e.st.GetThread(ctx, stream)
+	last := th.Messages[len(th.Messages)-1]
+	permalink := "https://acme.slack.com/archives/C1/p" + strings.Replace(strings.TrimPrefix(c1, "C1:"), ".", "", 1)
+	if last.ID != mid || !strings.HasPrefix(last.Body, "Draft a reply for me") || !strings.Contains(last.Body, "From Slack: #eng "+permalink) {
+		t.Fatalf("stream message %+v", last)
+	}
+	if tk, _ := e.st.TaskOfMessage(ctx, mid); tk != "" {
+		t.Fatalf("the message is in task %s", tk)
+	}
 	p := e.pending(sess)
-	if len(p) != 1 || p[0]["body"] != text {
+	if len(p) != 1 || p[0]["body"] != text || !strings.Contains(text, "create_task") {
 		t.Fatalf("pending body differs from the preview:\n%v", p)
 	}
 	// composed once: a retry carries the same text even if the Slack thread changed meanwhile
@@ -833,33 +849,149 @@ func TestSlackStartThreadHandoffOnceAndProjectPick(t *testing.T) {
 	if p2 := e.pending(sess); len(p2) != 1 || p2[0]["body"] != text {
 		t.Fatalf("retry differs")
 	}
-	e.deliverMsg(sess, p[0]["id"].(string))
-	if !e.st.HandoffDelivered(ctx, tid) {
+	e.deliverMsg(sess, mid)
+	if !e.st.SourceHandoffDelivered(ctx, mid) {
 		t.Errorf("handoff not marked delivered")
 	}
-	e.do("POST", "/api/threads/"+tid+"/reply", map[string]any{"words": "next"}, nil)
+	e.do("POST", "/api/threads/"+stream+"/reply", map[string]any{"words": "next"}, nil)
 	p = e.pending(sess)
 	if len(p) != 1 || strings.Contains(p[0]["body"].(string), "slack_thread_handoff") {
 		t.Errorf("handoff repeated: %v", p)
 	}
-	// the Slack item is linked to the minbox thread and shows it
-	_, obj = e.list("cached=1")
-	var row map[string]any
-	for _, v := range obj["items"].([]any) {
-		if m := v.(map[string]any); m["id"] == c1 {
-			row = m
+	e.drain(sess)
+	// the Slack item shows where it went (the agent's stream) before any task took it
+	row := func() map[string]any {
+		_, obj := e.list("cached=1")
+		for _, v := range obj["items"].([]any) {
+			if m := v.(map[string]any); m["id"] == c1 {
+				return m
+			}
 		}
+		return nil
 	}
-	if lt, ok := row["minbox_thread"].(map[string]any); !ok || lt["thread_id"] != tid {
-		t.Fatalf("link %v", row)
+	if lt, ok := row()["minbox_thread"].(map[string]any); !ok || lt["thread_id"] != stream || lt["session_id"] != engMain || lt["status"] != "sent" {
+		t.Fatalf("link %v", row())
+	}
+	e.srv.notifier.Wait()
+	if n := len(sink.all()); n != 0 {
+		t.Fatalf("notified before a task: %d", n)
+	}
+	// the agent makes a task for it: the Slack thread becomes its link, and the task is announced
+	code, tk, _ := e.do("POST", "/api/agent/tasks", map[string]any{"title": "Reply to Alice about PR 12", "message_ids": []string{mid}}, bearer(sess))
+	if code != 200 {
+		t.Fatalf("create_task %d %v", code, tk)
+	}
+	taskID := tk["task_id"].(string)
+	if got, _ := e.st.TaskOfMessage(ctx, mid); got != taskID {
+		t.Fatalf("message in %q, want %s", got, taskID)
+	}
+	task, _ := e.st.GetTask(ctx, taskID)
+	if len(task.Links) != 1 || task.Links[0].Kind != "slack" || task.Links[0].URL != permalink || task.Links[0].Label != "Slack #eng" {
+		t.Fatalf("task links %+v", task.Links)
+	}
+	e.srv.notifier.Wait()
+	if n := len(sink.all()); n != 1 {
+		t.Fatalf("notifications: %d", n)
+	}
+	if txt := sink.text(0); !strings.Contains(txt, "New task from a Slack thread") || !strings.Contains(txt, "Reply to Alice about PR 12") {
+		t.Fatalf("notification %q", txt)
+	}
+	if lt, ok := row()["minbox_thread"].(map[string]any); !ok || lt["task_id"] != taskID || lt["subject"] != "Reply to Alice about PR 12" {
+		t.Fatalf("link after the task %v", row())
+	}
+	// the same task again (update_task message_ids) neither adds the link twice nor announces again
+	e.do("PATCH", "/api/agent/tasks/"+taskID, map[string]any{"message_ids": []string{mid}}, bearer(sess))
+	e.srv.notifier.Wait()
+	if task, _ := e.st.GetTask(ctx, taskID); len(task.Links) != 1 || len(sink.all()) != 1 {
+		t.Fatalf("again: %+v %d", task.Links, len(sink.all()))
 	}
 	// and the project suggestion now says "linked"
 	if r := suggest(c1); r["source"] != "linked" || r["project_id"] != eng {
 		t.Errorf("linked: %v", r)
 	}
-	// a new session in a project works too, and an archived/unknown target is refused
+	// an unknown target is refused
 	code, _, _ = e.do("POST", "/api/slack/threads/"+c1+"/thread", map[string]any{"target": map[string]any{"kind": "session", "session_id": "nope"}}, nil)
 	if code != 400 {
 		t.Errorf("unknown session accepted: %d", code)
+	}
+}
+
+// No project and no agent chosen: the helper picks both (the project from the Slack thread, then
+// one of its live agents), and the request goes into that agent's stream. A helper that cannot
+// decide the project refuses the start; one that cannot decide the agent leaves the most recently
+// active live agent.
+func TestSlackStartRoutesWithTheHelper(t *testing.T) {
+	e := newSlEnv(t)
+	e.connect()
+	e.scenario()
+	e.list("refresh=1")
+	ctx := context.Background()
+	mk := func(name string) (string, string) {
+		c, pr, _ := e.do("POST", "/api/sessions", map[string]any{"cwd": e.mkdir(name)}, nil)
+		if c != 201 {
+			t.Fatalf("session %d %v", c, pr)
+		}
+		return pr["project_id"].(string), pr["id"].(string)
+	}
+	_, _ = mk("alpha")
+	beta, betaA := mk("beta")
+	c, extra, _ := e.do("POST", "/api/sessions", map[string]any{"cwd": e.mkdir("beta"), "name": "second"}, nil)
+	if c != 201 || extra["project_id"] != beta {
+		t.Fatalf("second agent %d %v", c, extra)
+	}
+	betaB := extra["id"].(string)
+	d1 := "D1:dm"
+	var projPrompt, agentPrompt string
+	e.srv.pickRun = func(_ context.Context, p string) ([]byte, error) {
+		projPrompt = p
+		return draftEnvelope(map[string]any{"project_id": beta}), nil
+	}
+	e.srv.agentPickRun = func(_ context.Context, p string) ([]byte, error) {
+		agentPrompt = p
+		return agentEnvelope(`"` + betaA + `"`), nil
+	}
+	req := map[string]any{"target": map[string]any{"kind": "auto"}}
+	code, out, _ := e.do("POST", "/api/slack/threads/"+d1+"/thread", req, nil)
+	if code != 201 {
+		t.Fatalf("start %d %v", code, out)
+	}
+	if out["session"].(map[string]any)["id"] != betaA {
+		t.Fatalf("agent %v", out["session"])
+	}
+	if !strings.Contains(projPrompt, "are you free?") || !strings.Contains(agentPrompt, "are you free?") || !strings.Contains(agentPrompt, betaB) {
+		t.Fatalf("prompts:\n%s\n---\n%s", projPrompt, agentPrompt)
+	}
+	stream, _ := e.st.StreamThread(ctx, betaA)
+	if out["stream_id"] != stream {
+		t.Fatalf("stream %v", out)
+	}
+	for _, sid := range []string{betaA, betaB} {
+		if ths, _ := e.st.ListThreads(ctx, sid); len(ths) > 1 {
+			t.Fatalf("a thread besides the stream for %s: %+v", sid, ths)
+		}
+	}
+	if src, err := e.st.MessageSourceOf(ctx, out["message_id"].(string)); err != nil || src.Kind != store.SourceSlackThread || src.Ref != d1 {
+		t.Fatalf("source %+v %v", src, err)
+	}
+	// Sent again: the project it went to wins without asking the helper; the helper failing on the
+	// agent leaves the most recently active live agent.
+	e.srv.pickRun = func(context.Context, string) ([]byte, error) { return nil, errors.New("must not be asked") }
+	e.srv.agentPickRun = func(context.Context, string) ([]byte, error) { return nil, errors.New("no helper") }
+	slackPicks.Lock()
+	slackPicks.m = map[string]slackPickEntry{}
+	slackPicks.Unlock()
+	code, out, _ = e.do("POST", "/api/slack/threads/"+d1+"/thread", req, nil)
+	if code != 201 || out["session"].(map[string]any)["project_id"] != beta {
+		t.Fatalf("again: %d %v", code, out)
+	}
+	// A thread the helper cannot place: refused, nothing posted.
+	_, obj := e.list("cached=1")
+	c1 := idsOf(obj, "needs_reply")[0]
+	e.srv.pickRun = func(context.Context, string) ([]byte, error) { return nil, errors.New("no helper") }
+	if code, out, _ := e.do("POST", "/api/slack/threads/"+c1+"/thread", req, nil); code != 400 || !strings.Contains(fmt.Sprint(out), "could not pick a project") {
+		t.Fatalf("undecided project: %d %v", code, out)
+	}
+	if links, _ := e.st.SlackLinkedThreads(ctx); links[c1].ThreadID != "" {
+		t.Fatalf("posted anyway: %+v", links[c1])
 	}
 }

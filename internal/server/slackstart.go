@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,11 +16,17 @@ import (
 	"github.com/ryotarai/minbox/internal/store"
 )
 
-// Starting a minbox thread from a Slack thread. The handoff block is composed by the server (the
-// browser never sends Slack text), stored with the new thread (thread_handoffs, kind "slack_thread")
-// and put in front of the thread's first message when it is delivered, once, exactly like the
-// handoff of a thread started from a Linear issue. Project choice: a minbox thread already started
-// from this Slack thread, a project named like the channel, the only project, else the helper.
+// Sending a Slack thread to an agent (the Slack screen's "Send to agent"). Since v3 no thread of
+// its own starts: the person's request goes into the chosen agent's stream in no task, with the
+// Slack thread as its source (message_sources: the permalink, the handoff); the agent makes a task
+// for it, which takes the Slack thread as a link and is announced to the notification destinations
+// (a Slack app destination starts the task's Slack thread). Nothing is sent back to the Slack thread.
+// The handoff block is composed by the server (the browser never sends Slack text) and put in front
+// of the message when it is delivered, once. Project choice: one this Slack thread already went to,
+// a project named like the channel, the only project, else the helper (the dialog shows it; target
+// "auto" with no project asks it on the server). Agent choice: the helper among the project's live
+// agents (agentpick.go), unless the person picked one. Older dedicated threads (thread_handoffs,
+// slack_items.minbox_thread_id) stay readable; nothing writes them any more.
 
 const (
 	slackHandoffBytes = 16000
@@ -86,6 +91,7 @@ func (l *slackSvc) slackHandoff(a *slackUserAuth, td *slackThreadData, view slac
 		}
 		b.WriteString("</machine_summary>\n")
 	}
+	b.WriteString(sourceTaskInstruction + " The Slack thread is added to that task's links.\n")
 	b.WriteString("</slack_thread_handoff>")
 	return b.String()
 }
@@ -178,11 +184,7 @@ func (s *Server) planSlackThread(ctx context.Context, a *slackUserAuth, ch, ts s
 	if err != nil {
 		return nil, fe(502, "could not read the Slack thread: %s", l.scrub(err.Error()))
 	}
-	sess, proj, ak, pname, warns, err := s.resolveThreadTarget(ctx, req.Target)
-	if err != nil {
-		return nil, err
-	}
-	p := &slackPlan{td: td, view: l.buildView(td, a.UserID), sess: sess, project: proj, agentKind: ak, project_: pname, warnings: warns}
+	view := l.buildView(td, a.UserID)
 	var j *slackJudgement
 	if it, ok := s.store.SlackItem(ctx, td.Channel, td.ThreadTS); ok && it.Judgement != "" {
 		var x slackJudgement
@@ -190,6 +192,21 @@ func (s *Server) planSlackThread(ctx context.Context, a *slackUserAuth, ch, ts s
 			j = &x
 		}
 	}
+	var picked []string
+	if req.Target.Kind == "auto" && strings.TrimSpace(req.Target.ProjectID) == "" {
+		// No project chosen: the same pick the dialog shows (the helper when the hints do not decide).
+		res := s.slackProjectFor(ctx, a, td, view, j)
+		if res.ProjectID == "" {
+			return nil, fe(400, "minbox could not pick a project for this Slack thread; pick one")
+		}
+		req.Target.ProjectID = res.ProjectID
+		picked = append(picked, "Project picked by minbox: "+res.Reason+".")
+	}
+	sess, proj, ak, pname, warns, err := s.resolveThreadTarget(ctx, req.Target)
+	if err != nil {
+		return nil, err
+	}
+	p := &slackPlan{td: td, view: view, sess: sess, project: proj, agentKind: ak, project_: pname, warnings: append(picked, warns...)}
 	p.handoff = l.slackHandoff(a, td, p.view, j)
 	p.subject = cleanTitle(req.Subject)
 	if p.subject == "" {
@@ -199,6 +216,13 @@ func (s *Server) planSlackThread(ctx context.Context, a *slackUserAuth, ch, ts s
 	if p.body == "" {
 		p.body = "Help me with the Slack thread above: tell me what is being asked of me and suggest how to respond."
 	}
+	// The visible message says where it came from (the Slack text itself stays in the handoff, as
+	// untrusted data).
+	ref := "From Slack: " + slackLine(p.view.Label, 100)
+	if p.view.Permalink != "" && slackuser.SafeURL(p.view.Permalink) {
+		ref += " " + slackLine(p.view.Permalink, 300)
+	}
+	p.body += "\n\n" + ref
 	if len(p.text()) > slackHandoffBytes {
 		p.warnings = append(p.warnings, "The Slack thread is long; the handoff keeps its start and its newest messages.")
 	}
@@ -267,30 +291,39 @@ func (s *Server) slackThreadStart(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
-	key := threadKey(p.td.Channel, p.td.ThreadTS)
-	th, _, err := s.store.CreateThreadWith(ctx, sess.ID, p.subject, store.NewMessage{Author: store.AuthorUser, Body: p.body, Words: p.body},
-		func(tx *sql.Tx, th *store.Thread, m *store.Message) error {
-			return s.store.InsertHandoff(ctx, tx, store.ThreadHandoff{ThreadID: th.ID, Kind: "slack_thread", Ref: key, Handoff: p.handoff, MessageID: m.ID})
-		})
+	// Into the agent's stream, in no task: the agent makes the task (sourceTaskTaken announces it).
+	src := store.MessageSource{Kind: store.SourceSlackThread, Ref: threadKey(p.td.Channel, p.td.ThreadTS), Label: oneLine("Slack "+p.view.Label, 100), Handoff: p.handoff}
+	if p.view.Permalink != "" && slackuser.SafeURL(p.view.Permalink) {
+		src.URL = p.view.Permalink
+	}
+	stream, msg, err := s.postSourced(ctx, sess.ID, store.NewMessage{Body: p.body, Words: p.body}, src)
 	if err != nil {
 		storeError(w, err)
 		return
 	}
-	out := map[string]any{"session": sess}
-	if err := s.store.SetSlackMinboxThread(ctx, p.td.Channel, p.td.ThreadTS, th.ID); err != nil {
-		log.Printf("slack (personal): linking the new thread %s: %v", th.ID, err)
-		out["link_error"] = err.Error()
-	}
-	s.publishThread(sess.ID, th.ID)
-	s.wakePending(sess.ID)
 	s.hub.publish(Event{Type: "slack"})
-	full, err := s.store.GetThread(ctx, th.ID)
-	if err != nil {
-		storeError(w, err)
-		return
+	writeJSON(w, 201, map[string]any{"session": sess, "stream_id": stream, "message_id": msg.ID})
+}
+
+// slackProjectFor is the project suggestion for a Slack thread, cached for a while per thread.
+func (s *Server) slackProjectFor(ctx context.Context, a *slackUserAuth, td *slackThreadData, view slackView, j *slackJudgement) projectSuggestion {
+	l := s.slack
+	key := threadKey(td.Channel, td.ThreadTS)
+	slackPicks.Lock()
+	e, hit := slackPicks.m[key]
+	slackPicks.Unlock()
+	if hit && l.now().Sub(e.at) < pickIssueTTL {
+		if _, err := s.store.GetProject(ctx, e.res.ProjectID); e.res.ProjectID == "" || err == nil {
+			return e.res
+		}
 	}
-	out["thread"] = full
-	writeJSON(w, 201, out)
+	res := s.suggestSlackProject(ctx, a, td, view, j)
+	if ctx.Err() == nil {
+		slackPicks.Lock()
+		slackPicks.m[key] = slackPickEntry{at: l.now(), res: res}
+		slackPicks.Unlock()
+	}
+	return res
 }
 
 // ---- project suggestion ----
@@ -340,11 +373,11 @@ func (s *Server) suggestSlackProject(ctx context.Context, a *slackUserAuth, td *
 		byID[p.ID] = p
 	}
 	key := threadKey(td.Channel, td.ThreadTS)
-	// 1. A minbox thread already started from this Slack thread.
+	// 1. A project this Slack thread already went to (an older thread, or an agent's stream).
 	if linked, _ := s.store.SlackLinkedThreads(ctx); linked != nil {
 		if lt, ok := linked[key]; ok {
 			if p, ok := byID[lt.ProjectID]; ok {
-				return projectSuggestion{ProjectID: p.ID, Source: "linked", Reason: "a thread from this Slack thread already runs in " + p.Name}
+				return projectSuggestion{ProjectID: p.ID, Source: "linked", Reason: "this Slack thread already went to an agent in " + p.Name}
 			}
 		}
 	}

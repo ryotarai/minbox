@@ -10,7 +10,7 @@ import { Button, IconButton, cx } from './ui'
 
 // Slack (personal): the threads and DMs that need my reply, judged by the helper agent. Left: the
 // list (Needs reply / Maybe / Dismissed), searchable and refreshable; right: the thread, the
-// judgement, Dismiss / Snooze and "Start minbox thread". The selection lives in the URL
+// judgement, Dismiss / Snooze and "Send to agent". The selection lives in the URL
 // (#v=slack&thread=C123:1700000000.000100). See docs/slack-personal.md.
 
 export function SlackScreen() {
@@ -93,7 +93,7 @@ function SlackRow({ item: i, on, phone, onSelect }: { item: SlackItem; on: boole
         </span>
         <UrgencyChip item={i} />
         {i.minbox_thread && (
-          <span data-testid="slack-row-thread" title="A minbox thread exists for this Slack thread" className="shrink-0 rounded-full bg-chip px-1.5 text-[11px] font-bold leading-[18px] text-fg2">
+          <span data-testid="slack-row-thread" title="Sent to an agent in minbox" className="shrink-0 rounded-full bg-chip px-1.5 text-[11px] font-bold leading-[18px] text-fg2">
             <IconLink size={11} />
           </span>
         )}
@@ -342,7 +342,11 @@ function SlackDetail({ id, item, phone, onBack, onChanged }: { id: string; item?
   const state = data?.state ?? item?.state ?? 'active'
   const dismissed = state === 'dismissed' || state === 'snoozed' || state === 'muted'
   const permalink = data?.permalink ?? item?.permalink
-  const openThread = (t: { session_id: string; thread_id: string }) => navigate({ view: 'main', s: t.session_id, t: t.thread_id, f: null, tab: 'inbox' }, { push: true })
+  // A task that took it opens in its agent's view; else the thread (an agent's stream opens as the agent).
+  const openThread = (t: { session_id: string; thread_id: string; task_id?: string }) =>
+    t.task_id
+      ? navigate({ view: 'agent', s: t.session_id, k: t.task_id, t: null, f: null, m: null, tab: 'inbox' }, { push: true })
+      : navigate({ view: 'main', s: t.session_id, t: t.thread_id, f: null, tab: 'inbox' }, { push: true })
   const actions = (
     <>
       {dismissed ? (
@@ -386,7 +390,7 @@ function SlackDetail({ id, item, phone, onBack, onChanged }: { id: string; item?
           <>
             {actions}
             <Button variant="primary" size="sm" data-testid="slack-start-thread" disabled={!data} onClick={() => setStarting(true)}>
-              Start minbox thread
+              Send to agent
             </Button>
           </>
         )}
@@ -431,9 +435,9 @@ function SlackDetail({ id, item, phone, onBack, onChanged }: { id: string; item?
           </div>
         )}
         <div data-testid="slack-threads" className="mb-4">
-          <h3 className="m-0 mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-subtle">minbox thread</h3>
+          <h3 className="m-0 mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-subtle">In minbox</h3>
           {!linked ? (
-            <span className="text-[12.5px] text-subtle">No minbox thread has been started from this Slack thread yet.</span>
+            <span className="text-[12.5px] text-subtle">Not sent to an agent yet.</span>
           ) : (
             <button
               type="button"
@@ -497,7 +501,7 @@ function SlackDetail({ id, item, phone, onBack, onChanged }: { id: string; item?
         <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-2 border-t border-line bg-surface px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-2" data-testid="slack-sticky-actions">
           {actions}
           <Button variant="primary" size="lg" className="flex-1" data-testid="slack-start-thread" disabled={!data} onClick={() => setStarting(true)}>
-            Start minbox thread
+            Send to agent
           </Button>
         </div>
       )}

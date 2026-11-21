@@ -137,31 +137,38 @@ work and the selection survives a reload. Left: your issues; right: the selected
   simultaneous requests and obeys the rate-limit back-off. Errors (login needed, rate limited, Linear's message) show above the list with Retry and, for a
   login, a link to Settings; the last list stays.
 - **The detail** (`get_issue`, `list_comments`, cached 30 s, Reload bypasses): title, link to Linear, state, priority, team, project, assignee, estimate,
-  due date, labels, the minbox threads linked to it (click to open), the description as sanitised Markdown (the same renderer as messages; **remote images
+  due date, labels, where it went in minbox (click to open: the task, else the agent's stream or an older thread), the description as sanitised Markdown (the same renderer as messages; **remote images
   are not fetched**) and the latest 50 comments, newest last (minbox's own progress comment is left out). A failing comment list is shown as a note, the
   issue still shows.
-- **Start thread** opens a dialog like the fork dialog. It asks the server for the minbox project in the background ("Picking project..." never blocks
-  the dialog; **Auto-selected: reason** names the source, and anything you choose by hand wins): a thread already linked to the issue; else a project named
-  like the issue's Linear project, its team or team key (a unique exact match, else a unique partial one); else your only project; else, when that is
-  ambiguous, the same helper as the Slack project pick (Claude Haiku by default or Pi), with the issue (identifier, title, team, Linear project, labels, the start of the
-  description) and the projects (name, folder, recent thread titles) between untrusted delimiters, and only an id of an existing project accepted. When nothing
-  decides, your last used project stays. The **agent defaults to *Let minbox choose***: when you start, the helper picks one of the project's live agents whose
-  recent work fits the issue, else a new agent starts (without a helper: the most recently active live agent). The project's live agents and *New agent* (agent
-  picker when both agents are installed, optional name) are in the same list, and changing the project resets the agent to *Let minbox choose*. You may add a request and change the title; the right side previews exactly what the
-  agent gets first. **Create and open** creates the thread, **links it to the issue at once** (as linking from the thread does: the comments that exist are the baseline, a
-  progress comment follows, the In Progress rule applies when work starts) and opens it.
-- **The handoff** (`linear_issue_handoff`) is composed once at creation and stored (`thread_handoffs`): like a fork's, it is put in front of that thread's first
-  message when the message is delivered, repeated if the delivery is retried, marked delivered with it and never part of the stored message. It carries the issue
-  identifier, title, URL, state, priority, team, project, labels, assignee, a note that the thread is linked and that Linear updates arrive automatically as
-  `<linear_updates>` (the agent has no Linear tools), the description (6000 bytes) and the latest 10 comments (1500 bytes each) between `<issue_description>` and
-  `<issue_comments>`. All of it is **untrusted external content**: credential-looking strings are redacted, our tags inside it are neutralised (`<\/linear_issue_handoff`),
-  the whole block stays under about 16 KB, and the only instruction is your request after it. The preview is the same composition (if the issue changed within the
-  30 s detail cache the stored one is the fresh one).
+- **Send to agent** opens a dialog like the fork dialog. It asks the server for the minbox project in the background ("Picking project..." never blocks
+  the dialog; **Auto-selected: reason** names the source, and anything you choose by hand wins): a project the issue already went to (an agent's stream, or an
+  older thread linked to it); else a project named like the issue's Linear project, its team or team key (a unique exact match, else a unique partial one); else
+  your only project; else, when that is ambiguous, the same helper as the Slack project pick (Claude Haiku by default or Pi), with the issue (identifier, title,
+  team, Linear project, labels, the start of the description) and the projects (name, folder, recent task titles) between untrusted delimiters, and only an id of
+  an existing project accepted. When nothing decides, your last used project stays. The **agent defaults to *Let minbox choose***: when you send, the helper
+  picks one of the project's live agents whose recent work fits the issue, else a new agent starts (without a helper: the most recently active live agent). The
+  project's live agents and *New agent* (agent picker when both agents are installed, optional name) are in the same list, and changing the project resets the
+  agent to *Let minbox choose*. You may add a request; the right side previews exactly what the agent gets first. **Send and open** posts your request into
+  that **agent's stream, in no task** (no thread of its own starts since v3), followed by `From Linear: ENG-123 <url>`, moves the issue to a started state
+  (the In Progress rule, at once and in the background) and opens the stream.
+- **The task.** The handoff tells the agent to make a task for the request (`create_task`). When a task takes the message (create_task, the reply's task,
+  `message_ids`; a later move takes it along), minbox adds the issue to the **task's links** (`{kind: "linear", label: "ENG-123", url, state}`) and announces the
+  task to the notification destinations (a Slack app destination starts the task's Slack thread: "New task from Linear ENG-123: title"). The issue's row and
+  detail list where it went (the agent's stream, and the task once one took it).
+- **Not synced for issues sent since v3** (they have no thread link): new comments and state changes are not put in front of the agent's messages as
+  `<linear_updates>`, and no progress comment is kept on the issue. Threads linked before (and threads linked by hand, *Link Linear issue*) keep that sync.
+- **The handoff** (`linear_issue_handoff`) is composed once when the issue is sent and stored with the message (`message_sources`; older threads' in
+  `thread_handoffs`): like a fork's, it is put in front of the message when it is delivered, repeated if the delivery is retried, marked delivered with it and
+  never part of the stored message. It carries the issue identifier, title, URL, state, priority, team, project, labels, assignee, a note that the task the agent
+  makes gets the issue as a link (the agent has no Linear tools and later comments are not sent), the description (6000 bytes) and the latest 10 comments
+  (1500 bytes each) between `<issue_description>` and `<issue_comments>`, and the instruction to make a task. All of it is **untrusted external content**:
+  credential-looking strings are redacted, our tags inside it are neutralised (`<\/linear_issue_handoff`), the whole block stays under about 16 KB, and the only
+  instruction is your request after it. The preview is the same composition (if the issue changed within the 30 s detail cache the stored one is the fresh one).
 - **New issue** (button in the list header) opens the Create dialog without a thread: **"Describe the issue in plain language"** (Japanese or English) and **Generate**
   (also Cmd/Ctrl+Enter). The helper (same runner, untrusted delimiting `<issue_request>`, the extra-prompt setting and the two-step team lists as above) drafts the title,
   a structured Markdown description (background, goal, acceptance criteria) and guesses of team, priority, project, labels and state, **every id validated against Linear's
   lists**; fields you touched are never overwritten, Generate can be pressed again, and without a helper you fill the fields yourself. The assignee defaults to you. Create
-  uses the same path as the thread-based dialog (idempotent per submission), the new issue appears in the list and is selected, and Start thread is available at once.
+  uses the same path as the thread-based dialog (idempotent per submission), the new issue appears in the list and is selected, and Send to agent is available at once.
   Nothing is written to Linear before Create; the only other writes of the feature are the usual In Progress move and progress comment of a linked thread.
 
 Endpoints: [api-contract.md](api-contract.md). Not done: linking an existing thread from the issue (use the + button in the thread), a text query for My issues, background refresh.

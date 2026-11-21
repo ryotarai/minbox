@@ -11,8 +11,8 @@ import { StartThreadDialog } from './IssueStartThread'
 import { Button, IconButton, cx } from './ui'
 
 // My issues: the Linear issues assigned to me. Left: the list (grouped by workflow state, searchable,
-// refreshable); right: the selected issue with its description, comments, linked minbox threads and
-// "Start thread". The selection lives in the URL (#v=issues&issue=ENG-123). See docs/linear.md.
+// refreshable); right: the selected issue with its description, comments, where it went in minbox and
+// "Send to agent". The selection lives in the URL (#v=issues&issue=ENG-123). See docs/linear.md.
 
 export function IssuesScreen() {
   const { isPhone, isTablet } = useApp()
@@ -321,7 +321,7 @@ function IssueRow({ issue: i, on, phone, onSelect }: { issue: IssueSummary; on: 
           {i.title}
         </span>
         {i.threads.length > 0 && (
-          <span data-testid="issue-row-threads" title={`${i.threads.length} linked minbox thread${i.threads.length === 1 ? '' : 's'}`} className="shrink-0 rounded-full bg-chip px-1.5 text-[11px] font-bold leading-[18px] text-fg2">
+          <span data-testid="issue-row-threads" title={`Sent to minbox ${i.threads.length === 1 ? 'once' : `${i.threads.length} times`}`} className="shrink-0 rounded-full bg-chip px-1.5 text-[11px] font-bold leading-[18px] text-fg2">
             <IconLink size={11} /> {i.threads.length}
           </span>
         )}
@@ -387,7 +387,11 @@ function IssueDetail({ ident, preview, phone, onBack, onRefreshList }: { ident: 
   const { data, err, loading, reload } = useIssueDetail(ident)
   const [starting, setStarting] = useState(false)
   const issue = data?.issue ?? preview
-  const openThread = (t: { session_id: string; thread_id: string }) => navigate({ view: 'main', s: t.session_id, t: t.thread_id, f: null, tab: 'inbox' }, { push: true })
+  // A task that took it opens in its agent's view; else the thread (an agent's stream opens as the agent).
+  const openThread = (t: { session_id: string; thread_id: string; task_id?: string }) =>
+    t.task_id
+      ? navigate({ view: 'agent', s: t.session_id, k: t.task_id, t: null, f: null, m: null, tab: 'inbox' }, { push: true })
+      : navigate({ view: 'main', s: t.session_id, t: t.thread_id, f: null, tab: 'inbox' }, { push: true })
   return (
     <section className="relative flex h-full min-h-0 flex-col bg-surface" aria-label="Issue" data-testid="issue-detail" data-ident={ident}>
       <header className={cx('flex shrink-0 items-center gap-2 border-b border-line px-3', phone ? 'h-14' : 'h-12')}>
@@ -416,7 +420,7 @@ function IssueDetail({ ident, preview, phone, onBack, onRefreshList }: { ident: 
         </IconButton>
         {!phone && (
           <Button variant="primary" size="sm" data-testid="issue-start-thread" disabled={!issue} onClick={() => setStarting(true)}>
-            Start thread
+            Send to agent
           </Button>
         )}
       </header>
@@ -460,14 +464,14 @@ function IssueDetail({ ident, preview, phone, onBack, onRefreshList }: { ident: 
               </div>
             )}
             <div data-testid="issue-threads" className="mb-5">
-              <h3 className="m-0 mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-subtle">minbox threads</h3>
+              <h3 className="m-0 mb-1.5 text-[12px] font-semibold uppercase tracking-wide text-subtle">In minbox</h3>
               {issue.threads.length === 0 ? (
-                <span className="text-[12.5px] text-subtle">No thread is linked to this issue yet.</span>
+                <span className="text-[12.5px] text-subtle">Not sent to an agent yet.</span>
               ) : (
                 <div className="flex flex-col gap-1">
-                  {issue.threads.map((t) => (
+                  {issue.threads.map((t, i) => (
                     <button
-                      key={t.thread_id}
+                      key={`${t.thread_id}:${t.task_id ?? ''}:${i}`}
                       type="button"
                       data-testid="issue-thread"
                       onClick={() => openThread(t)}
@@ -500,7 +504,7 @@ function IssueDetail({ ident, preview, phone, onBack, onRefreshList }: { ident: 
       {phone && (
         <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-2 border-t border-line bg-surface px-3 pb-[max(10px,env(safe-area-inset-bottom))] pt-2" data-testid="issue-sticky-actions">
           <Button variant="primary" size="lg" className="flex-1" data-testid="issue-start-thread" disabled={!issue} onClick={() => setStarting(true)}>
-            Start thread
+            Send to agent
           </Button>
         </div>
       )}

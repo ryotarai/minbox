@@ -225,3 +225,32 @@ func anyStrings(v any) []string {
 	}
 	return out
 }
+
+// An issue sent with no project and no agent: minbox picks the project (the issue's hints, else
+// the helper) and the agent (the helper), and posts into that agent's stream.
+func TestStartThreadFromIssueNoProject(t *testing.T) {
+	e, sess := startEnv(t)
+	ctx := context.Background()
+	if c, _, _ := e.do("POST", "/api/projects", map[string]any{"dir": e.mkdir("elsewhere")}, nil); c != 201 && c != 200 {
+		t.Fatalf("project: %d", c)
+	}
+	var projPrompt string
+	e.srv.pickRun = func(_ context.Context, p string) ([]byte, error) {
+		projPrompt = p
+		return draftEnvelope(map[string]any{"project_id": sess.ProjectID}), nil
+	}
+	e.srv.agentPickRun = func(context.Context, string) ([]byte, error) { return agentEnvelope(`"` + sess.ID + `"`), nil }
+	code, out, _ := e.do("POST", "/api/linear/issues/ENG-123/thread", map[string]any{"target": map[string]any{"kind": "auto"}}, nil)
+	if code != 201 || out["session"].(map[string]any)["id"] != sess.ID {
+		t.Fatalf("start %d %v", code, out)
+	}
+	if !strings.Contains(projPrompt, "Fix the thing") {
+		t.Fatalf("the helper did not see the issue:\n%s", projPrompt)
+	}
+	if stream, _ := e.st.StreamThread(ctx, sess.ID); out["stream_id"] != stream {
+		t.Fatalf("not the stream: %v", out)
+	}
+	if ths, _ := e.st.ListThreads(ctx, sess.ID); len(ths) != 1 {
+		t.Fatalf("threads: %+v", ths)
+	}
+}

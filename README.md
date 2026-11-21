@@ -310,14 +310,17 @@ the tokens, the agent gets no Linear tools). Link an agent's conversation to an 
 stream (search, `ENG-123`, an issue URL, or **New issue**, pre-filled by your local coding agent). minbox moves a
 backlog/todo issue to In Progress when work starts, keeps one progress comment up to date, and shows new comments in
 the stream, handed to the agent as untrusted external content. **My issues** (`⌘K` → Open My issues) lists the issues
-assigned to you; starting work from one goes to the agent the helper picks in the project. Details:
+assigned to you; sending one to an agent puts it in the stream of the agent the helper picks in the project, and the
+task the agent makes for it gets the issue as a link (and is announced in Slack). Details:
 [docs/linear.md](docs/linear.md).
 
 ### Slack (personal)
 
 With your own Slack **user token** (read-only scopes, never posts; *Settings → Integrations → Slack (personal)*),
 `⌘K` → Open Slack lists the Slack threads and DMs that **need your reply**, sorted by a local helper agent. Dismiss,
-snooze, or start minbox work from one: the agent gets the Slack thread as clearly marked untrusted context. Setup and
+snooze, or send one to an agent (project and agent picked by the helper): it goes into that agent's stream with the
+Slack thread as clearly marked untrusted context, and the task the agent makes for it gets the Slack thread as a link
+and its own Slack notification thread. Setup and
 privacy: [docs/slack-personal.md](docs/slack-personal.md).
 
 ## Other devices and machines

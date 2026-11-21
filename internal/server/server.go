@@ -249,6 +249,8 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	s.push.delays = []time.Duration{2 * time.Second, 10 * time.Second}
 	// A renamed or finished task shows it on the parent of its Slack thread.
 	st.OnTaskChange(func(_, cur store.Task) { s.notifyTaskChanged(cur) })
+	// A task that takes a message sent from Slack or Linear is announced (streampost.go).
+	st.OnSourceTask(func(src store.MessageSource, t store.Task) { s.sourceTaskTaken(src, t) })
 	s.watchStartup()
 	if err := st.FailRunningCommands(context.Background()); err != nil {
 		log.Printf("commands: %v", err)

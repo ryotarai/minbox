@@ -7,12 +7,13 @@ import { Button, IconButton, Modal, cx } from './ui'
 import { IconClose } from './icons'
 
 /**
- * Start a minbox thread from a Linear issue. The project is picked for you (a thread already linked
+ * Send a Linear issue to an agent: into its stream, in no task (the agent makes the task, which gets the issue as a link
+ * and is announced). The project is picked for you (a project the issue already went to or a thread linked
  * to the issue, a project named like the Linear project or team, else the helper agent; "Picking
  * project…" never blocks the dialog and you can change it), the session defaults to "Let minbox
  * choose" (on start the helper picks one of the project's running agents whose work fits, else a new
  * agent starts; you can pick one yourself), and the preview on the right is the text the agent receives first, composed by the
- * server (POST /api/linear/issues/{id}/thread/preview). The new thread is linked to the issue at once.
+ * server (POST /api/linear/issues/{id}/thread/preview). The issue moves to In Progress when it is sent.
  */
 export function StartThreadDialog({ issue, onClose }: { issue: IssueSummary; onClose: () => void }) {
   const { sessions, projects, navigate, error, isPhone, reloadSessions, reloadProjects } = useApp()
@@ -38,7 +39,6 @@ export function StartThreadDialog({ issue, onClose }: { issue: IssueSummary; onC
   const [sessionPick, setSessionPick] = useState('auto')
   const [agentPick, setAgentPick] = useState<AgentKind | ''>('')
   const [sessionName, setSessionName] = useState('')
-  const [subject, setSubject] = useState(`${issue.identifier} ${issue.title}`.slice(0, 100))
   const [instruction, setInstruction] = useState('')
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<IssueThreadPreview | null>(null)
@@ -77,10 +77,9 @@ export function StartThreadDialog({ issue, onClose }: { issue: IssueSummary; onC
         : autoPick
           ? { kind: 'auto', project_id: projectId }
           : { kind: 'session', session_id: sessionPick },
-      subject: subject.trim() || undefined,
       instruction: instruction.trim() || undefined,
     }),
-    [newSession, autoPick, projectId, sessionPick, agentPick, sessionName, subject, instruction],
+    [newSession, autoPick, projectId, sessionPick, agentPick, sessionName, instruction],
   )
 
   const seqNo = useRef(0)
@@ -118,7 +117,8 @@ export function StartThreadDialog({ issue, onClose }: { issue: IssueSummary; onC
       reloadSessions()
       reloadProjects()
       onClose()
-      navigate({ s: r.session.id, t: r.thread.id, f: null, view: 'main', tab: 'inbox' }, { push: true })
+      // Since v3 it goes into the agent's stream (in no task: the agent makes one): open the stream.
+      navigate({ view: 'agent', s: r.session.id, k: null, t: null, f: null, m: null, tab: 'inbox' }, { push: true })
     } catch (e) {
       error(e)
     } finally {
@@ -145,9 +145,9 @@ export function StartThreadDialog({ issue, onClose }: { issue: IssueSummary; onC
     ) : null
 
   return (
-    <Modal label="Start thread from issue" onClose={onClose} top={!isPhone} className={cx('flex max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-2xl bg-raised', isPhone ? 'w-full' : 'w-[min(1020px,100%)]')}>
+    <Modal label="Send issue to an agent" onClose={onClose} top={!isPhone} className={cx('flex max-h-[calc(100vh-32px)] flex-col overflow-hidden rounded-2xl bg-raised', isPhone ? 'w-full' : 'w-[min(1020px,100%)]')}>
       <div className="flex h-14 shrink-0 items-center border-b border-line2 pl-[22px] pr-3">
-        <h2 className="m-0 flex-1 truncate text-[16px] font-[650]">Start thread from {issue.identifier}</h2>
+        <h2 className="m-0 flex-1 truncate text-[16px] font-[650]">Send {issue.identifier} to an agent</h2>
         <IconButton size={36} aria-label="Close (Esc)" onClick={onClose}>
           <IconClose size={18} />
         </IconButton>
@@ -224,10 +224,6 @@ export function StartThreadDialog({ issue, onClose }: { issue: IssueSummary; onC
             </label>
           )}
           <label className={label}>
-            Title
-            <input data-testid="issue-thread-title" value={subject} onChange={(e) => setSubject(e.target.value)} className={cx(field, 'h-[38px] text-[13.5px]')} />
-          </label>
-          <label className={label}>
             <span>
               Your request <span className="text-subtle">(optional)</span>
             </span>
@@ -274,12 +270,12 @@ export function StartThreadDialog({ issue, onClose }: { issue: IssueSummary; onC
         </div>
       </div>
       <div className="flex h-16 shrink-0 items-center gap-2.5 border-t border-line2 px-5">
-        <span className="min-w-0 flex-1 truncate text-[12px] text-subtle">The thread is linked to {issue.identifier}; the issue moves to In Progress when work starts.</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-subtle">It goes into the agent's stream; the task the agent makes gets {issue.identifier} as a link, and the issue moves to In Progress.</span>
         <Button variant="quiet" className="h-[38px] text-[13.5px]" onClick={onClose}>
           Cancel
         </Button>
         <Button variant="primary" className="h-[38px] px-4 text-[13.5px]" data-testid="issue-thread-start" disabled={busy || !!previewErr || !preview} onClick={() => void start()}>
-          {busy ? 'Starting…' : 'Create and open'}
+          {busy ? 'Sending…' : 'Send and open'}
         </Button>
       </div>
     </Modal>

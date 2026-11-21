@@ -649,7 +649,11 @@ export type ThreadLink = {
 }
 
 /** A thread linked to a Linear issue (the My issues screen shows them on the issue). */
-export type IssueThreadRef = { thread_id: string; session_id: string; subject: string; status: string; project_id: string; updated_at: string }
+/**
+ * Where a Linear issue or a Slack thread went in minbox: an older dedicated thread, or (since v3) the agent's stream it was
+ * sent into; task_id is the task that took it (subject and status are then the task's; status "sent" before one did).
+ */
+export type IssueThreadRef = { thread_id: string; session_id: string; subject: string; status: string; project_id: string; updated_at: string; task_id?: string }
 
 /** A Linear issue as the My issues screen shows it (the detail adds the description). */
 export type IssueSummary = {
@@ -1170,7 +1174,7 @@ export const api = {
   issueGet: (ident: string, refresh = false) => call<IssueDetailResult>('GET', `/api/linear/issues/${encodeURIComponent(ident)}${refresh ? '?refresh=1' : ''}`),
   issueThreadPreview: (ident: string, req: IssueThreadRequest) => call<IssueThreadPreview>('POST', `/api/linear/issues/${encodeURIComponent(ident)}/thread/preview`, req),
   issueStartThread: (ident: string, req: IssueThreadRequest) =>
-    call<{ thread: Thread; session: Session; link_error?: string }>('POST', `/api/linear/issues/${encodeURIComponent(ident)}/thread`, req),
+    call<{ session: Session; stream_id: string; message_id: string }>('POST', `/api/linear/issues/${encodeURIComponent(ident)}/thread`, req),
   slackStatus: () => call<SlackStatus>('GET', '/api/integrations/slack-user'),
   slackConnect: (token: string) => call<{ result: SlackTestResult; status: SlackStatus }>('PUT', '/api/integrations/slack-user', { token }),
   slackSetBackend: (search_backend: SlackBackend) => call<{ status: SlackStatus }>('PUT', '/api/integrations/slack-user', { search_backend }),
@@ -1183,7 +1187,7 @@ export const api = {
     call<Ok>('POST', `/api/slack/threads/${encodeURIComponent(id)}/state`, { action, ...(until ? { until: until.toISOString() } : {}) }),
   slackProjectSuggestion: (id: string) => call<ProjectSuggestion>('POST', `/api/slack/threads/${encodeURIComponent(id)}/project-suggestion`),
   slackThreadPreview: (id: string, req: IssueThreadRequest) => call<IssueThreadPreview>('POST', `/api/slack/threads/${encodeURIComponent(id)}/thread/preview`, req),
-  slackStartThread: (id: string, req: IssueThreadRequest) => call<{ thread: Thread; session: Session; link_error?: string }>('POST', `/api/slack/threads/${encodeURIComponent(id)}/thread`, req),
+  slackStartThread: (id: string, req: IssueThreadRequest) => call<{ session: Session; stream_id: string; message_id: string }>('POST', `/api/slack/threads/${encodeURIComponent(id)}/thread`, req),
   issueProjectSuggestion: (ident: string) => call<ProjectSuggestion>('POST', `/api/linear/issues/${encodeURIComponent(ident)}/project-suggestion`),
   issueDraft: (body: { stage: 'meta' | 'llm'; text?: string; team_id?: string; refresh?: boolean; regenerate?: boolean }) =>
     call<LinearDraftResult>('POST', '/api/linear/issues/draft', body),

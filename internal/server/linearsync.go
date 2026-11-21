@@ -272,10 +272,25 @@ func (l *linearSvc) ensureStarted(ctx context.Context, threadID string) error {
 	if err != nil {
 		return err
 	}
+	_, err = l.startIssue(ctx, lk, func(is *linear.Issue, typ string) {
+		l.updateLink(ctx, threadID, func(k *store.ThreadLink) {
+			k.State, k.StateType = is.State, typ
+			if is.TeamID != "" || is.TeamName != "" {
+				k.TeamID, k.TeamName = is.TeamID, is.TeamName
+			}
+		})
+	})
+	return err
+}
+
+// startIssue is ensureStarted for the issue lk names: a stored thread link, or one made up for an
+// issue sent into an agent's stream. seen gets the issue's state as Linear has it now, and again
+// after the move. It returns the state the issue is in afterwards.
+func (l *linearSvc) startIssue(ctx context.Context, lk *store.ThreadLink, seen func(is *linear.Issue, typ string)) (string, error) {
 	// The state may have changed in Linear since the last sync: look again first.
 	is, err := l.getIssue(ctx, issueRef(lk))
 	if err != nil {
-		return err
+		return "", err
 	}
 	sts := l.statuses(ctx, lk, is)
 	typ := is.StateType
@@ -286,14 +301,9 @@ func (l *linearSvc) ensureStarted(ctx context.Context, threadID string) error {
 			}
 		}
 	}
-	l.updateLink(ctx, threadID, func(k *store.ThreadLink) {
-		k.State, k.StateType = is.State, typ
-		if is.TeamID != "" || is.TeamName != "" {
-			k.TeamID, k.TeamName = is.TeamID, is.TeamName
-		}
-	})
+	seen(is, typ)
 	if !linear.NotStarted(typ) {
-		return nil
+		return is.State, nil
 	}
 	target := linear.PickStarted(sts)
 	name, id := "In Progress", ""
@@ -316,10 +326,10 @@ func (l *linearSvc) ensureStarted(ctx context.Context, threadID string) error {
 		return args, nil
 	})
 	if err != nil {
-		return err
+		return is.State, err
 	}
-	l.updateLink(ctx, threadID, func(k *store.ThreadLink) { k.State, k.StateType = name, "started" })
-	return nil
+	seen(&linear.Issue{State: name, TeamID: is.TeamID, TeamName: is.TeamName}, "started")
+	return name, nil
 }
 
 // statuses lists the team's workflow states (best effort: nil when the tool or the team is missing).

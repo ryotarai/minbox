@@ -749,6 +749,7 @@ func (s *Store) linkMessages(ctx context.Context, taskID string, messageIDs []st
 		return added, err
 	}
 	now := ms(s.now())
+	var carried []MessageSource
 	for _, id := range messageIDs {
 		cur, err := s.TaskOfMessage(ctx, id)
 		if err != nil {
@@ -777,6 +778,11 @@ func (s *Store) linkMessages(ctx context.Context, taskID string, messageIDs []st
 			continue
 		}
 		added = append(added, id)
+		// Where the message came from (a Slack thread, a Linear issue) goes on the task; best effort:
+		// the message is in the task already.
+		if src, err := s.carrySource(ctx, taskID, id); err == nil && src != nil {
+			carried = append(carried, *src)
+		}
 		var sess, author string
 		if err := s.db.QueryRowContext(ctx, `SELECT t.session_id, m.author FROM messages m JOIN threads t ON t.id=m.thread_id WHERE m.id=?`, id).Scan(&sess, &author); err == nil && author == AuthorAgent {
 			if _, err := s.AddTaskAgent(ctx, taskID, sess, RoleInvolved); err != nil {
@@ -786,6 +792,13 @@ func (s *Store) linkMessages(ctx context.Context, taskID string, messageIDs []st
 	}
 	if len(added) > 0 {
 		_ = s.exec(ctx, `UPDATE tasks SET updated_at=MAX(updated_at, ?) WHERE id=?`, now, taskID)
+	}
+	if len(carried) > 0 && s.onSourceTask != nil {
+		if t, err := s.GetTask(ctx, taskID); err == nil {
+			for _, src := range carried {
+				s.onSourceTask(src, *t)
+			}
+		}
 	}
 	return added, nil
 }

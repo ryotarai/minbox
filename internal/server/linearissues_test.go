@@ -3,11 +3,11 @@ package server
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/ryotarai/minbox/internal/linear"
 	"github.com/ryotarai/minbox/internal/store"
 )
 
@@ -296,7 +296,7 @@ func TestStartThreadFromIssue(t *testing.T) {
 	}
 	text := prev["text"].(string)
 	for _, want := range []string{"<linear_issue_handoff", `source="untrusted-external"`, "issue: ENG-123", "title: Fix the thing", "state: Todo (unstarted)", "priority: High",
-		"team: Engineering", "labels: Bug", "Login is broken.", "Use approach B.", "by Alice", "<linear_updates>", "no Linear tools", "Please fix it, tests first"} {
+		"team: Engineering", "labels: Bug", "Login is broken.", "Use approach B.", "by Alice", "a started state", "create_task", "no Linear tools", "Please fix it, tests first", "From Linear: ENG-123"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("handoff lacks %q:\n%s", want, text)
 		}
@@ -315,66 +315,104 @@ func TestStartThreadFromIssue(t *testing.T) {
 	if ths, _ := e.st.ListThreads(context.Background(), sess.ID); len(ths) != 0 {
 		t.Fatalf("preview created threads")
 	}
+	ctx := context.Background()
+	sink := newSlackSink(t)
+	e.addDest(sink, nil)
 	code, out, _ := e.do("POST", "/api/linear/issues/ENG-123/thread", req, nil)
 	if code != 201 {
 		t.Fatalf("start %d %v", code, out)
 	}
-	th := out["thread"].(map[string]any)
-	tid := th["id"].(string)
-	if th["session_id"] != sess.ID || th["subject"] != "ENG-123 Fix the thing" {
-		t.Errorf("thread %v", th)
+	// into the agent's stream, in no task: no thread of its own, no thread link
+	stream, _ := e.st.StreamThread(ctx, sess.ID)
+	if out["stream_id"] != stream || out["thread"] != nil {
+		t.Fatalf("start answer %v", out)
 	}
-	// linked at once, with the comments that exist as the baseline
-	lk, ok := th["linear"].(map[string]any)
-	if !ok || lk["identifier"] != "ENG-123" {
-		t.Fatalf("linear link %v", th["linear"])
+	if ths, _ := e.st.ListThreads(ctx, sess.ID); len(ths) != 1 || ths[0].ID != stream {
+		t.Fatalf("threads of the agent: %+v", ths)
 	}
-	link, err := e.st.GetThreadLink(context.Background(), tid)
-	if err != nil || !link.Baselined || !slices.Contains(link.SeenCommentIDs, "c1") {
-		t.Fatalf("link %+v %v", link, err)
+	if _, err := e.st.GetThreadLink(ctx, stream); err == nil {
+		t.Fatalf("the stream got a thread link")
 	}
-	// besides the baseline, only minbox's own progress comment (posted in the background) is seen
-	for _, c := range link.SeenCommentIDs {
-		if c != "c1" && c != link.ProgressCommentID {
-			t.Fatalf("seen comment %q is neither the baseline nor ours: %+v", c, link)
-		}
+	mid := out["message_id"].(string)
+	if tk, _ := e.st.TaskOfMessage(ctx, mid); tk != "" {
+		t.Fatalf("the message is in task %s", tk)
 	}
-	// the visible message is the person's request only
-	msgs := th["messages"].([]any)
-	if len(msgs) != 1 || msgs[0].(map[string]any)["body"] != "Please fix it, tests first" {
-		t.Fatalf("messages %v", msgs)
+	// the visible message is the person's request and where it came from
+	th, _ := e.st.GetThread(ctx, stream)
+	last := th.Messages[len(th.Messages)-1]
+	if last.ID != mid || last.Body != "Please fix it, tests first\n\nFrom Linear: ENG-123 "+e.f.issueURL {
+		t.Fatalf("stream message %q", last.Body)
 	}
 	// the agent's first message carries the handoff (composed once), and a retry carries the same
 	p := e.pending(sess)
-	if len(p) != 1 || p[0]["body"] != text {
+	if len(p) != 1 || p[0]["body"] != text || !strings.Contains(text, "create_task") {
 		t.Fatalf("pending body differs from the preview:\n%v", p)
 	}
 	if p2 := e.pending(sess); len(p2) != 1 || p2[0]["body"] != text {
 		t.Fatalf("retry differs")
 	}
-	e.deliverMsg(sess, p[0]["id"].(string))
-	if !e.st.HandoffDelivered(context.Background(), tid) {
+	e.deliverMsg(sess, mid)
+	if !e.st.SourceHandoffDelivered(ctx, mid) {
 		t.Errorf("handoff not marked delivered")
 	}
 	// the next message has no handoff
-	e.do("POST", "/api/threads/"+tid+"/reply", map[string]any{"words": "next"}, nil)
+	e.do("POST", "/api/threads/"+stream+"/reply", map[string]any{"words": "next"}, nil)
 	p = e.pending(sess)
 	if len(p) != 1 || strings.Contains(p[0]["body"].(string), "linear_issue_handoff") {
 		t.Errorf("handoff repeated: %v", p)
 	}
-	// the work starts: the issue moves to In Progress (the existing rule), and a progress comment is kept
+	e.drain(sess)
+	// the work starts: the issue moves to In Progress (the rule linked threads follow), recorded on the source
 	eventually(t, "In Progress", func() bool { return e.f.stateName() == "In Progress" })
-	// the issue row now shows the thread
+	eventually(t, "state recorded", func() bool {
+		src, err := e.st.MessageSourceOf(ctx, mid)
+		return err == nil && src.State == "In Progress"
+	})
+	// the issue row shows where it went
 	e.f.assigned = fakeAssigned()
-	_, obj := e.issues("")
-	for _, v := range obj["issues"].([]any) {
-		if m := v.(map[string]any); m["identifier"] == "ENG-123" && len(m["threads"].([]any)) != 1 {
-			t.Errorf("row threads %v", m["threads"])
+	row := func() []any {
+		_, obj := e.issues("")
+		for _, v := range obj["issues"].([]any) {
+			if m := v.(map[string]any); m["identifier"] == "ENG-123" {
+				return m["threads"].([]any)
+			}
 		}
+		return nil
 	}
-	// the handoff is in the database, not in the message
-	if h, ok := e.st.ThreadHandoffFor(context.Background(), msgs[0].(map[string]any)["id"].(string)); ok {
-		t.Errorf("handoff still pending after delivery: %s", h)
+	if r := row(); len(r) != 1 || r[0].(map[string]any)["thread_id"] != stream || r[0].(map[string]any)["status"] != "sent" {
+		t.Fatalf("row threads %v", r)
+	}
+	// the agent makes a task for it (the turn's create_task takes the person's messages): the issue
+	// becomes the task's link, with its state, and the task is announced
+	code, tk, _ := e.do("POST", "/api/agent/tasks", map[string]any{"title": "Fix the login", "message_ids": []string{mid}}, bearer(sess))
+	if code != 200 {
+		t.Fatalf("create_task %d %v", code, tk)
+	}
+	taskID := tk["task_id"].(string)
+	task, _ := e.st.GetTask(ctx, taskID)
+	if len(task.Links) != 1 || task.Links[0] != (store.TaskLink{Kind: "linear", Label: "ENG-123", URL: e.f.issueURL, State: "In Progress"}) {
+		t.Fatalf("task links %+v", task.Links)
+	}
+	e.srv.notifier.Wait()
+	if len(sink.all()) != 1 || !strings.Contains(sink.text(0), "New task from Linear ENG-123") || !strings.Contains(sink.text(0), "Fix the login") {
+		t.Fatalf("notifications %v", sink.all())
+	}
+	if r := row(); len(r) != 1 || r[0].(map[string]any)["task_id"] != taskID || r[0].(map[string]any)["subject"] != "Fix the login" {
+		t.Fatalf("row threads after the task %v", r)
+	}
+	// the project suggestion says "linked"
+	if res := e.srv.suggestProject(ctx, &issueDetail{Issue: linear.Issue{Identifier: "ENG-123"}}); res.Source != "linked" || res.ProjectID != sess.ProjectID {
+		t.Fatalf("suggestion %+v", res)
+	}
+	// the message moves to another task: the link goes with it
+	title := "Another task"
+	other, _ := e.st.CreateTask(ctx, sess.ProjectID, sess.ID, store.TaskFields{Title: &title})
+	e.do("PATCH", "/api/agent/tasks/"+other.ID, map[string]any{"message_ids": []string{mid}}, bearer(sess))
+	if a, _ := e.st.GetTask(ctx, taskID); len(a.Links) != 0 {
+		t.Fatalf("old task keeps the link: %+v", a.Links)
+	}
+	if b, _ := e.st.GetTask(ctx, other.ID); len(b.Links) != 1 || b.Links[0].Label != "ENG-123" {
+		t.Fatalf("new task links %+v", b.Links)
 	}
 }
 
@@ -394,8 +432,11 @@ func TestStartThreadNewSessionAndGuards(t *testing.T) {
 	if ns["id"] == sess.ID || ns["name"] != "issue work" {
 		t.Errorf("session %v", ns)
 	}
-	if out["thread"].(map[string]any)["linear"] == nil {
-		t.Errorf("not linked")
+	if src, err := e.st.MessageSourceOf(context.Background(), out["message_id"].(string)); err != nil || src.Kind != store.SourceLinearIssue || src.Ref != "ENG-123" {
+		t.Errorf("no source: %+v %v", src, err)
+	}
+	if ths, _ := e.st.ListThreads(context.Background(), ns["id"].(string)); len(ths) != 1 || ths[0].Kind != store.ThreadStream {
+		t.Errorf("new agent's threads: %+v", ths)
 	}
 	post := func(path string, body map[string]any) int {
 		c, _, _ := e.do("POST", path, body, nil)
