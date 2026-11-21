@@ -170,3 +170,57 @@ test('the same build on the server: no update notice', async ({ page, minbox }) 
   await page.waitForTimeout(500)
   await expect(page.getByTestId('notice').filter({ hasText: 'minbox was updated' })).toHaveCount(0)
 })
+
+/** The event stream drops and cannot come back (every /api/events request fails) until unblocked. */
+async function loseConnection(page: Page) {
+  await page.route('**/api/events', (route) => route.abort())
+  await page.evaluate(() => (window as unknown as { __minboxReconnect?: () => void }).__minboxReconnect?.())
+}
+
+test('"Lost the connection to the server": Reload reloads the page; the banner is gone after it', async ({ page, minbox }) => {
+  await page.goto(minbox.url)
+  await expect(page.getByTestId('board')).toBeVisible()
+  await loseConnection(page)
+  const banner = page.getByTestId('connection-banner')
+  await expect(banner).toContainText('Lost the connection to the server')
+  await expect(banner.getByTestId('connection-retry')).toBeVisible()
+  await page.unrouteAll()
+  await mark(page)
+  await banner.getByRole('button', { name: 'Reload' }).click()
+  await expectReloaded(page)
+  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('connection-banner')).toHaveCount(0)
+})
+
+test('"Lost the connection to the server": without Reload, it goes away when the stream comes back', async ({ page, minbox }) => {
+  await page.goto(minbox.url)
+  await expect(page.getByTestId('board')).toBeVisible()
+  await loseConnection(page)
+  await expect(page.getByTestId('connection-banner')).toBeVisible()
+  await mark(page)
+  await page.unrouteAll()
+  await page.getByTestId('connection-retry').click()
+  await expect(page.getByTestId('connection-banner')).toHaveCount(0)
+  await expectNotReloaded(page)
+})
+
+test.describe('phone: connection banner', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test('Reload is a 44 px tap target inside the screen and reloads the page', async ({ page, minbox }) => {
+    await page.goto(minbox.url)
+    await expect(page.getByTestId('board')).toBeVisible()
+    await loseConnection(page)
+    const reload = page.getByTestId('connection-banner').getByTestId('connection-reload')
+    await expect(reload).toBeVisible()
+    const box = (await reload.boundingBox())!
+    expect(box.height).toBeGreaterThanOrEqual(44)
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    await page.unrouteAll()
+    await mark(page)
+    await reload.tap()
+    await expectReloaded(page)
+    await expect(page.getByTestId('board')).toBeVisible()
+  })
+})
