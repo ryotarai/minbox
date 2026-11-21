@@ -24,7 +24,8 @@ self.addEventListener('push', (event) => {
       // A newer message of the same task replaces the older one, and still alerts.
       renotify: true,
       icon: '/icon-192.png',
-      badge: '/icon-192.png',
+      // Android draws the status-bar icon from the badge's alpha only: a white glyph on transparency.
+      badge: '/badge-96.png',
       data: { url: data.url || '/' },
     }),
   )

@@ -70,6 +70,9 @@ test('Android-like: the alert is shown through the service worker with title, ta
   // sw.js opens data.url on a click: the agent's page.
   expect(n.data.url).toMatch(new RegExp(`^/#.*s=${a.id}`))
   expect(n.data.url).toContain('v=agent')
+  // Android's status-bar icon is the badge's alpha mask: the monochrome badge, not the opaque app icon.
+  expect(n.badge).toBe('/badge-96.png')
+  expect(n.icon).toBe('/icon-192.png')
   await stillAlive(page)
 })
 

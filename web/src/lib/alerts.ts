@@ -127,6 +127,12 @@ export function notify(title: string, body: string, opts: NotifyOptions = {}): v
   }
 }
 
+/**
+ * The notification's small icon. Android draws the status-bar icon from this image's alpha alone,
+ * so it is a white glyph on transparency (web/public/badge.svg); an opaque icon shows as a square.
+ */
+const BADGE = '/badge-96.png'
+
 async function show(title: string, body: string, opts: NotifyOptions) {
   const tag = opts.tag ?? 'minbox'
   const reg = await activeRegistration().catch(() => null)
@@ -135,12 +141,12 @@ async function show(title: string, body: string, opts: NotifyOptions) {
       const sub = await Promise.resolve(reg.pushManager?.getSubscription()).catch(() => null)
       if (sub) return
     }
-    await reg.showNotification(title, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png', data: { url: opts.url ?? '/' } })
+    await reg.showNotification(title, { body, tag, icon: '/icon-192.png', badge: BADGE, data: { url: opts.url ?? '/' } })
     return
   }
   if (typeof Notification !== 'function') return
   try {
-    const n = new Notification(title, { body, tag, icon: '/favicon.svg' })
+    const n = new Notification(title, { body, tag, icon: '/favicon.svg', badge: BADGE })
     n.onclick = () => {
       window.focus()
       opts.onClick?.()
