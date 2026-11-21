@@ -75,6 +75,28 @@ export function splitDone(done: BoardTask[], now: number) {
   return { recent, older: sorted.filter((t) => !ids.has(t.id)) }
 }
 
+/** Whether BLOCKED TASKS is folded (kept in localStorage, for every list). */
+const BLOCKED_FOLD_KEY = 'minbox:blocked-tasks-folded'
+function useBlockedFolded(): [boolean, (v: boolean) => void] {
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem(BLOCKED_FOLD_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const set = (v: boolean) => {
+    setFolded(v)
+    try {
+      if (v) localStorage.setItem(BLOCKED_FOLD_KEY, '1')
+      else localStorage.removeItem(BLOCKED_FOLD_KEY)
+    } catch {
+      /* storage unavailable: folded for this page only */
+    }
+  }
+  return [folded, set]
+}
+
 /** The time now, again every minute (a recently done task folds once its window has passed). */
 function useMinute() {
   const [now, setNow] = useState(() => Date.now())
@@ -85,7 +107,7 @@ function useMinute() {
   return now
 }
 
-/** The list itself (OPEN TASKS, then RECENTLY DONE muted, then DONE THIS WEEK folded). onOpen runs before the task opens.
+/** The list itself (OPEN TASKS, then BLOCKED TASKS foldable, then RECENTLY DONE muted, then DONE THIS WEEK folded). onOpen runs before the task opens.
  *  onSelect: a task opens there (in the
  *  agent's page, selected: the one shown; clicking it again closes it) instead of the task view. */
 export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, owner }: { tasks: BoardTask[]; sessionId: string | string[]; onOpen?: () => void; onSelect?: (id: string) => void; selected?: string | null; owner?: (t: BoardTask) => string | null }) {
@@ -95,7 +117,10 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
   // The open ones, then the done ones kept among them (unread, or read but still looked at), in the
   // Board's order (open first, then done), so a row does not jump when it is read.
   const kept = (t: BoardTask) => sticky.has(t.id) && !byPerson(t)
-  const open = [...notDone, ...doneAll.filter(kept)]
+  // Blocked ones wait on something outside the person: under OPEN TASKS, in their own foldable section.
+  const blocked = notDone.filter((t) => t.status === 'blocked')
+  const open = [...notDone.filter((t) => t.status !== 'blocked'), ...doneAll.filter(kept)]
+  const [blockedFolded, setBlockedFolded] = useBlockedFolded()
   const allDone = doneAll.filter((t) => !kept(t))
   const now = useMinute()
   const { recent, older: done } = splitDone(allDone, now)
@@ -116,30 +141,46 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
   // Right-click / long press / Shift+F10 on a row: the task's menu (the row is not selected by it).
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const sel = (t: BoardTask) => ({ ...menu.props(t), ...(selected === t.id ? { 'aria-current': true as const, className: 'v-mt sel' } : { className: 'v-mt' }) })
+  const openRow = (t: BoardTask) => (
+    <button type="button" key={t.id} {...sel(t)} data-testid="agent-task" data-task={t.id} data-status={t.status} onClick={() => go(t.id)}>
+      <div className={'v-a' + unreadCls(t)} data-unread={(t.unread ?? 0) > 0 || undefined}>
+        <StatusDot t={t} />
+        {t.kind === 'goal' && <IconGoal size={14} className="v-goal" />}
+        {t.title}
+      </div>
+      <TaskSubtitle t={t} />
+      <div className="v-b">
+        {badge(t)}
+        <Bar t={t} />
+        <span className="v-cnt2">
+          {STATUS_LABEL[t.status]}
+          {t.open_questions ? ' · ? ' + t.open_questions : ''} · {ago(t.last_activity)}
+        </span>
+      </div>
+    </button>
+  )
   return (
     <div className="v-agtasks" data-testid="agent-tasks">
       <div className="v-sec">
         OPEN TASKS <span className="v-x">{open.length}</span>
       </div>
-      {open.map((t) => (
-        <button type="button" key={t.id} {...sel(t)} data-testid="agent-task" data-task={t.id} data-status={t.status} onClick={() => go(t.id)}>
-          <div className={'v-a' + unreadCls(t)} data-unread={(t.unread ?? 0) > 0 || undefined}>
-            <StatusDot t={t} />
-            {t.kind === 'goal' && <IconGoal size={14} className="v-goal" />}
-            {t.title}
-          </div>
-          <TaskSubtitle t={t} />
-          <div className="v-b">
-            {badge(t)}
-            <Bar t={t} />
-            <span className="v-cnt2">
-              {STATUS_LABEL[t.status]}
-              {t.open_questions ? ' · ? ' + t.open_questions : ''} · {ago(t.last_activity)}
-            </span>
-          </div>
-        </button>
-      ))}
-      {!open.length && <div className="v-cnt2">No open tasks. Ask for something; the agent makes a task when it is new work.</div>}
+      {open.map(openRow)}
+      {!open.length && !blocked.length && <div className="v-cnt2">No open tasks. Ask for something; the agent makes a task when it is new work.</div>}
+      {blocked.length > 0 && (
+        <details className="v-blockedlist" data-testid="agent-tasks-blocked" open={!blockedFolded} >
+          <summary
+            className="v-sec"
+            onClick={(e) => {
+              // Folded by React state (kept in localStorage), not by the element on its own.
+              e.preventDefault()
+              setBlockedFolded(!blockedFolded)
+            }}
+          >
+            BLOCKED TASKS <span className="v-x">{blocked.length}</span>
+          </summary>
+          {blocked.map(openRow)}
+        </details>
+      )}
       {recent.length > 0 && (
         <div className="v-recentdone" data-testid="agent-tasks-recent">
           <div className="v-sec">
