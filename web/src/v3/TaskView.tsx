@@ -232,7 +232,7 @@ export function TaskView({
                   </div>
                 )
               })}
-              {t.status === 'working' && <WorkingLine name={assigned ? agentName(byId, assigned.session_id) : ''} after={askTo && <AskStatus key={t.id} onAsk={() => send({ words: ASK_STATUS, to: askTo, tasks: [t.id], uploads: [] })} />} />}
+              {t.status === 'working' && <WorkingLine after={askTo && <AskStatus key={t.id} onAsk={() => send({ words: ASK_STATUS, to: askTo, tasks: [t.id], uploads: [] })} />} />}
             </div>
           </div>
         </div>

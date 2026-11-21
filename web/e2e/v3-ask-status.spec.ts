@@ -1,4 +1,4 @@
-// "Ask for status" beside a working task's "<agent> is working on this…" line: it sends "What's the status of this task?"
+// "Ask for status" beside a working task's "Working on this…" line: it sends "What's the status of this task?"
 // plus the shape of a short Markdown report (Status / Done / Now / Next / Blocked on) to the agent about the task (as the task composer sends), shows "Sent" for a while (disabled), and leaves
 // the composer's draft alone. Not shown when the task is not Working.
 import { mkdirSync } from 'node:fs'

@@ -355,7 +355,8 @@ test("task view: the animated working line follows the task's status, live; the 
   const working = page.getByTestId('working-line')
   // Exactly one: the task's; the agent's stream beside it has none.
   await expect(working).toHaveCount(1)
-  await expect(working).toContainText('api is working on this')
+  // No agent name: just "Working on this".
+  await expect(working.locator('.v-typing-t')).toHaveText('Working on this')
   const anim = (sel: string) => working.locator(sel).first().evaluate((el) => getComputedStyle(el).animationName)
   expect(await anim('.v-dot')).toBe('v-pulse')
   expect(await anim('.v-typing-t')).toBe('v-shimmer')
