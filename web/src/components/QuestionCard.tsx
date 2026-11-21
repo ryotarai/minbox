@@ -10,7 +10,7 @@ export function answerIsEmpty(a?: Answer): boolean {
   return !a.selected?.length && !a.other?.trim() && !a.text?.trim() && !a.skipped && !a.note?.trim()
 }
 
-export type CardState = 'Open' | 'Draft' | 'Answered' | 'Skipped' | 'Closed' | 'Ignored'
+export type CardState = 'Open' | 'Draft' | 'Answered' | 'Skipped' | 'Closed'
 
 /** Closures that only note the question is old: it still takes answers. */
 export const SOFT_CLOSED: ReadonlySet<ClosedReason> = new Set<ClosedReason>(['moved_on', 'replaced'])
@@ -25,7 +25,7 @@ const CLOSED_NOTE: Record<ClosedReason, string> = {
   replaced: 'Closed: Claude Code replaced this question.',
   marked_read: 'Closed unanswered when you marked it read.',
   archived: 'Closed unanswered when you archived the thread.',
-  ignored: 'Ignored: it no longer waits on you (the agent was not told).',
+  skipped: 'Skipped: it no longer waits on you.',
 }
 
 type Props = {
@@ -42,10 +42,8 @@ type Props = {
   earlier?: ClosedReason | null
   compact?: boolean
   phone?: boolean
-  /** Ignore the (moot) question: it stops waiting on the person; nothing goes to the agent. */
-  onIgnore?: () => void
-  /** Reopen an ignored question. */
-  onUnignore?: () => void
+  /** Skip the question (decline to answer it): it closes now and the agent is told it was skipped. */
+  onSkip?: () => void
 }
 
 /** Splits context into prose and the Stopped:/Holds up:/Replaces: lines shown on their own. */
@@ -59,7 +57,7 @@ function contextParts(ctx: string | undefined): { prose: string; meta: string[] 
   return { prose: prose.join('\n').trim(), meta }
 }
 
-export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, closed, earlier, phone, onIgnore, onUnignore }: Props) {
+export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, closed, earlier, phone, onSkip }: Props) {
   const [noteOpen, setNoteOpen] = useState(!!draft?.note)
   const readOnly = !!sent || !!closed
   const a: Answer = sent ?? draft ?? { key: q.key }
@@ -75,7 +73,7 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
   const showRecommended = recommended.length > 0 && !isRecommendedPick
   const recommendedLabel = hasPick ? 'Switch to recommended' : 'Accept recommended'
   const useRecommended = () => update({ selected: recommendedPick, other: '' })
-  const state: CardState = sent ? (sent.skipped ? 'Skipped' : 'Answered') : closed === 'ignored' ? 'Ignored' : closed ? 'Closed' : answerIsEmpty(draft) ? 'Open' : 'Draft'
+  const state: CardState = sent ? (sent.skipped ? 'Skipped' : 'Answered') : closed === 'skipped' ? 'Skipped' : closed ? 'Closed' : answerIsEmpty(draft) ? 'Open' : 'Draft'
   const { prose, meta } = contextParts(q.context)
 
   const toggle = (label: string) => {
@@ -96,7 +94,6 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
     Answered: 'border-sel bg-carddim',
     Skipped: 'border-sel bg-carddim',
     Closed: 'border-line bg-surface',
-    Ignored: 'border-line bg-surface',
   }[state]
   const chip = {
     Open: 'border border-wait text-wait',
@@ -104,9 +101,8 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
     Answered: 'bg-ok/14 text-ok',
     Skipped: 'border border-[#3f3f46] text-muted',
     Closed: 'bg-sel text-muted',
-    Ignored: 'bg-sel text-muted',
   }[state]
-  const dim = state === 'Skipped' || state === 'Closed' || state === 'Ignored'
+  const dim = state === 'Skipped' || state === 'Closed'
   const kindLabel = q.kind === 'multi' ? 'pick any' : q.kind === 'text' ? 'free text' : 'pick one'
   const answeredView = readOnly && !!sent && !sent.skipped
 
@@ -166,7 +162,7 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
                       className={cx(
                         'box-border shrink-0 rounded-full',
                         phone ? 'h-5 w-5' : 'h-4 w-4',
-                        on ? (state === 'Answered' ? 'border-[5px] border-ok' : 'border-[5px] border-wait') : state === 'Closed' || state === 'Ignored' ? 'border-[1.5px] border-dashed border-faint' : 'border-[1.5px] border-faint',
+                        on ? (state === 'Answered' ? 'border-[5px] border-ok' : 'border-[5px] border-wait') : state === 'Closed' || (state === 'Skipped' && !sent) ? 'border-[1.5px] border-dashed border-faint' : 'border-[1.5px] border-faint',
                       )}
                     />
                   </span>
@@ -267,27 +263,20 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
               {recommendedLabel}
             </CardLink>
           )}
-          <CardLink testid="skip-question" big={phone} onClick={() => onDraft({ key: q.key, skipped: !a.skipped, note: a.note })}>
-            {a.skipped ? 'Unskip' : 'Skip'}
-          </CardLink>
-          {onIgnore && (
-            <CardLink testid="ignore-question" big={phone} title="No longer relevant: stop waiting on it (the agent is not told)" onClick={onIgnore}>
-              Ignore
+          {onSkip && (
+            <CardLink testid="skip-question" big={phone} title="Don't answer this one: it closes now, and the agent is told it was skipped (it goes on with its own judgment)" onClick={onSkip}>
+              Skip
             </CardLink>
           )}
           {!phone && <span className="flex-1" />}
           {!phone && state === 'Draft' && pickedAt && <span className="text-[12px] text-subtle">Picked {hm(new Date(pickedAt))}, not sent</span>}
         </div>
       )}
-      {a.skipped && !sent && <div className="text-[12px] text-subtle">Will be sent as skipped.</div>}
-      {(state === 'Closed' || state === 'Ignored') && closed && (
-        <div className="flex items-center gap-1 text-[12px] leading-normal text-subtle" data-testid={state === 'Ignored' ? 'question-ignored' : undefined}>
-          <span className="flex-1">{CLOSED_NOTE[closed]}</span>
-          {state === 'Ignored' && onUnignore && (
-            <CardLink testid="unignore-question" big={phone} onClick={onUnignore}>
-              Reopen
-            </CardLink>
-          )}
+      {/* A skip drafted by an older minbox (Skip was a draft then): it goes with the next Send. */}
+      {a.skipped && !sent && !closed && <div className="text-[12px] text-subtle">Will be sent as skipped.</div>}
+      {!sent && closed && (state === 'Closed' || state === 'Skipped') && (
+        <div className="text-[12px] leading-normal text-subtle" data-testid="question-closed">
+          {CLOSED_NOTE[closed]}
         </div>
       )}
       {!readOnly && earlier && EARLIER_NOTE[earlier] && (
@@ -362,7 +351,7 @@ export function ActionItems({
       {items.map((q) => {
         const a = answers[q.key] ?? drafts[q.key]
         const sent = !!answers[q.key]
-        const v = a?.selected?.[0]
+        const v = a?.skipped ? 'Skipped' : a?.selected?.[0]
         const done = v === 'Done'
         const cant = v === "Can't do it"
         return (
@@ -370,7 +359,7 @@ export function ActionItems({
             <span aria-hidden="true" className={cx('box-border h-4 w-4 shrink-0 rounded', done ? 'bg-ok' : cant ? 'bg-danger/60' : 'border-[1.5px] border-faint')} />
             <span className={cx('flex-1', (done || cant) && 'text-muted', done && 'line-through')}>{q.prompt}</span>
             {v && (
-              <span className={cx('text-[12px]', done ? 'text-ok' : 'text-danger')}>
+              <span className={cx('text-[12px]', done ? 'text-ok' : cant ? 'text-danger' : 'text-muted')}>
                 {v}
                 {!sent && ' · draft'}
               </span>

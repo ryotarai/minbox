@@ -364,7 +364,7 @@ export function DecisionMode({ onClose }: { onClose: () => void }) {
                 Next
               </Button>
             )}
-            <Button size="sm" variant="quiet" data-testid="decide-skip" onClick={skip}>
+            <Button size="sm" variant="quiet" data-testid="decide-skip" title="Don't answer this one: the agent is told it was skipped (sent with the thread's answers)" onClick={skip}>
               Skip
             </Button>
             <span className="flex-1" />

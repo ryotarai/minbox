@@ -399,8 +399,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v3/messages/{id}/tasks", s.v3SetTask)
 	mux.HandleFunc("DELETE /api/v3/messages/{id}/tasks/{task}", s.v3UnlinkTask)
 	mux.HandleFunc("POST /api/v3/messages/{id}/move", s.v3Move)
-	mux.HandleFunc("POST /api/v3/messages/{id}/ignore", s.v3Ignore(true))
-	mux.HandleFunc("POST /api/v3/messages/{id}/unignore", s.v3Ignore(false))
+	mux.HandleFunc("POST /api/v3/messages/{id}/ignore", s.v3IgnoreAsSkip) // legacy: Ignore is Skip now (v3skip.go)
+	mux.HandleFunc("POST /api/v3/messages/{id}/unignore", s.v3Unignore)   // legacy
 	mux.HandleFunc("POST /api/v3/messages/{id}/commands", s.decideRunCommands)
 	mux.HandleFunc("POST /api/v3/messages/{id}/commands/{cmd}/stop", s.stopRunCommand)
 	mux.HandleFunc("POST /api/v3/read", s.v3Read)

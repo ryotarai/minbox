@@ -129,7 +129,7 @@ minbox の画面デザインを任せるための資料です。
 - **本文:** 質問文と、補足の Markdown(省略可)。
 - **選択肢:** ラベルと説明を出します。印は `Recommended`(Claude の推奨)と `decided`(決定済み)の 2 種類です。単一選択はラジオ、複数選択はチェックです。
 - **「Other…」:** 自由入力欄です。自由記述の質問はテキストエリアにし、`Suggested: …` をプレースホルダーに出します。
-- **操作:** `Add note`(Claude への一言)、`Accept recommended`、`Skip` / `Unskip`。
+- **操作:** `Add note`(Claude への一言)、`Accept recommended`、`Skip`(答えない: その場で閉じ、エージェントには Skipped と伝わる。以前の `Ignore` はこれに統合)。
 - **回答できなくなった状態:** 次のカードは読み取り専用で表示します。
   - 回答済みのカード(`Answered` / `Skipped`)
   - 新しいメッセージが来て閉じたカード(`Closed`)

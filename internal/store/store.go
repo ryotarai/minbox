@@ -109,9 +109,10 @@ const (
 	ClosedReplaced   = "replaced"
 	ClosedMarkedRead = "marked_read"
 	ClosedArchived   = "archived"
-	// ClosedIgnored: the person ignored it (a moot question): no longer waiting on them. Nothing is
-	// sent to the agent; Unignore reopens it.
-	ClosedIgnored = "ignored"
+	// ClosedSkipped: a question an older minbox let the person "Ignore" (closed, nothing sent to the
+	// agent; the messages.ignored column). Ignore and Skip are one action now (Skip: an answer
+	// {skipped: true} the agent is told); these stored ones read as skipped.
+	ClosedSkipped = "skipped"
 )
 
 // UrgentAfter: a message queued this long is delivered even into a busy session (for minbox's own
@@ -319,8 +320,9 @@ type Message struct {
 	Decision     string   `json:"decision,omitempty"`
 	DecisionTask string   `json:"decision_task,omitempty"`
 	TurnOf       []string `json:"turn_of,omitempty"`
-	// Ignored: on an agent message, the questions the person ignored (by key), with when.
-	Ignored map[string]time.Time `json:"ignored,omitempty"`
+	// Ignored: on an agent message, the questions an older minbox let the person ignore (by key), with
+	// when: they read as skipped (ClosedSkipped). New skips are answers.
+	Ignored map[string]time.Time `json:"-"`
 
 	claimOwner string
 }
@@ -541,7 +543,7 @@ var addedColumns = []struct{ table, column, def string }{
 	{"messages", "decision", "TEXT NOT NULL DEFAULT ''"},      // v3: see Message.Decision
 	{"messages", "decision_task", "TEXT NOT NULL DEFAULT ''"}, // v3
 	{"messages", "turn_of", "TEXT NOT NULL DEFAULT '[]'"},     // v3
-	{"messages", "ignored", "TEXT NOT NULL DEFAULT '{}'"},     // JSON {question key: ms}: questions the person ignored
+	{"messages", "ignored", "TEXT NOT NULL DEFAULT '{}'"},     // JSON {question key: ms}: questions ignored by an older minbox (read as skipped)
 	{"threads", "kind", "TEXT NOT NULL DEFAULT ''"},           // v3: 'stream' (one per session) or '' (an older thread: a segment of the stream)
 	{"attachments", "type", "TEXT NOT NULL DEFAULT ''"},
 	{"attachments", "author", "TEXT NOT NULL DEFAULT 'agent'"},
@@ -1342,7 +1344,7 @@ func derive(t *Thread, sessionStatus string, now time.Time) {
 			_, ignored := m.Ignored[q.Key]
 			switch {
 			case ignored:
-				reason = ClosedIgnored
+				reason = ClosedSkipped
 			case replaced[normPrompt(q.Prompt)] && q.Replaces == "":
 				reason = ClosedReplaced
 			case i != lastAgent && t.Kind != ThreadStream:

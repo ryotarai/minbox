@@ -157,7 +157,7 @@ var questionGuide = strings.Join([]string{
 	"Optional context lines: `Stopped: <what waits>` when your work is stopped on the answer; `Holds up: a; b` for what it blocks; `Replaces: <earlier question>` when you re-ask.",
 	"Ask the person to do things by hand with an `:::actions` block of `- [ ] item` lines; they mark each Done or Can't do it.",
 	"Fenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline <svg>) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.",
-	"The person can also answer Other, add a note, or skip. Ask only what you cannot decide alone.",
+	"The person can also answer Other, add a note, or skip (a skipped question: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.",
 	"Answers come back under \"## Answers to your questions\".",
 }, "\n")
 

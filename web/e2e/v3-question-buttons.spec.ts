@@ -1,5 +1,5 @@
-// The question card's action row (Add note / Accept recommended / Skip / Ignore) on narrow screens: a
-// label never breaks inside a word ("Ski p", "Ignor e"). Buttons keep their text on one line and the row
+// The question card's action row (Add note / Accept recommended / Skip) on narrow screens: a
+// label never breaks inside a word ("Ski p"). Buttons keep their text on one line and the row
 // wraps to a second line instead; the page never scrolls sideways.
 import { test, expect } from './fixtures'
 import { agentReply, say, startAgent, taskNamed } from './v3'
@@ -18,7 +18,7 @@ async function asked(minbox: any) {
 }
 
 async function expectOneLineButtons(page: Page, block: ReturnType<Page['locator']>) {
-  const ids = ['add-note', 'accept-recommended', 'skip-question', 'ignore-question']
+  const ids = ['add-note', 'accept-recommended', 'skip-question']
   let seen = 0
   for (const id of ids) {
     const b = block.getByTestId(id)

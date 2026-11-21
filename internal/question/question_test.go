@@ -119,7 +119,7 @@ func TestComposeNoAnswers(t *testing.T) {
 		t.Fatal("no questions: words only")
 	}
 	skip := Compose("", qs[:1], map[string]Answer{qs[0].Key: {Key: qs[0].Key, Skipped: true}})
-	if !strings.HasPrefix(skip, "Skipped 1 question.") || !strings.HasSuffix(skip, "?\nSkipped") {
+	if !strings.HasPrefix(skip, "Skipped 1 question.") || !strings.HasSuffix(skip, "?\n"+SkippedText) || !strings.Contains(skip, "do not ask it again") {
 		t.Fatalf("skip:\n%s", skip)
 	}
 }

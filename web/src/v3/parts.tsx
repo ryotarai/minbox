@@ -910,13 +910,20 @@ function AnswerContent({ m, name, inTask, baseDir, onOpen }: { m: V3Message; nam
   )
 }
 
-/** Ignores questions of m (keys) as moot, with an "Ignored · Undo" toast. Nothing goes to the agent. */
-export function ignoreQuestions(m: V3Message, keys: string[], app: { toast: ReturnType<typeof useApp>['toast']; error: (e: unknown) => void }, done?: () => void): Promise<void> {
+/** Skips questions of m (keys): the person declines to answer them. They close at once and the agent is
+ *  told they were skipped (a reply with {skipped: true} answers, each with its drafted note), so it goes on
+ *  with its own judgment. Other questions' drafts stay. */
+export function skipQuestions(m: V3Message, keys: string[], app: { toast: ReturnType<typeof useApp>['toast']; error: (e: unknown) => void }): Promise<void> {
+  if (!keys.length) return Promise.resolve()
+  const drafts = loadAnswers(m.id)
+  const answers: Answer[] = keys.map((key) => ({ key, skipped: true, ...(drafts[key]?.note?.trim() ? { note: drafts[key]!.note } : {}) }))
   return v3
-    .ignore(m.id, keys)
+    .send(m.session_id, { words: '', answers_for: m.id, answers }, m.thread_id)
     .then(() => {
-      done?.()
-      app.toast(keys.length > 1 ? `Ignored ${keys.length} questions` : 'Ignored', { action: 'Undo', undo: true, onAction: () => void v3.unignore(m.id, keys).then(() => done?.()).catch(app.error) })
+      const rest = { ...loadAnswers(m.id) }
+      for (const k of keys) delete rest[k]
+      saveAnswers(m.id, rest)
+      app.toast(keys.length > 1 ? `Skipped ${keys.length}; the agent is told` : 'Skipped; the agent is told')
     })
     .catch(app.error)
 }
@@ -928,17 +935,7 @@ function QuestionBlock({ m, q, index, total }: { m: V3Message; q: Question; inde
   const closed = m.closed?.[q.key] && !['moved_on', 'replaced'].includes(m.closed[q.key]!) ? m.closed[q.key]! : null
   return (
     <div data-testid="question" data-open={!sentA && !closed ? 'true' : 'false'}>
-      <QuestionCard
-        index={index}
-        total={total}
-        q={q}
-        sent={sentA}
-        draft={drafts[q.key]}
-        onDraft={set}
-        closed={closed}
-        onIgnore={() => void ignoreQuestions(m, [q.key], app)}
-        onUnignore={() => void v3.unignore(m.id, [q.key]).catch(app.error)}
-      />
+      <QuestionCard index={index} total={total} q={q} sent={sentA} draft={drafts[q.key]} onDraft={set} closed={closed} onSkip={() => void skipQuestions(m, [q.key], app)} />
     </div>
   )
 }
@@ -946,24 +943,16 @@ function QuestionBlock({ m, q, index, total }: { m: V3Message; q: Question; inde
 export function ActionBlock({ m, items }: { m: V3Message; items: Question[] }) {
   const app = useApp()
   const { drafts, set } = useAnswerDrafts(m.id)
-  const answers = Object.fromEntries(items.map((q) => [q.key, m.answer_state?.[q.key]]))
-  const open = items.filter((q) => !m.answer_state?.[q.key] && m.closed?.[q.key] !== 'ignored').map((q) => q.key)
-  const ignored = items.filter((q) => !m.answer_state?.[q.key] && m.closed?.[q.key] === 'ignored').map((q) => q.key)
+  // An action an older minbox let the person Ignore (closed "skipped") reads as skipped.
+  const answers = Object.fromEntries(items.map((q) => [q.key, m.answer_state?.[q.key] ?? (m.closed?.[q.key] === 'skipped' ? { key: q.key, skipped: true } : undefined)]))
+  const open = items.filter((q) => !answers[q.key]).map((q) => q.key)
   return (
     <div>
       <ActionItems items={items} answers={answers} drafts={drafts} onDraft={set} readOnly={open.length === 0} />
       {open.length > 0 && (
-        <button type="button" className="v-link" data-testid="ignore-actions" title="No longer relevant: stop waiting on them (the agent is not told)" onClick={() => void ignoreQuestions(m, open, app)}>
-          Ignore
+        <button type="button" className="v-link" data-testid="skip-actions" title="Not doing them: they close now, and the agent is told they were skipped" onClick={() => void skipQuestions(m, open, app)}>
+          Skip
         </button>
-      )}
-      {open.length === 0 && ignored.length > 0 && (
-        <div className="v-cnt2" data-testid="actions-ignored">
-          Ignored ·{' '}
-          <button type="button" className="v-link" data-testid="unignore-actions" onClick={() => void v3.unignore(m.id, ignored).catch(app.error)}>
-            Reopen
-          </button>
-        </div>
       )}
     </div>
   )

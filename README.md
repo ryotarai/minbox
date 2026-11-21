@@ -164,8 +164,9 @@ binary; the agents resume (or, if you untick that, end).
   the message it answered along; a task left empty by mistake is removed), **Mark unread from here**, and **Start new
   thread from here** (hand the message to another agent or a new one; [docs/thread-fork.md](docs/thread-fork.md)).
 - **Answering.** Question cards take a click per choice, **Other…** for your own words, **Add note**, **Accept
-  recommended**, **Skip** or **Ignore**. The answer is about the question's task, and the agent gets it under
-  "## Answers to your questions". Agents also send `:::actions` checklists for things only you can do.
+  recommended** or **Skip**. The answer is about the question's task, and the agent gets it under
+  "## Answers to your questions". **Skip** declines a question: it closes at once and the agent is told it was
+  skipped, to go on with its own judgment and not ask again. Agents also send `:::actions` checklists for things only you can do.
 - **Help me reply** (on by default): when the agent's message is the last one, a helper model drafts a few questions
   with options that help you decide your reply; what you pick is added to your message as `Q: … → A: …` lines.
 - **Commands**: a message that starts with `!` runs as a shell command in the agent's folder (60 s limit); the result

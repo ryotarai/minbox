@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "0ac5f008e6e2",
+  "version": "86802905c4c6",
   "tools": [
     {
       "name": "minbox_send_message",
@@ -16,7 +16,7 @@
             "type": "array"
           },
           "body": {
-            "description": "The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.\nAsk each decision as a block:\n:::question\nThe question, on the first line.\nOne to three short lines of context.\n- [ ] Choice A — why\n- [ ] Choice B — why\nRecommended: Choice A\n:::\n`:::question` picks one, `:::question-multi` any number, `:::question-text` asks for free text.\nOptional context lines: `Stopped: \u003cwhat waits\u003e` when your work is stopped on the answer; `Holds up: a; b` for what it blocks; `Replaces: \u003cearlier question\u003e` when you re-ask.\nAsk the person to do things by hand with an `:::actions` block of `- [ ] item` lines; they mark each Done or Can't do it.\nFenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline \u003csvg\u003e) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.\nThe person can also answer Other, add a note, or skip. Ask only what you cannot decide alone.\nAnswers come back under \"## Answers to your questions\".",
+            "description": "The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.\nAsk each decision as a block:\n:::question\nThe question, on the first line.\nOne to three short lines of context.\n- [ ] Choice A — why\n- [ ] Choice B — why\nRecommended: Choice A\n:::\n`:::question` picks one, `:::question-multi` any number, `:::question-text` asks for free text.\nOptional context lines: `Stopped: \u003cwhat waits\u003e` when your work is stopped on the answer; `Holds up: a; b` for what it blocks; `Replaces: \u003cearlier question\u003e` when you re-ask.\nAsk the person to do things by hand with an `:::actions` block of `- [ ] item` lines; they mark each Done or Can't do it.\nFenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline \u003csvg\u003e) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.\nThe person can also answer Other, add a note, or skip (a skipped question: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.\nAnswers come back under \"## Answers to your questions\".",
             "type": "string"
           },
           "commands": {

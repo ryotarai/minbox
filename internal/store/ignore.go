@@ -8,9 +8,11 @@ import (
 // ErrNoQuestions: the message has no question (or none with the key) to ignore.
 var ErrNoQuestions = errors.New("the message has no such question")
 
-// IgnoreQuestions marks questions of an agent message as ignored by the person (a moot question: it
-// stops waiting on them; nothing is sent to the agent), or, with ignore false, reopens them. keys
-// empty means every question of the message. It returns the message's thread.
+// IgnoreQuestions marks questions of an agent message as ignored (closed, nothing sent to the agent),
+// as an older minbox's Ignore did, or, with ignore false, reopens them. Ignored questions read as
+// skipped (ClosedSkipped); the person's Skip today is an answer the agent is told. Only the legacy
+// unignore (and tests building old data) call it. keys empty means every question of the message.
+// It returns the message's thread.
 func (s *Store) IgnoreQuestions(ctx context.Context, messageID string, keys []string, ignore bool) (threadID string, err error) {
 	m, err := s.GetMessage(ctx, messageID)
 	if err != nil {

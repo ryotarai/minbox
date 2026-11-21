@@ -438,6 +438,7 @@ func joinNonEmpty(parts ...string) string {
 // composeActions lists the action items the person marked.
 func composeActions(actions []Question, answers map[string]Answer) string {
 	var lines []string
+	skipped := false
 	for _, q := range actions {
 		a, ok := answers[q.Key]
 		if !ok || a.Empty() {
@@ -447,6 +448,7 @@ func composeActions(actions []Question, answers map[string]Answer) string {
 		switch {
 		case a.Skipped:
 			state = "Skipped"
+			skipped = true
 		case len(a.Selected) > 0:
 			state = a.Selected[0]
 		case strings.TrimSpace(a.Other) != "":
@@ -463,13 +465,23 @@ func composeActions(actions []Question, answers map[string]Answer) string {
 	if len(lines) == 0 {
 		return ""
 	}
-	return "## Actions\n\n" + strings.Join(lines, "\n")
+	out := "## Actions\n\n" + strings.Join(lines, "\n")
+	if skipped {
+		out += "\n\n" + skippedActionText
+	}
+	return out
 }
+
+// SkippedText is what the agent reads for a question the person skipped (declined to answer).
+const SkippedText = "Skipped: the person chose not to answer this. Go on with your own judgment (say what you chose when it matters) and do not ask it again."
+
+// skippedActionText is the same for an action item.
+const skippedActionText = "Skipped: the person chose not to do these. Go on without them and do not ask again."
 
 func answerText(q Question, a Answer) string {
 	var b strings.Builder
 	if a.Skipped {
-		b.WriteString("Skipped\n")
+		b.WriteString(SkippedText + "\n")
 	} else {
 		var items []string
 		for _, label := range a.Selected {
