@@ -101,6 +101,9 @@ test('All agents: the agent page’s panes; every agent’s tasks in the Tasks p
   await expect(detail.getByTestId('task-title')).toHaveText('Restyle the login page')
   await expect(detail.getByTestId('task-checklist')).toContainText('Restyle the form')
   await expect(view.getByTestId('all-agents-empty')).toHaveCount(0)
+  // The header is the task's agent's alone: no ‹ back nor "All agents ›".
+  await expect(view.getByTestId('back')).toHaveCount(0)
+  await expect(view.getByTestId('all-agents-title')).toHaveCount(0)
   // The reply goes to the task's agent, about the task.
   const box = detail.getByTestId('task-composer')
   await expect(box.locator('.v-to')).toContainText(b.name)
@@ -195,6 +198,9 @@ test('All agents on a phone: the agent page’s pattern (Tasks N › sheet); a t
   await expect(view.getByTestId('task-composer')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   await shot(page, 'all-agents-phone-task')
+  // The phone keeps its ‹ (no sidebar there), and no "All agents ›".
+  await expect(view.getByTestId('back')).toBeVisible()
+  await expect(view.getByTestId('all-agents-title')).toHaveCount(0)
   // Back: the sheet, then All agents' "Select a task".
   await page.getByTestId('back').first().click()
   await expect(page).toHaveURL(/#v=alltasks&tab=tasks$/)
@@ -226,7 +232,14 @@ test('All agents: a task picked gives its agent’s header and panes (their keys
   await expect(view.getByTestId('terminal-toggle')).toBeVisible()
   await expect(view.getByTestId('shell-toggle')).toBeVisible()
   await expect(view.getByTestId('files-toggle')).toBeVisible()
-  await expect(view.getByTestId('all-agents-title')).toContainText('All agents')
+  // The agent's header alone: no ‹ back, no "All agents ›" before its name (the sidebar has All agents).
+  await expect(view.getByTestId('all-agents-title')).toHaveCount(0)
+  await expect(view.getByTestId('back')).toHaveCount(0)
+  await expect(view.locator('.v-head .v-r1').first()).not.toContainText('All agents')
+  // The agent's dot and name lead the row, right after the header's start (no gap left behind).
+  const head = (await view.locator('.v-head .v-r1').first().boundingBox())!
+  const dot = (await view.getByTestId('agent-state').boundingBox())!
+  expect(dot.x - head.x).toBeLessThan(40)
   // Its ⋯ menu is the agent's.
   await view.getByTestId('agent-menu').click()
   await expect(page.getByTestId('agent-info')).toBeVisible()

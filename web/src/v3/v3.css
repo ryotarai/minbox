@@ -389,8 +389,9 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 /* ‹ back: the first thing in a view's header (to where the person came from, else the Board). */
 .v-back { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 2px; height: 30px; margin-left: -8px; padding: 0 8px 0 4px; border: 0; border-radius: 7px; background: none; color: var(--mb-fg2); font-size: 13px; max-width: min(200px, 26%); min-width: 0; cursor: pointer; }
 /* With ‹ in the row the title keeps its own width first; the back label and the agent's kind give way. */
-.v-head .v-r1 > .v-back ~ h1, .v-head .v-r1 > .v-back ~ h2 { flex: 1 1 auto; min-width: 3em; }
-.v-head .v-r1 > .v-back ~ .v-kind { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The same for an agent's header with no ‹ (All agents with a task picked, on a desktop): led by its dot. */
+.v-head .v-r1 > .v-back ~ h1, .v-head .v-r1 > .v-back ~ h2, .v-head .v-r1 > .v-dot ~ h2 { flex: 1 1 auto; min-width: 3em; }
+.v-head .v-r1 > .v-back ~ .v-kind, .v-head .v-r1 > .v-dot ~ .v-kind { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v-back:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
 .v-back:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 1px; }
 .v-back svg { flex: none; }

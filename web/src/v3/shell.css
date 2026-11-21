@@ -29,8 +29,6 @@
 @media (prefers-reduced-motion: reduce) { .v-panefloat, .v-panefloat[data-open] { transition: none; } }
 /* A narrow stream beside them: its header keeps to the buttons' icons (their titles and keys say the rest). */
 .v-col.v-narrow .v-head .v-r1 .v-kbd, .v-col.v-narrow .v-head .v-r1 > .v-kind { display: none; }
-/* All agents on a task: its "All agents ›" before the agent's name, where there is room (a tablet's ‹ names it already). */
-.v-app[data-layout="tablet"] .v-head .v-r1 > .v-allpre { display: none; }
 
 /* The agent's Tasks pane, between the agents list and the stream: its own width (dragged, kept), folded
    to a strip (⇧T). With no room beside the stream (the stream would get narrower than MIN_STREAM: a

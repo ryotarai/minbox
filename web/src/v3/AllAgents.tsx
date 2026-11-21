@@ -78,12 +78,11 @@ export function AllAgentsView({
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
-            <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
-            {sess ? (
-              <span className="v-hide-phone v-kind v-allpre" data-testid="all-agents-title" style={{ flex: 'none', fontSize: 13, fontWeight: 600 }}>
-                All agents ›
-              </span>
-            ) : (
+            {/* A task picked: the agent's header alone, no ‹ nor "All agents ›" (the sidebar's All agents
+                row is there; Esc or the task's row again goes back to "Select a task"). A phone has no
+                sidebar: its ‹ stays, the way back. */}
+            {(isPhone || !detail) && <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />}
+            {!sess && (
               <h2 data-testid="all-agents-title" className="v-tline">
                 <span>All agents</span>
               </h2>
