@@ -69,20 +69,22 @@ export function useSidePanes(current: Session | undefined): SidePanes {
   return { open, single, show, close, only }
 }
 
-/** How the agent's shell shows on a desktop or tablet: floating over the content from the right (the
- *  default; hidden again on a press or focus elsewhere), or docked as a side pane. */
-export type ShellMode = 'float' | 'pane'
-const SHELL_MODE_KEY = 'minbox:shell-terminal-mode'
-export function readShellMode(): ShellMode {
+/** The panes that float over the content on a desktop or tablet (PaneFloat): the agent's terminal and its
+ *  shell. Each floats from the right (the default; hidden again on a press or focus elsewhere) or is
+ *  docked as a side pane, chosen on its own and kept in this browser. */
+export type FloatKind = 'terminal' | 'shell'
+export type FloatMode = 'float' | 'pane'
+const FLOAT_MODE_KEY: Record<FloatKind, string> = { terminal: 'minbox:agent-terminal-mode', shell: 'minbox:shell-terminal-mode' }
+export function readFloatMode(k: FloatKind): FloatMode {
   try {
-    return localStorage.getItem(SHELL_MODE_KEY) === 'pane' ? 'pane' : 'float'
+    return localStorage.getItem(FLOAT_MODE_KEY[k]) === 'pane' ? 'pane' : 'float'
   } catch {
     return 'float'
   }
 }
-export function writeShellMode(m: ShellMode) {
+export function writeFloatMode(k: FloatKind, m: FloatMode) {
   try {
-    localStorage.setItem(SHELL_MODE_KEY, m)
+    localStorage.setItem(FLOAT_MODE_KEY[k], m)
   } catch {
     /* storage off: for this page only */
   }

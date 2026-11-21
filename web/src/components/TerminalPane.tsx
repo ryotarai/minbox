@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { api, type Session } from '../api'
 import { useApp } from '../lib/app'
 import { homeRelative } from '../lib/format'
-import { IconBack, IconClose, IconMore, IconTerminal } from './icons'
+import { IconBack, IconClose, IconMore, IconPin, IconPinOff, IconTerminal } from './icons'
 import { TerminalView, type TerminalHandle } from './Terminal'
 import { TerminalKeys, useTouchPrimary } from './TerminalKeys'
 import { Button, AgentTag, HostTag, IconButton, EndedTag, cx } from './ui'
@@ -11,15 +11,33 @@ import { ModConnection } from './ModConnection'
 
 /**
  * The center column: the session's terminal with its header and the ended bar. onClose hides the pane
- * (the × in its top-right corner, like the shell pane's); the agent keeps running.
+ * (the × in its top-right corner, like the shell pane's); the agent keeps running. On a desktop or tablet
+ * it floats over the content from the right (the default) or is docked as a pane; `onMode` switches.
  */
-export function TerminalPane({ session, onThreads, onClose }: { session: Session | null; onThreads?: () => void; onClose?: () => void }) {
+export function TerminalPane({
+  session,
+  onThreads,
+  onClose,
+  mode,
+  onMode,
+  termRef,
+}: {
+  session: Session | null
+  onThreads?: () => void
+  onClose?: () => void
+  /** How it shows now (a phone's sheet has neither, and no button). */
+  mode?: 'float' | 'pane'
+  onMode?: () => void
+  /** Its terminal (the float focuses it when it shows). */
+  termRef?: Ref<TerminalHandle>
+}) {
   const { layout, toast, error, reloadSessions } = useApp()
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null)
   const touch = useTouchPrimary()
   const term = useRef<TerminalHandle>(null)
+  useImperativeHandle(termRef, () => ({ send: (d: string) => term.current?.send(d), focus: () => term.current?.focus() }), [])
   const wrap = useRef<HTMLDivElement>(null)
   const onNotice = useCallback((text: string, isError?: boolean) => toast(text, { error: isError }), [toast])
 
@@ -103,6 +121,17 @@ export function TerminalPane({ session, onThreads, onClose }: { session: Session
           <IconMore />
         </IconButton>
         <SessionMenu s={session} anchor={menu} onClose={() => setMenu(null)} onRename={() => setRenaming(session.name)} />
+        {mode && onMode && (
+          <IconButton
+            aria-label={mode === 'float' ? 'Dock as pane' : 'Float'}
+            title={mode === 'float' ? 'Dock as pane: keep the terminal beside the stream' : 'Float: slide the terminal in over the content, hidden again when you click elsewhere'}
+            data-testid="terminal-mode"
+            data-mode={mode}
+            onClick={onMode}
+          >
+            {mode === 'float' ? <IconPin /> : <IconPinOff />}
+          </IconButton>
+        )}
         {onClose && (
           <IconButton aria-label="Close terminal" title="Close terminal (the agent keeps running)" data-testid="terminal-close" onClick={onClose}>
             <IconClose />

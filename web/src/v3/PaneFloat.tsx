@@ -1,32 +1,38 @@
-// The agent's shell floating over the content (desktop and tablet, the default; see ShellMode in
-// layout): it slides in from the right edge of the main area, under the column's header, without moving
-// the layout, and slides away when the person presses or focuses anything outside it. Hidden, it stays
-// mounted (the same terminal, its socket and scrollback), so showing it again is instant.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+// The agent's terminal or its shell floating over the content (desktop and tablet, the default; see
+// FloatMode in layout): it slides in from the right edge of the main area, under the column's header,
+// without moving the layout, and slides away when the person presses or focuses anything outside it.
+// Hidden, it stays mounted (the same terminal, its socket and scrollback), so showing it again is instant.
+// One shows at a time: opening one hides the other (V3App keeps which one is over the content).
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Session } from '../api'
-import { ShellPane } from '../components/ShellPane'
 import type { TerminalHandle } from '../components/Terminal'
-import { Resizer } from './layout'
+import { Resizer, type FloatKind } from './layout'
 
-/** What a press or focus does not hide it on: the header button that toggles it (it toggles), dialogs
- *  and the palette over everything, menus, toasts. */
-const KEEP = '[data-shell-float-keep], [role="dialog"], [role="menu"], [role="alertdialog"], .v-overlay, [data-testid="notice"]'
+/** What a press or focus does not hide it on: the header buttons that toggle the floats (they toggle, or
+ *  switch to the other one), dialogs and the palette over everything, menus, toasts. */
+const KEEP = '[data-float-keep], [role="dialog"], [role="menu"], [role="alertdialog"], .v-overlay, [data-testid="notice"]'
 
-export function ShellFloat({
+export function PaneFloat({
+  kind,
+  label,
   sess,
   open,
   width,
   onClose,
-  onDock,
   onResize,
+  children,
 }: {
+  kind: FloatKind
+  /** Its name for assistive tech ("Shell", "Claude Code terminal"). */
+  label: string
   sess: Session
   open: boolean
-  /** Its width (the shell pane's, shared with the docked pane). */
+  /** Its width (its pane's, shared with the docked pane). */
   width: number
   onClose: () => void
-  onDock: () => void
   onResize: (dx: number, start: number) => void
+  /** The pane in it; the ref is its terminal's, focused when the float shows. */
+  children: (termRef: RefObject<TerminalHandle | null>) => ReactNode
 }) {
   const clip = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLElement>(null)
@@ -42,7 +48,7 @@ export function ShellFloat({
     return () => cancelAnimationFrame(id)
   }, [open])
 
-  // Focus goes into the shell when it shows (the terminal also focuses itself when it first opens).
+  // Focus goes into its terminal when it shows (the terminal also focuses itself when it first opens).
   useEffect(() => {
     if (!shown) return
     const timers = [0, 120, 400].map((ms) =>
@@ -54,7 +60,7 @@ export function ShellFloat({
   }, [shown])
 
   // Hidden again when the person presses or focuses outside it. Not on the window losing focus (another
-  // app, the devtools), not on Escape (the shell needs it).
+  // app, the devtools), not on Escape (the terminal needs it: Claude Code's interrupt, the shell's own).
   const closeRef = useRef(onClose)
   closeRef.current = onClose
   useEffect(() => {
@@ -75,7 +81,7 @@ export function ShellFloat({
     }
   }, [open])
 
-  // Under the column's header (its buttons, the one that toggles the shell among them, stay in reach).
+  // Under the column's header (its buttons, the ones that toggle the floats among them, stay in reach).
   const [top, setTop] = useState(0)
   useLayoutEffect(() => {
     const head = clip.current?.parentElement?.querySelector<HTMLElement>(':scope > .v-col > .v-head')
@@ -90,12 +96,10 @@ export function ShellFloat({
   if (!mounted) return null
   return (
     // Its clip: it slides out of view, never out of the page.
-    <div ref={clip} className="v-shellclip" style={{ top, width: width + 40 }}>
-      <aside ref={ref} className="v-shellfloat" data-testid="shell-float" data-session={sess.id} data-open={shown || undefined} aria-label="Shell" aria-hidden={!open || undefined} inert={!open} style={{ width }}>
-        <Resizer testid="shell-float-resizer" measure={() => ref.current?.offsetWidth ?? width} onDrag={onResize} />
-        <div style={{ flex: 1, minWidth: 0, minHeight: 0, paddingLeft: 12 }}>
-          <ShellPane session={sess} onClose={onClose} mode="float" onMode={onDock} termRef={termRef} />
-        </div>
+    <div ref={clip} className="v-floatclip" data-float={kind} style={{ top, width: width + 40 }}>
+      <aside ref={ref} className="v-panefloat" data-testid={kind + '-float'} data-session={sess.id} data-open={shown || undefined} aria-label={label} aria-hidden={!open || undefined} inert={!open} style={{ width }}>
+        <Resizer testid={kind + '-float-resizer'} measure={() => ref.current?.offsetWidth ?? width} onDrag={onResize} />
+        <div style={{ flex: 1, minWidth: 0, minHeight: 0, paddingLeft: kind === 'shell' ? 12 : 0 }}>{children(termRef)}</div>
       </aside>
     </div>
   )

@@ -17,16 +17,16 @@
    order they are in the page. */
 .v-main > .v-agside, .v-main > .v-rz-side { order: 2; }
 .v-side.v-agside { max-width: none; min-width: 0; }
-/* The agent's shell floating over them (ShellFloat): from the right edge of the main area, under the
-   column's header, over the stream and the panes (under menus, dialogs and the palette); it slides in and
-   out, and stays (hidden) to keep the terminal as it was. */
+/* The agent's terminal or its shell floating over them (PaneFloat, one at a time): from the right edge of
+   the main area, under the column's header, over the stream and the panes (under menus, dialogs and the
+   palette); it slides in and out, and stays (hidden) to keep the terminal as it was. */
 /* Its clip (it slides out of view, never out of the page): room on its left for its shadow and its edge. */
-.v-shellclip { position: absolute; right: 0; bottom: 0; z-index: 20; max-width: 100%; overflow: hidden; pointer-events: none; }
-.v-shellfloat { position: absolute; right: 0; top: 0; bottom: 0; max-width: calc(100% - 40px); pointer-events: auto; display: flex; background: var(--mb-surface); border-left: 1px solid var(--mb-line); box-shadow: var(--mb-shadow, 0 8px 28px rgba(0, 0, 0, .35)); transform: translateX(calc(100% + 32px)); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
-.v-shellfloat[data-open] { transform: none; visibility: visible; transition: transform .2s ease; }
-.v-shellfloat > .v-rz { position: absolute; left: -4px; top: 0; bottom: 0; margin: 0; }
-@media (pointer: coarse) { .v-shellfloat > .v-rz { left: -10px; } }
-@media (prefers-reduced-motion: reduce) { .v-shellfloat, .v-shellfloat[data-open] { transition: none; } }
+.v-floatclip { position: absolute; right: 0; bottom: 0; z-index: 20; max-width: 100%; overflow: hidden; pointer-events: none; }
+.v-panefloat { position: absolute; right: 0; top: 0; bottom: 0; max-width: calc(100% - 40px); pointer-events: auto; display: flex; background: var(--mb-surface); border-left: 1px solid var(--mb-line); box-shadow: var(--mb-shadow, 0 8px 28px rgba(0, 0, 0, .35)); transform: translateX(calc(100% + 32px)); visibility: hidden; transition: transform .2s ease, visibility 0s linear .2s; }
+.v-panefloat[data-open] { transform: none; visibility: visible; transition: transform .2s ease; }
+.v-panefloat > .v-rz { position: absolute; left: -4px; top: 0; bottom: 0; margin: 0; }
+@media (pointer: coarse) { .v-panefloat > .v-rz { left: -10px; } }
+@media (prefers-reduced-motion: reduce) { .v-panefloat, .v-panefloat[data-open] { transition: none; } }
 /* A narrow stream beside them: its header keeps to the buttons' icons (their titles and keys say the rest). */
 .v-col.v-narrow .v-head .v-r1 .v-kbd, .v-col.v-narrow .v-head .v-r1 > .v-kind { display: none; }
 /* All agents on a task: its "All agents ›" before the agent's name, where there is room (a tablet's ‹ names it already). */

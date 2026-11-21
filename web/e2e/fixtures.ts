@@ -312,10 +312,18 @@ export class Minbox {
 
 }
 
-export const test = base.extend<{ minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
+export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
+  // The agent's terminal floats over the content by default (v3-terminal-float.spec, which sets
+  // test.use({ agentTerminalMode: 'float' })); elsewhere the suite has it docked as a pane, as it was
+  // before, unless the page chose otherwise in this browser.
+  agentTerminalMode: ['pane', { option: true }],
   // The test's own browser is this machine's paired browser (contexts made with browser.newContext() are not).
-  context: async ({ context }, use) => {
+  context: async ({ context, agentTerminalMode }, use) => {
     await trustBrowser(context)
+    if (agentTerminalMode === 'pane')
+      await context.addInitScript(() => {
+        if (localStorage.getItem('minbox:agent-terminal-mode') === null) localStorage.setItem('minbox:agent-terminal-mode', 'pane')
+      })
     await use(context)
   },
   // All three agents configured: the fake claude, the fake pi and the fake opencode (2.x).

@@ -27,7 +27,7 @@ import { AgentHeadline, AgentPaneToggles, AgentSidePanes } from './AgentPanes'
 import { AgentTaskList, agentTasks } from './AgentTasks'
 import { TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
-import type { PaneKind, SidePane } from './layout'
+import type { FloatKind, FloatMode, PaneKind, SidePane } from './layout'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -42,10 +42,13 @@ export type SideCtl = {
   close: (p: PaneKind) => void
   only: (p: SidePane) => void
   drag: (p: PaneKind) => (dx: number, start: number) => void
-  /** The shell floating over the content (desktop and tablet, unless docked as a pane): on, shown,
-   *  its width, and switching it between floating and docked. */
-  shell: { float: boolean; open: boolean; width: number; close: () => void; resize: (dx: number, start: number) => void; setMode: (m: 'float' | 'pane') => void }
+  /** The terminal and the shell floating over the content (desktop and tablet, unless docked as a pane;
+   *  one shown at a time). */
+  floats: Record<FloatKind, FloatCtl>
 }
+/** A floating pane: on (floating rather than docked), shown, its width, and switching it between
+ *  floating and docked. */
+export type FloatCtl = { float: boolean; open: boolean; width: number; close: () => void; resize: (dx: number, start: number) => void; setMode: (m: FloatMode) => void }
 
 export function StreamView({
   id,

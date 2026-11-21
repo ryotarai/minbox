@@ -15,7 +15,7 @@ import { AgentActions } from './AgentActions'
 import { agentHint } from './parts'
 import { UsageLimits } from './UsageLimits'
 import { Resizer, type PaneKind, type SidePane } from './layout'
-import { ShellFloat } from './ShellFloat'
+import { PaneFloat } from './PaneFloat'
 import type { SideCtl } from './StreamView'
 
 /** The header's agent: its state, its name (right-click: its ⋯ menu), its kind and host, its actions. */
@@ -44,13 +44,14 @@ export function AgentHeadline({ sess }: { sess: Session }) {
 
 /** The header's buttons: the agent's terminal, its shell (not a plain shell's, not an ended agent's), its files (not on a phone). */
 export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl }) {
-  const on = (p: PaneKind) => (p === 'shell' && side.shell.float ? side.shell.open : side.shown.includes(p))
+  const on = (p: PaneKind) => (p !== 'files' && side.floats[p].float ? side.floats[p].open : side.shown.includes(p))
   return (
     <>
       <button
         type="button"
         className={'v-btn' + (on('terminal') ? ' pri' : '')}
         data-testid="terminal-toggle"
+        data-float-keep
         data-agent={sess.agent || 'claude'}
         data-session={sess.id}
         aria-pressed={on('terminal')}
@@ -66,7 +67,7 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
           type="button"
           className={'v-btn' + (on('shell') ? ' pri' : '')}
           data-testid="shell-toggle"
-          data-shell-float-keep
+          data-float-keep
           aria-pressed={on('shell')}
           aria-label={on('shell') ? 'Hide shell' : 'Open shell'}
           title={on('shell') ? `Hide the shell (${shortcutLabel('shell')})` : `Open shell: a shell in this agent's folder (${shortcutLabel('shell')})`}
@@ -96,7 +97,8 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
  * The agent's panes after its column. Phone: the pane open (or, as the sheet, #…&tab=tasks, the Tasks
  * tab first) full screen, with tabs; with no agent (All agents, nothing picked) the Tasks tab alone.
  * Desktop and tablet: each pane open on its own (terminal | shell | files), with its edge on the
- * column's side and its own × in its header; the shell, unless docked, floats over them (ShellFloat).
+ * column's side and its own × in its header; the terminal and the shell, unless docked, float over them
+ * (PaneFloat, one at a time).
  */
 export function AgentSidePanes({
   sess,
@@ -165,15 +167,25 @@ export function AgentSidePanes({
           <Resizer testid={'side-resizer-' + p} className="v-rz-side" measure={() => document.querySelector<HTMLElement>(`[data-side-pane="${p}"]`)?.offsetWidth ?? 300} onDrag={side.drag(p)} />
           <aside className="v-side wide v-agside" data-testid={'side-' + p} data-side-pane={p} data-session={sess.id} style={{ width: side.widths[p] }}>
             <div style={{ flex: 1, minHeight: 0, overflow: p === 'files' ? 'hidden' : undefined }}>
-              {p === 'terminal' && <TerminalPane session={sess} onClose={() => side.close('terminal')} />}
-              {p === 'shell' && <ShellPane session={sess} onClose={() => side.close('shell')} mode="pane" onMode={() => side.shell.setMode('float')} />}
+              {/* A plain shell's terminal is its page: it never floats. */}
+              {p === 'terminal' && (
+                <TerminalPane session={sess} onClose={() => side.close('terminal')} mode={sess.kind === 'shell' ? undefined : 'pane'} onMode={() => side.floats.terminal.setMode('float')} />
+              )}
+              {p === 'shell' && <ShellPane session={sess} onClose={() => side.close('shell')} mode="pane" onMode={() => side.floats.shell.setMode('float')} />}
               {p === 'files' && threadId !== undefined && <FilesPane session={sess} threadId={threadId} draftKey={draftKey} onClose={() => side.close('files')} />}
             </div>
           </aside>
         </Fragment>
       ))}
-      {side.shell.float && sess.kind !== 'shell' && sess.status !== 'ended' && (
-        <ShellFloat key={sess.id} sess={sess} open={side.shell.open} width={side.shell.width} onClose={side.shell.close} onDock={() => side.shell.setMode('pane')} onResize={side.shell.resize} />
+      {side.floats.terminal.float && sess.kind !== 'shell' && (
+        <PaneFloat key={'terminal:' + sess.id} kind="terminal" label={agentKindLabel(sess.agent) + ' terminal'} sess={sess} open={side.floats.terminal.open} width={side.floats.terminal.width} onClose={side.floats.terminal.close} onResize={side.floats.terminal.resize}>
+          {(termRef) => <TerminalPane session={sess} onClose={side.floats.terminal.close} mode="float" onMode={() => side.floats.terminal.setMode('pane')} termRef={termRef} />}
+        </PaneFloat>
+      )}
+      {side.floats.shell.float && sess.kind !== 'shell' && sess.status !== 'ended' && (
+        <PaneFloat key={'shell:' + sess.id} kind="shell" label="Shell" sess={sess} open={side.floats.shell.open} width={side.floats.shell.width} onClose={side.floats.shell.close} onResize={side.floats.shell.resize}>
+          {(termRef) => <ShellPane session={sess} onClose={side.floats.shell.close} mode="float" onMode={() => side.floats.shell.setMode('pane')} termRef={termRef} />}
+        </PaneFloat>
       )}
     </>
   )

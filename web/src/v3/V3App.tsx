@@ -11,14 +11,14 @@ import { isMac } from '../lib/format'
 import { NotificationAsk } from '../components/Sidebar'
 import { V3Palette, type PaletteCtx } from './Palette'
 import { RenameAgentDialog } from './AgentActions'
-import { MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readShellMode, useSidePanes, useWindowWidth, useZoom, writeShellMode, type PaneKind, type ShellMode } from './layout'
+import { MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
 import { defaultNewProject, rememberNewProject, useProjectReveal } from '../lib/projects'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
 import { BoardView, boardKeys, needsCount, useBoard } from './Board'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
-import { StreamView, type SideCtl } from './StreamView'
+import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
 import { AllTasksPane, TasksPane } from './AgentTasks'
 import { AgentsList, SidebarNav, setSidebarOpener, useAgentLists } from './AgentNav'
 import { AllAgentsView, useAllAgentsOwner } from './AllAgents'
@@ -79,15 +79,21 @@ export function V3App() {
   // The view has an agent's panes (terminal | shell | files): an agent's page, or All agents on a task.
   const agentPanes = view === 'agent' || (view === 'alltasks' && !!current)
   const side = useSidePanes(current)
-  // The agent's shell floats over the content from the right (the default; hidden again on a press or
-  // focus elsewhere), or is docked as a pane like the others (its header's pin button switches).
-  // Kept in this browser. A phone has neither: its sheet's Shell tab.
-  const [shellMode, setShellModeState] = useState<ShellMode>(readShellMode)
-  const floatShell = !isPhone && shellMode === 'float'
-  const [shellOver, setShellOver] = useState(false)
-  useEffect(() => setShellOver(false), [view, current?.id, isPhone])
-  // The docked panes (floating, the shell is none of them).
-  const sideOpen = floatShell ? side.open.filter((p) => p !== 'shell') : side.open
+  // The agent's terminal and its shell each float over the content from the right (the default; hidden
+  // again on a press or focus elsewhere), or are docked as panes like the files (their header's pin
+  // button switches). Each one's choice is kept in this browser. One float shows at a time: opening one
+  // hides the other (both stay mounted, their sessions running). A phone has neither: its sheet's tabs;
+  // a plain shell's terminal is its page, never floating.
+  const [floatModes, setFloatModes] = useState<Record<FloatKind, FloatMode>>(() => ({ terminal: readFloatMode('terminal'), shell: readFloatMode('shell') }))
+  const floating = (p: PaneKind): p is FloatKind => !isPhone && p !== 'files' && floatModes[p] === 'float' && !(p === 'terminal' && current?.kind === 'shell')
+  const [over, setOver] = useState<FloatKind | null>(null)
+  useEffect(() => setOver(null), [view, current?.id, isPhone])
+  // A link to the agent's terminal (#…&tab=terminal) shows it.
+  useEffect(() => {
+    if (route.tab === 'terminal' && floating('terminal')) setOver('terminal')
+  }, [route.s, route.tab, current?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The docked panes (the floating ones are none of them).
+  const sideOpen = side.open.filter((p) => !floating(p))
   useEffect(() => setSbOpen(false), [view, route.s, route.k])
   useEffect(() => setTasksOver(false), [view, route.s])
   // Task columns are gone: an old #v=columns link lands on the Board, and the tasks once checked into
@@ -125,27 +131,38 @@ export function V3App() {
   const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
   const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
-  const showPane = useCallback((p: PaneKind) => (p === 'shell' && floatShell ? setShellOver(true) : side.show(p)), [floatShell, side.show]) // eslint-disable-line react-hooks/exhaustive-deps
-  const closePane = useCallback((p: PaneKind) => (p === 'shell' && floatShell ? setShellOver(false) : side.close(p)), [floatShell, side.close]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Which panes float now (the callbacks below change with it).
+  const floatsNow = (['terminal', 'shell'] as const).filter(floating).join(' ')
+  const hideFloat = (k: FloatKind) => setOver((o) => (o === k ? null : o))
+  const showPane = useCallback((p: PaneKind) => (floating(p) ? setOver(p) : side.show(p)), [floatsNow, side.show]) // eslint-disable-line react-hooks/exhaustive-deps
+  const closePane = useCallback((p: PaneKind) => (floating(p) ? hideFloat(p) : side.close(p)), [floatsNow, side.close]) // eslint-disable-line react-hooks/exhaustive-deps
   const togglePane = useCallback(
-    (p: PaneKind) => (p === 'shell' && floatShell ? setShellOver((o) => !o) : shownPanes.includes(p) ? closePane(p) : showPane(p)),
-    [shownPanes.join(' '), showPane, closePane, floatShell], // eslint-disable-line react-hooks/exhaustive-deps
+    (p: PaneKind) => (floating(p) ? setOver((o) => (o === p ? null : p)) : shownPanes.includes(p) ? closePane(p) : showPane(p)),
+    [shownPanes.join(' '), showPane, closePane, floatsNow], // eslint-disable-line react-hooks/exhaustive-deps
   )
-  // Float ⇄ pane: the shell open stays open, the other way.
-  const setShellMode = (m: ShellMode) => {
-    writeShellMode(m)
-    setShellModeState(m)
+  // Float ⇄ pane: the one open stays open, the other way.
+  const setFloatMode = (k: FloatKind, m: FloatMode) => {
+    writeFloatMode(k, m)
+    setFloatModes((ms) => ({ ...ms, [k]: m }))
     if (m === 'pane') {
-      setShellOver(false)
-      side.show('shell')
+      hideFloat(k)
+      side.show(k)
     } else {
-      side.close('shell')
-      setShellOver(true)
+      side.close(k)
+      setOver(k)
     }
   }
-  // The floating shell's width: the shell pane's (dragged on either), at least 420 to start with.
-  const shellFloatW = Math.round(Math.min(winW - 40, layout.v3PaneW?.shell ?? Math.max(420, wantW('shell'))))
-  const dragShellFloat = (dx: number, start: number) => setLayout({ v3PaneW: { ...layout.v3PaneW, shell: Math.round(clamp(start - dx / zoom, 320, Math.max(320, winW - 40))) } })
+  // A float's width: its pane's (dragged on either), at least 420 to start with.
+  const floatW = (k: FloatKind) => Math.round(Math.min(winW - 40, layout.v3PaneW?.[k] ?? Math.max(420, wantW(k))))
+  const dragFloat = (k: FloatKind) => (dx: number, start: number) => setLayout({ v3PaneW: { ...layout.v3PaneW, [k]: Math.round(clamp(start - dx / zoom, 320, Math.max(320, winW - 40))) } })
+  const floatCtl = (k: FloatKind): FloatCtl => ({
+    float: floating(k) && agentPanes,
+    open: floating(k) && agentPanes && over === k,
+    width: floatW(k),
+    close: () => hideFloat(k),
+    resize: dragFloat(k),
+    setMode: (m) => setFloatMode(k, m),
+  })
   // The Board's own count of NEEDS YOU (the tasks set to needs you), so the badge, the tab title and the
   // favicon never count an entry the Board does not show (an open question alone is none).
   const needs = needsCount(board)
@@ -199,7 +216,7 @@ export function V3App() {
   const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: current?.project_id || undefined }), [setOverlay, current?.project_id])
   // The ＋ on a project's header in the agent list: the New agent dialog in that project.
   const newAgentIn = useCallback((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid || undefined }), [setOverlay])
-  const paletteCtx: PaletteCtx = { agent: current, panes: floatShell && shellOver ? [...shownPanes, 'shell'] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming }
+  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming }
 
   // ---- keys ----
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -366,7 +383,7 @@ export function V3App() {
     close: closePane,
     only: side.only,
     drag: dragPane,
-    shell: { float: floatShell && agentPanes, open: floatShell && agentPanes && shellOver, width: shellFloatW, close: () => setShellOver(false), resize: dragShellFloat, setMode: setShellMode },
+    floats: { terminal: floatCtl('terminal'), shell: floatCtl('shell') },
   }
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
