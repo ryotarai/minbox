@@ -42,6 +42,9 @@ export type SideCtl = {
   close: (p: PaneKind) => void
   only: (p: SidePane) => void
   drag: (p: PaneKind) => (dx: number, start: number) => void
+  /** The shell floating over the content (desktop and tablet, unless docked as a pane): on, shown,
+   *  its width, and switching it between floating and docked. */
+  shell: { float: boolean; open: boolean; width: number; close: () => void; resize: (dx: number, start: number) => void; setMode: (m: 'float' | 'pane') => void }
 }
 
 export function StreamView({

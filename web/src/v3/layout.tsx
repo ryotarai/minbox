@@ -69,6 +69,25 @@ export function useSidePanes(current: Session | undefined): SidePanes {
   return { open, single, show, close, only }
 }
 
+/** How the agent's shell shows on a desktop or tablet: floating over the content from the right (the
+ *  default; hidden again on a press or focus elsewhere), or docked as a side pane. */
+export type ShellMode = 'float' | 'pane'
+const SHELL_MODE_KEY = 'minbox:shell-terminal-mode'
+export function readShellMode(): ShellMode {
+  try {
+    return localStorage.getItem(SHELL_MODE_KEY) === 'pane' ? 'pane' : 'float'
+  } catch {
+    return 'float'
+  }
+}
+export function writeShellMode(m: ShellMode) {
+  try {
+    localStorage.setItem(SHELL_MODE_KEY, m)
+  } catch {
+    /* storage off: for this page only */
+  }
+}
+
 /** The narrowest a side pane gets (squeezed by the others, or dragged). */
 export const MIN_PANE = 240
 /** The narrowest the stream's messages get beside the side panes (else the Tasks pane folds to its strip). */

@@ -274,12 +274,13 @@ test('All agents: a task picked gives its agent’s header and panes (T, ⇧F, C
   await expect(term).toHaveAttribute('data-session', a.id)
   await expect(term.getByTestId('terminal-session-name')).toHaveText(a.name)
   await expect(files.getByTestId('files-pane')).toHaveAttribute('data-session-id', a.id)
-  // Ctrl+`: its shell.
+  // Ctrl+`: its shell, floating over the content.
   await page.locator('body').click({ position: { x: 900, y: 10 } })
   await page.keyboard.press('Control+`')
-  await expect(page.getByTestId('side-shell')).toHaveAttribute('data-session', a.id)
+  await expect(page.getByTestId('shell-float')).toBeVisible()
+  await expect(page.getByTestId('shell-float')).toHaveAttribute('data-session', a.id)
   await page.keyboard.press('Control+`')
-  await expect(page.getByTestId('side-shell')).toHaveCount(0)
+  await expect(page.getByTestId('shell-float')).toBeHidden()
   // T again hides the terminal; ⇧F the files.
   await page.keyboard.press('t')
   await expect(term).toHaveCount(0)

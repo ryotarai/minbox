@@ -55,6 +55,8 @@ test('the terminal pane stays open across agents and a reload; ⇧F shows the fi
 
 test('terminal, shell and files open together side by side, each with its own width and ×; kept across a reload', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
+  // The shell docked as a pane (it floats by default, see v3-shell-float.spec).
+  await page.addInitScript(() => localStorage.setItem('minbox:shell-terminal-mode', 'pane'))
   await page.setViewportSize({ width: 2400, height: 900 })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   await expect(page.locator('[data-side-pane]')).toHaveCount(0)
@@ -109,6 +111,7 @@ test('terminal, shell and files open together side by side, each with its own wi
 
 test('a narrower window: the Tasks pane folds first, the panes squeeze, then only the last opened shows; wider again, all come back', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
+  await page.addInitScript(() => localStorage.setItem('minbox:shell-terminal-mode', 'pane'))
   await page.setViewportSize({ width: 2400, height: 900 })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')

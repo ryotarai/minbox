@@ -40,6 +40,7 @@ import LListChecks from 'lucide-react/icons/list-checks'
 import LFolder from 'lucide-react/icons/folder'
 import LZap from 'lucide-react/icons/zap'
 import LPin from 'lucide-react/icons/pin'
+import LPinOff from 'lucide-react/icons/pin-off'
 import LMaximize2 from 'lucide-react/icons/maximize-2'
 import LMousePointer2 from 'lucide-react/icons/mouse-pointer-2'
 import LPen from 'lucide-react/icons/pen'
@@ -129,6 +130,7 @@ export const IconTasks = /*#__PURE__*/ lucide(LListChecks)
 export const IconFiles = /*#__PURE__*/ lucide(LFolder)
 export const IconBolt = /*#__PURE__*/ lucide(LZap)
 export const IconPin = /*#__PURE__*/ lucide(LPin)
+export const IconPinOff = /*#__PURE__*/ lucide(LPinOff)
 export const IconExpand = /*#__PURE__*/ lucide(LMaximize2)
 export const IconSelect = /*#__PURE__*/ lucide(LMousePointer2)
 export const IconPen = /*#__PURE__*/ lucide(LPen)
