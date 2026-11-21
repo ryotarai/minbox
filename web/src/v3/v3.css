@@ -480,8 +480,8 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-ag[data-menu-open], .v-mt[data-menu-open], .v-res[data-menu-open], .v-row[data-menu-open] .v-line { background: var(--mb-rowsel); outline: 1px solid var(--mb-linestrong); outline-offset: -1px; }
 .v-task[data-menu-open] { outline: 1px solid var(--mb-linestrong); outline-offset: 1px; }
 
-/* The Claude usage limits beside a Claude agent's kind (UsageLimits.tsx): what is left of each window,
-   a small bar that empties as it is used. Stale figures are dimmed and say how old they are. */
+/* The Claude usage limits beside a Claude agent's kind (UsageLimits.tsx): how much of each window is
+   used, a small bar that fills as it is used. Stale figures are dimmed and say how old they are. */
 .v-usage { flex: none; display: inline-flex; align-items: center; gap: 4px; overflow: hidden; white-space: nowrap; color: var(--mb-subtle); font-size: 12px; font-variant-numeric: tabular-nums; cursor: default; }
 .v-usage-w { display: inline-flex; align-items: center; gap: 4px; }
 .v-usage-sep { color: var(--mb-faint); margin-right: 1px; }
@@ -493,6 +493,9 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-usage-w.crit .v-usage-n { color: var(--mb-danger); }
 .v-usage-w.crit .v-usage-bar > span { background: var(--mb-danger); }
 .v-usage.stale .v-usage-w { opacity: 0.55; }
+/* The forecast at reset: fainter and italic, apart from the figure now; amber when it runs out before the reset. */
+.v-usage-f { color: var(--mb-faint); font-style: italic; }
+.v-usage-f.out { color: var(--mb-wait); font-style: normal; font-weight: 600; }
 .v-usage-age { color: var(--mb-faint); font-style: italic; }
 .v-col.v-narrow .v-head .v-r1 > .v-usage { display: none; }
 /* Only where the header has room for it beside the name, the kind and the buttons. */

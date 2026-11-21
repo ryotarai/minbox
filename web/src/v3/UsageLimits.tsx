@@ -1,10 +1,12 @@
-// The Claude subscription's usage limits, next to a Claude agent's kind in its header: what is left
-// of the 5-hour and the weekly window. The figures are the latest any Claude agent under minbox
+// The Claude subscription's usage limits, next to a Claude agent's kind in its header: how much of
+// the 5-hour and the weekly window is used. The figures are the latest any Claude agent under minbox
 // reported (Claude Code measures them from its API responses; the minbox mod forwards them: see
 // internal/server/usage.go). Nothing shows before a report; a report older than STALE_MS is dimmed
-// and says how old it is.
+// and says how old it is. Beside each figure, a linear forecast: how much will be used at the reset at
+// the pace so far (lib/usageForecast.ts), or when it runs out, if that comes first.
 import { useEffect, useState } from 'react'
 import { call } from '../api'
+import { forecastUsage, WINDOW_MS, type UsageForecast } from '../lib/usageForecast'
 
 export type UsageWindow = { kind: string; used_percent: number; resets_at?: string }
 export type UsageSnapshot = { windows: UsageWindow[]; reported_at: string; session_id: string; session_name?: string; host_id?: string; host_name?: string }
@@ -72,9 +74,15 @@ function when(d: Date, now: number): string {
   return sameDay ? time : `${d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} ${time}`
 }
 
-type Shown = { kind: string; short: string; long: string; left: number; used: number; resets: Date | null; reset: boolean }
+/** A time for the chip: "17:40" today, "Sun 17:40" on another day. */
+function short(d: Date, now: number): string {
+  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(now).toDateString() === d.toDateString() ? time : `${d.toLocaleDateString([], { weekday: 'short' })} ${time}`
+}
 
-/** The windows to show, with what is left of each: a window whose reset time has passed is full again. */
+type Shown = { kind: string; short: string; long: string; used: number; resets: Date | null; reset: boolean; forecast: UsageForecast | null }
+
+/** The windows to show, with how much of each is used: a window whose reset time has passed is unused again. */
 export function shownWindows(snap: UsageSnapshot, now: number): Shown[] {
   const out: Shown[] = []
   for (const w of snap.windows) {
@@ -83,12 +91,13 @@ export function shownWindows(snap: UsageSnapshot, now: number): Shown[] {
     const resets = w.resets_at ? new Date(w.resets_at) : null
     const reset = !!resets && resets.getTime() <= now
     const used = reset ? 0 : Math.max(0, w.used_percent)
-    out.push({ kind: w.kind, ...names, used, left: Math.max(0, 100 - used), resets, reset })
+    const forecast = resets && !reset && WINDOW_MS[w.kind] ? forecastUsage(used, resets.getTime(), WINDOW_MS[w.kind], now) : null
+    out.push({ kind: w.kind, ...names, used, resets, reset, forecast })
   }
   return out
 }
 
-/** The compact readout: "5h ▮ 38% · wk ▮ 82% left", the tooltip says the rest. */
+/** The compact readout: "5h ▮ 62% → out ~17:40 · wk ▮ 18% → ~42% used", the tooltip says the rest. */
 export function UsageLimits({ className }: { className?: string }) {
   const snap = useUsage()
   const now = useMinute()
@@ -102,23 +111,34 @@ export function UsageLimits({ className }: { className?: string }) {
     `Claude usage limits — as of ${ago(age)}${who ? ` (reported by ${who})` : ''}${stale ? '; may be out of date' : ''}`,
     ...shown.map((w) => {
       const r = w.resets ? (w.reset ? `reset at ${when(w.resets, now)}; no reading since` : `resets ${when(w.resets, now)} (in ${span(w.resets.getTime() - now)})`) : ''
-      return `${w.long}: ${Math.round(w.left)}% left (${Math.round(w.used)}% used)${r ? ` — ${r}` : ''}`
+      const f = w.forecast
+      const pace = !f ? '' : f.runsOutAt !== null ? `; at this pace it runs out ~${when(new Date(f.runsOutAt), now)}` : `; at this pace ~${Math.round(f.usedAtReset)}% used at reset`
+      return `${w.long}: ${Math.round(w.used)}% used${r ? ` — ${r}` : ''}${pace}`
     }),
     'The latest figures any Claude agent here reported; agents signed in to other accounts overwrite them.',
   ].join('\n')
   return (
     <span className={'v-usage' + (stale ? ' stale' : '') + (className ? ' ' + className : '')} data-testid="usage-limits" data-stale={stale ? 'true' : 'false'} title={title} aria-label={title}>
       {shown.map((w, i) => (
-        <span key={w.kind} className={'v-usage-w' + (w.left <= 5 ? ' crit' : w.left <= 20 ? ' low' : '')} data-testid={`usage-${w.kind}`} data-left={Math.round(w.left)}>
+        <span key={w.kind} className={'v-usage-w' + (w.used >= 95 ? ' crit' : w.used >= 80 ? ' low' : '')} data-testid={`usage-${w.kind}`} data-used={Math.round(w.used)}>
           {i > 0 && <span className="v-usage-sep">·</span>}
           <span className="v-usage-k">{w.short}</span>
           <span className="v-usage-bar" aria-hidden="true">
-            <span style={{ width: `${Math.min(100, w.left)}%` }} />
+            <span style={{ width: `${Math.min(100, w.used)}%` }} />
           </span>
-          <span className="v-usage-n">{Math.round(w.left)}%</span>
+          <span className="v-usage-n">{Math.round(w.used)}%</span>
+          {w.forecast && (
+            <span
+              className={'v-usage-f' + (w.forecast.runsOutAt !== null ? ' out' : '')}
+              data-testid={`usage-forecast-${w.kind}`}
+              data-used-at-reset={Math.round(w.forecast.usedAtReset)}
+            >
+              → {w.forecast.runsOutAt !== null ? `out ~${short(new Date(w.forecast.runsOutAt), now)}` : `~${Math.round(w.forecast.usedAtReset)}%`}
+            </span>
+          )}
         </span>
       ))}
-      <span className="v-usage-k">left</span>
+      <span className="v-usage-k">used</span>
       {stale && <span className="v-usage-age">· {ago(age)}</span>}
     </span>
   )

@@ -1,7 +1,7 @@
 import { createSession, expect, expectTerminal, test, typeInTerminal } from './fixtures'
 
 // The Claude usage limits beside a Claude agent's kind in its header (UsageLimits.tsx): nothing before
-// a report; what is left of the 5-hour and weekly windows once an agent reports (here the fake claude's
+// a report; how much of the 5-hour and weekly windows is used, with a linear forecast at reset, once an agent reports (here the fake claude's
 // `usage` line, as the mod forwards Claude Code's session.measure); dimmed with its age once older
 // than 30 minutes. Fake figures only.
 
@@ -24,14 +24,28 @@ test('usage limits: hidden without a report, shown with the reset times, marked 
   await hideTerminal()
   await expect(usage).toBeVisible()
   await expect(usage).toHaveAttribute('data-stale', 'false')
-  await expect(usage.getByTestId('usage-five_hour')).toHaveAttribute('data-left', '38')
-  await expect(usage.getByTestId('usage-seven_day')).toHaveAttribute('data-left', '82')
+  await expect(usage.getByTestId('usage-five_hour')).toHaveAttribute('data-used', '62')
+  await expect(usage.getByTestId('usage-seven_day')).toHaveAttribute('data-used', '18')
   await expect(usage).toContainText('5h')
-  await expect(usage).toContainText('38%')
-  await expect(usage).toContainText('82%')
-  await expect(usage).toHaveAttribute('title', /5-hour limit: 38% left \(62% used\) — resets .* \(in 2 h 1\d min\)/)
-  await expect(usage).toHaveAttribute('title', /Weekly limit: 82% left \(18% used\) — resets /)
+  await expect(usage).toContainText('62%')
+  await expect(usage).toContainText('18%')
+  await expect(usage).toContainText('used')
+  await expect(usage).not.toContainText('left')
+  await expect(usage).toHaveAttribute('title', /5-hour limit: 62% used — resets .* \(in 2 h 1\d min\)/)
+  await expect(usage).toHaveAttribute('title', /Weekly limit: 18% used — resets /)
   await expect(usage).toHaveAttribute('title', /reported by usage-agent/)
+  // The linear forecast at reset: 62% used 2 h 45 min into the 5-hour window runs out before its
+  // reset (~1 h 40 min from now); 18% used 3 days into the week projects ~42% at its reset.
+  const five = usage.getByTestId('usage-forecast-five_hour')
+  const week = usage.getByTestId('usage-forecast-seven_day')
+  await expect(five).toHaveText(/^→ out ~(\w+ )?\d\d:\d\d/)
+  await expect(five).toHaveClass(/\bout\b/)
+  await expect(week).toHaveText('→ ~42%')
+  await expect(week).toHaveAttribute('data-used-at-reset', '42')
+  await expect(week).not.toHaveClass(/\bout\b/)
+  await expect(usage).toContainText('18%→ ~42%')
+  await expect(usage).toHaveAttribute('title', /5-hour limit: 62% used — .*; at this pace it runs out ~\d/)
+  await expect(usage).toHaveAttribute('title', /Weekly limit: 18% used — resets .*; at this pace ~42% used at reset/)
   // The same over the API.
   const api = await (await fetch(minbox.url + '/api/v3/usage')).json()
   expect(api.usage.windows.map((w: { kind: string }) => w.kind)).toEqual(['five_hour', 'seven_day'])
@@ -39,7 +53,7 @@ test('usage limits: hidden without a report, shown with the reset times, marked 
   // A window nearly used up is marked.
   await typeInTerminal(page, 'usage 97 40')
   await hideTerminal()
-  await expect(usage.getByTestId('usage-five_hour')).toHaveAttribute('data-left', '3')
+  await expect(usage.getByTestId('usage-five_hour')).toHaveAttribute('data-used', '97')
   await expect(usage.getByTestId('usage-five_hour')).toHaveClass(/crit/)
   const shots = async (name: string) => {
     if (!SHOTS) return
