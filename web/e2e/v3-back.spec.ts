@@ -1,8 +1,8 @@
 // The ‹ back control in every view's header (phone, tablet with the sidebar folded, desktop): it goes
 // to where the person came from in the app — the browser's own back, so button, Esc, browser back
 // and swipe-back walk the same entries — and on a view opened directly (a link, a reload) it replaces
-// that entry with the Board, so a browser back from there leaves the app instead of bouncing.
-import type { Page } from '@playwright/test'
+// that entry with the Inbox, so a browser back from there leaves the app instead of bouncing.
+import type { Locator, Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { expect, test } from './fixtures'
 import { api, say, startAgent, taskNamed, type Agent } from './v3'
@@ -29,21 +29,34 @@ async function setup(minbox: Parameters<typeof startAgent>[0]) {
 }
 
 async function openTask(page: Page, t: { id: string }, tap = false) {
-  const row = page.locator(`[data-testid="task-row"][data-task="${t.id}"] .v-line`)
-  await expect(row).toBeVisible()
-  // A click (a tap) on the row opens the task: in its agent's page, selected there.
-  await (tap ? row.tap() : row.click())
+  // Its Inbox card opens the task (in its agent's page, selected there): a compact card unfolds to its
+  // Open the task link; on a phone its folded section opens first.
+  const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
+  const act = (l: Locator) => (tap ? l.tap() : l.click())
+  await expect(page.getByTestId('inbox')).toBeVisible()
+  if ((await card.count()) === 0) {
+    for (const c of ['work', 'wait', 'done']) {
+      const sec = page.getByTestId('inbox-col-' + c)
+      if ((await sec.getAttribute('data-open')) === 'false') await act(sec.getByTestId('inbox-sec-toggle'))
+    }
+  }
+  await expect(card).toBeVisible()
+  if ((await card.getByTestId('inbox-card-title').count()) > 0) await act(card.getByTestId('inbox-card-title'))
+  else {
+    await act(card)
+    await act(card.getByTestId('inbox-open-task'))
+  }
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${t.id}`))
 }
 
-/** Board → the task (its row) → the agent (its name in the header: the agent-name chip is gone). */
+/** Inbox → the task (its row) → the agent (its name in the header: the agent-name chip is gone). */
 async function boardTaskAgent(page: Page, url: string, a: Agent, t: { id: string }, prefix: string, tap = false) {
   await page.goto(url)
-  await expect(view(page)).toHaveAttribute('data-view', 'board')
+  await expect(view(page)).toHaveAttribute('data-view', 'inbox')
   await expect(back(page)).toHaveCount(0) // home: no back
   await openTask(page, t, tap)
-  await expect(back(page)).toHaveAccessibleName('Back to Board')
+  await expect(back(page)).toHaveAccessibleName('Back to Inbox')
   await snap(page, prefix + '-task')
   const chip = page.getByTestId('agent-open-stream').filter({ hasText: a.name })
   await expect(page.getByTestId('task-agent')).toHaveCount(0)
@@ -57,9 +70,9 @@ async function backTwiceThenBrowser(page: Page, press: () => Promise<void>) {
   const len = await historyLength(page)
   await press()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
-  await expect(back(page)).toHaveAccessibleName('Back to Board')
+  await expect(back(page)).toHaveAccessibleName('Back to Inbox')
   await press()
-  await expect(view(page)).toHaveAttribute('data-view', 'board')
+  await expect(view(page)).toHaveAttribute('data-view', 'inbox')
   // The browser's own history went back too (no new entries): forward is the task, then the agent.
   expect(await historyLength(page)).toBe(len)
   await page.goForward()
@@ -69,11 +82,11 @@ async function backTwiceThenBrowser(page: Page, press: () => Promise<void>) {
   // And the browser's back matches the button.
   await page.goBack()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
-  await expect(back(page)).toHaveAccessibleName('Back to Board')
+  await expect(back(page)).toHaveAccessibleName('Back to Inbox')
 }
 
 /** A link straight to the task (an old #v=task link: it becomes the agent's page, replaced): ‹ replaces
- *  it with the agent's stream, then with the Board (a phone: the Agents tab, the agent page's tab root,
+ *  it with the agent's stream, then with the Inbox (a phone: the Agents tab, the agent page's tab root,
  *  which has no ‹); the browser's back then leaves the app (no loop). */
 async function deepLink(page: Page, url: string, t: { id: string }, tap = false, phone = false) {
   await page.goto('about:blank')
@@ -86,9 +99,9 @@ async function deepLink(page: Page, url: string, t: { id: string }, tap = false,
   await (tap ? back(page).tap() : back(page).click())
   await expect(page.getByTestId('stream-view')).not.toHaveAttribute('data-detail', /.+/)
   expect(new URL(page.url()).hash).not.toContain('k=')
-  await expect(back(page)).toHaveAccessibleName(phone ? 'Back to Agents' : 'Back to Board')
+  await expect(back(page)).toHaveAccessibleName(phone ? 'Back to Agents' : 'Back to Inbox')
   await (tap ? back(page).tap() : back(page).click())
-  const root = phone ? 'agents' : 'board'
+  const root = phone ? 'agents' : 'inbox'
   await expect(view(page)).toHaveAttribute('data-view', root)
   expect(new URL(page.url()).hash).toBe(phone ? '#v=agents' : '')
   expect(await historyLength(page)).toBe(len)
@@ -101,14 +114,14 @@ async function deepLink(page: Page, url: string, t: { id: string }, tap = false,
 }
 
 test.describe('desktop', () => {
-  test('Board → task → agent: ‹ and Esc go back the same way as the browser', async ({ page, minbox }) => {
+  test('Inbox → task → agent: ‹ and Esc go back the same way as the browser', async ({ page, minbox }) => {
     const { a, t } = await setup(minbox)
     await boardTaskAgent(page, minbox.url, a, t, 'desktop')
-    await expect(page.getByText('Esc · Board')).toHaveCount(0)
+    await expect(page.getByText('Esc · Inbox')).toHaveCount(0)
     await backTwiceThenBrowser(page, () => back(page).click())
     // Esc does what ‹ does.
     await page.goBack()
-    await expect(view(page)).toHaveAttribute('data-view', 'board')
+    await expect(view(page)).toHaveAttribute('data-view', 'inbox')
     await openTask(page, t)
     await page.getByTestId('agent-open-stream').filter({ hasText: a.name }).click()
     await expect(page.getByTestId('agent-name')).toContainText('api')
@@ -117,10 +130,10 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
     await page.getByTestId('task-title').click()
     await page.keyboard.press('Escape')
-    await expect(view(page)).toHaveAttribute('data-view', 'board')
+    await expect(view(page)).toHaveAttribute('data-view', 'inbox')
   })
 
-  test('a deep link: ‹ replaces it with the stream, then the Board; Esc too', async ({ page, minbox }) => {
+  test('a deep link: ‹ replaces it with the stream, then the Inbox; Esc too', async ({ page, minbox }) => {
     const { t } = await setup(minbox)
     await deepLink(page, minbox.url, t)
     await page.goto(minbox.url + `/#v=task&k=${t.id}`)
@@ -131,7 +144,7 @@ test.describe('desktop', () => {
     await expect(page.getByTestId('stream-view').getByTestId('conv-bar')).toBeVisible()
     await page.getByTestId('stream-view').locator('.v-scroll').click()
     await page.keyboard.press('Escape')
-    await expect(view(page)).toHaveAttribute('data-view', 'board')
+    await expect(view(page)).toHaveAttribute('data-view', 'inbox')
   })
 
   test('Search and Settings: back to where they were opened from', async ({ page, minbox }) => {
@@ -158,28 +171,28 @@ test.describe('desktop', () => {
     await snap(page, 'desktop-settings')
     await page.getByTestId('settings-back').click()
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
-    // A link straight to Settings: Esc → the Board.
+    // A link straight to Settings: Esc → the Inbox.
     await page.goto(minbox.url + '/#v=settings&ss=hosts')
     await expect(page.getByTestId('settings')).toBeVisible()
-    await expect(page.getByTestId('settings-back')).toHaveAccessibleName('Back to Board')
+    await expect(page.getByTestId('settings-back')).toHaveAccessibleName('Back to Inbox')
     await page.keyboard.press('Escape')
-    await expect(view(page)).toHaveAttribute('data-view', 'board')
+    await expect(view(page)).toHaveAttribute('data-view', 'inbox')
   })
 })
 
 test.describe('tablet', () => {
   test.use({ viewport: { width: 900, height: 1200 }, hasTouch: true })
 
-  test('sidebar folded: ‹ in the header goes task ← agent ← Board; deep link → Board', async ({ page, minbox }) => {
+  test('sidebar folded: ‹ in the header goes task ← agent ← Inbox; deep link → Inbox', async ({ page, minbox }) => {
     const { a, t } = await setup(minbox)
     await page.goto(minbox.url)
     await expect(view(page)).toHaveAttribute('data-layout', 'tablet')
     await openTask(page, t, true)
-    // The sidebar folded away; ☰ in the header; ‹ Board at the start of the header, with its name.
+    // The sidebar folded away; ☰ in the header; ‹ Inbox at the start of the header, with its name.
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     await expect(page.getByTestId('sidebar-toggle')).toBeVisible()
     await expect(back(page)).toBeVisible()
-    await expect(back(page)).toHaveText('Board')
+    await expect(back(page)).toHaveText('Inbox')
     // ‹ in the agent's header, above the task's card.
     const b = (await back(page).boundingBox())!
     const title = (await page.getByTestId('task-title').boundingBox())!
@@ -193,7 +206,7 @@ test.describe('tablet', () => {
     await back(page).tap()
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
     await back(page).tap()
-    await expect(view(page)).toHaveAttribute('data-view', 'board')
+    await expect(view(page)).toHaveAttribute('data-view', 'inbox')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
     await deepLink(page, minbox.url, t, true)
   })
@@ -210,16 +223,16 @@ test.describe('phone', () => {
     expect(b.x).toBeGreaterThanOrEqual(0)
     await backTwiceThenBrowser(page, () => back(page).tap())
     await page.goBack()
-    await expect(view(page)).toHaveAttribute('data-view', 'board')
+    await expect(view(page)).toHaveAttribute('data-view', 'inbox')
 
-    // The tab roots (Board, Search, Agents) have no ‹: the tabs move between them. The browser's back
+    // The tab roots (Inbox, Search, Agents) have no ‹: the tabs move between them. The browser's back
     // still walks the tabs visited.
     await expect(back(page)).toHaveCount(0)
     await page.getByTestId('tab-search').tap()
     await expect(page.getByTestId('search-view')).toBeVisible()
     await expect(back(page)).toHaveCount(0)
     await page.goBack()
-    await expect(view(page)).toHaveAttribute('data-view', 'board')
+    await expect(view(page)).toHaveAttribute('data-view', 'inbox')
     // Agents tab → Settings → a section → ‹ (leaves Settings) → Agents.
     await page.getByTestId('tab-agents').tap()
     await expect(page.getByTestId('agents-view')).toBeVisible()

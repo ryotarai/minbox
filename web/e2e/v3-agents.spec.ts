@@ -58,7 +58,7 @@ test('stop ends the agent; Resume in its header starts it again; archive (with U
   await page.getByTestId('agent-menu').click()
   await page.getByTestId('menu-archive').click()
   await expect(row(page, 'stopper')).toHaveCount(0)
-  await page.getByTestId('nav-board').click()
+  await page.getByTestId('nav-inbox').click()
   await page.getByTestId('undo').click()
   await expect(row(page, 'stopper')).toHaveCount(1)
 

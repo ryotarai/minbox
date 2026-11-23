@@ -7,7 +7,7 @@ import { agentReply, api, board, shot, startAgent, taskOn } from './v3'
 test('New message to the default agent: new work becomes a task, a follow-up is about it, chit-chat is a small done task', async ({ page, minbox }) => {
   const main = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
 
   // New work.
   await page.getByTestId('new-message').click()
@@ -77,7 +77,7 @@ test('New message in a project: "Let minbox choose" is the default; the helper p
   // The fake helper picks the most recently active agent: the message lands in its stream.
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
   // Asked for a new agent, the helper starts one in the project.
-  await page.getByTestId('nav-board').click()
+  await page.getByTestId('nav-inbox').click()
   await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
   await page.getByTestId('new-body').fill('new agent please: look at the docs')

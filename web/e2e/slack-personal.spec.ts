@@ -100,7 +100,7 @@ test('settings: connect with errors, scopes, manifest, backend, details, disconn
   await page.getByTestId('slack-disconnect').click()
   await expect(page.getByTestId('slack-status')).toHaveText('Not connected')
   await page.goto(minbox.url)
-  await expect(page.getByTestId('nav-board')).toBeVisible()
+  await expect(page.getByTestId('nav-inbox')).toBeVisible()
   await expect(page.getByTestId('slack-entry')).toHaveCount(0)
   await page.goto(`${minbox.url}/#v=slack`)
   await expect(page.getByTestId('slack-error')).toContainText('Slack is not connected')
@@ -231,9 +231,9 @@ test('desktop: list groups, detail, dismiss / snooze, cache, start a minbox thre
   await expect(page.getByTestId('slack-linked-thread')).toBeVisible()
   await page.getByTestId('slack-linked-thread').click()
   await expect(page.getByTestId('stream-view')).toBeVisible()
-  // Back to the Board from the sidebar.
+  // Back to the Inbox from the sidebar.
   await page.getByTestId('slack-entry').click()
-  await page.getByTestId('nav-board').click()
+  await page.getByTestId('nav-inbox').click()
   await expect(page.getByTestId('slack-screen')).toHaveCount(0)
 })
 

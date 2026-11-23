@@ -1,6 +1,6 @@
 // UC11 / UC6 on a phone: an agent's stream and a task open at their newest message, also when images
 // load late and the content grows after the first layout, whether opened from the Agents tab, the
-// Board or a deep link; scrolled up, a new message shows the pill and the view does not jump.
+// Inbox or a deep link; scrolled up, a new message shows the pill and the view does not jump.
 import { test, expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { agentReply, say, startAgent, taskNamed, type Agent } from './v3'
@@ -95,7 +95,7 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   const last = page.getByTestId('stream-view').getByTestId('v3-message').last()
   await expect(last).toBeInViewport()
 
-  await page.getByTestId('tab-board').tap()
+  await page.getByTestId('tab-inbox').tap()
   await page.getByTestId('tab-agents').tap()
   await page.getByTestId('agent-row').filter({ hasText: 'api' }).tap()
   await expect(page.getByTestId('stream-view')).toBeVisible()
@@ -124,7 +124,7 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   expect(Math.abs((await scroller(page, 'stream-view').evaluate((el) => el.scrollTop)) - top)).toBeLessThan(4)
 })
 
-test('phone: a task opens at its newest message from the Board, with late images', async ({ page, minbox }) => {
+test('phone: a task opens at its newest message from the Inbox, with late images', async ({ page, minbox }) => {
   test.setTimeout(120_000)
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
@@ -141,8 +141,11 @@ test('phone: a task opens at its newest message from the Board, with late images
   }
   await slowImages(page)
   await page.goto(minbox.url)
-  await page.locator(`[data-testid="task-row"][data-task="${t.id}"] .v-line`).tap()
-  await expect(page.getByTestId('agent-task-detail')).toBeVisible()
+  // The Inbox (phone): the WORKING section, the card, Open the task.
+  await page.getByTestId("inbox-col-work").getByTestId("inbox-sec-toggle").tap()
+  await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).tap()
+  await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).getByTestId("inbox-open-task").tap()
+  await expect(page.getByTestId("agent-task-detail")).toBeVisible()
   await page.waitForTimeout(1800)
   expect(await gapToBottom(page, 'agent-task-detail')).toBeLessThan(4)
   await expect(page.getByTestId('agent-task-detail').getByTestId('v3-message').last()).toBeInViewport()

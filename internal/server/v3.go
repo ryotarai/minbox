@@ -281,7 +281,8 @@ func (v *v3View) boardTask(t store.Task, tasks []store.Task) BoardTask {
 			b.OpenMessages = append(b.OpenMessages, v.msgs[i])
 		}
 	}
-	if t.Status == store.TaskDone && b.Unread > 0 && lastAgentMsg >= 0 {
+	// A task the person closed themselves has no report for them to read.
+	if t.Status == store.TaskDone && t.ManualStatus != store.TaskDone && b.Unread > 0 && lastAgentMsg >= 0 {
 		m := v.msgs[lastAgentMsg]
 		b.ReportMessage = &m
 	} else {

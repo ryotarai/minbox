@@ -1,32 +1,29 @@
 // UC13 (set a goal and let an agent run toward it): the person just writes; the agent makes it a goal
-// with criteria and an autonomous run. The Board shows it under GOALS with its run; minbox continues
+// with criteria and an autonomous run. The Inbox shows it as a card (Working, then Done); its task view has its run; minbox continues
 // the agent until the criteria are met; the person can pause, resume and stop it.
 import { test, expect } from './fixtures'
-import { agentReply, api, say, shot, startAgent } from './v3'
+import { agentReply, api, say, shot, startAgent, taskNamed } from './v3'
 
-test('a goal runs by itself until its criteria are met; pause and stop from the Board', async ({ page, minbox }) => {
+test('a goal runs by itself until its criteria are met; pause and stop from its task view', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await say(minbox, a, 'GOAL: CI green on main\n- unit tests pass\n- e2e pass')
-  const goals = page.getByTestId('group-goals')
-  const row = goals.locator('[data-testid="task-row"][data-kind="goal"]')
+  const row = page.getByTestId('inbox-col-work').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })
   await expect(row).toContainText('CI green on main', { timeout: 20_000 })
   // minbox continues the agent on its own; the second continuation meets the criteria (fake agent).
   await agentReply(minbox, a, /Goal progress: step 1 done/)
   await agentReply(minbox, a, /All criteria are met/)
-  await expect(goals).toHaveCount(0) // a met goal is done: it leaves GOALS
-  await page.getByTestId('toggle-done').click()
-  const done = page.getByTestId('group-done').locator('[data-testid="task-row"][data-kind="goal"]')
-  await expect(done.getByTestId('goal-run')).toHaveCount(0)
-  await expect(done).toContainText('met')
+  // A met goal is done: its card leaves Working for To read (its final report is unread).
+  await expect(row).toHaveCount(0)
+  await expect(page.getByTestId('inbox-col-read').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })).toHaveCount(1)
   const s = await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)
   expect(s.messages.filter((m: any) => m.kind === 'continue')).toHaveLength(2)
 
-  // A second goal without a run (the person did not ask for one): Start, Pause, Stop from the Board.
+  // A second goal without a run (the person did not ask for one): Start, Pause, Stop from its task view.
   await say(minbox, a, 'GOAL: Docs published (manual)\n- site deployed')
-  const g2 = page.getByTestId('group-goals').locator('[data-testid="task-row"][data-kind="goal"]')
-  await expect(g2).toContainText('Docs published', { timeout: 20_000 })
-  const run = g2.getByTestId('goal-run')
+  const g2 = await taskNamed(minbox, 'Docs published')
+  await page.goto(`${minbox.url}/#v=task&k=${g2.id}`)
+  const run = page.getByTestId('goal-run')
   await expect(run).toHaveAttribute('data-state', 'off')
   await run.getByTestId('goal-start').click()
   await expect(run).toHaveAttribute('data-state', 'running')
@@ -41,22 +38,22 @@ test('a goal runs by itself until its criteria are met; pause and stop from the 
 })
 
 // A goal whose turns end at once with nothing done: minbox's guard pauses the run by itself (too_fast:
-// three turns in a row ended within 10 seconds), the Board says why next to Resume, the timeline has
+// three turns in a row ended within 10 seconds), its task view says why next to Resume, the timeline has
 // the event, and Resume starts it again.
 test('a run whose turns end at once pauses by itself and says why; Resume goes on', async ({ page, minbox }) => {
   test.setTimeout(90_000)
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await say(minbox, a, 'GOAL: Release notes drafted (stuck)\n- notes merged')
-  const row = page.getByTestId('group-goals').locator('[data-testid="task-row"][data-kind="goal"]')
-  await expect(row).toContainText('Release notes drafted', { timeout: 20_000 })
-  const run = row.getByTestId('goal-run')
+  const g = await taskNamed(minbox, 'Release notes drafted')
+  await page.goto(`${minbox.url}/#v=task&k=${g.id}`)
+  const run = page.getByTestId('goal-run')
   await expect(run).toHaveAttribute('data-state', 'paused', { timeout: 40_000 })
   const reason = run.getByTestId('goal-reason')
   await expect(reason).toHaveAttribute('data-reason', 'too_fast')
   await expect(reason).toHaveText('Paused: 3 turns in a row ended within 10 seconds')
   await expect(run.getByTestId('goal-start')).toHaveText('Resume')
-  const id = await row.getAttribute('data-task')
+  const id = g.id
   const s = await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)
   const sent = s.messages.filter((m: any) => m.kind === 'continue').length
   expect(sent).toBe(3)

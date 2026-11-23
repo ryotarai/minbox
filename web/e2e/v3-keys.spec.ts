@@ -1,6 +1,6 @@
-// No single-key shortcuts: a bare key (or ⇧ + a key) does nothing on the Board or an agent's page, and
-// typing in a text box is untouched; ⌘K, Ctrl+` and the arrows still work. The actions that had a
-// single key (next unread agent, done, undo…) take a key with a modifier picked in Settings › Keyboard.
+// No single-key shortcuts: a bare key (or ⇧ + a key) does nothing on the Inbox or an agent's page, and
+// typing in a text box is untouched; ⌘K and Ctrl+` still work. The actions that had a
+// single key (next unread agent, undo…) take a key with a modifier picked in Settings › Keyboard.
 // The one exception: R with text selected in a message replies quoting it (a key of the selection).
 import { expect, test } from './fixtures'
 import { agentReply, bindKeys, board, openHelp, say, startAgent, taskNamed } from './v3'
@@ -8,28 +8,24 @@ import { agentReply, bindKeys, board, openHelp, say, startAgent, taskNamed } fro
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 const BARE = ['t', 'r', 'j', 'k', 'n', 'x', 'z', 'e', 'q', 'o', 'f', '[', ']', '/', 'Shift+Slash', 'Shift+N', 'Shift+T', 'Shift+F', 'Shift+D', 'g', 'b', 'F2']
 
-test('bare keys do nothing on the Board and an agent page; typing is unaffected; ⌘K still works', async ({ page, minbox }) => {
+test('bare keys do nothing on the Inbox and an agent page; typing is unaffected; ⌘K still works', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   await say(minbox, a, 'please fix the gauge reading')
   const t = await taskNamed(minbox, 'Fix the gauge reading')
   await agentReply(minbox, a, /created a task/)
 
   await page.goto(minbox.url)
-  await expect(page.getByTestId('board')).toBeVisible()
-  await expect(page.locator(`[data-testid="task-row"][data-task="${t.id}"]`)).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)).toBeVisible()
   const url = page.url()
   for (const k of BARE) await page.keyboard.press(k)
   await page.waitForTimeout(300)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   expect(page.url()).toBe(url)
   await expect(page.getByTestId('help-dialog')).toHaveCount(0)
   await expect(page.getByTestId('search-view')).toHaveCount(0)
   await expect(page.getByTestId('new-message-dialog')).toHaveCount(0)
-  await expect(page.locator('[data-testid="task-row"].focus')).toHaveCount(0)
   expect((await board(minbox)).tasks.find((x: any) => x.id === t.id)?.status).not.toBe('done')
-  // The arrows still move on the Board.
-  await page.keyboard.press('ArrowDown')
-  await expect(page.locator('[data-testid="task-row"].focus')).toHaveCount(1)
 
   // An agent's page: no pane opens or folds, the reply box does not take the focus.
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
@@ -60,46 +56,35 @@ test('bare keys do nothing on the Board and an agent page; typing is unaffected;
   await expect(page.getByTestId('palette')).toBeVisible()
 })
 
-test('picked keys with a modifier: next unread agent, done and undo', async ({ page, minbox }) => {
-  await bindKeys(page, { 'next-unread': { code: 'KeyN', alt: true }, done: { code: 'KeyX', alt: true }, undo: { code: 'KeyZ', alt: true } })
+test('a picked key with a modifier: next unread agent', async ({ page, minbox }) => {
+  await bindKeys(page, { 'next-unread': { code: 'KeyN', alt: true } })
   const a = await startAgent(minbox, 'alpha')
   const b = await startAgent(minbox, 'beta')
   await say(minbox, b, 'please fix the gauge reading')
-  const t = await taskNamed(minbox, 'Fix the gauge reading')
+  await taskNamed(minbox, 'Fix the gauge reading')
   await agentReply(minbox, b, /created a task/)
   await page.goto(minbox.url)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await page.keyboard.press('n')
   await page.waitForTimeout(200)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await page.keyboard.press('Alt+KeyN')
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', b.id)
   void a
 
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('board')).toBeVisible()
-  // Focus the task's row and mark it done; the undo key puts it back.
-  for (let i = 0; i < 5; i++) {
-    if ((await page.locator(`[data-testid="task-row"][data-task="${t.id}"].focus`).count()) > 0) break
-    await page.keyboard.press('ArrowDown')
-  }
-  await expect(page.locator(`[data-testid="task-row"][data-task="${t.id}"]`)).toHaveClass(/focus/)
-  await page.keyboard.press('Alt+KeyX')
-  await expect.poll(async () => (await board(minbox)).tasks.find((x: any) => x.id === t.id)?.status).toBe('done')
-  await expect(page.getByText('Done: “Fix the gauge reading”')).toBeVisible()
-  await page.keyboard.press('Alt+KeyZ')
-  await expect.poll(async () => (await board(minbox)).tasks.find((x: any) => x.id === t.id)?.status).not.toBe('done')
+  await expect(page.getByTestId('inbox')).toBeVisible()
 })
 
 test('the help lists only keys with a modifier (and the fixed ones)', async ({ page, minbox }) => {
   await startAgent(minbox, 'alpha')
   await page.goto(minbox.url)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await openHelp(page)
   const help = page.getByTestId('help-dialog')
   const keys = await help.locator('td .v-kbd').allTextContents()
   const mac = process.platform === 'darwin'
-  for (const k of [mac ? '⌘K' : 'Ctrl+K', mac ? '⌃`' : 'Ctrl+`', mac ? '⌥Q' : 'Alt+Q', 'Esc', 'Enter', 'F2']) expect(keys.some((x) => x.includes(k))).toBe(true)
+  for (const k of [mac ? '⌘K' : 'Ctrl+K', mac ? '⌃`' : 'Ctrl+`', mac ? '⌥Q' : 'Alt+Q', 'Esc', 'F2']) expect(keys.some((x) => x.includes(k))).toBe(true)
   for (const k of keys) expect(k).not.toMatch(/^(⇧?[A-Z/?]|g b · g a)$/)
 })
 

@@ -1,5 +1,5 @@
 // UC12 (read state that just works): messages are read when shown, in the stream or in the task view;
-// the Agents list counts unread, Board rows show a dot while a tagged message is unread.
+// the Agents list counts unread.
 import { test, expect } from './fixtures'
 import { agentReply, board, say, startAgent, taskNamed } from './v3'
 
@@ -12,17 +12,17 @@ test('reading a task marks its messages read; the stream marks the rest', async 
   await agentReply(minbox, a, /Sure — noted/)
 
   await page.goto(minbox.url)
-  const row = page.locator(`[data-testid="task-row"][data-task="${t.id}"]`)
-  await expect(row.getByTestId('unread-dot')).toBeVisible()
+  const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
   await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).getByTestId('agent-unread')).toHaveText('2')
 
   // The task view reads its tagged message; the untagged one stays unread.
-  await row.locator('.v-line').click()
+  await card.click()
+  await card.getByTestId("inbox-open-task").click()
   await expect(page.getByTestId('agent-task-detail')).toBeVisible()
   await expect.poll(async () => (await board(minbox)).agents[a.id].unread).toBe(1)
   await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).getByTestId('agent-unread')).toHaveText('1')
-  await page.keyboard.press('Escape')
-  await expect(row.getByTestId('unread-dot')).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("inbox")).toBeVisible()
 
   // The stream reads the rest.
   await page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).click()
@@ -30,7 +30,7 @@ test('reading a task marks its messages read; the stream marks the rest', async 
   await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).getByTestId('agent-unread')).toHaveCount(0)
 })
 
-// A task with an unread agent message about it shows its title in bold (the Tasks pane, the Board);
+// A task with an unread agent message about it shows its title in bold (the Tasks pane);
 // seeing it (the task opened in the agent's page) makes it normal, and a reload keeps it read.
 test('a task with unread agent messages is bold in the Tasks pane until opened', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
@@ -40,13 +40,6 @@ test('a task with unread agent messages is bold in the Tasks pane until opened',
   await say(minbox, a, 'please update the billing export')
   const billing = await taskNamed(minbox, /Update the billing export/)
   await agentReply(minbox, a, /created a task.*billing/)
-
-  // The Board: both bold while unread.
-  await page.goto(minbox.url)
-  const boardTitle = (id: string) => page.locator(`[data-testid="task-row"][data-task="${id}"] .v-t`)
-  await expect(boardTitle(gauge.id)).toHaveAttribute('data-unread', 'true')
-  await expect(boardTitle(billing.id)).toHaveAttribute('data-unread', 'true')
-  expect(await boardTitle(billing.id).evaluate((e) => getComputedStyle(e).fontWeight)).toBe('600')
 
   // The agent's page with the gauge task open (not the stream): the gauge task is read, billing stays bold.
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${gauge.id}`)

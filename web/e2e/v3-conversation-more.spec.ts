@@ -77,7 +77,7 @@ test.describe('phone', () => {
   })
 })
 
-test('the mark-read key (picked: ⌥E; a bare E does nothing) marks the conversation read and goes back to the Board', async ({ page, minbox }) => {
+test('the mark-read key (picked: ⌥E; a bare E does nothing) marks the conversation read and goes back to the Inbox', async ({ page, minbox }) => {
   await bindKeys(page, { 'mark-read': { code: 'KeyE', alt: true } })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'hello')
@@ -90,6 +90,6 @@ test('the mark-read key (picked: ⌥E; a bare E does nothing) marks the conversa
   await page.waitForTimeout(200)
   await expect(page.getByTestId('stream-view')).toBeVisible()
   await page.keyboard.press('Alt+KeyE')
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await expect.poll(async () => (await api(minbox, 'GET', `/api/threads/${st}`)).marked_read_at).not.toBeNull()
 })

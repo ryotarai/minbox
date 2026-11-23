@@ -121,7 +121,7 @@ test('a long checklist stays a short box until Show all', async ({ page, minbox 
   expect((await box.boundingBox())!.height).toBeGreaterThan(folded + 40)
 })
 
-test('a task no agent has touched opens in its project\'s most recently active agent; with no agent at all, the Board with its row focused', async ({ page, minbox }) => {
+test('a task no agent has touched opens in its project\'s most recently active agent; with no agent at all, the Inbox with its card', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const b = await startAgent(minbox, 'web')
   // a, started first, is the one active last.
@@ -144,9 +144,9 @@ test('a task no agent has touched opens in its project\'s most recently active a
   const p = await api(minbox, 'POST', '/api/projects', { dir, name: 'empty' })
   const orphan = await api(minbox, 'POST', '/api/v3/tasks', { project_id: p.id, title: 'An orphan task' })
   await page.goto(`${minbox.url}/#v=task&k=${orphan.id}`)
-  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'board')
+  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'inbox')
   expect(new URL(page.url()).hash).toBe('')
-  await expect(page.locator(`[data-key="t:${orphan.id}"]`)).toHaveClass(/\bfocus\b/)
+  await expect(page.locator(`[data-testid="inbox-card"][data-task="${orphan.id}"]`)).toBeVisible()
 })
 
 test.describe('phone', () => {

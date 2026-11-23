@@ -1,6 +1,6 @@
 // No project list: the agent list is the navigation and projects are its headings (web/src/v3/AgentNav.tsx).
 // Each heading folds (kept in this browser), has ＋ (New agent in it) and … (the project menu), and drags to
-// reorder (kept on the server). Every live project is a heading, one with no agents too. The Board and
+// reorder (kept on the server). Every live project is a heading, one with no agents too. The Inbox and
 // Search have their own project chips; ⇧N picks a project in the dialog. Phone: ⋯ on the Agents tab.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -159,24 +159,23 @@ test('desktop: drag a heading below another; the order is kept after a reload; M
   void d
 })
 
-test('the Board and Search have their own project chips; Board rows name their project', async ({ page, minbox }) => {
+test('the Inbox and Search have their own project chips; Inbox cards name their project', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Fix the api login', session_id: a.id })
   await api(minbox, 'POST', '/api/v3/tasks', { project_id: d.project_id, title: 'Write the docs index', session_id: d.id })
   await page.goto(minbox.url)
-  const boardEl = page.getByTestId('board')
-  const rows = boardEl.getByTestId('task-row')
+  const inbox = page.getByTestId('inbox')
+  const rows = inbox.getByTestId('inbox-card')
   await expect(rows).toHaveCount(2)
-  // Two projects or more: rows name their project.
-  await expect(rows.filter({ hasText: 'Fix the api login' }).getByTestId('task-row-project')).toContainText('api')
-  const chips = page.getByTestId('board-project-chips')
+  // A card names its project.
+  await expect(rows.filter({ hasText: 'Fix the api login' }).locator('.w')).toContainText('api')
+  const chips = page.getByTestId('inbox-project-chips')
   await expect(chips.getByTestId('project-chip')).toHaveCount(4) // All + 3 projects
   await expect(chips.locator('[data-project=""]')).toHaveAttribute('aria-checked', 'true')
   await chips.locator(`[data-project="${d.project_id}"]`).click()
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Write the docs index')
-  await expect(rows.first().getByTestId('task-row-project')).toHaveCount(0)
-  await shot(page, 'desktop-board-chips')
+  await shot(page, 'desktop-inbox-chips')
   // The sidebar is not scoped: every project's agents stay listed.
   await expect(page.getByTestId('agent-row')).toHaveCount(2)
   await chips.locator('[data-project=""]').click()
@@ -195,7 +194,7 @@ test('the Board and Search have their own project chips; Board rows name their p
 test('New message: a project picker in the dialog, the open agent\'s project by default, else the one used last', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await page.goto(minbox.url)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   // From an agent's page: that agent and its project.
   await page.getByTestId('agent-row').filter({ hasText: 'docs-main' }).click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', d.id)
@@ -208,8 +207,8 @@ test('New message: a project picker in the dialog, the open agent\'s project by 
   await page.getByTestId('new-body').fill('is the staging server up?')
   await page.getByTestId('new-send').click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  // From the Board: the project used last, "Let minbox choose".
-  await page.getByTestId('nav-board').click()
+  // From the Inbox: the project used last, "Let minbox choose".
+  await page.getByTestId('nav-inbox').click()
   await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-project')).toHaveValue(a.project_id)
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
@@ -234,11 +233,11 @@ test('⌘K ! a project unfolds its heading and scrolls to it', async ({ page, mi
   await expect(group(page, d.project_id).getByTestId('agent-row')).toHaveCount(1)
 })
 
-test('desktop: headings and their agents flush left with Board / Search / AGENTS, a line between projects; folded and while dragging too', async ({ page, minbox }) => {
+test('desktop: headings and their agents flush left with Inbox / Search / AGENTS, a line between projects; folded and while dragging too', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await page.goto(minbox.url)
   await expect(heading(page, a.project_id)).toBeVisible()
-  const top = [page.getByTestId('nav-board').locator('svg').first(), page.getByTestId('nav-search').locator('svg').first(), page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
+  const top = [page.getByTestId('nav-inbox').locator('svg').first(), page.getByTestId('nav-search').locator('svg').first(), page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
   await expectFlush(page, a.project_id, top)
   await expectFlush(page, d.project_id, top)
   await expectDividers(page)
@@ -278,7 +277,7 @@ test.describe('tablet', () => {
     await page.goto(minbox.url)
     await expect(page.getByTestId('rail-column')).toHaveCount(0)
     await expect(page.getByTestId('agent-group-head')).toHaveCount(3)
-    await shot(page, 'tablet-board')
+    await shot(page, 'tablet-inbox')
     await page.getByTestId('agent-row').filter({ hasText: 'api-main' }).click()
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     const toggle = page.getByTestId('stream-view').getByTestId('sidebar-toggle')

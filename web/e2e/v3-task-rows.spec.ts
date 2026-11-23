@@ -112,8 +112,8 @@ test('a task title shows that task in the agent page, the Tasks pane kept and th
   await row(t2.id).click()
   await expect(conv(page)).toBeVisible()
 
-  // The Board (and Search, old #v=task deep links) open the same: the agent's page with the task.
-  await page.getByTestId('nav-board').click()
+  // The Inbox (and Search, old #v=task deep links) open the same: the agent's page with the task.
+  await page.getByTestId('nav-inbox').click()
   await page.goto(minbox.url + `/#v=task&k=${t1.id}`)
   await expect(detail.getByTestId('task-column')).toHaveAttribute('data-task', t1.id)
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t1.id}`))
@@ -125,15 +125,15 @@ test('a task title shows that task in the agent page, the Tasks pane kept and th
 })
 
 
-test('the Columns page is gone: no sidebar item, Board button, g c or palette entry; an old link lands on the Board', async ({ page, minbox }) => {
+test('the Columns page is gone: no sidebar item, Inbox button, g c or palette entry; an old link lands on the Inbox', async ({ page, minbox }) => {
   await page.goto(minbox.url + '/#v=columns')
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page).not.toHaveURL(/v=columns/)
   await expect(page.getByTestId('nav-columns')).toHaveCount(0)
   await expect(page.getByTestId('open-columns')).toHaveCount(0)
   await page.keyboard.press('g')
   await page.keyboard.press('c')
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await page.keyboard.press('ControlOrMeta+k')
   await page.keyboard.type('columns')
   await expect(page.getByTestId('palette')).not.toContainText('Open Columns')

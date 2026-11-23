@@ -2,7 +2,7 @@
 // the pointer, is clamped inside the window, takes focus (arrows, Enter), closes on Esc, a click
 // outside or a scroll, opens from the keyboard (Shift+F10 / the context-menu key) under the item, and
 // leaves the browser's own menu to fields, selected text and Shift+right-click. Each surface: the
-// Board's rows, the Tasks pane's rows, the task view's title row, search results, a message, a task
+// the Tasks pane's rows, the task view's title row, search results, a message, a task
 // chip (a message's badge, the stream's task lines) and the agent's name in the stream header.
 import { mkdirSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
@@ -114,40 +114,6 @@ test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clampe
   await rightClick(row, { shift: true })
   await page.waitForTimeout(200)
   await expect(menu).toHaveCount(0)
-})
-
-test('Board row: right-click focuses the row; Copy link, Copy title; Shift+F10 on the focused row', async ({ page, minbox }) => {
-  const { t } = await setup(minbox)
-  await page.goto(minbox.url)
-  const row = page.locator(`[data-testid="task-row"][data-task="${t.id}"]`)
-  await expect(row).toBeVisible()
-  const menu = page.getByTestId('task-row-menu')
-
-  await rightClick(row.locator('.v-line'))
-  await expect(menu).toBeVisible()
-  await expect(row).toHaveClass(/focus/)
-  await expect(menu.getByTestId('menu-rename-task')).toContainText('F2')
-  await expect(menu.getByTestId('menu-done-task')).toHaveText(/^Mark done$/)
-  await snap(page, 'board-row')
-  await menu.getByTestId('menu-copy-task-link').click()
-  await expect(menu).toHaveCount(0)
-  expect(await clip(page)).toBe(`${minbox.url}/#v=task&k=${t.id}`)
-
-  // The context-menu key on the focused row (the Board's focus is ↑/↓, not the browser's).
-  await page.keyboard.press('Shift+F10')
-  await expect(menu).toBeVisible()
-  await menu.getByTestId('menu-copy-task-title').click()
-  expect(await clip(page)).toBe(t.title)
-
-  // A scroll that moves the row closes the menu.
-  await rightClick(row.locator('.v-line'))
-  await expect(menu).toBeVisible()
-  await page.locator('[data-scroll="board"]').evaluate((el) => el.dispatchEvent(new Event('scroll')))
-  await expect(menu).toHaveCount(0)
-
-  // The copied link opens the task.
-  await page.goto(`${minbox.url}/#v=task&k=${t.id}`)
-  await expect(page.getByTestId('task-title')).toHaveText(t.title)
 })
 
 test('Tasks pane: Rename… opens the rename dialog; Make it a goal', async ({ page, minbox }) => {

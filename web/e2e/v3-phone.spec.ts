@@ -1,4 +1,4 @@
-// UC11 (get notified and act from the phone): one column, bottom tabs Board · Agents · Search; a task
+// UC11 (get notified and act from the phone): one column, bottom tabs Inbox · Agents · Search; a task
 // opens in its agent's page with its checklist in its card, below the title; the Agents tab lists the
 // streams; no horizontal scrolling.
 import { test, expect } from './fixtures'
@@ -17,16 +17,18 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   await page.goto(minbox.url)
   await expect(page.getByTestId('phone-tabs')).toBeVisible()
   await expect(page.getByTestId('sidebar')).toHaveCount(0)
-  await expect(page.getByTestId('tab-board')).toHaveClass(/on/)
-  // The tab counts NEEDS YOU (tasks set to needs you): the open question alone adds nothing.
-  await expect(page.getByTestId('tab-board')).toHaveText('Board')
+  await expect(page.getByTestId('tab-inbox')).toHaveClass(/on/)
+  // The tab counts Needs you and unread reports: the open question on a working task adds nothing.
+  await expect(page.getByTestId("tab-inbox")).toHaveText("Inbox")
   await shot(page, 'uc11-phone-board', 'dark')
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   expect(await noHScroll()).toBe(true)
 
-  // A tap on a row opens the task in its agent's page: its card (the checklist below the title), its
-  // messages, the reply at the bottom.
-  await page.locator(`[data-testid="task-row"][data-task="${t.id}"] .v-line`).tap()
+  // The task (WORKING, a folded section): unfold, tap its card, Open the task: its agent's page, its card
+  // (the checklist below the title), its messages, the reply at the bottom.
+  await page.getByTestId("inbox-col-work").getByTestId("inbox-sec-toggle").tap()
+  await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).tap()
+  await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).getByTestId("inbox-open-task").tap()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t.id}`))
   const check = page.getByTestId('task-card').getByTestId('task-checklist')

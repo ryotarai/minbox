@@ -552,7 +552,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 @media (prefers-reduced-motion: reduce) { .ib-item.arrive, .kc.arrive { animation: none; outline: 2px solid var(--mb-accent); } }
 
 /* compact cards: Working, Waiting on others, Done */
-.kc { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; background: var(--mb-surface); border: 1px solid var(--mb-line); border-radius: 8px; padding: 8px 10px; cursor: pointer; min-width: 0; }
+.kc { display: flex; flex-direction: column; gap: 4px; width: 100%; text-align: left; background: var(--mb-surface); border: 1px solid var(--mb-line); border-radius: 8px; padding: 8px 10px; cursor: default; min-width: 0; }
 @media (hover: hover) and (pointer: fine) { .kc:hover { border-color: var(--mb-linestrong); } }
 .kc .t { color: var(--mb-fg); font-size: 13px; font-weight: 600; line-height: 1.35; display: flex; gap: 6px; align-items: baseline; }
 .kc .t .v-dot { transform: translateY(-1px); }

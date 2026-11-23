@@ -8,7 +8,7 @@ const crash = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event
 
 async function openApp(page: Page, url: string) {
   await page.goto(url)
-  await expect(page.getByTestId('board').or(page.getByTestId('phone-tabs')).first()).toBeVisible()
+  await expect(page.getByTestId('inbox').or(page.getByTestId('phone-tabs')).first()).toBeVisible()
 }
 
 test('a render error shows the crash screen; Reload brings the app back; the server logs it', async ({ page, minbox }) => {
@@ -35,7 +35,7 @@ test('a render error shows the crash screen; Reload brings the app back; the ser
 
   await page.getByTestId('crash-reload').click()
   await expect(screen).toHaveCount(0)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   expect(await page.evaluate(() => (window as any).__beforeReload)).toBeUndefined()
 })
 
@@ -58,7 +58,7 @@ test('an ordinary error outside render is reported but leaves the app as it is',
   })
   await expect.poll(() => minbox.log).toMatch(/client error: kind="rejection" .*message="background hiccup"/)
   await expect(page.getByTestId('crash-screen')).toHaveCount(0)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
 })
 
 test('an emptied page (React gave up) gets the static screen with Reload', async ({ page, minbox }) => {
@@ -68,7 +68,7 @@ test('an emptied page (React gave up) gets the static screen with Reload', async
   })
   await expect(page.locator('#root-fallback')).toBeVisible()
   await page.locator('#root-fallback').getByRole('button', { name: 'Reload' }).click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page.locator('#root-fallback')).toHaveCount(0)
 })
 

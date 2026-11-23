@@ -1,6 +1,6 @@
-// The person sets goals from the UI: the Board's "New goal" (and ⇧N's Message / Goal switch, ⌘K › New
+// The person sets goals from the UI: the Inbox's "New goal" (and ⇧N's Message / Goal switch, ⌘K › New
 // goal) with criteria one per line, its agent and optionally its run; the goal's "Done when" list is
-// edited in place (add, edit, delete, tick; all ticked: done); a task becomes a goal from its ⋯ menu;
+// edited in place (add, edit, delete, tick; all ticked: done); a task becomes a goal from its menu (the agent's Tasks pane);
 // the create flow fits a phone.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -20,7 +20,7 @@ async function snap(page: Page, name: string) {
 
 const criteriaTexts = (page: Page) => page.getByTestId('criterion').allInnerTexts()
 
-test('New goal from the Board: criteria one per line; it shows in GOALS; criteria edited inline; all ticked is done', async ({ page, minbox }) => {
+test('New goal from the Inbox: criteria one per line; it shows as a card; criteria edited inline; all ticked is done', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await page.getByTestId('new-goal').click()
@@ -73,14 +73,14 @@ test('New goal from the Board: criteria one per line; it shows in GOALS; criteri
   await page.getByTestId('criterion-row').nth(0).hover()
   await snap(page, 'criteria-editing')
 
-  // On the Board: under GOALS.
+  // In the Inbox: a card in Working.
   await page.goto(minbox.url)
-  const row = page.getByTestId('group-goals').locator(`[data-testid="task-row"][data-task="${id}"]`)
+  const row = page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${id}"]`)
   await expect(row).toContainText('Checkout is fast')
-  await expect(row).toHaveAttribute('data-kind', 'goal')
 
-  // Ticking every criterion makes it done (it leaves GOALS).
-  await row.locator('.v-line').click()
+  // Ticking every criterion makes it done.
+  await row.click()
+  await row.getByTestId('inbox-open-task').click()
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
   for (let i = 0; i < 3; i++) {
     await page.getByTestId('criterion').nth(i).click()
@@ -94,7 +94,7 @@ test('New goal from the Board: criteria one per line; it shows in GOALS; criteri
 test('New message switches to Goal and ⌘K › New goal; the run can start at once with its turns', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-message-dialog')).toBeVisible()
   await page.getByTestId('new-mode-goal').click()
@@ -125,26 +125,22 @@ test('New message switches to Goal and ⌘K › New goal; the run can start at o
   expect(d.task.agents.map((x: any) => x.session_id)).toContain(a.id)
 })
 
-test('a task becomes a goal from its ⋯ menu; its criteria are added on the goal', async ({ page, minbox }) => {
+test('a task becomes a goal from its menu; its criteria are added on the goal', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Speed up CI', session_id: a.id })
-  await page.goto(minbox.url)
-  const row = page.locator(`[data-testid="task-row"][data-task="${t.id}"]`)
-  await expect(row).toHaveAttribute('data-kind', 'task')
-  await row.hover()
-  await row.getByTestId('task-row-more').click()
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  const row = page.getByTestId('tasks-pane').locator(`[data-testid="agent-task"][data-task="${t.id}"]`)
+  await row.click({ button: 'right' })
   await page.getByTestId('menu-make-goal').click()
-  const goalRow = page.getByTestId('group-goals').locator(`[data-testid="task-row"][data-task="${t.id}"]`)
-  await expect(goalRow).toHaveAttribute('data-kind', 'goal')
+  await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.kind).toBe('goal')
   // A goal's menu does not offer it again.
-  await goalRow.hover()
-  await goalRow.getByTestId('task-row-more').click()
+  await row.click({ button: 'right' })
   await expect(page.getByTestId('menu-rename-task')).toBeVisible()
   await expect(page.getByTestId('menu-make-goal')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // On the goal: no criteria yet, and the field to add them.
-  await goalRow.locator('.v-line').click()
+  await row.click()
   await expect(page.getByTestId('criteria-empty')).toBeVisible()
   await page.getByTestId('criterion-add').fill('CI under 10 minutes')
   await page.getByTestId('criterion-add').press('Enter')
@@ -159,7 +155,9 @@ test.describe('phone', () => {
   test('the New goal dialog fits a phone, no horizontal scroll', async ({ page, minbox }) => {
     await startAgent(minbox, 'api')
     await page.goto(minbox.url)
-    await page.getByTestId('new-goal').tap()
+    // A phone's Inbox header has one New button; the dialog switches to Goal.
+    await page.getByTestId('new-message').tap()
+    await page.getByTestId('new-mode-goal').tap()
     const dlg = page.getByTestId('new-goal-dialog').locator('.v-dialog')
     await expect(dlg).toBeVisible()
     await page.getByTestId('new-goal-title').fill('Release 2.0 shipped')

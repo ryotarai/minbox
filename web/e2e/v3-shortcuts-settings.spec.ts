@@ -140,9 +140,9 @@ test('a bare key, ⇧ + a key or one another shortcut has is refused; Esc cancel
   await expect(err('task-switcher')).toContainText('change that one first')
   await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥S' : 'Alt+S')
 
-  // In use on the Board: ⌥Q opens Search; a bare Q does not.
+  // In use on the Inbox: ⌥Q opens Search; a bare Q does not.
   await page.getByTestId('settings-back').click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await page.keyboard.press('q')
   await page.waitForTimeout(200)
   await expect(page.getByTestId('search-view')).toHaveCount(0)
@@ -187,7 +187,7 @@ test('single keys stored by an older minbox are ignored (and dropped); keys stor
 
   // T and ⇧N do nothing on the Board.
   await page.getByTestId('settings-back').click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await page.keyboard.press('Shift+N')
   await page.keyboard.press('t')
   await page.waitForTimeout(200)

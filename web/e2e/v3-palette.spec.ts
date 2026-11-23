@@ -24,7 +24,7 @@ async function setup(page: Page, m: Parameters<typeof startAgent>[0]) {
   await taskNamed(m, '日本語のページを直して')
   await agentReply(m, beta, /created a task/)
   await page.goto(m.url)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   return { alpha, beta }
 }
 
@@ -165,7 +165,7 @@ test('with an empty query, what was opened last comes first as Recent', async ({
   expect(JSON.parse(await page.evaluate(() => localStorage.getItem('minbox:v3-recent') ?? '[]'))).toHaveLength(1)
 })
 
-test('⌘K works from inside the focused terminal and a text box; actions act (shortcuts, settings, shell, files, board)', async ({ page, minbox }) => {
+test('⌘K works from inside the focused terminal and a text box; actions act (shortcuts, settings, shell, files, inbox)', async ({ page, minbox }) => {
   await page.goto(minbox.url)
   await createSession(page, minbox.dataDir, 'alpha')
   await expectTerminal(page, 'ready>')
@@ -198,9 +198,9 @@ test('⌘K works from inside the focused terminal and a text box; actions act (s
   await expect(page.getByTestId('shell-pane')).toBeVisible() // beside it, not replaced
 
   await openPalette(page)
-  await page.getByTestId('palette-input').fill('>open board')
+  await page.getByTestId('palette-input').fill('>open inbox')
   await page.keyboard.press('Enter')
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
 
   await openPalette(page)
   await page.getByTestId('palette-input').fill('>settings')
@@ -242,7 +242,7 @@ test('sidebar: Quick actions sits at the foot, directly above Settings, icons on
   await startAgent(minbox, 'alpha')
   await page.addInitScript(() => localStorage.setItem('minbox:shortcuts', JSON.stringify({ palette: { code: 'KeyJ', alt: true } })))
   await page.goto(minbox.url)
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   const sidebar = page.getByTestId('sidebar')
   const qa = sidebar.getByTestId('open-palette')
   const settings = sidebar.getByTestId('open-settings')
@@ -252,7 +252,7 @@ test('sidebar: Quick actions sits at the foot, directly above Settings, icons on
     [...el.querySelectorAll('[data-testid="nav-search"], [data-testid="agents"], [data-testid="open-palette"], [data-testid="open-settings"]')].map((e) => e.getAttribute('data-testid')),
   )
   expect(order).toEqual(['nav-search', 'agents', 'open-palette', 'open-settings'])
-  // Directly above Settings, at the bottom of the sidebar; its icon on Board's and Settings' vertical line.
+  // Directly above Settings, at the bottom of the sidebar; its icon on Inbox's and Settings' vertical line.
   const q = (await qa.boundingBox())!
   const s = (await settings.boundingBox())!
   const sb = (await sidebar.boundingBox())!
@@ -260,7 +260,7 @@ test('sidebar: Quick actions sits at the foot, directly above Settings, icons on
   expect(s.y - (q.y + q.height)).toBeLessThan(4)
   expect(s.y + s.height).toBeGreaterThan(sb.y + sb.height - 60)
   const iconX = async (id: string) => (await sidebar.getByTestId(id).locator('svg').first().boundingBox())!.x
-  expect(Math.abs((await iconX('open-palette')) - (await iconX('nav-board')))).toBeLessThan(1)
+  expect(Math.abs((await iconX('open-palette')) - (await iconX('nav-inbox')))).toBeLessThan(1)
   expect(Math.abs((await iconX('open-palette')) - (await iconX('open-settings')))).toBeLessThan(1)
   // The hint shows the key as bound now (⌥J / Alt+J), not the default ⌘K.
   await expect(qa.locator('.v-kbd')).toHaveText(process.platform === 'darwin' ? '⌥J' : 'Alt+J')

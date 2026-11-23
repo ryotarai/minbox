@@ -226,8 +226,8 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
     // The ☰ in the agent's header brings the sidebar back; picking a row folds it again.
     await page.getByTestId('sidebar-toggle').click()
     await expect(page.getByTestId('sidebar')).toBeVisible()
-    await page.getByTestId('nav-board').click()
-    await expect(page.getByTestId('board')).toBeVisible()
+    await page.getByTestId('nav-inbox').click()
+    await expect(page.getByTestId('inbox')).toBeVisible()
     await expect(page.getByTestId('sidebar')).toBeVisible()
     void a
   })
@@ -251,18 +251,18 @@ test('from 1100px three columns: the sidebar stays beside an agent; resizing acr
   await expect(page.getByTestId('composer-text')).toHaveValue('half-written reply')
 })
 
-test("wider than a phone there is no Agents page beside the sidebar's agents: #v=agents shows the Board; narrowed to a phone it is the Agents tab again", async ({ page, minbox }) => {
+test("wider than a phone there is no Agents page beside the sidebar's agents: #v=agents shows the Inbox; narrowed to a phone it is the Agents tab again", async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   await startAgent(minbox, 'beta')
-  // A link to the Agents page on a tablet and on a desktop: the Board, the agents listed once (the sidebar's).
+  // A link to the Agents page on a tablet and on a desktop: the Inbox, the agents listed once (the sidebar's).
   for (const width of [900, 1400]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto(minbox.url + '/#v=agents')
-    await expect(page.getByTestId('board')).toBeVisible()
-    await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'board')
+    await expect(page.getByTestId('inbox')).toBeVisible()
+    await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'inbox')
     await expect(page.getByTestId('agents-view')).toHaveCount(0)
     await expect(page.getByTestId('sidebar')).toBeVisible()
-    await expect(page.getByTestId('nav-board')).toHaveClass(/sel/)
+    await expect(page.getByTestId('nav-inbox')).toHaveClass(/sel/)
     await expect(page.getByTestId('agent-row')).toHaveCount(2)
   }
   // A phone (a foldable, folded): the Agents tab, then an agent.
@@ -272,11 +272,11 @@ test("wider than a phone there is no Agents page beside the sidebar's agents: #v
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.getByTestId('agent-row').filter({ hasText: 'alpha' }).click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  // Unfolded to a tablet: ‹ names the Board and leads there, not to a second agents list.
+  // Unfolded to a tablet: ‹ names the Inbox and leads there, not to a second agents list.
   await page.setViewportSize({ width: 900, height: 800 })
-  await expect(page.getByTestId('back')).toHaveAccessibleName('Back to Board')
+  await expect(page.getByTestId('back')).toHaveAccessibleName('Back to Inbox')
   await page.getByTestId('back').click()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page.getByTestId('agents-view')).toHaveCount(0)
   await expect(page.getByTestId('agent-row')).toHaveCount(2)
   // Folded again: the same place is the phone's Agents tab.
@@ -301,7 +301,7 @@ test('the notification ask in the sidebar: Allow asks the browser once; × dismi
   expect(await page.evaluate(() => [Notification.permission, localStorage.getItem('minbox:notify-asked')])).toEqual(['granted', '1'])
   // Asked once: not again (this stand-in forgets the grant on a reload, the key does not).
   await page.reload()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(ask).toHaveCount(0)
   // × dismisses it for good.
   await page.evaluate(() => localStorage.removeItem('minbox:notify-asked'))
@@ -310,7 +310,7 @@ test('the notification ask in the sidebar: Allow asks the browser once; × dismi
   await page.getByTestId('sidebar').getByRole('button', { name: 'Dismiss' }).click()
   await expect(ask).toHaveCount(0)
   await page.reload()
-  await expect(page.getByTestId('board')).toBeVisible()
+  await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(ask).toHaveCount(0)
 })
 

@@ -1,5 +1,5 @@
-// A task an agent sets to needs you with update_task and only a status (no question asked): NEEDS
-// YOU shows it as a row that says what it waits on, the counts match what is shown, and the
+// A task an agent sets to needs you with update_task (a reason, no question asked): the Inbox's Needs
+// you column shows it as a card that says what it needs, the counts match what is shown, and the
 // timeline line has a subject ("Status → needs you", never a bare "→ needs you").
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { agentReply, board, say, startAgent, taskNamed } from './v3'
 
-test('a task set to needs you without a question: a row that says what it needs, a timeline line with a subject', async ({ page, minbox }) => {
+test('a task set to needs you without a question: a card that says what it needs, a timeline line with a subject', async ({ page, minbox }) => {
   const api = await startAgent(minbox, 'api')
   await say(minbox, api, 'please fix the gauge reading on the dashboard')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -17,23 +17,22 @@ test('a task set to needs you without a question: a row that says what it needs,
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === gauge.id)?.status).toBe('needs_you')
 
   await page.goto(minbox.url)
-  const needs = page.getByTestId('group-needs_you')
+  const needs = page.getByTestId('inbox-col-needs')
   await expect(page.getByTestId('question-card')).toHaveCount(0)
-  const row = needs.locator(`[data-testid="task-row"][data-task="${gauge.id}"]`)
-  await expect(row).toHaveCount(1)
-  await expect(row).toContainText('Fix the gauge reading')
-  await expect(row.getByTestId('needs-what')).toHaveText(/^needs: I need you to look at the gauge/)
-  // The header, the group and the sidebar badge count the one entry shown.
-  await expect(needs.getByTestId('task-row')).toHaveCount(1)
+  const card = needs.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
+  await expect(card).toHaveCount(1)
+  await expect(card).toContainText('Fix the gauge reading')
+  await expect(card.getByTestId('inbox-reason')).toHaveText('Needs: Look at the gauge')
+  // The header, the column and the sidebar badge count the one card shown.
+  await expect(needs.getByTestId('inbox-card')).toHaveCount(1)
   await expect(page.getByTestId('needs-count')).toHaveText('1 need you')
-  await expect(page.getByTestId('board-badge')).toHaveText('1')
-  await expect(needs.locator('.v-gh .v-n')).toHaveText('1')
+  await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
+  await expect(needs.getByTestId('inbox-col-count')).toHaveText('1')
 
-  // A click on the row opens the task (nothing unfolds on the Board).
-  await row.locator('.v-line').click()
+  // The card's title opens the task.
+  await card.getByTestId('inbox-card-title').click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   await expect(page.getByTestId('task-title')).toBeVisible()
-  await expect(page.getByTestId('task-expanded')).toHaveCount(0)
 
   // The task view no longer shows status lines in the conversation (only hand-offs and auto runs), so none is subjectless.
   const evs = page.getByTestId('event')
@@ -41,10 +40,10 @@ test('a task set to needs you without a question: a row that says what it needs,
   for (const t of await evs.allTextContents()) expect(t.replace(/^\d\d:\d\d/, '').trim()).not.toMatch(/^→/)
 })
 
-// NEEDS YOU is the tasks set to needs you, nothing else: a question left unanswered for days on a
-// working task never shows there (nor in the counts, the badge, the tab title, the agent's dot); it
-// stays a "? 1" on its task's row. A task the agent set to needs you does show.
-test('an old unanswered question does not show in NEEDS YOU; a task set to needs you does', async ({ page, minbox }) => {
+// Needs you is the tasks set to needs you, nothing else: a question left unanswered for days on a
+// working task never shows there (nor in the counts, the badge, the tab title, the agent's dot); its
+// task stays in Working. A task the agent set to needs you does show.
+test('an old unanswered question does not show in Needs you; a task set to needs you does', async ({ page, minbox }) => {
   const api = await startAgent(minbox, 'api')
   await say(minbox, api, 'please fix the gauge reading on the dashboard')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -60,25 +59,25 @@ test('an old unanswered question does not show in NEEDS YOU; a task set to needs
   expect(before.open_questions).toBe(1)
 
   await page.goto(minbox.url)
-  const needs = page.getByTestId('group-needs_you')
-  await expect(page.getByTestId('group-working').locator(`[data-testid="task-row"][data-task="${gauge.id}"]`)).toContainText('? 1')
-  await expect(needs.getByTestId('task-row')).toHaveCount(0)
-  await expect(needs.getByTestId('question-card')).toHaveCount(0)
+  const needs = page.getByTestId('inbox-col-needs')
+  await expect(page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)).toHaveCount(1)
+  await expect(needs.getByTestId('inbox-card')).toHaveCount(0)
+  await expect(page.getByTestId('question-card')).toHaveCount(0)
   await expect(needs).toContainText('Nothing needs you')
   await expect(page.getByTestId('needs-count')).toHaveText('0 need you')
-  await expect(page.getByTestId('board-badge')).toHaveCount(0)
+  await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   await expect(page).toHaveTitle('minbox')
   await expect(page.locator(`[data-testid="agent-row"][data-session="${api.id}"] .v-dot`)).not.toHaveClass(/d-wait/)
 
-  // The agent sets another task to needs you: that one (only) is in NEEDS YOU, and counts.
+  // The agent sets another task to needs you: that one (only) is in Needs you, and counts.
   await say(minbox, api, 'please update the deploy docs')
   const docs = await taskNamed(minbox, /Update the deploy docs/)
   await say(minbox, api, 'NEEDYOU about the deploy docs')
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === docs.id)?.status).toBe('needs_you')
-  await expect(needs.getByTestId('task-row')).toHaveCount(1)
-  await expect(needs.locator(`[data-testid="task-row"][data-task="${docs.id}"]`)).toHaveCount(1)
+  await expect(needs.getByTestId('inbox-card')).toHaveCount(1)
+  await expect(needs.locator(`[data-testid="inbox-card"][data-task="${docs.id}"]`)).toHaveCount(1)
   await expect(page.getByTestId('needs-count')).toHaveText('1 need you')
-  await expect(page.getByTestId('board-badge')).toHaveText('1')
+  await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
   await expect(page).toHaveTitle('(1) minbox')
   await expect(page.locator(`[data-testid="agent-row"][data-session="${api.id}"] .v-dot`)).toHaveClass(/d-wait/)
   if (process.env.NEEDS_YOU_SHOT) await page.screenshot({ path: process.env.NEEDS_YOU_SHOT })

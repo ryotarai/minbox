@@ -28,7 +28,7 @@ test('desktop: entry above All projects only when connected; list, search, detai
   await createSession(page, minbox.dataDir, 'alpha')
   await expectTerminal(page, 'ready>')
   // Not connected: no entry.
-  await expect(page.getByTestId('nav-board')).toBeVisible()
+  await expect(page.getByTestId('nav-inbox')).toBeVisible()
   await expect(page.getByTestId('my-issues')).toHaveCount(0)
 
   await connect(page, minbox)
@@ -176,8 +176,8 @@ test('desktop: entry above All projects only when connected; list, search, detai
   expect(lin.created[0].args.assignee).toBe('u1')
   await expect(page.getByTestId('issue-start-thread')).toBeVisible()
 
-  // Back to the Board from the sidebar.
-  await page.getByTestId('nav-board').click()
+  // Back to the Inbox from the sidebar.
+  await page.getByTestId('nav-inbox').click()
   await expect(page.getByTestId('issues-screen')).toHaveCount(0)
   await expect(page).not.toHaveURL(/v=issues/)
 })
