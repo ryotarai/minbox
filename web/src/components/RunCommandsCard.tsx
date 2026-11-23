@@ -49,7 +49,7 @@ function statusOf(c: RunCommand): { text: string; bad: boolean } {
   return { text: `Exit ${c.exit_code} · ${duration(c.duration_ms)}`, bad: c.exit_code !== 0 }
 }
 
-export function RunCommandsCard({ m, phone }: { m: Message; phone?: boolean }) {
+export function RunCommandsCard({ m, phone, onDecided }: { m: Message; phone?: boolean; onDecided?: (body: { allow?: string[]; deny?: string[] }) => void }) {
   const app = useApp()
   const [local, setLocal] = useState<{ from: RunCommand[]; cmds: RunCommand[] } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -68,6 +68,7 @@ export function RunCommandsCard({ m, phone }: { m: Message; phone?: boolean }) {
     try {
       const r = await v3.decideCommands(m.id, body)
       setLocal({ from: server, cmds: r.run_commands })
+      onDecided?.(body)
     } catch (e) {
       app.error(e)
     } finally {

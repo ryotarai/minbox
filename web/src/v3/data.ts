@@ -38,6 +38,10 @@ export type Task = {
   auto: AutoRun
   /** Who named it last: 'person' (the agent's renames are then not applied), 'agent', or '' (older). */
   title_by?: '' | 'person' | 'agent'
+  /** needs_you: what the agent needs from the person; blocked: what it waits on ('' when not said). */
+  reason?: string
+  /** When the status last changed (null for older tasks). */
+  status_at?: string | null
 }
 
 export type BoardTask = Task & {
@@ -50,6 +54,13 @@ export type BoardTask = Task & {
   task_ids?: string[]
   /** The start of the newest agent message about it. */
   last_line: string
+  /** needs_you: its agent messages whose questions, actions or commands still wait on the person (oldest first). */
+  open_messages?: V3Message[]
+  /** done with an unread agent message: its newest agent message (the report), and its unread messages. */
+  report_message?: V3Message
+  unread_ids?: string[]
+  /** The person answered last (nothing from the agent and no status change since). */
+  answered_at?: string
 }
 
 export type V3Message = Message & {
@@ -110,11 +121,28 @@ export const v3 = {
   /** An agent reply and the person's messages it answered move to another task (or a new one). */
   move: (msg: string, body: { to?: string; title?: string }) => call<{ ok: boolean; task_id: string; removed_task: string }>('POST', `/api/v3/messages/${msg}/move`, body),
   read: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/read', { message_ids: ids }),
+  unread: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/unread', { message_ids: ids }),
   /** Allow or deny commands an agent message asks to run, by id (a paired browser only). */
   decideCommands: (msg: string, body: { allow?: string[]; deny?: string[] }) => call<{ run_commands: RunCommand[] }>('POST', `/api/v3/messages/${msg}/commands`, body),
   stopCommand: (msg: string, cmd: string) =>
     call<{ result: string; changed: boolean; run_commands: RunCommand[] }>('POST', `/api/v3/messages/${msg}/commands/${cmd}/stop`),
   search: (qs: string, project: string) => call<SearchResult>('GET', '/api/v3/search' + q({ q: qs, project })),
+}
+
+/** Every project's tasks (/api/v3/board: the Inbox, the agents' task lists, the badges), live: again on
+ *  v3 events and every 30 s while the page is visible. */
+export function useBoard(): [Board | null, () => void, (f: (b: Board | null) => Board | null) => void] {
+  const [board, setBoard] = useState<Board | null>(null)
+  const load = useCallback(() => {
+    v3.board('').then(setBoard).catch(() => {})
+  }, [])
+  useEffect(() => {
+    load()
+    const iv = setInterval(() => document.visibilityState === 'visible' && load(), 30000)
+    return () => clearInterval(iv)
+  }, [load])
+  useV3Events(load)
+  return [board, load, setBoard]
 }
 
 /** Calls f when anything the v3 views show may have changed (debounced). */

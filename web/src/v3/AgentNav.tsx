@@ -18,14 +18,14 @@ import { SessionMenu } from '../components/Sidebar'
 import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { ProjectBadges, ProjectIcon, needsYouText, unreadText, ProjectMenu, RenameProject } from '../components/ProjectMenu'
 import { MenuItem, Popover } from '../components/ui'
-import { IconBoard, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
+import { IconBolt, IconChevronRight, IconCommand, IconInbox, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
 import { StuckMark } from './StuckAgent'
 import { agentTasks } from './AgentTasks'
 import { BackButton, agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
 import { RenameAgentDialog } from './AgentActions'
-import { needsCount } from './Board'
+import { attentionCounts, useInboxOverrides } from './inboxState'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board, type BoardTask } from './data'
 
@@ -34,7 +34,7 @@ export type Counts = Record<string, { unread: number; needs_you: number }>
 
 type Entry = { id: string; testid: string; label: string; title: string; icon: React.ComponentType<{ size?: number; className?: string }>; active: boolean; run: () => void }
 
-/** Slack and My issues (when connected): screens beside the Board and Search. */
+/** Slack and My issues (when connected): screens beside the Inbox and Search. */
 function useScreenEntries(): Entry[] {
   const { route, navigate } = useApp()
   const linear = useLinearStatus()
@@ -94,7 +94,7 @@ export function SidebarButton() {
 
 // ---- the sidebar ----
 
-/** The sidebar: Board, Search, Slack, My issues; the agents under their projects; Quick actions (its key as
+/** The sidebar: Inbox, Search, Slack, My issues; the agents under their projects; Quick actions (its key as
  *  bound now), then Settings and Decide at the foot. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
 export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { view: string; board: Board | null; selAgent: string | null; onRename?: (s: Session) => void; onNewAgent?: (projectId?: string) => void }) {
   const { setOverlay, projects } = useApp()
@@ -104,21 +104,28 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
   const { agents, shells } = useAgentLists()
   const counts = board?.agents ?? {}
   const tasks = board?.tasks ?? []
-  const needs = needsCount(board)
+  // The Inbox's badges: Needs you (amber) and unread To read (blue), every project's.
+  useInboxOverrides()
+  const att = attentionCounts(board)
   const newAgent = onNewAgent ?? ((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid }))
   const [renaming, setRenaming] = useState<Session | null>(null)
   const rename = onRename ?? setRenaming
-  const onBoard = view === 'board'
+  const onInbox = view === 'inbox'
   useShortcuts() // the Quick actions key, re-read when it is rebound
   return (
     <>
       <div style={{ height: 8 }} />
-      <button type="button" className={'v-sb-item' + (onBoard ? ' sel' : '')} data-testid="nav-board" onClick={nav.board}>
-        <IconBoard /> Board{' '}
+      <button type="button" className={'v-sb-item' + (onInbox ? ' sel' : '')} data-testid="nav-inbox" onClick={nav.inbox}>
+        <IconInbox /> Inbox{' '}
         <span className="v-cnt">
-          {needs > 0 && (
-            <span className="v-badge w" data-testid="board-badge" title={needsYouText(needs)}>
-              {needs}
+          {att.needs > 0 && (
+            <span className="v-badge w" data-testid="inbox-badge-needs" title={needsYouText(att.needs)}>
+              {att.needs}
+            </span>
+          )}
+          {att.read > 0 && (
+            <span className="v-badge u" data-testid="inbox-badge-read" title={att.read === 1 ? '1 unread finished-work report' : `${att.read} unread finished-work reports`}>
+              {att.read}
             </span>
           )}
         </span>
@@ -167,7 +174,7 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
   )
 }
 
-/** Slack and My issues: the same sidebar, with a Board of its own for the counts. */
+/** Slack and My issues: the same sidebar, with the tasks loaded on its own for the counts. */
 export function StandaloneSidebar() {
   const { route } = useApp()
   const [board, setBoard] = useState<Board | null>(null)

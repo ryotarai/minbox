@@ -22,9 +22,6 @@ export type ShortcutId =
   | 'reply'
   | 'next-unread'
   | 'rename'
-  | 'board-down'
-  | 'board-up'
-  | 'done'
   | 'undo'
   | 'terminal'
   | 'tasks-pane'
@@ -57,9 +54,6 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'reply', label: 'Reply: quote the selection, or focus the reply box', def: none },
   { id: 'next-unread', label: 'Next agent with unread messages', def: none },
   { id: 'rename', label: 'Rename the task (also F2)', def: none },
-  { id: 'board-down', label: 'Board: move down (also ↓)', def: none },
-  { id: 'board-up', label: 'Board: move up (also ↑)', def: none },
-  { id: 'done', label: 'Done / reopen the focused task', def: none },
   { id: 'undo', label: 'Undo the last action', def: none },
   { id: 'terminal', label: "Agent's terminal (show / hide)", def: none },
   { id: 'tasks-pane', label: "Agent's tasks pane (show / fold)", def: none },
@@ -67,7 +61,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'shell', label: "Agent's shell (show / hide)", anywhere: true, def: () => ({ code: 'Backquote', ctrl: true }) },
   { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
   { id: 'decide', label: 'Decision mode (when on)', def: none },
-  { id: 'mark-read', label: "Mark the agent's stream read (back to the Board)", def: none },
+  { id: 'mark-read', label: "Mark the agent's stream read (back to the Inbox)", def: none },
 ]
 
 export const SHORTCUT_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))

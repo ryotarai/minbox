@@ -163,7 +163,7 @@ test('README screenshots', async ({ page, minbox, browser }) => {
   await agent(limits, 'Config parsing is in; `routes[].limit` accepts `100/min` or `5/s`. Wiring the limiter now.', tRoutes, 8)
 
   // docs-site / docs
-  const tGuide = await task(docs, { title: 'Draft the v2 migration guide', status: 'needs_you', summary: 'Draft ready for review; three TODOs need your call', steps: steps([['List renamed options and removed flags', true], ['Before/after config example', true], ['Review', false]]) })
+  const tGuide = await task(docs, { title: 'Draft the v2 migration guide', status: 'needs_you', reason: 'Review the draft and settle three TODOs', summary: 'Draft ready for review; three TODOs need your call', steps: steps([['List renamed options and removed flags', true], ['Before/after config example', true], ['Review', false]]) })
   await person(docs, 'Write a migration guide for v2.', tGuide, 120)
   await agent(docs, 'The draft is in `migrate-v2.md`: renamed options, removed flags and a before/after config. I left three `TODO` markers where I could not verify behavior.', tGuide, 38, { attachments: ['migrate-v2.md'] })
   const tLinks = await task(docs, { title: 'Fix broken links in the API reference', summary: '212 pages crawled, 9 broken links; fixing the redirects', steps: steps([['Crawl the built site', true], ['Fix redirects', false], ['Re-crawl', false]]) })

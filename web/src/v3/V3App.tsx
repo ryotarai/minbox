@@ -1,7 +1,7 @@
-// minbox v3's screens (docs/v3/usecases.md): the sidebar (Board, Search, the agents under their projects; AgentNav),
-// and the Board / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
-// Board · Agents · Search. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by default, ↑/↓ Enter F2 Esc fixed.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+// minbox v3's screens (docs/v3/usecases.md): the sidebar (Inbox, Search, the agents under their projects; AgentNav),
+// and the Inbox / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
+// Inbox · Agents · Search. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by default, ↑/↓ Enter F2 Esc fixed.
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
 import { useMentions } from '../components/Mentions'
@@ -16,7 +16,8 @@ import { defaultNewProject, rememberNewProject, useProjectReveal } from '../lib/
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
-import { BoardView, boardKeys, needsCount, useBoard } from './Board'
+import { InboxView } from './Inbox'
+import { attentionCounts, useInboxOverrides } from './inboxState'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
 import { AllTasksPane, TasksPane } from './AgentTasks'
@@ -27,14 +28,14 @@ import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { AgentOptions, NewGoalDialog, NewModeToggle, ProjectPicker, type NewMode } from './NewGoal'
-import { v3, type Board, type BoardTask, type Task, type V3Message } from './data'
+import { useBoard, v3, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
 import { SendKey, rememberTasks, taskOwner, useNav, useSessionsById } from './parts'
 import { quoteIntoComposer, selectedInConversation } from './quote'
 import { ComposeFileTiles, clearFiles, fileInputHandlers, uploadIds, useComposeFiles } from '../lib/uploads'
 import { IconPaperclip } from '../components/icons'
 // The phone's bottom tabs: Lucide icons, one module each (not the barrel), so only these three ship.
-import IconTabBoard from 'lucide-react/icons/square-kanban'
+import IconTabInbox from 'lucide-react/icons/inbox'
 import IconTabAgents from 'lucide-react/icons/bot'
 import IconTabSearch from 'lucide-react/icons/search'
 import './v3.css'
@@ -44,20 +45,16 @@ export function V3App() {
   const app = useApp()
   const { route, isPhone, isTablet, overlay, setOverlay, sessions, settings, layout, setLayout } = app
   const [board, reloadBoard, setBoard] = useBoard()
-  // The Board's own project filter (its chips; this page only, not a scope of anything else).
-  const [boardProject, setBoardProject] = useState('')
-  const shownBoard = useFilteredBoard(board, boardProject)
+  // The Inbox's own project filter (its chips; this page only, not a scope of anything else).
+  const [inboxProject, setInboxProject] = useState('')
   const [renamingTask, setRenamingTask] = useState<Task | null>(null)
-  // A task's menu outside the Board (the Tasks pane, search) renames in the same dialog.
+  // A task's menu (the Tasks pane, search) renames in the same dialog.
   useEffect(() => {
     const on = (e: Event) => setRenamingTask((e as CustomEvent<Task>).detail)
     window.addEventListener(RENAME_TASK_DIALOG_EVENT, on)
     return () => window.removeEventListener(RENAME_TASK_DIALOG_EVENT, on)
   }, [])
   const nav = useNav()
-  const [focus, setFocus] = useState<string | null>(null)
-  const [showDone, setShowDone] = useState(false)
-  const [showQuiet, setShowQuiet] = useState(false)
   // The file open over the conversation (route f: ] / [ in the viewer step through the files).
   const [viewerSession, setViewerSession] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<Session | null>(null)
@@ -68,11 +65,11 @@ export function V3App() {
   // Every live agent, most recently active first (plain shells an older build left are listed apart, in AgentNav).
   const { agents } = useAgentLists()
   // The Agents page is the phone's bottom tab. Wider, the sidebar lists the agents (☰ on a tablet), so
-  // #v=agents (a link, a back entry, a phone unfolded to a tablet) shows the Board; narrowed back to a
-  // phone it is the Agents page again.
+  // #v=agents (a link, a back entry, a phone unfolded to a tablet) shows the Inbox; narrowed back to a
+  // phone it is the Agents page again. The Board is gone: its links (#v=board) land on the Inbox (App.tsx).
   // #v=task&k=… (the task page is gone: old links, bookmarks, notifications) is on its way to the task's
   // agent (see the redirect below).
-  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' && isPhone ? 'agents' : route.view === 'alltasks' ? 'alltasks' : route.view === 'search' ? 'search' : 'board'
+  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' && isPhone ? 'agents' : route.view === 'alltasks' ? 'alltasks' : route.view === 'search' ? 'search' : 'inbox'
   // All agents with a task picked: that task's agent (see useAllAgentsOwner), its header's and panes'.
   const allOwner = useAllAgentsOwner(board?.tasks ?? [])
   const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : view === 'alltasks' && allOwner ? sessions?.find((s) => s.id === allOwner) : undefined
@@ -96,7 +93,7 @@ export function V3App() {
   const sideOpen = side.open.filter((p) => !floating(p))
   useEffect(() => setSbOpen(false), [view, route.s, route.k])
   useEffect(() => setTasksOver(false), [view, route.s])
-  // Task columns are gone: an old #v=columns link lands on the Board, and the tasks once checked into
+  // Task columns are gone: an old #v=columns link lands on the Inbox, and the tasks once checked into
   // an agent's columns (kept in this browser) are forgotten.
   useEffect(() => {
     if (/(^#|&)v=columns(&|$)/.test(location.hash)) app.navigate({ view: 'main', k: null, s: null, m: null }, { push: false })
@@ -163,15 +160,17 @@ export function V3App() {
     resize: dragFloat(k),
     setMode: (m) => setFloatMode(k, m),
   })
-  // The Board's own count of NEEDS YOU (the tasks set to needs you), so the badge, the tab title and the
-  // favicon never count an entry the Board does not show (an open question alone is none).
-  const needs = needsCount(board)
+  // The Inbox's Needs you plus its unread To read (every project): the badge, the phone's tab, the tab
+  // title and the favicon count the same cards (inbox.ts).
+  useInboxOverrides()
+  const att = attentionCounts(board)
+  const attention = att.needs + att.read
   const unread = board ? Object.values(board.agents).reduce((n, a) => n + a.unread, 0) : 0
   useEffect(() => {
-    const n = settings.tab_count ? needs : 0
+    const n = settings.tab_count ? attention : 0
     document.title = n > 0 ? `(${n}) minbox` : 'minbox'
     setFaviconCount(n)
-  }, [needs, settings.tab_count])
+  }, [attention, settings.tab_count])
   useEffect(
     () => () => {
       document.title = 'minbox'
@@ -180,8 +179,7 @@ export function V3App() {
     [],
   )
   // The task page is gone: #v=task&k=<task> becomes its agent's page with the task selected
-  // (#s=<agent>&v=agent&k=<task>, replacing the entry). With no agent for it (see taskOwner): the Board,
-  // its row focused.
+  // (#s=<agent>&v=agent&k=<task>, replacing the entry). With no agent for it (see taskOwner): the Inbox.
   const sessionsRef = useRef(sessions)
   sessionsRef.current = sessions
   const boardRef = useRef(board)
@@ -197,9 +195,7 @@ export function V3App() {
       if (s) return app.navigate({ view: 'agent', s, k, m, tab: 'inbox' }, { push: false })
       app.navigate({ view: 'main', s: null, k: null, m: null, tab: 'inbox' }, { push: false })
       if (!t) return app.toast('That task is gone')
-      if (t.status === 'done') setShowDone(true)
-      setFocus('t:' + k)
-      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-key="t:${k}"]`)?.scrollIntoView({ block: 'nearest' })))
+      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-testid="inbox-card"][data-task="${k}"]`)?.scrollIntoView({ block: 'nearest' })))
     }
     const known = boardRef.current?.tasks.find((x) => x.id === k)
     if (known) go(known)
@@ -228,8 +224,8 @@ export function V3App() {
       if (typing) return
       // A file open (its viewer's Esc leaves full screen, then closes it), or a menu that took the key.
       if (route.f || e.defaultPrevented || document.querySelector('[data-testid="attachment-viewer"]')) return
-      // Back to where the person came from (as the header's ‹ does), else the Board.
-      if (view !== 'board') {
+      // Back to where the person came from (as the header's ‹ does), else the Inbox.
+      if (view !== 'inbox') {
         e.preventDefault()
         app.goBack((view === 'agent' || view === 'alltasks') && route.k ? { k: null } : undefined)
       }
@@ -248,17 +244,11 @@ export function V3App() {
     }
     // One of the configurable shortcuts (its key from Settings › Keyboard; always with ⌘, ⌃ or ⌥).
     const hit = (id: ShortcutId) => matches(id, e)
-    // F2 (or the key picked for it): rename the open task (in place) or the focused Board row (a dialog).
+    // F2 (or the key picked for it): rename the open task (in place).
     if ((plainKey && !e.shiftKey && e.key === 'F2') || hit('rename')) {
       if ((view === 'agent' || view === 'alltasks') && route.k) {
         e.preventDefault()
         window.dispatchEvent(new Event(RENAME_TASK_EVENT))
-        return
-      }
-      const t = view === 'board' && focus?.startsWith('t:') ? board?.tasks.find((x) => x.id === focus.slice(2)) : undefined
-      if (t) {
-        e.preventDefault()
-        setRenamingTask(t)
         return
       }
     }
@@ -307,37 +297,6 @@ export function V3App() {
       else app.toast('Nothing unread')
       return
     }
-    if (view !== 'board') return
-    const keys = boardKeys(shownBoard, showDone, showQuiet)
-    const i = focus ? keys.indexOf(focus) : -1
-    const move = (k: string | undefined) => {
-      if (!k) return
-      setFocus(k)
-      requestAnimationFrame(() => document.querySelector(`[data-key="${k}"]`)?.scrollIntoView({ block: 'nearest' }))
-    }
-    const arrow = plainKey && !e.shiftKey ? e.key : ''
-    if (arrow === 'ArrowDown' || hit('board-down')) {
-      e.preventDefault()
-      move(keys[Math.min(keys.length - 1, i + 1)])
-    } else if (arrow === 'ArrowUp' || hit('board-up')) {
-      e.preventDefault()
-      move(keys[Math.max(0, i - 1)])
-    } else if (!focus) return
-    else if (arrow === 'Enter') {
-      if (focus.startsWith('t:')) nav.task(focus.slice(2))
-    } else if (hit('done') && focus.startsWith('t:')) {
-      const t = board?.tasks.find((x) => x.id === focus.slice(2))
-      if (t) {
-        const was = t.status
-        v3.patchTask(t.id, { status: was === 'done' ? 'working' : 'done' })
-          .then(() => {
-            reloadBoard()
-            // The toast's Undo (or the undo shortcut) puts the status back.
-            app.toast(was === 'done' ? `Reopened “${t.title}”` : `Done: “${t.title}”`, { action: 'Undo', undo: true, onAction: () => v3.patchTask(t.id, { status: was }).then(reloadBoard).catch(app.error) })
-          })
-          .catch(app.error)
-      }
-    }
   }
   useEffect(() => {
     const on = (e: KeyboardEvent) => keysRef.current(e)
@@ -385,27 +344,12 @@ export function V3App() {
   else if (view === 'search') main = <SearchView />
   else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} tasks={tasks} onNewAgent={newAgentIn} onRename={setRenaming} />
   else if (view === 'alltasks') main = <AllAgentsView agents={agents} tasks={tasks} highlight={route.m} agent={current} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
-  else
-    main = (
-      <BoardView
-        board={shownBoard}
-        reload={reloadBoard}
-        project={boardProject}
-        setProject={setBoardProject}
-        focus={focus}
-        setFocus={setFocus}
-        showDone={showDone}
-        setShowDone={setShowDone}
-        showQuiet={showQuiet}
-        setShowQuiet={setShowQuiet}
-        onRename={setRenamingTask}
-      />
-    )
+  else main = <InboxView board={board} reload={reloadBoard} project={inboxProject} setProject={setInboxProject} onOpenAttachment={onOpenAttachment} />
   const viewerSess = byId.get(viewerSession ?? route.s ?? '')
   // A viewer pushed on top of the view goes back (no duplicate entry of the view stays behind).
   const closeViewer = () => (history.state?.viewer ? history.back() : app.navigate({ f: null }, { push: false }))
   // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again).
-  const showSidebar = !isPhone && (!isTablet || view === 'board' || view === 'search' || view === 'agents' || sbOpen)
+  const showSidebar = !isPhone && (!isTablet || view === 'inbox' || view === 'search' || view === 'agents' || sbOpen)
   const sidebarFolded = isTablet && !showSidebar
   useEffect(() => {
     setSidebarOpener(sidebarFolded ? () => setSbOpen(true) : null)
@@ -474,7 +418,7 @@ export function V3App() {
         <div className="v-tabs" data-testid="phone-tabs">
           {(
             [
-              ['board', IconTabBoard, 'Board', needs, 'w'],
+              ['inbox', IconTabInbox, 'Inbox', attention, 'w'],
               ['agents', IconTabAgents, 'Agents', unread, 'u'],
               ['search', IconTabSearch, 'Search', 0, ''],
             ] as const
@@ -483,8 +427,8 @@ export function V3App() {
               type="button"
               key={v}
               data-testid={'tab-' + v}
-              className={view === v || (v === 'agents' && (view === 'agent' || view === 'alltasks')) || (v === 'board' && view === 'task') ? 'on' : ''}
-              onClick={() => (v === 'board' ? nav.board() : v === 'agents' ? nav.agents() : nav.search())}
+              className={view === v || (v === 'agents' && (view === 'agent' || view === 'alltasks')) || (v === 'inbox' && view === 'task') ? 'on' : ''}
+              onClick={() => (v === 'inbox' ? nav.inbox() : v === 'agents' ? nav.agents() : nav.search())}
             >
               <I size={22} strokeWidth={1.75} aria-hidden />
               {l}
@@ -705,11 +649,8 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('palette'), 'Quick actions: go to a task, an agent or a project (its heading in the agent list), or run an action (> actions · @ agents · # tasks · ! projects)'],
       [k('new-message'), 'New message (minbox picks the agent by default)'],
       [k('search'), 'Search'],
-      [both('↓ / ↑', k('board-down') && k('board-up') ? `${k('board-down')} / ${k('board-up')}` : ''), 'Move on the Board'],
-      ['Enter', 'Open the focused task'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],
-      [k('done'), 'Done / reopen the focused task'],
-      [both(k('rename'), 'F2'), 'Rename the task (the open one, or the focused Board row)'],
+      [both(k('rename'), 'F2'), 'Rename the open task'],
       [k('undo'), 'Undo the last action (done, archive)'],
       [k('next-unread'), 'Next agent with unread messages'],
       [k('reply'), 'Reply: quote the selected text, or focus the reply box'],
@@ -720,7 +661,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [sw, 'Recent tasks of every agent: tap to flip to the previous one; hold and press again for older ones (⇧ back), release to open, Esc to stay'],
       [k('files'), 'Files of the agent (show / hide)'],
       [k('decide'), 'Decision mode (when on in Settings)'],
-      ['Esc', 'Close / back (where you came from, else the Board)'],
+      ['Esc', 'Close / back (where you came from, else the Inbox)'],
     ] as [string, string][]
   ).filter(([key]) => key)
   return (
@@ -764,13 +705,4 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   )
-}
-
-/** The Board as its project filter shows it: only that project's tasks ('' = every project). The counts
- *  that are not the Board's own (the sidebar badge, the tab title) keep using the whole Board. */
-function useFilteredBoard(board: Board | null, project: string): Board | null {
-  const { projects } = useApp()
-  // A project gone (archived, deleted) filters nothing.
-  const live = !!project && !!projects?.some((p) => p.id === project)
-  return useMemo(() => (board && live ? { ...board, tasks: board.tasks.filter((t) => t.project_id === project) } : board), [board, project, live])
 }

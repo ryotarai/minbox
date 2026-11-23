@@ -220,7 +220,7 @@ def turn(p, body):
     if "NEEDYOU" in body:
         # update_task with only a status: the task waits on the person, with no question asked.
         named = [t["id"] for t in tasks if any(w in words(body) for w in words(t["title"]) if len(w) >= 4 and w not in STOP)]
-        api("PATCH", "/api/agent/tasks/" + named[0], {"status": "needs_you"})
+        api("PATCH", "/api/agent/tasks/" + named[0], {"status": "needs_you", "reason": "Look at the gauge"})
         say("I need you to look at the gauge before I go on.", named[:1], "needs_you")
         return
     if "TODOS" in body:
@@ -492,7 +492,7 @@ for raw in sys.stdin:  # the PTY is in cooked mode: it echoes and gives lines
         # mark <status> [text]: a message about the typed task that sets its status (task_status)
         status, _, text = line[5:].partition(" ")
         task = typed_task()[0]
-        r = send({"body": text or f"Marked {status}", "task_id": task}, status)
+        r = send({"body": text or f"Marked {status}", "task_id": task, **({"reason": text or f"Marked {status}"} if status in ("needs_you", "blocked") else {})}, status)
         last_thread = r["thread_id"]
         out(f"marked {task}")
     elif line.startswith("burst "):

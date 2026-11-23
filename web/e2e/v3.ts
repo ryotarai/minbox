@@ -2,7 +2,7 @@
 // claude, which answers stream messages by itself: see fake-claude.py's decide()), and the person's
 // messages are sent through the API when a test only needs data.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Locator, type Page } from '@playwright/test'
 import type { Minbox } from './fixtures'
@@ -102,6 +102,16 @@ export async function openAsks(m: Minbox, a: Agent): Promise<number> {
 }
 
 export { api }
+
+/** The agent API as the agent's mod calls it (with its session's token). */
+export async function asAgent(m: Minbox, a: Agent, method: string, path: string, body?: unknown): Promise<any> {
+  const db = readdirSync(m.dataDir).find((f) => f.endsWith('.db'))!
+  const token = execFileSync('sqlite3', [join(m.dataDir, db)], { input: `.timeout 5000\nSELECT token FROM sessions WHERE id='${a.id}';\n` }).toString().trim()
+  const r = await fetch(m.url + path, { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+  const text = await r.text()
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${text}`)
+  return text ? JSON.parse(text) : null
+}
 
 /** The task badge at the top of a message's box, as its task link. */
 export function taskOn(msg: Locator): Locator {

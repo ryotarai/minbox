@@ -144,7 +144,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: shortcutLabel('new-message') })
     act('new-goal', 'New goal', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined, 'goal'), { keywords: 'goal outcome criteria done when autonomous run keep going objective' })
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })
-    act('board', 'Open Board', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home tasks questions needs you' })
+    act('inbox', 'Open Inbox', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home board tasks questions needs you reports' })
     act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })
     if (isPhone) act('agents', 'Open Agents', () => go({ view: 'agents' }), { keywords: 'sessions list' })
     if (linear.available) act('my-issues', 'Open My issues', () => go({ view: 'issues' }), { keywords: 'linear issues assigned' })

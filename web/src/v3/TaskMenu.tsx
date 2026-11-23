@@ -79,7 +79,7 @@ export function TaskMenu({
           <MenuItem testid="menu-rename-task" hint={keys ? <Kbd>{shortcutLabel('rename') || 'F2'}</Kbd> : undefined} onClick={pick(onRename ?? (() => window.dispatchEvent(new CustomEvent(RENAME_TASK_DIALOG_EVENT, { detail: t }))))}>
             Rename…
           </MenuItem>
-          <MenuItem testid="menu-done-task" hint={keys && shortcutLabel('done') ? <Kbd>{shortcutLabel('done')}</Kbd> : undefined} onClick={pick(() => done(v3.patchTask(t.id, { status: t.status === 'done' ? 'working' : 'done' })))}>
+          <MenuItem testid="menu-done-task" onClick={pick(() => done(v3.patchTask(t.id, { status: t.status === 'done' ? 'working' : 'done' })))}>
             {t.status === 'done' ? 'Reopen' : 'Mark done'}
           </MenuItem>
           {!goal && (

@@ -40,6 +40,8 @@ import {
 export function useNav() {
   const { navigate, sessions } = useApp()
   return {
+    // The Inbox (home). board: its older name, kept for the callers that still say it.
+    inbox: () => navigate({ view: 'main', k: null, s: null, m: null, tab: 'inbox' }, { push: true }),
     board: () => navigate({ view: 'main', k: null, s: null, m: null, tab: 'inbox' }, { push: true }),
     // A task opens in its agent's page, selected there (see taskOwner). A task the Board has not listed
     // goes by #v=task&k=…, which V3App looks up and replaces with the agent's page.
@@ -102,7 +104,7 @@ export function routeLabel(r: Route | null, tasks: { id: string; title: string }
     case 'slack':
       return 'Slack'
     default:
-      return r.s ? (byId.get(r.s)?.name ?? 'Agent') : 'Board'
+      return r.s ? (byId.get(r.s)?.name ?? 'Agent') : 'Inbox'
   }
 }
 
@@ -125,7 +127,7 @@ export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; tit
   const to = backTarget()
   const label = fallback && !to ? routeLabel({ ...route, ...fallback }, tasks, byId) : routeLabel(to, tasks, byId)
   return (
-    <button type="button" className="v-back" data-testid="back" data-to={to ? to.view : fallback ? (fallback.view ?? route.view) : 'board'} aria-label={`Back to ${label}`} title={`Back to ${label} (Esc)`} onClick={() => goBack(fallback)}>
+    <button type="button" className="v-back" data-testid="back" data-to={to ? to.view : fallback ? (fallback.view ?? route.view) : 'inbox'} aria-label={`Back to ${label}`} title={`Back to ${label} (Esc)`} onClick={() => goBack(fallback)}>
       <IconBack size={16} />
       <span className="v-back-l">{label}</span>
     </button>
@@ -444,6 +446,22 @@ export function draftedAnswers(m: V3Message): Answer[] {
   return openQuestions(m)
     .map((q) => d[q.key])
     .filter((a): a is Answer => !!a && !answerIsEmpty(a))
+}
+
+/** Picks the recommended choice of each open question of m that has no draft yet (the Inbox's cards):
+ *  a draft like any pick, so Send sends it and the person can change it first. */
+export function preselectRecommended(m: V3Message) {
+  const cur = loadAnswers(m.id)
+  let next: Record<string, Answer> | null = null
+  for (const q of openQuestions(m)) {
+    if (q.kind !== 'single' && q.kind !== 'multi') continue
+    if (cur[q.key] && !answerIsEmpty(cur[q.key])) continue
+    const rec = (q.choices ?? []).filter((c) => c.recommended).map((c) => c.label)
+    if (!rec.length) continue
+    next ??= { ...cur }
+    next[q.key] = { key: q.key, selected: q.kind === 'multi' ? rec : rec.slice(0, 1) }
+  }
+  if (next) saveAnswers(m.id, next)
 }
 
 /** Drops a message's drafted answers (once sent). */
@@ -968,7 +986,7 @@ export function skipQuestions(m: V3Message, keys: string[], app: { toast: Return
     .catch(app.error)
 }
 
-function QuestionBlock({ m, q, index, total }: { m: V3Message; q: Question; index: number; total: number }) {
+export function QuestionBlock({ m, q, index, total }: { m: V3Message; q: Question; index: number; total: number }) {
   const app = useApp()
   const { drafts, set } = useAnswerDrafts(m.id)
   const sentA = m.answer_state?.[q.key] && !answerIsEmpty(m.answer_state[q.key]) ? m.answer_state[q.key] : undefined
