@@ -3,7 +3,7 @@
 // device key (lib/device.ts). See internal/server/passkeys.go for the checks
 // and the host policy: a passkey belongs to the host name it was made on.
 import { api } from '../api'
-import { deviceKey, deviceName } from './device'
+import { deviceKey, deviceName, signChallenge } from './device'
 
 function b64url(buf: ArrayBuffer | ArrayBufferView): string {
   const bytes = buf instanceof ArrayBuffer ? new Uint8Array(buf) : new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength)
@@ -72,7 +72,7 @@ export async function registerPasskey(name: string): Promise<boolean> {
  */
 export async function signInWithPasskey(): Promise<boolean> {
   const k = await deviceKey()
-  const o = await api.passkeyLoginOptions()
+  const o = await api.passkeyLoginOptions(k.publicKey)
   let cred: PublicKeyCredential | null
   try {
     cred = (await navigator.credentials.get({
@@ -92,6 +92,8 @@ export async function signInWithPasskey(): Promise<boolean> {
     signature: b64url(res.signature),
     user_handle: res.userHandle ? b64url(res.userHandle) : '',
     public_key: k.publicKey,
+    // This browser holds the key it pairs: its signature over the challenge (as a key sign-in signs).
+    device_signature: await signChallenge(btoa(String.fromCharCode(...unb64url(o.challenge)))),
     browser: deviceName(),
   })
   return true

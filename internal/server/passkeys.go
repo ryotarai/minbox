@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"errors"
 	"log"
 	"net"
@@ -21,37 +22,60 @@ import (
 // device then, as accepting its pairing request would make it: its own device
 // key (lib/device.ts) is added to devices.json, and it gets the same session
 // cookie. It signs in with that key from then on, and shows in Settings ›
-// Devices, where it can be revoked.
+// Devices, where it can be revoked. Revoking the device that registered a
+// passkey deletes the passkey too.
 //
-// RP ID and origins. A passkey belongs to the host name it was registered on
-// (WebAuthn's RP ID): one registered on localhost works only on localhost, one
-// registered on the tailnet name (tailscale serve) only there. The RP ID is the
-// host name of the page's origin (the Origin header), which the guard already
-// holds to the request's own host, and which must be a host minbox answers
-// (allowedHost). WebAuthn needs a secure context and a host name:
-//   - https:// on any allowed host name, or http://localhost;
-//   - not plain http:// on another host (browsers withhold WebAuthn there: the
-//     pairing screen hides the button and says why), and not an IP address
-//     (not a valid RP ID).
+// Origins and RP IDs. The origins passkeys work at are the server's own, never
+// what a request names:
+//   - http://localhost:<the port this connection reached>, for a request
+//     straight to loopback (not through a proxy);
+//   - the configured public origins (Config.PublicOrigins: tailscale serve's
+//     https://<MagicDNS name>[:port]).
 //
-// Checks: single-use challenges (5 minutes, kept in memory, bound to the
-// origin and, for a registration, to the device asking); clientDataJSON's
-// type, challenge and exact origin; the RP ID hash; user presence and
-// verification; ES256 / RS256 signatures; the signature counter (a counter
-// that does not move forward is refused, unless both are 0 as synced passkeys
-// send). Sign-ins are rate limited per client address and overall. The log
-// gets a line per registration, rename, deletion and sign-in (refusals too),
-// with passkey ids and names only: never key material, challenges or responses.
+// A ceremony's origin is the one of these the page's Origin header equals, and
+// clientDataJSON must name exactly that origin: a page of another port of the
+// same host (a dev server on localhost:3000) shares the RP ID, so the
+// authenticator offers it the passkey, but its assertion names its own origin
+// and is refused. The RP ID is the origin's host name: a passkey registered on
+// localhost works only on localhost, one registered on the tailnet name only
+// there. WebAuthn needs a secure context and a host name, so plain http:// on
+// another host and IP addresses never qualify (the pairing screen hides the
+// button and says why).
+//
+// Checks: single-use challenges (5 minutes, in memory, bound to the origin;
+// a registration's to the device asking, a sign-in's to the device key the
+// browser will pair, whose signature over the challenge it must send);
+// clientDataJSON's type, challenge and exact origin; the RP ID hash; user
+// presence and verification; ES256 / RS256 signatures; the signature counter
+// (a counter that does not move forward is refused, unless both are 0 as
+// synced passkeys send); size bounds on every field.
+//
+// Limits: per client address (clientIP: X-Forwarded-For only from tailscale
+// serve) and overall, per minute. The overall sign-in limit counts failed
+// sign-ins only, so the person's own sign-in is refused only while someone
+// else fails more than passkeyLoginFailAll times a minute; that someone is a
+// process on this machine or the person's own Tailscale identity (the guard
+// refuses other users), and pairing by code keeps working meanwhile.
+//
+// The log gets a line per registration, rename, deletion and sign-in (refusals
+// too), with passkey ids and names only: never key material, challenges or
+// responses.
 
 const (
 	passkeyChallengeTTL = 5 * time.Minute
-	passkeyMaxPending   = 1000
-	// Sign-in attempts per client address per window, and over all addresses.
-	passkeyLoginPerIP   = 10
-	passkeyLoginAll     = 60
-	passkeyOptionsPerIP = 30
-	passkeyRateWindow   = time.Minute
-	passkeyNameMax      = 64
+	// Ceremonies waiting, per kind: sign-ins cannot crowd out registrations.
+	passkeyMaxPendingLogin    = 1000
+	passkeyMaxPendingRegister = 100
+	// Per client address per window, and over all addresses.
+	passkeyLoginPerIP     = 10
+	passkeyLoginFailAll   = 60
+	passkeyOptionsPerIP   = 30
+	passkeyOptionsAll     = 300
+	passkeyRateWindow     = time.Minute
+	passkeyRateMaxEntries = 10000
+	passkeyNameMax        = 64
+	// Request bodies: the largest field (64 KB of attestation) as base64, and the rest.
+	passkeyBodyMax = 128 << 10
 )
 
 type passkeyCeremony struct {
@@ -62,6 +86,7 @@ type passkeyCeremony struct {
 	deviceID   string // register: the device asking
 	userHandle []byte // register
 	name       string // register
+	deviceKey  string // login: the device key (base64 SPKI DER) to pair
 }
 
 type rateWindow struct {
@@ -78,68 +103,132 @@ func newPasskeyState() passkeyState {
 	return passkeyState{ceremonies: map[string]passkeyCeremony{}, rate: map[string]*rateWindow{}}
 }
 
-// allow counts one attempt for key; false past max in the window. Callers hold a.mu.
-func (p *passkeyState) allow(key string, max int, now time.Time) bool {
+// over reports whether key reached max in its window (without counting). Callers hold a.mu.
+func (p *passkeyState) over(key string, max int, now time.Time) bool {
+	w := p.rate[key]
+	return w != nil && now.Sub(w.start) < passkeyRateWindow && w.n >= max
+}
+
+// count counts one for key; false when the table is full (then every new
+// address is refused until windows run out). Callers hold a.mu.
+func (p *passkeyState) count(key string, now time.Time) bool {
 	w := p.rate[key]
 	if w == nil || now.Sub(w.start) >= passkeyRateWindow {
-		if len(p.rate) > 10000 { // sweep
+		if w == nil && len(p.rate) >= passkeyRateMaxEntries {
 			for k, v := range p.rate {
 				if now.Sub(v.start) >= passkeyRateWindow {
 					delete(p.rate, k)
 				}
 			}
+			if len(p.rate) >= passkeyRateMaxEntries {
+				return false
+			}
 		}
 		w = &rateWindow{start: now}
 		p.rate[key] = w
-	}
-	if w.n >= max {
-		return false
 	}
 	w.n++
 	return true
 }
 
-func (s *Server) passkeyAllow(keys map[string]int) bool {
+// passkeyAllow counts an attempt against every limit given; false (nothing
+// counted) when one is reached.
+func (s *Server) passkeyAllow(limits map[string]int) bool {
 	a := s.devAuth
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
-	ok := true
-	for k, max := range keys {
-		if !a.passkey.allow(k, max, now) {
-			ok = false
+	for k, max := range limits {
+		if a.passkey.over(k, max, now) {
+			return false
 		}
 	}
-	return ok
+	for k := range limits {
+		if !a.passkey.count(k, now) {
+			return false
+		}
+	}
+	return true
 }
 
-// passkeyOrigin answers the page's origin and its RP ID, or why passkeys do
-// not work there.
+// passkeyFailed counts a failed sign-in towards the overall limit.
+func (s *Server) passkeyFailed() {
+	a := s.devAuth
+	a.mu.Lock()
+	a.passkey.count("login-fail:*", time.Now())
+	a.mu.Unlock()
+}
+
+func (s *Server) passkeyLoginLocked() bool {
+	a := s.devAuth
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.passkey.over("login-fail:*", passkeyLoginFailAll, time.Now())
+}
+
+// passkeyOrigins are the origins passkeys work at for this request (see the top).
+func (s *Server) passkeyOrigins(r *http.Request) []string {
+	var out []string
+	if !remote(r) {
+		if la, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+			if _, port, err := net.SplitHostPort(la.String()); err == nil && port != "" {
+				out = append(out, "http://localhost:"+port)
+			}
+		}
+	}
+	for _, o := range s.cfg.PublicOrigins {
+		if u, err := url.Parse(strings.ToLower(strings.TrimSuffix(o, "/"))); err == nil && u.Scheme == "https" && u.Host != "" {
+			if u.Port() == "443" {
+				u.Host = u.Hostname()
+			}
+			out = append(out, u.Scheme+"://"+u.Host)
+		}
+	}
+	return out
+}
+
+// passkeyOrigin answers which of the server's origins the page is on (its
+// Origin header must be one) and its RP ID, or why passkeys do not work there.
 func (s *Server) passkeyOrigin(r *http.Request) (origin, rpID string, err error) {
-	o := r.Header.Get("Origin")
+	o := strings.ToLower(r.Header.Get("Origin"))
 	if o == "" {
 		return "", "", errors.New("the request has no Origin")
 	}
 	u, err := url.Parse(o)
-	if err != nil || u.Host == "" || u.Path != "" || u.User != nil {
+	if err != nil || u.Host == "" {
 		return "", "", errors.New("the request's Origin is not an origin")
 	}
-	// The guard already refused an Origin of another host; this is the same
-	// check again, for a handler reached another way.
-	if !sameHost(u.Host, requestHost(r)) || !s.allowedHost(u.Host) {
-		return "", "", errors.New("passkeys work only on a host this minbox answers")
+	for _, mine := range s.passkeyOrigins(r) {
+		if o == mine {
+			mu, _ := url.Parse(mine)
+			return mine, mu.Hostname(), nil
+		}
 	}
-	host := strings.ToLower(u.Hostname())
-	if net.ParseIP(host) != nil {
-		return "", "", errors.New("passkeys need a host name, not an IP address: open minbox at localhost or its https:// name")
-	}
+	host := u.Hostname()
 	switch {
-	case u.Scheme == "https":
-	case u.Scheme == "http" && (host == "localhost" || strings.HasSuffix(host, ".localhost")):
-	default:
+	case net.ParseIP(host) != nil:
+		return "", "", errors.New("passkeys need a host name, not an IP address: open minbox at localhost or its https:// name")
+	case u.Scheme != "https" && host != "localhost":
 		return "", "", errors.New("passkeys need https:// (or http://localhost)")
 	}
-	return u.Scheme + "://" + strings.ToLower(u.Host), host, nil
+	return "", "", errors.New("passkeys work only at this minbox's own addresses (http://localhost:<its port>, or its tailscale serve name), not " + o)
+}
+
+// passkeyOriginOf: for a GET (no Origin header), the server's origin whose host name the request names.
+func (s *Server) passkeyOriginOf(r *http.Request) (string, string, string) {
+	host := strings.ToLower(requestHost(r))
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	for _, o := range s.passkeyOrigins(r) {
+		if u, _ := url.Parse(o); u != nil && u.Hostname() == host {
+			return o, host, ""
+		}
+	}
+	if net.ParseIP(strings.Trim(host, "[]")) != nil {
+		return "", "", "Passkeys need a host name, not an IP address: open minbox at localhost or its https:// name."
+	}
+	return "", "", "Passkeys work only at this minbox's own addresses: http://localhost:<its port>, or its tailscale serve name."
 }
 
 // newCeremony issues a single-use challenge.
@@ -151,12 +240,19 @@ func (s *Server) newCeremony(c passkeyCeremony) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
+	n := 0
 	for k, v := range a.passkey.ceremonies {
 		if now.After(v.expires) {
 			delete(a.passkey.ceremonies, k)
+		} else if v.kind == c.kind {
+			n++
 		}
 	}
-	if len(a.passkey.ceremonies) >= passkeyMaxPending {
+	max := passkeyMaxPendingLogin
+	if c.kind == "register" {
+		max = passkeyMaxPendingRegister
+	}
+	if n >= max {
 		return "", errors.New("too many passkey requests at once; try again in a few minutes")
 	}
 	c.expires = now.Add(passkeyChallengeTTL)
@@ -181,6 +277,12 @@ func (s *Server) takeCeremony(challenge, kind string) (passkeyCeremony, []byte, 
 	return c, raw, true
 }
 
+// decodePasskey reads a passkey request's JSON body, smaller than other bodies.
+func decodePasskey(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, passkeyBodyMax)
+	return decode(w, r, v)
+}
+
 func cleanPasskeyName(name string) string {
 	name = strings.Map(func(c rune) rune {
 		if c < 0x20 || c == 0x7f {
@@ -195,23 +297,40 @@ func cleanPasskeyName(name string) string {
 }
 
 type passkeyJSON struct {
-	ID          string     `json:"id"`
-	Name        string     `json:"name"`
-	RPID        string     `json:"rp_id"`
-	Synced      bool       `json:"synced"`
-	CreatedAt   time.Time  `json:"created_at"`
-	LastUsedAt  *time.Time `json:"last_used_at"`
-	ThisHost    bool       `json:"this_host"`
-	Algorithm   string     `json:"algorithm"`
-	CreatedFrom string     `json:"created_from,omitempty"`
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	RPID       string     `json:"rp_id"`
+	Synced     bool       `json:"synced"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at"`
+	ThisHost   bool       `json:"this_host"`
+	Algorithm  string     `json:"algorithm"`
+	// CreatedFrom: the name of the paired browser that registered it (revoking that browser deletes it).
+	CreatedFrom string `json:"created_from"`
 }
 
-func toPasskeyJSON(p store.Passkey, rpID string) passkeyJSON {
+func (s *Server) toPasskeyJSON(p store.Passkey, rpID string) passkeyJSON {
 	alg := "ES256"
 	if p.Alg == webauthn.AlgRS256 {
 		alg = "RS256"
 	}
-	return passkeyJSON{ID: p.ID, Name: p.Name, RPID: p.RPID, Synced: p.BackupEligible, CreatedAt: p.CreatedAt, LastUsedAt: p.LastUsedAt, ThisHost: p.RPID == rpID, Algorithm: alg}
+	from := ""
+	if d, ok := s.lookupDevice(p.CreatedByDevice); ok {
+		from = d.Name
+	}
+	return passkeyJSON{ID: p.ID, Name: p.Name, RPID: p.RPID, Synced: p.BackupEligible, CreatedAt: p.CreatedAt, LastUsedAt: p.LastUsedAt, ThisHost: p.RPID == rpID, Algorithm: alg, CreatedFrom: from}
+}
+
+// orphaned: the device that registered the passkey is gone (revoked, from the
+// CLI too): the passkey is deleted and lets no one in.
+func (s *Server) orphaned(r *http.Request, p store.Passkey) bool {
+	if _, ok := s.lookupDevice(p.CreatedByDevice); ok {
+		return false
+	}
+	if _, err := s.store.DeletePasskey(r.Context(), p.ID); err == nil {
+		log.Printf("passkey: deleted %s %q: device %s that registered it was revoked", p.ID, p.Name, p.CreatedByDevice)
+	}
+	return true
 }
 
 // ---- registration (a paired browser) ----
@@ -237,26 +356,11 @@ func (s *Server) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	_, rpID, whyNot := s.passkeyOriginOf(r)
 	out := []passkeyJSON{}
 	for _, p := range list {
-		out = append(out, toPasskeyJSON(p, rpID))
+		if !s.orphaned(r, p) {
+			out = append(out, s.toPasskeyJSON(p, rpID))
+		}
 	}
 	writeJSON(w, 200, map[string]any{"passkeys": out, "rp_id": rpID, "unavailable": whyNot})
-}
-
-// passkeyOriginOf: for a GET (no Origin header), the page's origin as the request names it.
-func (s *Server) passkeyOriginOf(r *http.Request) (string, string, string) {
-	if r.Header.Get("Origin") == "" {
-		scheme := "http"
-		if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-			scheme = "https"
-		}
-		r = r.Clone(r.Context())
-		r.Header.Set("Origin", scheme+"://"+requestHost(r))
-	}
-	o, rp, err := s.passkeyOrigin(r)
-	if err != nil {
-		return "", "", err.Error()
-	}
-	return o, rp, ""
 }
 
 func (s *Server) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request) {
@@ -267,7 +371,7 @@ func (s *Server) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request) 
 	var req struct {
 		Name string `json:"name"`
 	}
-	if !decode(w, r, &req) {
+	if !decodePasskey(w, r, &req) {
 		return
 	}
 	name := cleanPasskeyName(req.Name)
@@ -327,7 +431,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 		ClientDataJSON    string `json:"client_data_json"`
 		AttestationObject string `json:"attestation_object"`
 	}
-	if !decode(w, r, &req) {
+	if !decodePasskey(w, r, &req) {
 		return
 	}
 	refuse := func(why string) {
@@ -354,6 +458,10 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 		refuse("the response is not base64url")
 		return
 	}
+	if err := webauthn.CheckSizes(len(credID), len(cd), len(att), 0); err != nil {
+		refuse(err.Error())
+		return
+	}
 	cred, err := webauthn.VerifyRegistration(webauthn.Expect{Challenge: raw, RPID: c.rpID, Origin: c.origin}, cd, att)
 	if err != nil {
 		refuse(err.Error())
@@ -375,7 +483,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 	}
 	log.Printf("passkey: registered %s %q for %s by device %s (%s)", p.ID, p.Name, p.RPID, dev.ID, dev.Name)
 	s.publishDevices()
-	writeJSON(w, 201, map[string]any{"ok": true, "passkey": toPasskeyJSON(*p, c.rpID)})
+	writeJSON(w, 201, map[string]any{"ok": true, "passkey": s.toPasskeyJSON(*p, c.rpID)})
 }
 
 func (s *Server) renamePasskey(w http.ResponseWriter, r *http.Request) {
@@ -386,7 +494,7 @@ func (s *Server) renamePasskey(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if !decode(w, r, &req) {
+	if !decodePasskey(w, r, &req) {
 		return
 	}
 	name := cleanPasskeyName(req.Name)
@@ -424,9 +532,21 @@ func (s *Server) deletePasskey(w http.ResponseWriter, r *http.Request) {
 // ---- sign-in (a browser not paired yet) ----
 
 func (s *Server) passkeyLoginOptions(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
-	if !s.passkeyAllow(map[string]int{"options:" + ip: passkeyOptionsPerIP}) {
+	ip := s.clientIP(r)
+	if !s.passkeyAllow(map[string]int{"options:" + ip: passkeyOptionsPerIP, "options:*": passkeyOptionsAll}) {
 		httpError(w, http.StatusTooManyRequests, "too many passkey sign-ins; wait a minute")
+		return
+	}
+	var req struct {
+		// The browser's own device key (lib/device.ts), the one it will pair.
+		PublicKey string `json:"public_key"`
+	}
+	if !decodePasskey(w, r, &req) {
+		return
+	}
+	_, der, err := devices.ParsePublicKey(req.PublicKey)
+	if err != nil {
+		httpError(w, 400, "this browser's key: "+err.Error())
 		return
 	}
 	origin, rpID, err := s.passkeyOrigin(r)
@@ -434,7 +554,7 @@ func (s *Server) passkeyLoginOptions(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 400, err.Error())
 		return
 	}
-	challenge, err := s.newCeremony(passkeyCeremony{kind: "login", origin: origin, rpID: rpID})
+	challenge, err := s.newCeremony(passkeyCeremony{kind: "login", origin: origin, rpID: rpID, deviceKey: base64.StdEncoding.EncodeToString(der)})
 	if err != nil {
 		httpError(w, http.StatusTooManyRequests, err.Error())
 		return
@@ -450,8 +570,8 @@ func (s *Server) passkeyLoginOptions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
-	if !s.passkeyAllow(map[string]int{"login:" + ip: passkeyLoginPerIP, "login:*": passkeyLoginAll}) {
+	ip := s.clientIP(r)
+	if s.passkeyLoginLocked() || !s.passkeyAllow(map[string]int{"login:" + ip: passkeyLoginPerIP}) {
 		log.Printf("passkey: sign-in from %s refused: rate limited", ip)
 		httpError(w, http.StatusTooManyRequests, "too many passkey sign-ins; wait a minute")
 		return
@@ -463,15 +583,18 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		AuthenticatorData string `json:"authenticator_data"`
 		Signature         string `json:"signature"`
 		UserHandle        string `json:"user_handle"`
-		// The browser's own device key (lib/device.ts), to be paired, and its name ("Chrome on Mac").
-		PublicKey string `json:"public_key"`
-		Browser   string `json:"browser"`
+		// The browser's own device key, as sent for the options, and its signature
+		// over the challenge (base64 IEEE P1363, as /api/devices/auth): it holds the key.
+		PublicKey       string `json:"public_key"`
+		DeviceSignature string `json:"device_signature"`
+		Browser         string `json:"browser"` // "Chrome on Mac"
 	}
-	if !decode(w, r, &req) {
+	if !decodePasskey(w, r, &req) {
 		return
 	}
 	pkID := ""
 	refuse := func(why string) {
+		s.passkeyFailed()
 		log.Printf("passkey: sign-in from %s refused (passkey %s): %s", ip, orNone(pkID), why)
 		httpError(w, http.StatusUnauthorized, "the passkey sign-in failed")
 	}
@@ -484,8 +607,14 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		refuse("another origin than the challenge's")
 		return
 	}
-	if _, _, err := devices.ParsePublicKey(req.PublicKey); err != nil {
-		httpError(w, 400, "this browser's key: "+err.Error())
+	pub, der, err := devices.ParsePublicKey(req.PublicKey)
+	if err != nil || base64.StdEncoding.EncodeToString(der) != c.deviceKey {
+		refuse("another device key than the challenge's")
+		return
+	}
+	dsig, err := base64.StdEncoding.DecodeString(req.DeviceSignature)
+	if err != nil || !devices.Verify(pub, raw, dsig) {
+		refuse("no valid signature of the device key over the challenge")
 		return
 	}
 	credID, err0 := webauthn.DecodeB64(req.CredentialID)
@@ -495,6 +624,10 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 	uh, err4 := webauthn.DecodeB64(req.UserHandle)
 	if err0 != nil || err1 != nil || err2 != nil || err3 != nil || err4 != nil || len(credID) == 0 {
 		refuse("the response is not base64url")
+		return
+	}
+	if err := webauthn.CheckSizes(len(credID), len(cd), len(ad), len(sig)); err != nil {
+		refuse(err.Error())
 		return
 	}
 	p, err := s.store.PasskeyByCredentialID(r.Context(), credID)
@@ -507,6 +640,10 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pkID = p.ID
+	if s.orphaned(r, *p) {
+		refuse("the browser that registered it was revoked")
+		return
+	}
 	if p.RPID != c.rpID {
 		refuse("the passkey belongs to " + p.RPID + ", not " + c.rpID)
 		return
@@ -540,7 +677,7 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 	if browser == "" {
 		browser = "a browser"
 	}
-	dev, err := devices.Add(s.cfg.DataDir, "Passkey: "+p.Name+" on "+browser, req.PublicKey, time.Now())
+	dev, err := devices.Add(s.cfg.DataDir, "Passkey: "+p.Name+" on "+browser, c.deviceKey, time.Now())
 	if err != nil {
 		storeError(w, err)
 		return

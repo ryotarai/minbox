@@ -65,6 +65,10 @@ type Config struct {
 	// besides loopback (its MagicDNS name).
 	TailscaleLogin string
 	PublicHosts    []string
+	// PublicOrigins: the https:// origins (name and port) browsers reach this
+	// minbox at through tailscale serve. Passkeys work there and at
+	// http://localhost:<the port it listens on>, nowhere else (passkeys.go).
+	PublicOrigins []string
 }
 
 // Server is the minbox server.

@@ -55,7 +55,7 @@ export function PasskeysSection() {
             (here: <code className="mono rounded bg-chip px-[5px] text-[12.5px]">{data.rp_id}</code>)
           </>
         ) : null}
-        : register one on each address you open minbox at. Deleting a passkey does not sign out the browsers that used it: revoke them in Devices.
+        : register one on each address you open minbox at. Deleting a passkey does not sign out the browsers that used it: revoke them in Devices. Revoking the browser a passkey was registered from deletes the passkey.
       </p>
       <section className="flex max-w-[860px] flex-col gap-2.5">
         <h2 className="m-0 text-[14px] font-[650] text-muted">Register a passkey</h2>
@@ -117,6 +117,9 @@ export function PasskeysSection() {
                 <span className={cx('mono truncate text-[11.5px]', p.this_host ? 'text-muted' : 'text-subtle')} data-testid="passkey-host">
                   {p.rp_id}
                   {p.this_host ? ' (this host)' : ' (another host: not offered here)'} · {p.algorithm} · added {shortTime(p.created_at)} · {p.last_used_at ? `last used ${shortTime(p.last_used_at)}` : 'never used'}
+                </span>
+                <span className="truncate text-[11.5px] text-subtle" data-testid="passkey-from">
+                  Registered from {p.created_from || 'a browser'} (revoking it deletes this passkey)
                 </span>
               </div>
               <Button size="sm" variant="quiet" data-testid="passkey-rename" onClick={() => setEditing({ id: p.id, name: p.name })}>

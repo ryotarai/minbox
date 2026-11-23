@@ -501,6 +501,11 @@ func serve(args []string) error {
 				name = *tsService + "." + suffix
 			}
 			cfg.PublicHosts = []string{name}
+			origin := "https://" + name
+			if *tsPort != 443 {
+				origin = fmt.Sprintf("%s:%d", origin, *tsPort)
+			}
+			cfg.PublicOrigins = []string{origin}
 		}
 	}
 	srv := server.New(cfg, st, web.FS())

@@ -33,6 +33,7 @@ test('a passkey registered in Settings signs in a browser that is not paired, wh
   await expect(row.getByTestId('passkey-name-label')).toHaveText('Test key')
   await expect(row.getByTestId('passkey-host')).toContainText('localhost (this host)')
   await expect(row.getByTestId('passkey-host')).toContainText('never used')
+  await expect(row.getByTestId('passkey-from')).toContainText(`Registered from ${TEST_DEVICE_NAME}`)
 
   // Rename it.
   await row.getByTestId('passkey-rename').click()

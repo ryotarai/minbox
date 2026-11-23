@@ -2,6 +2,8 @@ package webauthn
 
 import (
 	"bytes"
+	"encoding/binary"
+	"runtime"
 	"testing"
 )
 
@@ -71,6 +73,31 @@ func TestDecodeCBORRefusals(t *testing.T) {
 	} {
 		if v, _, err := decodeCBOR(in); err == nil {
 			t.Errorf("%s: accepted (%v)", name, v)
+		}
+	}
+}
+
+// A few bytes may declare millions of items: nothing is allocated for them before they are read.
+func TestDecodeCBORDeclaredLengthsAllocateNothing(t *testing.T) {
+	const n = 3 << 20 // a 3 MB body
+	var in []byte
+	for i := 0; i < maxDepth; i++ {
+		in = binary.BigEndian.AppendUint32(append(in, 0x9a), n) // an array of n items
+	}
+	in = append(in, 0xbf) // then an indefinite map: refused
+	in = append(in, make([]byte, n)...)
+	maps := append(binary.BigEndian.AppendUint32([]byte{0xba}, n/2), 0xbf)
+	maps = append(maps, make([]byte, n)...)
+	for name, b := range map[string][]byte{"arrays": in, "map": maps} {
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		if _, _, err := decodeCBOR(b); err == nil {
+			t.Fatalf("%s: accepted", name)
+		}
+		runtime.ReadMemStats(&after)
+		if got := after.TotalAlloc - before.TotalAlloc; got > 64<<10 {
+			t.Errorf("%s: %d bytes allocated", name, got)
 		}
 	}
 }

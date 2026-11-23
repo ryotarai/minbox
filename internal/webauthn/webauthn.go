@@ -50,6 +50,28 @@ const (
 // MaxCredentialIDLen is the spec's bound on a credential id.
 const MaxCredentialIDLen = 1023
 
+// Size bounds on what a client sends: far above what authenticators produce.
+const (
+	MaxClientDataLen = 4 << 10
+	MaxAuthDataLen   = 64 << 10 // authenticator data, and the attestation object around it
+	MaxSignatureLen  = 1 << 10
+)
+
+// CheckSizes refuses values past the bounds above (0 for one not sent).
+func CheckSizes(credentialID, clientDataJSON, authOrAttestation, signature int) error {
+	switch {
+	case credentialID > MaxCredentialIDLen:
+		return fail("credential id of %d bytes", credentialID)
+	case clientDataJSON > MaxClientDataLen:
+		return fail("clientDataJSON of %d bytes", clientDataJSON)
+	case authOrAttestation > MaxAuthDataLen:
+		return fail("authenticator data of %d bytes", authOrAttestation)
+	case signature > MaxSignatureLen:
+		return fail("signature of %d bytes", signature)
+	}
+	return nil
+}
+
 // ErrVerify is wrapped by every refusal.
 var ErrVerify = errors.New("webauthn: verification failed")
 
@@ -231,8 +253,8 @@ func ParseCOSEKey(b []byte) (*PublicKey, error) {
 		for _, c := range e {
 			ee = ee<<8 | int(c)
 		}
-		if ee < 3 || ee%2 == 0 {
-			return nil, fail("bad RSA exponent")
+		if ee != 65537 { // what every authenticator uses
+			return nil, fail("RSA exponent %d, want 65537", ee)
 		}
 		return &PublicKey{Alg: alg, RSA: &rsa.PublicKey{N: nn, E: ee}}, nil
 	}
@@ -262,6 +284,9 @@ type Credential struct {
 
 // VerifyRegistration checks navigator.credentials.create's response.
 func VerifyRegistration(e Expect, clientDataJSON, attestationObject []byte) (*Credential, error) {
+	if err := CheckSizes(0, len(clientDataJSON), len(attestationObject), 0); err != nil {
+		return nil, err
+	}
 	if _, err := checkClientData(clientDataJSON, "webauthn.create", e); err != nil {
 		return nil, err
 	}
@@ -313,6 +338,9 @@ type Assertion struct {
 // VerifyAssertion checks navigator.credentials.get's response against the
 // stored credential's COSE key.
 func VerifyAssertion(e Expect, coseKey, clientDataJSON, authenticatorData, signature []byte) (*Assertion, error) {
+	if err := CheckSizes(0, len(clientDataJSON), len(authenticatorData), len(signature)); err != nil {
+		return nil, err
+	}
 	if _, err := checkClientData(clientDataJSON, "webauthn.get", e); err != nil {
 		return nil, err
 	}

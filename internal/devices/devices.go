@@ -26,6 +26,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 )
 
@@ -143,8 +145,42 @@ func List(dataDir string) ([]Device, error) {
 
 func write(dataDir string, list []Device) error { return writeJSONFile(File(dataDir), list) }
 
+// The list is read, changed and written back: two changes at once (the server's
+// and the CLI's, or two requests) would lose one, and a revoked device could
+// come back. Every change holds the lock, in this process (lockMu) and across
+// processes (flock on devices.lock), and reads the list under it.
+var lockMu sync.Mutex
+
+func lock(dataDir string) (func(), error) {
+	lockMu.Lock()
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		lockMu.Unlock()
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(dataDir, "devices.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		lockMu.Unlock()
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		lockMu.Unlock()
+		return nil, err
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		f.Close()
+		lockMu.Unlock()
+	}, nil
+}
+
 // Revoke forgets a browser; it answers whether it was there.
 func Revoke(dataDir, id string) (bool, error) {
+	unlock, err := lock(dataDir)
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
 	list, err := List(dataDir)
 	if err != nil {
 		return false, err
@@ -166,6 +202,11 @@ func Revoke(dataDir, id string) (bool, error) {
 
 // Touch records when a browser was last seen.
 func Touch(dataDir, id string, at time.Time) error {
+	unlock, err := lock(dataDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	list, err := List(dataDir)
 	if err != nil {
 		return err
@@ -334,6 +375,11 @@ func GetByID(dataDir, id string, now time.Time) (*Request, error) {
 
 // Accept makes the request's browser a device.
 func Accept(dataDir, code string, now time.Time) (*Request, *Device, error) {
+	unlock, err := lock(dataDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
 	r, err := GetByCode(dataDir, code)
 	if err != nil {
 		return nil, nil, err
@@ -379,6 +425,11 @@ func Add(dataDir, name, publicKey string, now time.Time) (*Device, error) {
 	if err != nil {
 		return nil, err
 	}
+	unlock, err := lock(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	list, err := List(dataDir)
 	if err != nil {
 		return nil, err

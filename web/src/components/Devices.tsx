@@ -252,9 +252,21 @@ export function DevicesSection() {
                 <span className="mono truncate text-[11.5px] text-muted">
                   ecdsa-p256 {d.fingerprint} · paired {shortTime(d.created_at)}
                   {d.last_seen ? ` · last seen ${shortTime(d.last_seen)}` : ''}
+                  {d.passkeys ? ` · registered ${d.passkeys === 1 ? 'a passkey' : `${d.passkeys} passkeys`}` : ''}
                 </span>
               </div>
-              <Button size="sm" variant="quiet" className={cx('text-danger')} data-testid="device-revoke" onClick={() => act(api.revokeDevice(d.id), `Revoked ${d.name}`)}>
+              <Button
+                size="sm"
+                variant="quiet"
+                className={cx('text-danger')}
+                data-testid="device-revoke"
+                onClick={() => {
+                  // Its passkeys go with it (Settings › Passkeys): say so first.
+                  const n = d.passkeys ?? 0
+                  if (n > 0 && !window.confirm(`Revoke ${d.name}? The ${n === 1 ? 'passkey' : `${n} passkeys`} it registered ${n === 1 ? 'is' : 'are'} deleted too.`)) return
+                  act(api.revokeDevice(d.id), `Revoked ${d.name}`)
+                }}
+              >
                 Revoke
               </Button>
             </div>

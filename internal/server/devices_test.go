@@ -124,7 +124,9 @@ func (e *env) signIn(k *browserKey, hdr map[string]string) (int, string) {
 
 func TestBrowserPairingAndSignIn(t *testing.T) {
 	e := newEnv(t)
-	remote := remoteHeaders("")
+	// Through tailscale serve (its X-Forwarded-For counts only then: clientIP).
+	e.srv.cfg.TailscaleLogin = "me@example"
+	remote := remoteHeaders("me@example")
 
 	// An unpaired remote browser: the app and the pairing routes only.
 	if code, obj, _ := e.do("GET", "/api/sessions", nil, remote); code != 401 || obj["code"] != "unpaired" {

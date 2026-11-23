@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/hex"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -328,15 +329,29 @@ func requestHost(r *http.Request) string {
 	return r.Host
 }
 
-func clientIP(r *http.Request) string {
-	if f := r.Header.Get("X-Forwarded-For"); f != "" {
-		return strings.TrimSpace(strings.Split(f, ",")[0])
-	}
+// clientIP is the address a request comes from, for limits and logs. The
+// X-Forwarded-For header counts only when the request came through the trusted
+// proxy: tailscale serve, on this machine's loopback, for the Tailscale user the
+// guard holds it to. Its last entry is the one the proxy added (a client's own
+// X-Forwarded-For comes before it). Anyone else could write any address there.
+func (s *Server) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if f := r.Header.Get("X-Forwarded-For"); f != "" && s.viaTailscaleServe(r) {
+		parts := strings.Split(f, ",")
+		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+			return ip
+		}
 	}
 	return host
+}
+
+// viaTailscaleServe: the request came through tailscale serve (Tailscale mode,
+// from loopback, with the Tailscale user the guard requires).
+func (s *Server) viaTailscaleServe(r *http.Request) bool {
+	return s.cfg.TailscaleLogin != "" && loopbackAddr(r.RemoteAddr) && r.Header.Get("Tailscale-User-Login") == s.cfg.TailscaleLogin
 }
 
 func randomToken(n int) string {
@@ -364,6 +379,8 @@ type deviceJSON struct {
 	CreatedAt   time.Time `json:"created_at"`
 	LastSeen    time.Time `json:"last_seen"`
 	Current     bool      `json:"current"`
+	// Passkeys: how many passkeys it registered (revoking it deletes them).
+	Passkeys int `json:"passkeys,omitempty"`
 }
 
 func toDeviceJSON(d devices.Device, current string) deviceJSON {
@@ -381,7 +398,7 @@ func (s *Server) devicePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	ip := clientIP(r)
+	ip := s.clientIP(r)
 	pending, err := devices.Pending(s.cfg.DataDir, now)
 	if err != nil {
 		storeError(w, err)
@@ -542,9 +559,17 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
 	if t := trustOf(r); t.device != nil {
 		current = t.device.ID
 	}
+	byDevice := map[string]int{}
+	if pks, err := s.store.ListPasskeys(r.Context()); err == nil {
+		for _, p := range pks {
+			byDevice[p.CreatedByDevice]++
+		}
+	}
 	out := []deviceJSON{}
 	for _, d := range list {
-		out = append(out, toDeviceJSON(d, current))
+		j := toDeviceJSON(d, current)
+		j.Passkeys = byDevice[d.ID]
+		out = append(out, j)
 	}
 	pending, err := devices.Pending(s.cfg.DataDir, time.Now())
 	if err != nil {
@@ -596,6 +621,13 @@ func (s *Server) revokeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.forgetDevicePush(id)
+	// The passkeys it registered go with it: whoever revokes a browser does not
+	// want what it set up to keep letting browsers in.
+	if n, err := s.store.DeletePasskeysByDevice(r.Context(), id); err != nil {
+		log.Printf("passkey: deleting the passkeys of revoked device %s: %v", id, err)
+	} else if n > 0 {
+		log.Printf("passkey: deleted %d passkey(s) registered by revoked device %s", n, id)
+	}
 	s.publishDevices()
 	writeJSON(w, 200, map[string]bool{"ok": true})
 	// After the answer: a device revoking itself gets its reply first.

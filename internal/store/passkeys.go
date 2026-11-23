@@ -136,6 +136,15 @@ func (s *Store) RenamePasskey(ctx context.Context, id, name string) error {
 	return nil
 }
 
+// DeletePasskeysByDevice forgets the passkeys a device registered; it answers how many.
+func (s *Store) DeletePasskeysByDevice(ctx context.Context, deviceID string) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM passkeys WHERE created_by_device=?`, deviceID)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // DeletePasskey forgets a passkey; it answers the one deleted.
 func (s *Store) DeletePasskey(ctx context.Context, id string) (*Passkey, error) {
 	p, err := scanPasskey(s.db.QueryRowContext(ctx, `SELECT `+passkeyCols+` FROM passkeys WHERE id=?`, id))

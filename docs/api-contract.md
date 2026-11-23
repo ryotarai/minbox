@@ -797,24 +797,41 @@ as accepting its pairing request would: its own device key (the one pairing woul
 to `devices.json` as "Passkey: <passkey name> on <browser>", and it gets the same
 `minbox_device` cookie. It signs in with that key from then on, shows in Settings › Devices and
 is revoked there. Deleting a passkey does not sign out the browsers that used it (revoke them).
+Revoking the browser a passkey was registered from deletes the passkey (from the CLI too: such a
+passkey is deleted when next listed or used); Devices shows how many each browser registered and
+asks before such a revoke.
 
-- RP ID = the host name of the page's origin (the `Origin` header, which the guard holds to the
-  request's host and which must be a host minbox answers). A passkey works only on the host
-  name it was registered on: one made on `localhost` is not offered on the tailnet name and the
-  other way round. The list shows each passkey's host and marks the ones of this host.
-- WebAuthn needs a secure context and a host name: `https://` on an allowed name, or
-  `http://localhost`. Plain `http://` on another name and IP addresses (not valid RP IDs) get
-  400 with the reason; the pairing screen hides the button there and says why.
+- Origins are the server's own, never what a request names: `http://localhost:<the port the
+  connection reached>` for a request straight to loopback, and `Config.PublicOrigins` (`start
+  --tailscale`: `https://<MagicDNS name>[:<--tailscale-port> unless 443]`). The page's `Origin`
+  must equal one of them and clientDataJSON must name exactly that one: a page on another port of
+  the same host (a dev server on localhost:3000) shares the RP ID, but its ceremonies are refused.
+- RP ID = that origin's host name. A passkey works only on the host name it was registered on:
+  one made on `localhost` is not offered on the tailnet name and the other way round. The list
+  shows each passkey's host and marks the ones of this host.
+- WebAuthn needs a secure context and a host name: plain `http://` on another name and IP
+  addresses (not valid RP IDs) get 400 with the reason; the pairing screen hides the button there
+  and says why.
 - Usernameless: discoverable credentials (`residentKey: required`), `userVerification:
-  required`, `attestation: "none"` (no attestation statement is used), ES256 and RS256, empty
-  `allowCredentials`. Each passkey has its own random 32-byte user handle.
+  required`, `attestation: "none"` (no attestation statement is used), ES256 and RS256 (e =
+  65537), empty `allowCredentials`. Each passkey has its own random 32-byte user handle.
 - Checks (stdlib only, `internal/webauthn`): challenges are 32 random bytes, single use, 5 min,
-  in memory, bound to the origin (and for a registration to the device that started it);
-  clientDataJSON type, challenge and exact origin; RP ID hash; UP and UV flags; signature;
-  the user handle; the signature counter must grow, unless both stored and new are 0 (synced
-  passkeys), updated compare-and-set. Sign-ins: 10 per client IP and 60 overall per minute,
-  options 30 per IP per minute (429). The log (`minbox.log`) gets a `passkey:` line per
-  registration, rename, deletion, sign-in and refusal: ids and names, never key material.
+  in memory, bound to the origin; a registration's to the device that started it, a sign-in's to
+  the device key sent with the options, which must sign the challenge (proof of possession);
+  clientDataJSON type, challenge and exact origin; RP ID hash; UP and UV flags; signature; the
+  user handle; the signature counter must grow, unless both stored and new are 0 (synced
+  passkeys), updated compare-and-set. Sizes: body 128 KB, clientDataJSON 4 KB, authenticator
+  data / attestation object 64 KB, signature 1 KB, credential id 1023 bytes; the CBOR decoder
+  preallocates at most 32 items whatever a length declares.
+- Limits per minute: sign-ins 10 per client address, and 60 failed sign-ins overall (failures
+  only, so the person is held up only while someone else keeps failing: a local process or the
+  person's own Tailscale identity, the guard refuses others; pairing by code works meanwhile);
+  options 30 per address and 300 overall; waiting ceremonies 1000 sign-ins and 100 registrations
+  apart; the rate table holds at most 10000 addresses. The client address is the connection's;
+  `X-Forwarded-For` (its last entry, the one the proxy added) counts only through tailscale serve
+  (Tailscale mode, from loopback, with the required `Tailscale-User-Login`), for pairing requests
+  too. The log (`minbox.log`) gets a `passkey:` line per registration, rename, deletion, sign-in
+  and refusal: ids and names, never key material.
 
 ```
 GET    /api/passkeys                       (trusted) → {passkeys: Passkey[], rp_id, unavailable /* "" or why not here */}
@@ -823,11 +840,14 @@ POST   /api/passkeys/register {challenge, credential_id, client_data_json, attes
        → 201 {ok, passkey}; 409 when that credential is registered already
 PATCH  /api/passkeys/{id} {name}           (trusted)
 DELETE /api/passkeys/{id}                  (trusted)
-POST   /api/passkeys/login/options {}      (open) → {challenge, rpId, timeout, userVerification, allowCredentials: []}
+POST   /api/passkeys/login/options {public_key /* the browser's device key, base64 SPKI */}
+       (open) → {challenge, rpId, timeout, userVerification, allowCredentials: []}
 POST   /api/passkeys/login {challenge, credential_id, client_data_json, authenticator_data, signature,
-       user_handle /* base64url */, public_key /* the browser's device key, base64 SPKI */, browser /* "Chrome on Mac" */}
+       user_handle /* base64url */, public_key /* as for the options */, device_signature /* base64
+       IEEE P1363 of the device key over the challenge's bytes */, browser /* "Chrome on Mac" */}
        (open) → 200 {ok, device} + Set-Cookie minbox_device; 401 when refused
-Passkey: {id, name, rp_id, synced, created_at, last_used_at, this_host, algorithm}
+Passkey: {id, name, rp_id, synced, created_at, last_used_at, this_host, algorithm, created_from /* the registering browser's name */}
+Device (GET /api/devices) also has passkeys?: how many passkeys it registered.
 ```
 
 ## `minbox start` / `stop` / `status`

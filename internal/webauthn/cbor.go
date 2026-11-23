@@ -22,6 +22,10 @@ import (
 
 const maxDepth = 16
 
+// maxPrealloc: a declared length is only an upper bound until the items are
+// read (a few bytes can declare millions): room for more grows as they come.
+const maxPrealloc = 32
+
 var errCBOR = errors.New("cbor: malformed")
 
 type cborDecoder struct {
@@ -121,7 +125,7 @@ func (d *cborDecoder) item(depth int) (any, error) {
 		if err := d.need(arg); err != nil {
 			return nil, err
 		}
-		out := make([]any, 0, arg)
+		out := make([]any, 0, min(arg, maxPrealloc))
 		for i := uint64(0); i < arg; i++ {
 			v, err := d.item(depth + 1)
 			if err != nil {
@@ -134,7 +138,7 @@ func (d *cborDecoder) item(depth int) (any, error) {
 		if err := d.need(arg * 2); err != nil || arg > uint64(len(d.b)) {
 			return nil, fmt.Errorf("%w: truncated", errCBOR)
 		}
-		out := make(map[any]any, arg)
+		out := make(map[any]any, min(arg, maxPrealloc))
 		for i := uint64(0); i < arg; i++ {
 			k, err := d.item(depth + 1)
 			if err != nil {

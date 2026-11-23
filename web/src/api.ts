@@ -190,10 +190,10 @@ export type Project = {
   position?: number | null
 }
 
-export type Device= { id: string; name: string; fingerprint: string; created_at: string; last_seen: string | null; current: boolean }
+export type Device= { id: string; name: string; fingerprint: string; created_at: string; last_seen: string | null; current: boolean; passkeys?: number }
 export type PairRequest = { id: string; code: string; name: string; fingerprint: string; created_at: string; ip?: string; tailscale_login?: string }
 export type DeviceMe = { trusted: boolean; via: 'device' | null; device?: Device }
-export type Passkey = { id: string; name: string; rp_id: string; synced: boolean; created_at: string; last_used_at: string | null; this_host: boolean; algorithm: string }
+export type Passkey = { id: string; name: string; rp_id: string; synced: boolean; created_at: string; last_used_at: string | null; this_host: boolean; algorithm: string; created_from: string }
 export type PasskeyCreationOptions = {
   challenge: string
   rp: { id: string; name: string }
@@ -1081,7 +1081,7 @@ export const api = {
     call<{ ok: true; passkey: Passkey }>('POST', '/api/passkeys/register', body),
   renamePasskey: (id: string, name: string) => call<Ok>('PATCH', `/api/passkeys/${id}`, { name }),
   deletePasskey: (id: string) => call<Ok>('DELETE', `/api/passkeys/${id}`),
-  passkeyLoginOptions: () => call<{ challenge: string; rpId: string; timeout: number }>('POST', '/api/passkeys/login/options', {}),
+  passkeyLoginOptions: (public_key: string) => call<{ challenge: string; rpId: string; timeout: number }>('POST', '/api/passkeys/login/options', { public_key }),
   passkeyLogin: (body: {
     challenge: string
     credential_id: string
@@ -1090,6 +1090,7 @@ export const api = {
     signature: string
     user_handle: string
     public_key: string
+    device_signature: string
     browser: string
   }) => call<{ ok: true; device: Device }>('POST', '/api/passkeys/login', body),
   addHost: (h: { name: string; url: string; method: 'tailscale' | 'direct'; tailscale_login?: string }) => call<{ host: Host; code: string }>('POST', '/api/hosts', h),
