@@ -22,7 +22,9 @@ import (
 // them) can reach 127.0.0.1, so the address alone proves nothing about who is
 // asking. A browser pairs once (accepted on a paired browser, or with
 // `minbox pair accept <code>` in a terminal on this machine) and then signs in
-// with its key. The mods' API (/api/agent/*) has its own per-session token.
+// with its key. A browser can also pair itself by signing in with a passkey a
+// paired browser registered (passkeys.go). The mods' API (/api/agent/*) has
+// its own per-session token.
 
 const (
 	deviceCookie     = "minbox_device"
@@ -49,6 +51,7 @@ type deviceAuth struct {
 	sessions   map[string]deviceSession // cookie value → device
 	challenges map[string]challenge     // base64 challenge → who may answer it
 	live       map[string]map[*liveReq]struct{}
+	passkey    passkeyState // passkeys.go
 
 	// devices.json, re-read when the CLI changes it.
 	cacheMod  time.Time
@@ -60,7 +63,7 @@ type deviceAuth struct {
 type liveReq struct{ cancel context.CancelFunc }
 
 func newDeviceAuth() *deviceAuth {
-	return &deviceAuth{sessions: map[string]deviceSession{}, challenges: map[string]challenge{}, live: map[string]map[*liveReq]struct{}{}}
+	return &deviceAuth{sessions: map[string]deviceSession{}, challenges: map[string]challenge{}, live: map[string]map[*liveReq]struct{}{}, passkey: newPasskeyState()}
 }
 
 type ctxKey int
@@ -125,7 +128,7 @@ func (s *Server) allowedHost(hostport string) bool {
 }
 
 // openRoute: what an unpaired browser may reach: the app itself and
-// the pairing and sign-in routes.
+// the pairing and sign-in routes (a key's, a passkey's).
 func openRoute(r *http.Request) bool {
 	p := r.URL.Path
 	if !strings.HasPrefix(p, "/api/") {
@@ -136,7 +139,9 @@ func openRoute(r *http.Request) bool {
 		strings.HasPrefix(p, "/api/devices/pair/") && r.Method == http.MethodGet,
 		p == "/api/devices/auth/challenge" && r.Method == http.MethodPost,
 		p == "/api/devices/auth" && r.Method == http.MethodPost,
-		p == "/api/devices/me" && r.Method == http.MethodGet:
+		p == "/api/devices/me" && r.Method == http.MethodGet,
+		p == "/api/passkeys/login/options" && r.Method == http.MethodPost,
+		p == "/api/passkeys/login" && r.Method == http.MethodPost:
 		return true
 	case oauthCallback(r):
 		// Linear's redirect back: a cross-site navigation, so a Strict device cookie is not sent.
@@ -494,8 +499,16 @@ func (s *Server) deviceSignIn(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
+	s.startDeviceSession(w, r, dev)
+	writeJSON(w, 200, map[string]any{"ok": true, "device": toDeviceJSON(*dev, dev.ID)})
+}
+
+// startDeviceSession gives the browser of a device its session cookie: after a
+// signed challenge, or a passkey sign-in (passkeys.go).
+func (s *Server) startDeviceSession(w http.ResponseWriter, r *http.Request, dev *devices.Device) {
 	token := randomToken(32)
 	exp := time.Now().Add(deviceSessionTTL)
+	a := s.devAuth
 	a.mu.Lock()
 	a.sessions[token] = deviceSession{deviceID: dev.ID, expires: exp}
 	a.mu.Unlock()
@@ -505,7 +518,6 @@ func (s *Server) deviceSignIn(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, SameSite: http.SameSiteStrictMode,
 		Secure: r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
 	})
-	writeJSON(w, 200, map[string]any{"ok": true, "device": toDeviceJSON(*dev, dev.ID)})
 }
 
 func (s *Server) deviceMe(w http.ResponseWriter, r *http.Request) {

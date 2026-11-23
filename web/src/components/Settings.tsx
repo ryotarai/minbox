@@ -13,6 +13,7 @@ import { useOpenOnboarding } from '../v3/Onboarding'
 import { Button, Segmented, Switch, cx } from './ui'
 import { HostsSection } from './Hosts'
 import { DevicesSection } from './Devices'
+import { PasskeysSection } from './Passkeys'
 import { NotificationsSection } from './Notifications'
 import { IntegrationsSection } from './Integrations'
 import { CustomAgentsSection } from './CustomAgents'
@@ -30,6 +31,7 @@ const NAV: { id: string; label: string }[] = [
   { id: 'integrations', label: 'Integrations' },
   { id: 'hosts', label: 'Hosts' },
   { id: 'devices', label: 'Devices' },
+  { id: 'passkeys', label: 'Passkeys' },
   { id: 'prompts', label: 'Prompts' },
   { id: 'capabilities', label: 'Capabilities' },
   { id: 'archived', label: 'Archived' },
@@ -95,6 +97,7 @@ export function SettingsPage() {
         {section === 'integrations' && <IntegrationsSection />}
         {section === 'hosts' && <HostsSection />}
         {section === 'devices' && <DevicesSection />}
+        {section === 'passkeys' && <PasskeysSection />}
         {section === 'prompts' && <Prompts />}
         {section === 'capabilities' && <Capabilities />}
         {section === 'archived' && <Archived />}

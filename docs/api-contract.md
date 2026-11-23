@@ -789,6 +789,47 @@ ecdsa-p256 SHA256:…`), `minbox pair accept|reject CODE` works for them (server
 - With `--tailscale`/`--tailscale-service` and no `--tailscale-user-login`, the login is this
   machine's Tailscale user (`tailscale status --json`; `MINBOX_TAILSCALE_LOGIN` overrides).
 
+### Passkeys (WebAuthn)
+
+A paired browser registers passkeys in Settings › Passkeys; a browser not paired yet signs in
+with one from its pairing screen ("Sign in with a passkey") and becomes a paired device then,
+as accepting its pairing request would: its own device key (the one pairing would send) is added
+to `devices.json` as "Passkey: <passkey name> on <browser>", and it gets the same
+`minbox_device` cookie. It signs in with that key from then on, shows in Settings › Devices and
+is revoked there. Deleting a passkey does not sign out the browsers that used it (revoke them).
+
+- RP ID = the host name of the page's origin (the `Origin` header, which the guard holds to the
+  request's host and which must be a host minbox answers). A passkey works only on the host
+  name it was registered on: one made on `localhost` is not offered on the tailnet name and the
+  other way round. The list shows each passkey's host and marks the ones of this host.
+- WebAuthn needs a secure context and a host name: `https://` on an allowed name, or
+  `http://localhost`. Plain `http://` on another name and IP addresses (not valid RP IDs) get
+  400 with the reason; the pairing screen hides the button there and says why.
+- Usernameless: discoverable credentials (`residentKey: required`), `userVerification:
+  required`, `attestation: "none"` (no attestation statement is used), ES256 and RS256, empty
+  `allowCredentials`. Each passkey has its own random 32-byte user handle.
+- Checks (stdlib only, `internal/webauthn`): challenges are 32 random bytes, single use, 5 min,
+  in memory, bound to the origin (and for a registration to the device that started it);
+  clientDataJSON type, challenge and exact origin; RP ID hash; UP and UV flags; signature;
+  the user handle; the signature counter must grow, unless both stored and new are 0 (synced
+  passkeys), updated compare-and-set. Sign-ins: 10 per client IP and 60 overall per minute,
+  options 30 per IP per minute (429). The log (`minbox.log`) gets a `passkey:` line per
+  registration, rename, deletion, sign-in and refusal: ids and names, never key material.
+
+```
+GET    /api/passkeys                       (trusted) → {passkeys: Passkey[], rp_id, unavailable /* "" or why not here */}
+POST   /api/passkeys/register/options {name}  (trusted) → PublicKeyCredentialCreationOptions (binary as base64url)
+POST   /api/passkeys/register {challenge, credential_id, client_data_json, attestation_object}  (trusted, base64url)
+       → 201 {ok, passkey}; 409 when that credential is registered already
+PATCH  /api/passkeys/{id} {name}           (trusted)
+DELETE /api/passkeys/{id}                  (trusted)
+POST   /api/passkeys/login/options {}      (open) → {challenge, rpId, timeout, userVerification, allowCredentials: []}
+POST   /api/passkeys/login {challenge, credential_id, client_data_json, authenticator_data, signature,
+       user_handle /* base64url */, public_key /* the browser's device key, base64 SPKI */, browser /* "Chrome on Mac" */}
+       (open) → 200 {ok, device} + Set-Cookie minbox_device; 401 when refused
+Passkey: {id, name, rp_id, synced, created_at, last_used_at, this_host, algorithm}
+```
+
 ## `minbox start` / `stop` / `status`
 
 - `minbox start [flags]` runs the server as a daemon: it starts `minbox start --foreground <flags>

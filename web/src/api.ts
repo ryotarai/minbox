@@ -193,6 +193,15 @@ export type Project = {
 export type Device= { id: string; name: string; fingerprint: string; created_at: string; last_seen: string | null; current: boolean }
 export type PairRequest = { id: string; code: string; name: string; fingerprint: string; created_at: string; ip?: string; tailscale_login?: string }
 export type DeviceMe = { trusted: boolean; via: 'device' | null; device?: Device }
+export type Passkey = { id: string; name: string; rp_id: string; synced: boolean; created_at: string; last_used_at: string | null; this_host: boolean; algorithm: string }
+export type PasskeyCreationOptions = {
+  challenge: string
+  rp: { id: string; name: string }
+  user: { id: string; name: string; displayName: string }
+  pubKeyCredParams: { type: 'public-key'; alg: number }[]
+  timeout: number
+  excludeCredentials: { type: 'public-key'; id: string }[]
+}
 
 export type Host = {
   id: string
@@ -997,7 +1006,7 @@ export async function call<T>(method: string, path: string, body?: unknown, sign
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   let res = await send()
-  if (res.status === 401 && !path.startsWith('/api/devices/')) {
+  if (res.status === 401 && !path.startsWith('/api/devices/') && !path.startsWith('/api/passkeys/login')) {
     if (await signInAgain()) res = await send()
     else window.dispatchEvent(new Event('minbox:unpaired'))
   }
@@ -1066,6 +1075,23 @@ export const api = {
   acceptDevice: (id: string) => call<Ok>('POST', `/api/devices/requests/${id}/accept`),
   rejectDevice: (id: string) => call<Ok>('POST', `/api/devices/requests/${id}/reject`),
   revokeDevice: (id: string) => call<Ok>('DELETE', `/api/devices/${id}`),
+  passkeys: () => call<{ passkeys: Passkey[]; rp_id: string; unavailable: string }>('GET', '/api/passkeys'),
+  passkeyRegisterOptions: (name: string) => call<PasskeyCreationOptions>('POST', '/api/passkeys/register/options', { name }),
+  passkeyRegister: (body: { challenge: string; credential_id: string; client_data_json: string; attestation_object: string }) =>
+    call<{ ok: true; passkey: Passkey }>('POST', '/api/passkeys/register', body),
+  renamePasskey: (id: string, name: string) => call<Ok>('PATCH', `/api/passkeys/${id}`, { name }),
+  deletePasskey: (id: string) => call<Ok>('DELETE', `/api/passkeys/${id}`),
+  passkeyLoginOptions: () => call<{ challenge: string; rpId: string; timeout: number }>('POST', '/api/passkeys/login/options', {}),
+  passkeyLogin: (body: {
+    challenge: string
+    credential_id: string
+    client_data_json: string
+    authenticator_data: string
+    signature: string
+    user_handle: string
+    public_key: string
+    browser: string
+  }) => call<{ ok: true; device: Device }>('POST', '/api/passkeys/login', body),
   addHost: (h: { name: string; url: string; method: 'tailscale' | 'direct'; tailscale_login?: string }) => call<{ host: Host; code: string }>('POST', '/api/hosts', h),
   updateHost: (id: string, h: { name?: string; url?: string }) => call<Host>('PATCH', `/api/hosts/${id}`, h),
   removeHost: (id: string) => call<Ok>('DELETE', `/api/hosts/${id}`),

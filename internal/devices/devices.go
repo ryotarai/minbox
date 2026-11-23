@@ -210,13 +210,8 @@ func validCode(code string) bool {
 	return true
 }
 
-// NewRequest records a browser's request to pair. taken reports codes already
-// in use elsewhere (the host's pairings share `minbox pair accept`).
-func NewRequest(dataDir, name, publicKey, ip, tsLogin string, now time.Time, taken func(code string) bool) (*Request, error) {
-	_, der, err := ParsePublicKey(publicKey)
-	if err != nil {
-		return nil, err
-	}
+// cleanName: a name of at most 100 characters, without control characters.
+func cleanName(name string) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
 		name = "Browser"
@@ -224,12 +219,22 @@ func NewRequest(dataDir, name, publicKey, ip, tsLogin string, now time.Time, tak
 	if r := []rune(name); len(r) > 100 {
 		name = string(r[:100])
 	}
-	name = strings.Map(func(c rune) rune {
+	return strings.Map(func(c rune) rune {
 		if c < 0x20 || c == 0x7f {
 			return ' '
 		}
 		return c
 	}, name)
+}
+
+// NewRequest records a browser's request to pair. taken reports codes already
+// in use elsewhere (the host's pairings share `minbox pair accept`).
+func NewRequest(dataDir, name, publicKey, ip, tsLogin string, now time.Time, taken func(code string) bool) (*Request, error) {
+	_, der, err := ParsePublicKey(publicKey)
+	if err != nil {
+		return nil, err
+	}
+	name = cleanName(name)
 	for i := 0; i < 50; i++ {
 		b := make([]byte, 4)
 		_, _ = rand.Read(b)
@@ -364,6 +369,30 @@ func Accept(dataDir, code string, now time.Time) (*Request, *Device, error) {
 	r.Status = "accepted"
 	r.DeviceID = d.ID
 	return r, &d, writeJSONFile(requestPath(dataDir, r.Code), r)
+}
+
+// Add makes a browser a device directly, without a pairing request: a browser
+// that proved itself another way (a passkey sign-in, internal/server/passkeys.go).
+// The same key added again replaces its entry, as pairing again does.
+func Add(dataDir, name, publicKey string, now time.Time) (*Device, error) {
+	_, der, err := ParsePublicKey(publicKey)
+	if err != nil {
+		return nil, err
+	}
+	list, err := List(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	fp := Fingerprint(der)
+	out := list[:0]
+	for _, d := range list {
+		if d.Fingerprint != fp {
+			out = append(out, d)
+		}
+	}
+	d := Device{ID: "dev_" + randomHex(10), Name: cleanName(name), PublicKey: base64.StdEncoding.EncodeToString(der), Fingerprint: fp, CreatedAt: now, LastSeen: now}
+	out = append(out, d)
+	return &d, write(dataDir, out)
 }
 
 // Reject turns a request down.

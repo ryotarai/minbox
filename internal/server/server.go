@@ -449,6 +449,13 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/devices/requests/{id}/accept", s.decideDevice(true))
 	mux.HandleFunc("POST /api/devices/requests/{id}/reject", s.decideDevice(false))
 	mux.HandleFunc("DELETE /api/devices/{id}", s.revokeDevice)
+	mux.HandleFunc("GET /api/passkeys", s.listPasskeys)
+	mux.HandleFunc("POST /api/passkeys/register/options", s.passkeyRegisterOptions)
+	mux.HandleFunc("POST /api/passkeys/register", s.passkeyRegister)
+	mux.HandleFunc("PATCH /api/passkeys/{id}", s.renamePasskey)
+	mux.HandleFunc("DELETE /api/passkeys/{id}", s.deletePasskey)
+	mux.HandleFunc("POST /api/passkeys/login/options", s.passkeyLoginOptions)
+	mux.HandleFunc("POST /api/passkeys/login", s.passkeyLogin)
 	mux.HandleFunc("GET /api/fs/dirs", s.listDirs)
 	mux.HandleFunc("POST /api/fs/mkdir", s.makeDir)
 

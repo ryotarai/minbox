@@ -3,6 +3,7 @@ import { api, type Device, type PairRequest } from '../api'
 import { useApp } from '../lib/app'
 import { authenticate, cryptoAvailable, deviceKey, deviceName, hasDeviceKey } from '../lib/device'
 import { shortTime } from '../lib/format'
+import { passkeyUnavailable, signInWithPasskey } from '../lib/passkey'
 import { Button, cx } from './ui'
 import { Logo } from './Sidebar'
 
@@ -101,6 +102,7 @@ function PairScreen({ onPaired }: { onPaired: () => void }) {
             <Button variant="primary" size="lg" data-testid="device-pair" onClick={() => void start()}>
               Pair this browser
             </Button>
+            <PasskeySignIn onPaired={onPaired} />
           </>
         ) : status === 'pending' && req ? (
           <>
@@ -144,6 +146,48 @@ function PairScreen({ onPaired }: { onPaired: () => void }) {
           </>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * The pairing screen's other way in: a passkey registered on a paired browser (Settings › Passkeys).
+ * Where browsers withhold WebAuthn (plain http:// on another name, an IP address) it says why instead.
+ */
+function PasskeySignIn({ onPaired }: { onPaired: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const why = passkeyUnavailable()
+  const go = async () => {
+    setErr('')
+    setBusy(true)
+    try {
+      if (await signInWithPasskey()) onPaired()
+    } catch (e) {
+      setErr((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-4" data-testid="passkey-signin-box">
+      {why ? (
+        <span className="text-[12.5px] leading-[1.55] text-muted" data-testid="passkey-signin-unavailable">
+          {why} Pair this browser instead.
+        </span>
+      ) : (
+        <>
+          <Button size="lg" data-testid="passkey-signin" disabled={busy} onClick={() => void go()}>
+            {busy ? 'Waiting for the passkey…' : 'Sign in with a passkey'}
+          </Button>
+          <span className="text-[12px] leading-[1.55] text-muted">With a passkey registered for this address in Settings › Passkeys on a paired browser. This browser is paired then.</span>
+          {err && (
+            <span className="text-[12.5px] text-danger" data-testid="passkey-signin-error">
+              {err}
+            </span>
+          )}
+        </>
+      )}
     </div>
   )
 }
