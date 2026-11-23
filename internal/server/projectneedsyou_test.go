@@ -31,7 +31,7 @@ func TestProjectNeedsYouCountsTaskStatusOnly(t *testing.T) {
 	}
 
 	waits := e.newTask(sess, "Waits")
-	if code, obj, _ := e.do("PATCH", "/api/agent/tasks/"+waits, map[string]any{"status": "needs_you"}, bearer(sess)); code != 200 {
+	if code, obj, _ := e.do("PATCH", "/api/agent/tasks/"+waits, map[string]any{"status": "needs_you", "reason": "Check the gauge"}, bearer(sess)); code != 200 {
 		t.Fatalf("needs_you: %d %v", code, obj)
 	}
 	// A goal set to needs_you by the person counts too.

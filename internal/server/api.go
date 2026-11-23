@@ -824,6 +824,9 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		TaskIDs []string `json:"task_ids"`
 		// Commands the agent asks the person to run (runcommands.go): they run after the person allows them.
 		Commands []runCommandReq `json:"commands"`
+		// Reason: with task_status needs_you, what the agent needs from the person (else the message's
+		// question, action or command says it); with blocked, what it waits on.
+		Reason string `json:"reason"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -891,6 +894,29 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		snaps = append(snaps, snap)
 	}
 	questions := question.Parse(body)
+	// needs_you says what the person is needed for: a reason, or an ask in the message itself (a
+	// question, an action, a command to approve). Without one nothing is stored, unless the named
+	// task already waits on the person for a reason.
+	reason := ""
+	switch taskStatus {
+	case store.TaskNeedsYou:
+		reason = replyReason(req.Reason, questions, runSpecs)
+		if reason == "" {
+			ok := false
+			if len(taskIDs) == 1 {
+				if t, err := s.store.GetTask(ctx, taskIDs[0]); err == nil && t.Status == store.TaskNeedsYou && t.Reason != "" {
+					ok = true
+				}
+			}
+			if !ok {
+				httpError(w, 400, needsYouReasonMissing)
+				return
+			}
+		}
+	case store.TaskBlocked:
+		// What it waits on: only an explicit reason (never a question's prompt).
+		reason = truncRunes(strings.Join(strings.Fields(req.Reason), " "), reasonLen)
+	}
 	m := store.NewMessage{Author: store.AuthorAgent, Body: body, Questions: questions, RunCommands: runSpecs}
 	title := cleanTitle(req.ThreadTitle)
 	if title == "" {
@@ -976,7 +1002,7 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		cand, _ := s.store.TurnMessages(ctx, sess.ID)
 		unplaced, _ := s.untaggedOf(ctx, append([]string{messageID}, cand...))
 		note = unplacedNote(unplaced) + " Its task_status (" + taskStatus + ") was not applied: set it on that task (status " + taskStatus + ")."
-	} else if t, err := s.setReplyTaskStatus(ctx, sess, tagged[0], taskStatus); err == nil {
+	} else if t, err := s.setReplyTaskStatus(ctx, sess, tagged[0], taskStatus, reason); err == nil {
 		statusOut = t.Status
 		s.publishTasks()
 	}

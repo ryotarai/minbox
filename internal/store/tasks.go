@@ -71,7 +71,9 @@ CREATE TABLE IF NOT EXISTS tasks (
   parent_id TEXT NOT NULL DEFAULT '',
   criteria TEXT NOT NULL DEFAULT '[]',
   auto TEXT NOT NULL DEFAULT '{}',
-  title_by TEXT NOT NULL DEFAULT ''
+  title_by TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL DEFAULT '',
+  status_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS tasks_project ON tasks(project_id, status);
 CREATE UNIQUE INDEX IF NOT EXISTS tasks_origin ON tasks(origin) WHERE origin != '';
@@ -172,6 +174,11 @@ type Task struct {
 	// TitleBy is who named the task last: TitleByPerson or TitleByAgent ("" for older tasks, as an
 	// agent's). An agent's rename of a task the person named is not applied (see agentUpdateTask).
 	TitleBy string `json:"title_by"`
+	// Reason: with needs_you, what the agent needs from the person (required when an agent sets it);
+	// with blocked, what it waits on (optional). It is cleared when the status changes without one.
+	Reason string `json:"reason"`
+	// StatusAt: when the status last changed (nil for tasks older than the column).
+	StatusAt *time.Time `json:"status_at"`
 }
 
 // Who named a task (Task.TitleBy).
@@ -184,6 +191,8 @@ const (
 // new database).
 var taskAddedColumns = []struct{ table, column, def string }{
 	{"tasks", "title_by", "TEXT NOT NULL DEFAULT ''"},
+	{"tasks", "reason", "TEXT NOT NULL DEFAULT ''"},
+	{"tasks", "status_at", "INTEGER"},
 }
 
 // KindGoal is the kind of a goal.
@@ -250,21 +259,22 @@ type TaskRef struct {
 
 const taskCols = `id, project_id, title, summary, detail, status, steps, report, links, created_by, created_at, updated_at, done_at, manual_status, manual_at, kind, parent_id, criteria, auto`
 
-// taskReadCols are the columns scanTask reads: taskCols (what the inserts write) and title_by.
-const taskReadCols = taskCols + `, title_by`
+// taskReadCols are the columns scanTask reads: taskCols (what the inserts write), title_by, reason
+// and status_at.
+const taskReadCols = taskCols + `, title_by, reason, status_at`
 
 func scanTask(row interface{ Scan(...any) error }) (*Task, error) {
 	var t Task
 	var steps, links, criteria, auto string
 	var created, updated int64
-	var done, manual sql.NullInt64
-	if err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Summary, &t.Detail, &t.Status, &steps, &t.Report, &links, &t.CreatedBy, &created, &updated, &done, &t.ManualStatus, &manual, &t.Kind, &t.ParentID, &criteria, &auto, &t.TitleBy); err != nil {
+	var done, manual, statusAt sql.NullInt64
+	if err := row.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Summary, &t.Detail, &t.Status, &steps, &t.Report, &links, &t.CreatedBy, &created, &updated, &done, &t.ManualStatus, &manual, &t.Kind, &t.ParentID, &criteria, &auto, &t.TitleBy, &t.Reason, &statusAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
 		return nil, err
 	}
-	t.CreatedAt, t.UpdatedAt, t.DoneAt, t.ManualAt = fromMs(created), fromMs(updated), fromNullMs(done), fromNullMs(manual)
+	t.CreatedAt, t.UpdatedAt, t.DoneAt, t.ManualAt, t.StatusAt = fromMs(created), fromMs(updated), fromNullMs(done), fromNullMs(manual), fromNullMs(statusAt)
 	if json.Unmarshal([]byte(steps), &t.Steps) != nil || t.Steps == nil {
 		t.Steps = []TaskStep{}
 	}
@@ -331,6 +341,8 @@ type TaskFields struct {
 	Steps    *[]TaskStep
 	Report   *string
 	Links    *[]TaskLink
+	// Reason: what a needs_you task needs from the person, or what a blocked one waits on.
+	Reason *string
 }
 
 // ErrTaskTitle: a task needs a title.
@@ -396,7 +408,11 @@ func (s *Store) createTask(ctx context.Context, projectID, by string, f TaskFiel
 	if by != "" {
 		titleBy = TitleByAgent
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET title_by=? WHERE id=?`, titleBy, id); err != nil {
+	reason := ""
+	if status == TaskNeedsYou || status == TaskBlocked {
+		reason = oneLine(str(f.Reason))
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET title_by=?, reason=?, status_at=? WHERE id=?`, titleBy, reason, ms(now), id); err != nil {
 		return nil, err
 	}
 	who := "you"
@@ -549,6 +565,8 @@ func (s *Store) UpdateTask(ctx context.Context, id, by string, f TaskFields) (*T
 			t.DoneAt = nil
 		}
 		if st != cur.Status {
+			t.StatusAt = &now
+			t.Reason = ""
 			w := "Status → " + statusWord(st)
 			if by == "" {
 				w += " (you)"
@@ -565,6 +583,16 @@ func (s *Store) UpdateTask(ctx context.Context, id, by string, f TaskFields) (*T
 	if !manual {
 		manualStatus, manualAt = "", nil
 	}
+	if f.Reason != nil {
+		t.Reason = oneLine(*f.Reason)
+	}
+	if t.Status != TaskNeedsYou && t.Status != TaskBlocked {
+		t.Reason = ""
+	}
+	var statusAt any
+	if t.StatusAt != nil {
+		statusAt = ms(*t.StatusAt)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -577,8 +605,8 @@ func (s *Store) UpdateTask(ctx context.Context, id, by string, f TaskFields) (*T
 	if manualAt != nil {
 		mAt = ms(*manualAt)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET title=?, summary=?, detail=?, status=?, steps=?, report=?, links=?, updated_at=?, done_at=?, manual_status=?, manual_at=?, kind=?, parent_id=?, criteria=?, title_by=? WHERE id=?`,
-		t.Title, t.Summary, t.Detail, t.Status, jsonText(t.Steps), t.Report, jsonText(t.Links), ms(now), done, manualStatus, mAt, t.Kind, t.ParentID, jsonText(t.Criteria), t.TitleBy, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET title=?, summary=?, detail=?, status=?, steps=?, report=?, links=?, updated_at=?, done_at=?, manual_status=?, manual_at=?, kind=?, parent_id=?, criteria=?, title_by=?, reason=?, status_at=? WHERE id=?`,
+		t.Title, t.Summary, t.Detail, t.Status, jsonText(t.Steps), t.Report, jsonText(t.Links), ms(now), done, manualStatus, mAt, t.Kind, t.ParentID, jsonText(t.Criteria), t.TitleBy, t.Reason, statusAt, id); err != nil {
 		return nil, err
 	}
 	for _, e := range evs {
@@ -1214,4 +1242,35 @@ func (s *Store) GetThreadKind(ctx context.Context, id string) (string, error) {
 		return "", ErrNotFound
 	}
 	return k, err
+}
+
+// TasksByID returns the tasks with these ids (unknown ones and those of archived projects left out),
+// with their agents.
+func (s *Store) TasksByID(ctx context.Context, ids []string) ([]Task, error) {
+	out := []Task{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT `+prefixed("t.", taskReadCols)+` FROM tasks t LEFT JOIN projects p ON p.id=t.project_id
+	  WHERE (p.id IS NULL OR p.archived_at IS NULL) AND t.id IN (`+placeholders(len(ids))+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		t, err := scanTask(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, *t)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return out, s.fillAgents(ctx, out)
 }

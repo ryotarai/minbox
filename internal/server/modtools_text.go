@@ -308,7 +308,10 @@ func sessionLine(s any) string {
 
 var taskStatuses = []string{"working", "needs_you", "blocked", "done"}
 
-const taskStatusGuide = "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take), also while a question you asked waits on their answer (an open question alone does not put the task in NEEDS YOU). blocked: you wait on something outside them (CI, another session). done: finished, delivered, or dropped."
+const taskStatusGuide = "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take), also while a question you asked waits on their answer (an open question alone does not put the task in NEEDS YOU); it requires `reason`. blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped."
+
+// reasonGuide: what a needs_you task needs from the person, or what a blocked one waits on.
+const reasonGuide = "One line: with status needs_you (required to set it), what you need from the person (\"Pick the cache database\", \"Approve the staging dump\"); with blocked, what you wait on (\"CI run #8812\"). Shown on the task's card in the person's Inbox."
 
 func stepsSchema() jobj {
 	return jobj{
@@ -336,7 +339,7 @@ func criteriaSchema() jobj {
 }
 
 // summaryGuide: a task's summary is the line the person reads under its title in their lists.
-const summaryGuide = "One line on where it stands now, shown under the task's title: what is being done now, concretely (the step, the finding), never only who does it or how (\"a subagent is on it\", \"investigating\"). Update it as the work moves."
+const summaryGuide = "One line on what is being done now, concretely (the step, the finding), never only who does it or how (\"a subagent is on it\", \"investigating\"): the task's card in the person's Inbox shows it. Update it as the work moves."
 
 var taskDescription = map[string]string{
 	"create_task": strings.Join([]string{
@@ -346,16 +349,16 @@ var taskDescription = map[string]string{
 		"If the result lists similar_tasks that are the same work, use that task (send_message task_id) and do not create more.",
 		"kind \"goal\": an outcome to keep pursuing until its `criteria` are met (\"keep going until CI is green\"); tasks can serve it (goal_id). Set autonomous: true only when the person asked you to keep going on your own: minbox then continues you until the criteria are met.",
 		"It returns the task id; keep the task current with update_task. A reply that needs the id waits for this result: do not call send_message in the same parallel batch.",
-		"Parameters: title (required), kind, goal_id, summary, detail, status, steps, criteria, autonomous, message_ids.",
+		"Parameters: title (required), kind, goal_id, summary, detail, status, reason, steps, criteria, autonomous, message_ids.",
 	}, " "),
 	"update_task": strings.Join([]string{
 		"Update a task or goal of your project by its task_id (from create_task or list_tasks). Pass only what changed.",
 		"Tick steps as you finish them (check_steps: their numbers from 1, in reading order), or replace the checklist with steps. A goal: tick its criteria with check_criteria; when all are met it is done.",
-		"Each send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (and ask them with send_message), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads on the Board, as concrete.",
+		"Each send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (with `reason`: what you need from them; better, ask them with send_message), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads on the Board, as concrete.",
 		"message_ids: earlier messages that are about this task (they move to it: a message belongs to exactly one task).",
 		"title: rename it when the work's scope becomes clear or changes, not on every step.",
 		"A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only.",
-		"Parameters: task_id (required), title, summary, detail, report, status, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids.",
+		"Parameters: task_id (required), title, summary, detail, report, status, reason, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids.",
 	}, " "),
 	"list_tasks": strings.Join([]string{
 		"List your tasks and goals on the person's minbox Board (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before update_task or send_message task_id.",
@@ -373,6 +376,7 @@ func taskSchema(tool string) jobj {
 			"summary":     jobj{"type": "string", "description": summaryGuide},
 			"detail":      jobj{"type": "string", "description": "Optional: a few sentences (Markdown) on what it is about, what was decided, what is left."},
 			"status":      jobj{"type": "string", "enum": taskStatuses, "description": taskStatusGuide},
+			"reason":      jobj{"type": "string", "description": reasonGuide},
 			"steps":       stepsSchema(),
 			"criteria":    criteriaSchema(),
 			"autonomous":  jobj{"type": "boolean", "description": "Goals only: minbox keeps continuing you until the criteria are met. Only when the person asked for it."},
@@ -384,8 +388,9 @@ func taskSchema(tool string) jobj {
 			"title":          jobj{"type": "string", "description": "A new name, when the work's scope has become clear or changed (2 to 8 words, in the person's language). A name the person gave the task is kept."},
 			"summary":        jobj{"type": "string", "description": summaryGuide},
 			"detail":         jobj{"type": "string", "description": "The fuller summary (Markdown); replaces the current one."},
-			"report":         jobj{"type": "string", "description": "The latest report the person reads on the Board: what is done and what is being done, concretely (not who does it or how)."},
+			"report":         jobj{"type": "string", "description": "The latest report the person reads with the task: what is done and what is being done, concretely (not who does it or how)."},
 			"status":         jobj{"type": "string", "enum": taskStatuses, "description": taskStatusGuide},
+			"reason":         jobj{"type": "string", "description": reasonGuide},
 			"steps":          stepsSchema(),
 			"check_steps":    jobj{"type": "array", "items": jobj{"type": "number"}, "description": "Numbers (from 1, in reading order) of steps that are now done."},
 			"uncheck_steps":  jobj{"type": "array", "items": jobj{"type": "number"}, "description": "Numbers (from 1) of steps that are not done after all."},
@@ -470,7 +475,7 @@ func argSteps(v any) []any {
 // taskFields are the fields of a task call the server takes, unset ones left out.
 func taskFields(e jobj) jobj {
 	out := jobj{}
-	for _, k := range []string{"title", "kind", "goal_id", "status"} {
+	for _, k := range []string{"title", "kind", "goal_id", "status", "reason"} {
 		if v := argStr(e, k); v != "" {
 			out[k] = v
 		}

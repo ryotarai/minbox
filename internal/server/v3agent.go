@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ryotarai/minbox/internal/question"
 	"github.com/ryotarai/minbox/internal/store"
 )
 
@@ -105,6 +106,43 @@ func replyStatus(taskStatus, status string) (string, string) {
 		return na, ""
 	}
 	return nb, ""
+}
+
+// reasonLen caps a task's reason (one line).
+const reasonLen = 300
+
+// needsYouReasonMissing is what create_task, update_task and send_message answer when they set a task
+// to needs_you without saying what the person is needed for: nothing is changed or sent.
+const needsYouReasonMissing = "needs_you needs a reason: say what you need from the person. Pass reason (one line, e.g. \"Pick the database for the cache\"), " +
+	"or with send_message put the ask in the message itself (a :::question or :::actions block, or commands to approve). " +
+	"If nothing is needed from the person, use working, or blocked when you wait on something else. Nothing was changed or sent: call again with a reason."
+
+// replyReason is the reason a send_message with task_status needs_you gives: its reason, else what
+// the message asks (its first question, action or command; "+N more" for the rest). "" when it asks
+// nothing.
+func replyReason(reason string, qs []question.Question, cmds []store.RunCommandSpec) string {
+	if r := truncRunes(strings.Join(strings.Fields(reason), " "), reasonLen); r != "" {
+		return r
+	}
+	var items []string
+	for _, q := range qs {
+		if q.Kind == question.Action {
+			items = append(items, "Do: "+q.Prompt)
+		} else {
+			items = append(items, q.Prompt)
+		}
+	}
+	for _, c := range cmds {
+		items = append(items, "Approve: "+firstNonEmpty(c.Description, c.Command))
+	}
+	if len(items) == 0 {
+		return ""
+	}
+	r := strings.Join(strings.Fields(items[0]), " ")
+	if len(items) > 1 {
+		r += " (+" + strconv.Itoa(len(items)-1) + " more)"
+	}
+	return truncRunes(r, reasonLen)
 }
 
 // oneTaskError is what send_message answers when it names more than one task.
@@ -295,6 +333,9 @@ type v3TaskBody struct {
 	Links         *[]store.TaskLink `json:"links"`
 	Autonomous    *bool             `json:"autonomous"`
 	MaxTurns      int               `json:"max_turns"`
+	// Reason: with status needs_you, what the agent needs from the person (required when it sets
+	// needs_you); with blocked, what it waits on.
+	Reason *string `json:"reason"`
 }
 
 func (b *v3TaskBody) fields(cur *store.Task) (store.TaskFields, string) {
@@ -314,6 +355,7 @@ func (b *v3TaskBody) fields(cur *store.Task) (store.TaskFields, string) {
 	f.Summary = capped(b.Summary, topicsSummaryLen, true)
 	f.Detail = capped(b.Detail, topicsDetailLen, false)
 	f.Report = capped(b.Report, topicsDetailLen, false)
+	f.Reason = capped(b.Reason, reasonLen, true)
 	if b.Status != nil && strings.TrimSpace(*b.Status) != "" {
 		st, ok := store.NormalizeTaskStatus(*b.Status)
 		if !ok {
@@ -408,6 +450,10 @@ func (s *Server) agentCreateTask(w http.ResponseWriter, r *http.Request, sess *s
 	f, msg := b.fields(nil)
 	if msg != "" {
 		httpError(w, 400, msg)
+		return
+	}
+	if f.Status != nil && *f.Status == store.TaskNeedsYou && (f.Reason == nil || *f.Reason == "") {
+		httpError(w, 400, needsYouReasonMissing)
 		return
 	}
 	ctx := r.Context()
@@ -517,6 +563,11 @@ func (s *Server) agentUpdateTask(w http.ResponseWriter, r *http.Request, sess *s
 		httpError(w, 400, msg)
 		return
 	}
+	// needs_you says what the person is needed for: a task that becomes needs_you takes a reason.
+	if f.Status != nil && *f.Status == store.TaskNeedsYou && cur.Status != store.TaskNeedsYou && (f.Reason == nil || *f.Reason == "") {
+		httpError(w, 400, needsYouReasonMissing)
+		return
+	}
 	ids, msg := s.projectMessages(ctx, sess, b.MessageIDs)
 	if msg != "" {
 		httpError(w, 400, msg)
@@ -580,8 +631,12 @@ func (s *Server) agentTaskUpdated(ctx context.Context, sess *store.Session, t *s
 
 // setReplyTaskStatus applies send_message's task_status to the message's task, as update_task's
 // status does (events, a goal's run, the Board). It returns the task as it is now.
-func (s *Server) setReplyTaskStatus(ctx context.Context, sess *store.Session, taskID, status string) (*store.Task, error) {
-	t, err := s.store.UpdateTask(ctx, taskID, sess.ID, store.TaskFields{Status: &status})
+func (s *Server) setReplyTaskStatus(ctx context.Context, sess *store.Session, taskID, status, reason string) (*store.Task, error) {
+	f := store.TaskFields{Status: &status}
+	if reason != "" {
+		f.Reason = &reason
+	}
+	t, err := s.store.UpdateTask(ctx, taskID, sess.ID, f)
 	if err != nil {
 		return nil, err
 	}

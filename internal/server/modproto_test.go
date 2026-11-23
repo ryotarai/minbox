@@ -248,7 +248,7 @@ func TestPromptContextFollowsTheConversation(t *testing.T) {
 		t.Fatalf("every 3rd: %v", got)
 	}
 	// After a compaction: the instructions and the session's open tasks, once.
-	p.tool("create_task", map[string]any{"title": "Pick a database", "status": "needs_you"})
+	p.tool("create_task", map[string]any{"title": "Pick a database", "status": "needs_you", "reason": "Pick the database"})
 	p.event(map[string]any{"type": "session.compact"})
 	got := ctx("")
 	if len(got) != 2 || !strings.Contains(got[1].(string), "Your open minbox tasks (1); reply about one with its task_id:\n- tsk_") || !strings.Contains(got[1].(string), "[needs_you] Pick a database") {
@@ -424,7 +424,7 @@ func TestStatusOnlyUpdateHasASubject(t *testing.T) {
 	text := o["text"].(string)
 	id := strings.TrimSuffix(strings.Fields(strings.TrimPrefix(text, "Task created (task_id "))[0], ").")
 	p.tool("update_task", map[string]any{"task_id": id, "check_steps": []any{1}})
-	p.tool("update_task", map[string]any{"task_id": id, "status": "needs_you"})
+	p.tool("update_task", map[string]any{"task_id": id, "status": "needs_you", "reason": "Check the gauge"})
 	if err := p.st.AddTaskEvent(context.Background(), id, "status", "→ blocked", p.sess.ID, ""); err != nil {
 		t.Fatal(err)
 	}

@@ -63,7 +63,7 @@ func (a *idleAgent) status(v string) {
 // task creates a task of the agent's with the given status (an activity of the agent).
 func (a *idleAgent) task(title, status string) string {
 	a.e.t.Helper()
-	code, obj, _ := a.e.do("POST", "/api/agent/tasks", map[string]any{"title": title, "status": status}, bearer(a.sess))
+	code, obj, _ := a.e.do("POST", "/api/agent/tasks", map[string]any{"title": title, "status": status, "reason": "test"}, bearer(a.sess))
 	if code != 200 {
 		a.e.t.Fatalf("create task: %d %v", code, obj)
 	}

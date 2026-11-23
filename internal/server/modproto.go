@@ -299,7 +299,7 @@ func (s *Server) runTool(ctx context.Context, sess *store.Session, names toolNam
 		}
 		// task_status (required; the server refuses a call without it), status its older name. The
 		// thread_id and thread_title (subject) of before v3 are ignored: the task is task_id.
-		for _, k := range []string{"task_status", "status"} {
+		for _, k := range []string{"task_status", "status", "reason"} {
 			if v, ok := e[k].(string); ok && strings.TrimSpace(v) != "" {
 				req[k] = v
 			}

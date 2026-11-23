@@ -70,7 +70,7 @@ func TestSendMessageTaskStatusApplied(t *testing.T) {
 		return out
 	}
 	for _, st := range []string{"needs_you", "blocked", "done", "working"} {
-		sent := e.agentSays(sess, map[string]any{"body": "about " + st, "task_id": a, "task_status": st})
+		sent := e.agentSays(sess, map[string]any{"body": "about " + st, "task_id": a, "task_status": st, "reason": "about " + st})
 		if sent["task_id"] != a || sent["task_status"] != st {
 			t.Fatalf("send %s: %v", st, sent)
 		}
@@ -90,7 +90,7 @@ func TestSendMessageTaskStatusApplied(t *testing.T) {
 		t.Fatalf("status events after a same status = %v", evs)
 	}
 	// status, the older key, is accepted as task_status (and the tool result says the new status).
-	o := e.do2tool(sess, map[string]any{"body": "waiting", "task_id": a, "status": "needs_you"})
+	o := e.do2tool(sess, map[string]any{"body": "waiting", "task_id": a, "status": "needs_you", "reason": "Check it"})
 	if o["ok"] != true || !strings.Contains(o["text"].(string), "About task "+a+". Its status is now needs_you.") {
 		t.Fatalf("alias: %v", o)
 	}

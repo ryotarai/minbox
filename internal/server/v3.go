@@ -72,7 +72,21 @@ type BoardTask struct {
 	TaskIDs      []string `json:"task_ids,omitempty"`
 	// LastLine: the start of the newest agent message about it (what the agent said last).
 	LastLine string `json:"last_line"`
+	// The Inbox's cards (docs/v3/api.md):
+	// OpenMessages (a needs_you task): its agent messages whose questions, actions or commands still
+	// wait on the person, oldest first (the newest few).
+	OpenMessages []V3Message `json:"open_messages,omitempty"`
+	// ReportMessage (a done task with an unread agent message): its newest agent message, the
+	// finished-work report; UnreadIDs: its unread agent messages (marking them read clears it).
+	ReportMessage *V3Message `json:"report_message,omitempty"`
+	UnreadIDs     []string   `json:"unread_ids,omitempty"`
+	// AnsweredAt: when the person last answered (a message, an answer, a command allowed or denied)
+	// if the agent has said nothing and the status has not changed since: the ball is with the agent.
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
 }
+
+// inboxOpenMax caps a needs_you task's open messages on its card.
+const inboxOpenMax = 4
 
 // lastLine is a line to show for a message in a list: its first line of prose (no markdown marks, no
 // question blocks), at most 160 characters.
@@ -134,6 +148,8 @@ type v3View struct {
 	msgs    []V3Message
 	byID    map[string]int
 	threads map[string]*store.Thread
+	// byTask: the indexes in msgs of each task's messages, oldest first.
+	byTask map[string][]int
 }
 
 func (s *Server) loadView(ctx context.Context, ths []store.Thread) (*v3View, error) {
@@ -146,7 +162,7 @@ func (s *Server) loadView(ctx context.Context, ths []store.Thread) (*v3View, err
 	if err != nil {
 		return nil, err
 	}
-	v := &v3View{byID: map[string]int{}, threads: byThread}
+	v := &v3View{byID: map[string]int{}, threads: byThread, byTask: map[string][]int{}}
 	for _, m := range all {
 		// minbox's older requests to place messages in tasks (no longer sent) are not shown.
 		if m.Kind == store.KindPlace {
@@ -176,6 +192,9 @@ func (s *Server) loadView(ctx context.Context, ths []store.Thread) (*v3View, err
 			}
 		}
 		v.byID[m.ID] = len(v.msgs)
+		for _, tg := range vm.Tasks {
+			v.byTask[tg.TaskID] = append(v.byTask[tg.TaskID], len(v.msgs))
+		}
 		v.msgs = append(v.msgs, vm)
 	}
 	return v, nil
@@ -214,15 +233,12 @@ func flattenThreads(ths []store.Thread) ([]store.Message, map[string]*store.Thre
 // boardTask derives a task's Board fields from the view.
 func (v *v3View) boardTask(t store.Task, tasks []store.Task) BoardTask {
 	b := BoardTask{Task: t, LastActivity: t.UpdatedAt}
-	for _, m := range v.msgs {
-		has := false
-		for _, tg := range m.Tasks {
-			if tg.TaskID == t.ID {
-				has = true
-				break
-			}
-		}
-		if !has || m.Kind == store.KindPlace || m.Kind == store.KindRunResult || m.Kind == KindIdleNudge {
+	var lastAgentAt, lastPersonAt time.Time
+	var open []int
+	lastAgentMsg := -1
+	for _, i := range v.byTask[t.ID] {
+		m := &v.msgs[i]
+		if m.Kind == store.KindPlace || m.Kind == store.KindRunResult || m.Kind == KindIdleNudge {
 			continue
 		}
 		b.MessageCount++
@@ -230,15 +246,46 @@ func (v *v3View) boardTask(t store.Task, tasks []store.Task) BoardTask {
 		if m.Author == store.AuthorAgent {
 			if m.ReadAt == nil {
 				b.Unread++
+				b.UnreadIDs = append(b.UnreadIDs, m.ID)
 			}
 			b.LastAgent = m.SessionID
 			if l := lastLine(m.Body); l != "" {
 				b.LastLine = l
 			}
+			lastAgentAt, lastAgentMsg = m.CreatedAt, i
+			if m.Open > 0 {
+				open = append(open, i)
+			}
+			// A command allowed or denied is the person's answer too.
+			for _, c := range m.RunCommands {
+				if c.DecidedAt != nil && c.DecidedAt.After(lastPersonAt) {
+					lastPersonAt = *c.DecidedAt
+				}
+			}
+		} else if m.CreatedAt.After(lastPersonAt) {
+			lastPersonAt = m.CreatedAt
 		}
 		if m.CreatedAt.After(b.LastActivity) {
 			b.LastActivity = m.CreatedAt
 		}
+	}
+	if !lastPersonAt.IsZero() && lastPersonAt.After(lastAgentAt) && (t.StatusAt == nil || lastPersonAt.After(*t.StatusAt)) {
+		at := lastPersonAt
+		b.AnsweredAt = &at
+	}
+	if t.Status == store.TaskNeedsYou {
+		if len(open) > inboxOpenMax {
+			open = open[len(open)-inboxOpenMax:]
+		}
+		for _, i := range open {
+			b.OpenMessages = append(b.OpenMessages, v.msgs[i])
+		}
+	}
+	if t.Status == store.TaskDone && b.Unread > 0 && lastAgentMsg >= 0 {
+		m := v.msgs[lastAgentMsg]
+		b.ReportMessage = &m
+	} else {
+		b.UnreadIDs = nil
 	}
 	if b.LastAgent == "" && len(t.Agents) > 0 {
 		b.LastAgent = t.Agents[0].SessionID
@@ -280,6 +327,32 @@ func (s *Server) v3Board(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		storeError(w, err)
 		return
+	}
+	// A done task's unread report stays until it is read (the Inbox's To read): done tasks older
+	// than the window with an unread agent message come along (the newest few).
+	listed := map[string]bool{}
+	for _, t := range tasks {
+		listed[t.ID] = true
+	}
+	var unreadDone []string
+	for i := len(v.msgs) - 1; i >= 0 && len(unreadDone) < v3DoneLimit; i-- {
+		m := &v.msgs[i]
+		if m.Author != store.AuthorAgent || m.ReadAt != nil {
+			continue
+		}
+		for _, tg := range m.Tasks {
+			if !listed[tg.TaskID] && tg.Status == store.TaskDone {
+				listed[tg.TaskID] = true
+				unreadDone = append(unreadDone, tg.TaskID)
+			}
+		}
+	}
+	if more, err := s.store.TasksByID(ctx, unreadDone); err == nil {
+		for _, t := range more {
+			if t.Status == store.TaskDone && (project == "" || t.ProjectID == project) {
+				tasks = append(tasks, t)
+			}
+		}
 	}
 	type agentCount struct {
 		Unread   int `json:"unread"`

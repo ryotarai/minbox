@@ -135,7 +135,7 @@ var sendDescription = strings.Join([]string{
 	"It does not block: their reply arrives later as a new message in this conversation. Never wait or poll for it, and do not also ask the same thing in the chat.",
 	"It reaches the person at once and cannot be taken back: never send placeholder, test or draft text, only the final message. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id): wait for that result, then send; never guess ids.",
 	"Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message). Every message belongs to exactly one task; the person's messages it answers that are in no task yet go in the same one,. Without task_id it goes in the one task you created in this turn, else in the task of the person's message it answers. About two tasks: send one message per task. `task_ids` is the older name (one id).",
-	"Pass `task_status` (required): that task's status once the person reads this message (as update_task sets it): needs_you when it asks them something and your work waits on it; done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. A call without it is refused.",
+	"Pass `task_status` (required): that task's status once the person reads this message (as update_task sets it): needs_you when it asks them something and your work waits on it (the ask in the message, else `reason`); done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. A call without it is refused.",
 	"attachments: files to show the person beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes.",
 	"commands: shell commands you want run that you cannot or should not run yourself (denied to you, or needing the person's say-so), as [{command, cwd?, description?}]; the person sees each one with Allow and Deny buttons, so do not ask them to copy and run commands by hand.",
 }, " ")
@@ -160,6 +160,7 @@ var questionGuide = strings.Join([]string{
 	"Fenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline <svg>) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.",
 	"The person can also answer Other, add a note, or skip (a skipped question: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.",
 	"Answers come back under \"## Answers to your questions\".",
+	"A finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
 }, "\n")
 
 const attachmentsGuide = "Files to show the person beside your message, e.g. [\"docs/plan.md\", \"/tmp/checkout.png\", \"src/retry.mjs\"]: absolute (anywhere you can read) or relative to the session's folder. " +
@@ -193,7 +194,11 @@ func sendSchema() jobj {
 			"task_status": jobj{
 				"type":        "string",
 				"enum":        taskStatuses,
-				"description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer. done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session).",
+				"description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer (a question, actions or commands in it, else `reason`). done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session).",
+			},
+			"reason": jobj{
+				"type":        "string",
+				"description": reasonGuide,
 			},
 			"attachments": jobj{
 				"type":        "array",

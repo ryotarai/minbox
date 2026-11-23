@@ -173,7 +173,7 @@ func TestV3SkipLeavesStatusToAgent(t *testing.T) {
 	e := newEnv(t)
 	sess := e.createSession()
 	e.personSays(sess, "ship it")
-	_, tk, _ := e.do("POST", "/api/agent/tasks", map[string]any{"title": "Ship", "status": "needs_you"}, bearer(sess))
+	_, tk, _ := e.do("POST", "/api/agent/tasks", map[string]any{"title": "Ship", "status": "needs_you", "reason": "Say whether to ship"}, bearer(sess))
 	q := e.agentSays(sess, map[string]any{"task_status": "needs_you", "body": ":::question\nShip now?\n- [ ] Yes\n- [ ] No\n:::"})
 	if code, _, _ := e.do("POST", "/api/v3/messages/"+q["message_id"].(string)+"/ignore", nil, nil); code != 201 {
 		t.Fatalf("ignore: %d", code)
@@ -195,7 +195,7 @@ func TestBoardNeedsYouIsTaskStatusOnly(t *testing.T) {
 	e.agentSays(sess, map[string]any{"task_id": asked, "body": ":::question\nShip now?\n- [ ] Yes\n- [ ] No\n:::"})
 	// A question with no task at all.
 	e.agentSays(sess, map[string]any{"body": ":::question\nAnything else?\n- [ ] Yes\n- [ ] No\n:::"})
-	if code, obj, _ := e.do("PATCH", "/api/agent/tasks/"+waits, map[string]any{"status": "needs_you"}, bearer(sess)); code != 200 {
+	if code, obj, _ := e.do("PATCH", "/api/agent/tasks/"+waits, map[string]any{"status": "needs_you", "reason": "Check the gauge"}, bearer(sess)); code != 200 {
 		t.Fatalf("needs_you: %d %v", code, obj)
 	}
 	e.agentSays(sess, map[string]any{"task_id": waits, "task_status": "needs_you", "body": "Please check the gauge."})
