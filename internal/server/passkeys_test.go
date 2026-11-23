@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ryotarai/minbox/internal/devices"
 	"github.com/ryotarai/minbox/internal/webauthn"
@@ -130,7 +134,7 @@ func (c *pkClient) loginWith(r loginResp, key *browserKey, sigKey *browserKey) (
 	raw, _ := webauthn.DecodeB64(r.challenge)
 	code, obj, cookies := c.do("POST", "/api/passkeys/login", map[string]string{
 		"challenge": r.challenge, "credential_id": r.credID, "client_data_json": r.cd, "authenticator_data": r.ad,
-		"signature": r.sig, "user_handle": r.uh, "public_key": key.spki, "device_signature": sigKey.sign(c.e.t, raw), "browser": "Safari on iPhone",
+		"signature": r.sig, "user_handle": r.uh, "public_key": key.spki, "device_signature": sigKey.sign(c.e.t, passkeyDeviceSigned(raw)), "browser": "Safari on iPhone",
 	})
 	for _, ck := range cookies {
 		if ck.Name == deviceCookie {
@@ -668,5 +672,115 @@ func TestPasskeyGlobalFailureLimit(t *testing.T) {
 	}
 	if code := e.tailnetClient("").signInWith(a); code != 429 {
 		t.Fatalf("past the overall failure limit: %d", code)
+	}
+}
+
+// Garbage (unknown challenges) from many addresses does not count towards the overall cap: the
+// person's real sign-in still goes through.
+func TestPasskeyGarbageDoesNotLockOut(t *testing.T) {
+	e := newEnv(t)
+	laptop := e.tailnetClient(pairedCookie(t, e.srv, "Laptop"))
+	a := webauthntest.NewTestAuthenticator()
+	if code, obj := laptop.register(a, "Key"); code != 201 {
+		t.Fatalf("register: %d %v", code, obj)
+	}
+	bad := loginResp{challenge: "nope", credID: "AA", cd: "AA", ad: "AA", sig: "AA", uh: "AA"}
+	for i := 0; i < 2*passkeyLoginFailAll; i++ {
+		c := e.tailnetClient("")
+		c.xff = fmt.Sprintf("100.64.2.%d", i%20) // 20 addresses, each under its own limit
+		if code, _, _ := c.login(bad); code != 401 && code != 429 {
+			t.Fatalf("garbage %d: %d", i, code)
+		}
+	}
+	if e.srv.passkeyLoginLocked() {
+		t.Fatal("garbage locked passkey sign-in")
+	}
+	if code := e.tailnetClient("").signInWith(a); code != 200 {
+		t.Fatalf("the real sign-in after the garbage: %d", code)
+	}
+}
+
+// An unreadable devices.json deletes no passkey (it is not the same as a revoked device), and a
+// browser pairing again with the same key keeps its device id, so its passkeys stay.
+func TestPasskeysSurviveUnreadableDevicesAndRepairing(t *testing.T) {
+	e := newEnv(t)
+	k := newBrowserKey(t)
+	pair := func() string {
+		r, err := devices.NewRequest(e.dir, "Laptop", k.spki, "127.0.0.1", "", time.Now(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, d, err := devices.Accept(e.dir, r.Code, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.ID
+	}
+	id := pair()
+	token := randomToken(32)
+	e.srv.devAuth.mu.Lock()
+	e.srv.devAuth.sessions[token] = deviceSession{deviceID: id, expires: time.Now().Add(time.Hour)}
+	e.srv.devAuth.mu.Unlock()
+	laptop := e.tailnetClient(deviceCookie + "=" + token)
+	a := webauthntest.NewTestAuthenticator()
+	if code, obj := laptop.register(a, "Key"); code != 201 {
+		t.Fatalf("register: %d %v", code, obj)
+	}
+
+	// (b) The laptop pairs again with the same key: same device id, the passkey stays and works.
+	if again := pair(); again != id {
+		t.Fatalf("pairing again with the same key: id %s, was %s", again, id)
+	}
+	if again, err := devices.Add(e.dir, "Laptop", k.spki, time.Now()); err != nil || again.ID != id {
+		t.Fatalf("adding the same key: %v %v", again, err)
+	}
+	if code := e.tailnetClient("").signInWith(a); code != 200 {
+		t.Fatalf("sign-in after pairing again: %d", code)
+	}
+
+	// (a) devices.json unreadable: the sign-in fails, the passkey is kept.
+	file := devices.File(e.dir)
+	good, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("{corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.tailnetClient("").signInWith(a); code != 500 {
+		t.Fatalf("sign-in with devices.json unreadable: %d", code)
+	}
+	p, _ := e.st.ListPasskeys(t.Context())
+	if gone, err := e.srv.orphaned(httptest.NewRequest("GET", "/", nil), p[0]); gone || err == nil {
+		t.Fatalf("orphaned with devices.json unreadable: %v %v", gone, err)
+	}
+	if pks, _ := e.st.ListPasskeys(t.Context()); len(pks) != 1 {
+		t.Fatalf("passkeys after an unreadable devices.json: %d", len(pks))
+	}
+	if err := os.WriteFile(file, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := e.tailnetClient("").signInWith(a); code != 200 {
+		t.Fatalf("sign-in once devices.json reads again: %d", code)
+	}
+}
+
+// The device signature is over the challenge under the passkey prefix: a raw-challenge signature
+// (a key sign-in's) is refused.
+func TestPasskeyDeviceSignatureIsDomainSeparated(t *testing.T) {
+	e := newEnv(t)
+	laptop := e.tailnetClient(pairedCookie(t, e.srv, "Laptop"))
+	a := webauthntest.NewTestAuthenticator()
+	if code, obj := laptop.register(a, "Key"); code != 201 {
+		t.Fatalf("register: %d %v", code, obj)
+	}
+	phone := e.tailnetClient("")
+	ch, rp := phone.loginOptions()
+	r := phone.assert(a, ch, rp, phone.origin)
+	raw, _ := webauthn.DecodeB64(ch)
+	code, _, _ := phone.do("POST", "/api/passkeys/login", map[string]string{"challenge": r.challenge, "credential_id": r.credID, "client_data_json": r.cd,
+		"authenticator_data": r.ad, "signature": r.sig, "user_handle": r.uh, "public_key": phone.key.spki, "device_signature": phone.key.sign(t, raw)})
+	if code != 401 {
+		t.Fatalf("a raw-challenge device signature: %d", code)
 	}
 }

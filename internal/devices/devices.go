@@ -401,13 +401,18 @@ func Accept(dataDir, code string, now time.Time) (*Request, *Device, error) {
 			}
 		}
 	}
+	// The same key pairing again replaces its entry, under the same id (what
+	// refers to the device, its passkeys, stays with it).
+	id := "dev_" + randomHex(10)
 	out := list[:0]
-	for _, d := range list { // the same key pairing again replaces its entry
+	for _, d := range list {
 		if d.Fingerprint != r.Fingerprint {
 			out = append(out, d)
+		} else {
+			id = d.ID
 		}
 	}
-	d := Device{ID: "dev_" + randomHex(10), Name: r.Name, PublicKey: r.PublicKey, Fingerprint: r.Fingerprint, CreatedAt: now, LastSeen: now}
+	d := Device{ID: id, Name: r.Name, PublicKey: r.PublicKey, Fingerprint: r.Fingerprint, CreatedAt: now, LastSeen: now}
 	out = append(out, d)
 	if err := write(dataDir, out); err != nil {
 		return nil, nil, err
@@ -435,13 +440,16 @@ func Add(dataDir, name, publicKey string, now time.Time) (*Device, error) {
 		return nil, err
 	}
 	fp := Fingerprint(der)
+	id := "dev_" + randomHex(10)
 	out := list[:0]
 	for _, d := range list {
 		if d.Fingerprint != fp {
 			out = append(out, d)
+		} else {
+			id = d.ID // the same key again keeps its id (as Accept does)
 		}
 	}
-	d := Device{ID: "dev_" + randomHex(10), Name: cleanName(name), PublicKey: base64.StdEncoding.EncodeToString(der), Fingerprint: fp, CreatedAt: now, LastSeen: now}
+	d := Device{ID: id, Name: cleanName(name), PublicKey: base64.StdEncoding.EncodeToString(der), Fingerprint: fp, CreatedAt: now, LastSeen: now}
 	out = append(out, d)
 	return &d, write(dataDir, out)
 }

@@ -322,15 +322,20 @@ func (s *Server) toPasskeyJSON(p store.Passkey, rpID string) passkeyJSON {
 }
 
 // orphaned: the device that registered the passkey is gone (revoked, from the
-// CLI too): the passkey is deleted and lets no one in.
-func (s *Server) orphaned(r *http.Request, p store.Passkey) bool {
-	if _, ok := s.lookupDevice(p.CreatedByDevice); ok {
-		return false
+// CLI too): the passkey is deleted and lets no one in. When devices.json
+// cannot be read, nothing is deleted: the error is answered instead.
+func (s *Server) orphaned(r *http.Request, p store.Passkey) (bool, error) {
+	_, ok, err := s.lookupDeviceErr(p.CreatedByDevice)
+	if err != nil {
+		return false, err
+	}
+	if ok {
+		return false, nil
 	}
 	if _, err := s.store.DeletePasskey(r.Context(), p.ID); err == nil {
 		log.Printf("passkey: deleted %s %q: device %s that registered it was revoked", p.ID, p.Name, p.CreatedByDevice)
 	}
-	return true
+	return true, nil
 }
 
 // ---- registration (a paired browser) ----
@@ -356,7 +361,12 @@ func (s *Server) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	_, rpID, whyNot := s.passkeyOriginOf(r)
 	out := []passkeyJSON{}
 	for _, p := range list {
-		if !s.orphaned(r, p) {
+		gone, err := s.orphaned(r, p)
+		if err != nil {
+			storeError(w, err)
+			return
+		}
+		if !gone {
 			out = append(out, s.toPasskeyJSON(p, rpID))
 		}
 	}
@@ -593,8 +603,13 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pkID := ""
+	// The overall cap counts only failures that used up a real challenge: garbage
+	// (an unknown challenge) costs nothing to send, and must not lock the person out.
+	ceremony := false
 	refuse := func(why string) {
-		s.passkeyFailed()
+		if ceremony {
+			s.passkeyFailed()
+		}
 		log.Printf("passkey: sign-in from %s refused (passkey %s): %s", ip, orNone(pkID), why)
 		httpError(w, http.StatusUnauthorized, "the passkey sign-in failed")
 	}
@@ -603,6 +618,7 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		refuse("unknown, used or expired challenge")
 		return
 	}
+	ceremony = true
 	if origin, _, err := s.passkeyOrigin(r); err != nil || origin != c.origin {
 		refuse("another origin than the challenge's")
 		return
@@ -613,7 +629,7 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dsig, err := base64.StdEncoding.DecodeString(req.DeviceSignature)
-	if err != nil || !devices.Verify(pub, raw, dsig) {
+	if err != nil || !devices.Verify(pub, passkeyDeviceSigned(raw), dsig) {
 		refuse("no valid signature of the device key over the challenge")
 		return
 	}
@@ -640,7 +656,11 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pkID = p.ID
-	if s.orphaned(r, *p) {
+	if gone, err := s.orphaned(r, *p); err != nil {
+		log.Printf("passkey: sign-in from %s refused (passkey %s): devices.json: %v", ip, p.ID, err)
+		storeError(w, err)
+		return
+	} else if gone {
 		refuse("the browser that registered it was revoked")
 		return
 	}
@@ -686,6 +706,13 @@ func (s *Server) passkeyLogin(w http.ResponseWriter, r *http.Request) {
 	log.Printf("passkey: sign-in with %s %q (%s) from %s: paired as device %s (%s)", p.ID, p.Name, p.RPID, ip, dev.ID, dev.Name)
 	s.publishDevices()
 	writeJSON(w, 200, map[string]any{"ok": true, "device": toDeviceJSON(*dev, dev.ID)})
+}
+
+// passkeyDeviceSigned is what the device key signs in a passkey sign-in: the
+// challenge under a prefix of its own, so that it is never a valid answer to a
+// key sign-in's challenge (/api/devices/auth) nor the other way round.
+func passkeyDeviceSigned(challenge []byte) []byte {
+	return append([]byte("minbox-passkey-login:"), challenge...)
 }
 
 func orNone(s string) string {

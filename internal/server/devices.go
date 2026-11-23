@@ -177,8 +177,15 @@ func (s *Server) deviceOf(r *http.Request) *devices.Device {
 	return &d
 }
 
-// lookupDevice reads devices.json when it changed.
+// lookupDevice reads devices.json when it changed (an unreadable file: not found).
 func (s *Server) lookupDevice(id string) (devices.Device, bool) {
+	d, ok, err := s.lookupDeviceErr(id)
+	return d, ok && err == nil
+}
+
+// lookupDeviceErr tells a device that is not there from a devices.json that
+// cannot be read (corrupt, permissions, out of file descriptors).
+func (s *Server) lookupDeviceErr(id string) (devices.Device, bool, error) {
 	a := s.devAuth
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -191,7 +198,7 @@ func (s *Server) lookupDevice(id string) (devices.Device, bool) {
 	if a.cache == nil || !mod.Equal(a.cacheMod) || size != a.cacheSize {
 		list, err := devices.List(s.cfg.DataDir)
 		if err != nil {
-			return devices.Device{}, false
+			return devices.Device{}, false, err
 		}
 		a.cache = map[string]devices.Device{}
 		for _, d := range list {
@@ -200,7 +207,7 @@ func (s *Server) lookupDevice(id string) (devices.Device, bool) {
 		a.cacheMod, a.cacheSize = mod, size
 	}
 	d, ok := a.cache[id]
-	return d, ok
+	return d, ok, nil
 }
 
 // track lets a revoke end the device's open streams (SSE, terminal).

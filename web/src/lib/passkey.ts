@@ -93,7 +93,8 @@ export async function signInWithPasskey(): Promise<boolean> {
     user_handle: res.userHandle ? b64url(res.userHandle) : '',
     public_key: k.publicKey,
     // This browser holds the key it pairs: its signature over the challenge (as a key sign-in signs).
-    device_signature: await signChallenge(btoa(String.fromCharCode(...unb64url(o.challenge)))),
+    // Under a prefix of its own (minbox-passkey-login:), so it never answers a key sign-in's challenge.
+    device_signature: await signChallenge(btoa(String.fromCharCode(...new TextEncoder().encode('minbox-passkey-login:'), ...unb64url(o.challenge)))),
     browser: deviceName(),
   })
   return true
