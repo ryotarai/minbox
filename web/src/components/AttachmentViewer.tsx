@@ -7,7 +7,7 @@ import { hm, plural } from '../lib/format'
 import { useHotkeys } from '../lib/hotkeys'
 import { renderMarkdown } from '../lib/markdown'
 import { Diagram } from './Diagram'
-import { IconCheck, IconChevronDown, IconClose, IconComment, IconExpand, IconFileText, IconImage, IconInfo, IconPackage, IconPen, IconSelect } from './icons'
+import { IconCheck, IconChevronDown, IconClose, IconComment, IconExpand, IconFileText, IconImage, IconInfo, IconPackage, IconPanelRight, IconPen, IconSelect } from './icons'
 import { Button, DownloadLink, IconButton, MenuItem, MenuLabel, Popover, cx, startDownload } from './ui'
 import { useThread } from './ThreadView'
 
@@ -21,6 +21,25 @@ const MARKUP_ONLY_TEXT = 'See the marked-up image.'
 export const CODE_HIGHLIGHT_MAX_CHARS = 100_000
 export const CODE_WRAP_LINE_CHARS = 1000
 const FOLD_PANEL_BELOW = 780
+// The Annotations pane hidden (the file gets the full width): one choice for every viewer, kept in this browser.
+const PANE_HIDDEN_KEY = 'minbox:viewer-annotations-hidden'
+
+function readPaneHidden(): boolean {
+  try {
+    return localStorage.getItem(PANE_HIDDEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writePaneHidden(v: boolean) {
+  try {
+    if (v) localStorage.setItem(PANE_HIDDEN_KEY, '1')
+    else localStorage.removeItem(PANE_HIDDEN_KEY)
+  } catch {
+    /* storage off: the choice lasts until the page reloads */
+  }
+}
 
 type ViewerProps = { attachmentId: string; sessionName: string; sessionCwd: string; phone?: boolean }
 
@@ -75,6 +94,11 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
   const [openAnchor, setOpenAnchor] = useState<HTMLElement | null>(null)
   const [paneW, setPaneW] = useState(1000)
   const [sheet, setSheet] = useState(false)
+  const [paneHidden, setPaneHiddenState] = useState(readPaneHidden)
+  const setPaneHidden = (v: boolean) => {
+    setPaneHiddenState(v)
+    writePaneHidden(v)
+  }
   const paneRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -186,6 +210,23 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           <Button size="sm" onClick={(e) => setOpenAnchor(e.currentTarget)}>
             Open in <IconChevronDown size={14} />
           </Button>
+          {!folded && (
+            <IconButton
+              aria-label={paneHidden ? 'Show the Annotations pane' : 'Hide the Annotations pane'}
+              title={paneHidden ? 'Show the Annotations pane' : 'Hide the Annotations pane (the file gets the full width)'}
+              aria-pressed={!paneHidden}
+              data-testid="annotations-pane-toggle"
+              onClick={() => setPaneHidden(!paneHidden)}
+              className="relative"
+            >
+              <IconPanelRight />
+              {paneHidden && annotations.length > 0 && (
+                <span data-testid="annotations-pane-count" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-onaccent">
+                  {annotations.length}
+                </span>
+              )}
+            </IconButton>
+          )}
           <Button size="sm" onClick={() => setFull((v) => !v)} data-testid="fullscreen">
             <IconExpand size={14} /> {full ? 'Exit full screen' : 'Full screen'}
           </Button>
@@ -258,7 +299,8 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           )}
         </>
       ) : (
-        <aside aria-label="Annotations" className="flex w-[300px] shrink-0 flex-col border-l border-line bg-surface">
+        // Hidden, it stays mounted: a comment being edited in it is still there when it comes back.
+        <aside aria-label="Annotations" data-testid="annotations-pane" className={cx('w-[300px] shrink-0 flex-col border-l border-line bg-surface', paneHidden ? 'hidden' : 'flex')}>
           <CommentsPanel annotations={annotations} threadId={detail?.thread_id ?? ''} pending={pending} onSeek={seekVideo} />
         </aside>
       )}

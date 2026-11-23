@@ -28,6 +28,7 @@ import LGitFork from 'lucide-react/icons/git-fork'
 import LArchive from 'lucide-react/icons/archive'
 import LArrowUp from 'lucide-react/icons/arrow-up'
 import LImage from 'lucide-react/icons/image'
+import LPanelRight from 'lucide-react/icons/panel-right'
 import LSquareTerminal from 'lucide-react/icons/square-terminal'
 import LTerminal from 'lucide-react/icons/terminal'
 import LBot from 'lucide-react/icons/bot'
@@ -135,6 +136,8 @@ export const IconExpand = /*#__PURE__*/ lucide(LMaximize2)
 export const IconSelect = /*#__PURE__*/ lucide(LMousePointer2)
 export const IconPen = /*#__PURE__*/ lucide(LPen)
 export const IconComment = /*#__PURE__*/ lucide(LMessageSquare)
+/** The side pane of a viewer (the Annotations pane: hide or show it). */
+export const IconPanelRight = /*#__PURE__*/ lucide(LPanelRight)
 export const IconAskStatus = /*#__PURE__*/ lucide(LMessageCircleQuestion)
 export const IconThumb = /*#__PURE__*/ lucide(LThumbsUp)
 export const IconRefresh = /*#__PURE__*/ lucide(LRotateCw)
