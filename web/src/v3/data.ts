@@ -65,6 +65,8 @@ export type V3Message = Message & {
   gap?: number
   /** Optimistic: shown before the server has it. */
   pending?: boolean
+  /** Optimistic: the send failed (the bubble offers Retry). */
+  failed?: boolean
   /** The person's answers: the agent message they answer (its task, its start) and the questions answered. */
   answers_to?: AnswersTo
 }

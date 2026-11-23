@@ -13,7 +13,7 @@ import { AttachmentTiles } from '../components/AttachmentTiles'
 import { ActionItems, QuestionCard, answerIsEmpty } from '../components/QuestionCard'
 import { CommandMessage } from '../components/CommandMessage'
 import { RunCommandsCard } from '../components/RunCommandsCard'
-import { IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb } from '../components/icons'
+import { IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb, IconWarning } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -527,8 +527,15 @@ export function MessageView({
   onUnread,
   questionNear,
   latest,
+  provisional,
+  onRetry,
 }: {
   m: V3Message
+  /** The person's message just sent from this tab that the agent has not filed yet (client-side only):
+   *  a dotted bubble. */
+  provisional?: boolean
+  /** A failed send (m.failed): sends it again. */
+  onRetry?: () => void
   /** The person's answers: the message with the questions shows just above (its cards show the answers),
    *  so the answers are a short line here. Otherwise they show with their questions' prompts. */
   questionNear?: boolean
@@ -656,6 +663,9 @@ export function MessageView({
   // The task is a badge at the top of the box (with the ⋮ menu beside it); in a task view, where every
   // message is that task, the box has no badge row and the ⋮ sits in the header.
   const tagRow = !m.pending && (about.length === 0 || shown.length > 0 || showDecision)
+  // The person's message while its place is provisional (sending, or just sent from this tab and not
+  // filed by the agent yet): a dotted bubble.
+  const tentative = me && (!!m.pending || !!provisional)
   const more = (
     <span className="v-slot">
       <span className="v-more" ref={menuRef}>
@@ -699,12 +709,13 @@ export function MessageView({
   return (
     <div
       ref={ref}
-      className={'v-msg' + (me ? ' me' : '') + (ctx ? ' ctx' : '') + (repeat ? ' rep' : '') + (unread ? ' unr' : '') + (highlight ? ' hl' : '') + (m.pending ? ' pending' : '')}
+      className={'v-msg' + (me ? ' me' : '') + (ctx ? ' ctx' : '') + (repeat ? ' rep' : '') + (unread ? ' unr' : '') + (highlight ? ' hl' : '') + (m.pending ? ' pending' : '') + (tentative ? ' tentative' : '')}
       data-testid="v3-message"
       data-author={me ? 'user' : 'agent'}
       data-message-id={m.id}
       data-thread-id={m.thread_id}
       data-task={msgTask(m)?.task_id}
+      data-tentative={tentative ? '' : undefined}
       {...ctxMenu.props}
     >
       <ContextMenu at={ctxMenu.at} onClose={ctxMenu.close} testid="message-context-menu" className="w-[250px]">
@@ -747,7 +758,7 @@ export function MessageView({
           </button>
         )}
         <span>{hhmm(m.created_at)}</span>
-        {m.pending && <span>sending…</span>}
+        {tentative && <SendState m={m} onRetry={onRetry} />}
         {/* Where the message is: sending → ✓ delivered. Longer states (waiting, not delivered) and their actions
             show in the delivery line under the bubble. */}
         {me && m.delivery && !m.pending && (m.delivery !== 'delivered' || latest) && (
@@ -807,6 +818,37 @@ export function MessageView({
         {!me && questions.length > 0 && <AnswerBar m={m} onSent={onChanged} testid="send-answers" />}
       </div>
     </div>
+  )
+}
+
+/** Whether the person's provisional message reached the server: sending (a clock), sent (a check: it
+ *  waits for the agent to file it), or not sent (a warning and Retry). */
+function SendState({ m, onRetry }: { m: V3Message; onRetry?: () => void }) {
+  if (m.failed) {
+    return (
+      <>
+        <span className="v-sendst failed" data-testid="send-state" data-state="failed" title="Not sent — retry" aria-label="Not sent — retry">
+          <IconWarning size={12} /> not sent
+        </span>
+        {onRetry && (
+          <button type="button" className="v-link v-sendretry" data-testid="send-retry" aria-label="Retry sending" onClick={onRetry}>
+            Retry
+          </button>
+        )}
+      </>
+    )
+  }
+  if (m.pending && m.id.startsWith('tmp-')) {
+    return (
+      <span className="v-sendst" data-testid="send-state" data-state="sending" title="Sending…" aria-label="Sending…">
+        <IconClock size={12} />
+      </span>
+    )
+  }
+  return (
+    <span className="v-sendst" data-testid="send-state" data-state="sent" title="Sent — waiting for the agent to file it under a task" aria-label="Sent — waiting for the agent to file it under a task">
+      <IconCheck size={12} />
+    </span>
   )
 }
 

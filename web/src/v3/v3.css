@@ -200,6 +200,14 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-msg.unr .v-bd { box-shadow: inset 3px 0 0 var(--mb-work); }
 .v-msg.hl .v-bd { outline: 2px solid var(--mb-accent); }
 .v-msg.pending { opacity: .7; }
+/* Whether a just-sent message reached minbox: sending (clock), sent (check), not sent (warning, Retry). */
+.v-sendst { display: inline-flex; align-items: center; gap: 3px; color: var(--mb-subtle); }
+.v-sendst.failed { color: var(--mb-danger); }
+.v-sendretry { font-size: 12px; }
+/* The person's message just sent from this tab whose place is not settled yet (sending, or not filed by
+   the agent): a dotted bubble until the agent files it. */
+.v-msg.me.tentative .v-bd { border: 1.5px dotted color-mix(in srgb, var(--mb-fg) 38%, transparent); }
+.v-sent-moved .v-task { vertical-align: middle; }
 .v-msg.cont { align-self: center; max-width: 560px; }
 .v-msg.cont .v-bd { background: transparent; border-style: dashed; color: var(--mb-subtle); font-size: 12px; }
 .v-gap { align-self: stretch; display: flex; align-items: center; gap: 10px; color: var(--mb-faint); font-size: 12px; background: none; border: 0; padding: 0; }

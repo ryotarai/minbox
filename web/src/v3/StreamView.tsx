@@ -14,7 +14,7 @@ import { Composer, type Outgoing } from './Composer'
 import { CompactRow, NewPill, markUnreadFrom, useFirstNew, useFollow, useKeepPosition } from './conversation'
 import { QuoteBubble } from './quote'
 import { api } from '../api'
-import { getReplyDraft } from '../lib/drafts'
+import { getReplyDraft, updateReplyDraft } from '../lib/drafts'
 import { threadArtifacts } from '../lib/attachments'
 import { DeliveryLine, ForkMarker, ThreadNotices, useThread } from '../components/ThreadView'
 import { ThreadMoreMenu } from '../components/ThreadMenu'
@@ -82,6 +82,11 @@ export function StreamView({
   const [olderMore, setOlderMore] = useState(true)
   const [olderEv, setOlderEv] = useState<StreamTaskEvent[]>([])
   const [pending, setPending] = useState<V3Message[]>([])
+  // The person's messages sent from this tab (client-side only): dotted bubbles until the agent files
+  // them (in a task it chose, or, sent about a task, once it has written since).
+  const [mine, setMine] = useState<Set<string>>(() => new Set())
+  // Failed sends, by their stand-in's id: what Retry sends again.
+  const retries = useRef(new Map<string, Outgoing>())
   const [foldAll, setFoldAll] = useState(false)
   const [showArtifacts, setShowArtifacts] = useState(false)
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null)
@@ -92,12 +97,17 @@ export function StreamView({
     setOlderEv([])
     setOlderMore(true)
     setPending([])
+    setMine(new Set())
     setFoldAll(false)
     setShowArtifacts(false)
   }, [id])
   const msgs = [...older, ...(s?.messages ?? [])]
-  const arrived = (p: V3Message) => msgs.some((m) => m.author === 'user' && (m.words ?? m.body) === p.words && new Date(m.created_at).getTime() >= new Date(p.created_at).getTime() - 60_000)
+  const arrived = (p: V3Message) => !p.failed && msgs.some((m) => m.id === p.id || (m.author === 'user' && (m.words ?? m.body) === p.words && new Date(m.created_at).getTime() >= new Date(p.created_at).getTime() - 60_000))
   const shown = [...msgs, ...pending.filter((p) => !arrived(p))]
+  // A stand-in the stream showed is done with (a message cancelled later must not come back as it).
+  useEffect(() => {
+    if (pending.some(arrived)) setPending((p) => p.filter((x) => !arrived(x)))
+  }, [s, older]) // eslint-disable-line react-hooks/exhaustive-deps
   const nearQ = answersNearQuestions(foldAll ? [] : shown)
   useMarkRead(s?.messages, !detail)
   const firstNew = useFirstNew(id, s?.messages)
@@ -167,15 +177,32 @@ export function StreamView({
     try {
       const { to: _to, tasks: tids, ...rest } = o
       void _to
-      await v3.send(id, { ...rest, task_id: tids[0], uploads: o.uploads.length ? o.uploads : undefined })
+      const r = await v3.send(id, { ...rest, task_id: tids[0], uploads: o.uploads.length ? o.uploads : undefined })
+      // The server has it now: the stand-in (its id now the message's) stays until the stream shows it,
+      // however long the reload takes; a message cancelled meanwhile never shows, so it goes in the end.
+      if (r?.id) {
+        setPending((p) => p.map((x) => (x === tmp ? { ...x, id: r.id } : x)))
+        setMine((s) => new Set(s).add(r.id))
+      }
       reload()
-      // The server has it now: the stand-in goes once the reload shows it (or the message was cancelled).
-      setTimeout(() => setPending((p) => p.filter((x) => x !== tmp)), 1500)
+      setTimeout(() => setPending((p) => p.filter((x) => x.id !== tmp.id && x.id !== r?.id)), 20_000)
     } catch (e) {
-      setPending((p) => p.filter((x) => x !== tmp))
+      // Not sent: the stand-in stays, marked, with Retry (the words also come back to the box).
+      retries.current.set(tmp.id, o)
+      setPending((p) => p.map((x) => (x === tmp ? { ...x, failed: true } : x)))
       error(e)
       throw e
     }
+  }
+  const retry = (m: V3Message) => {
+    const o = retries.current.get(m.id)
+    if (!o) return
+    retries.current.delete(m.id)
+    setPending((p) => p.filter((x) => x.id !== m.id))
+    send(o)
+      // Sent: the words the failure put back in the box are not to be sent twice.
+      .then(() => updateReplyDraft(draftKey, (d) => (d.words.trim() === o.words.trim() ? { ...d, words: '' } : d)))
+      .catch(() => {})
   }
   const hasMore = older.length ? olderMore : !!s?.has_more
   const loadOlder = () => {
@@ -212,6 +239,11 @@ export function StreamView({
   const linearEv = groupLinearEvents(shown, thread?.linear_events)
   // The tasks' status changes (and creations, renames) between the messages (by time).
   const taskEv = groupTaskEvents(shown, [...olderEv, ...(s?.task_events ?? [])])
+  const provisional = (m: V3Message, i: number) => {
+    if (!mine.has(m.id)) return false
+    const r = m.tasks[0]
+    return !r || (r.source === 'person' && !shown.slice(i + 1).some((x) => x.author === 'agent'))
+  }
   let day = ''
   let seg = ''
   let run = '' // the task of the run of messages so far: a badge repeating it is dimmed
@@ -336,7 +368,7 @@ export function StreamView({
                   const repeat = !!mt && mt.task_id === run
                   if (!note) run = mt?.task_id ?? ''
                   if (foldAll && i < shown.length - 1) out.push(<CompactRow key={m.id} m={m} name={sess.name} onClick={() => setFoldAll(false)} />)
-                  else out.push(<MessageView key={m.id} m={m} tasks={tasks} repeat={repeat} latest={m === lastUser} showAgent={false} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} />)
+                  else out.push(<MessageView key={m.id} m={m} tasks={tasks} provisional={provisional(m, i)} onRetry={m.failed ? () => retry(m) : undefined} repeat={repeat} latest={m === lastUser} showAgent={false} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} />)
                   if (m === lastUser && !m.pending)
                     out.push(
                       <div key={'dl' + m.id} className="v-delivery">

@@ -9,9 +9,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment } from '../api'
 import { useApp } from '../lib/app'
-import { leaves, standing, useLive, useMarkRead, v3, hhmm, STATUS_LABEL, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
+import { updateReplyDraft } from '../lib/drafts'
+import { leaves, short, standing, useLive, useMarkRead, v3, hhmm, STATUS_LABEL, type BoardTask, type TaskDetail, type TaskRef, type TaskStatus, type V3Message } from './data'
 import { GoalRun } from './Board'
-import { Bar, MessageView, StatusDot, Steps, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
+import { Bar, MessageView, StatusDot, Steps, TaskChip, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
 import { Composer, type Outgoing } from './Composer'
 import { NewPill, markUnreadFrom, useFirstNew, useFollow } from './conversation'
 import { QuoteBubble } from './quote'
@@ -44,6 +45,17 @@ export function TaskView({
   const [ctx, setCtx] = useState<Record<string, V3Message[] | 'loading'>>({})
   const [to, setTo] = useState<string | null>(null)
   const [pending, setPending] = useState<V3Message[]>([])
+  // Failed sends, by their stand-in's id: what Retry sends again (and with which button).
+  const retries = useRef(new Map<string, { o: Outgoing; plain: boolean }>())
+  // The person's messages sent from this view in this tab (both buttons; client-side only, a reload
+  // forgets them), as the server stored them: each stays on screen here as a dotted (provisional) bubble
+  // until the agent has filed it. Sent without the task, it waits with "waiting for … to place it in a
+  // task"; one the agent filed under another task (or moved there later) leaves a line naming that task,
+  // so nothing the person wrote vanishes from where they wrote it.
+  const [sent, setSent] = useState<{ m: V3Message; plain: boolean }[]>([])
+  // Where those are now, from their agent's stream: their task, and whether the agent has written since
+  // (it took the message in its turn). null: gone (a cancelled message).
+  const [where, setWhere] = useState<Record<string, { tasks: TaskRef[]; answered: boolean } | null>>({})
   // Right-click on the card's title row: the task's menu (rename in place, done, goal, copy…).
   const headMenu = useContextMenu({ longPress: false })
   const scroller = useRef<HTMLDivElement>(null)
@@ -51,7 +63,44 @@ export function TaskView({
     setTo(null)
     setCtx({})
     setPending([])
+    setSent([])
+    setWhere({})
   }, [id])
+  const away = d ? sent.filter((x) => !d.messages.some((m) => m.id === x.m.id)) : []
+  // Filed: in a task the agent (or a rule) put it in, or in the task it was sent about once the agent has
+  // written since. Filed elsewhere: under another task than this one.
+  const filed = (mid: string) => {
+    const w = where[mid]
+    const r = w?.tasks[0]
+    return !!r && (r.source !== 'person' || w!.answered)
+  }
+  const elsewhere = (mid: string) => !!where[mid]?.tasks[0] && where[mid]!.tasks[0]!.task_id !== id
+  // Looked up again on each change until filed, and while missing from this task (moved?), until it
+  // shows filed elsewhere (or gone).
+  const open = sent.filter((x) => where[x.m.id] !== null && !elsewhere(x.m.id) && (!filed(x.m.id) || away.includes(x)))
+  const provisional = new Set(sent.filter((x) => !filed(x.m.id) && !elsewhere(x.m.id)).map((x) => x.m.id))
+  const awayKey = open.map((x) => x.m.id).join(',')
+  useEffect(() => {
+    if (!awayKey) return
+    let gone = false
+    const ids = new Set(open.map((x) => x.m.id))
+    const sids = [...new Set(open.map((x) => x.m.session_id))]
+    void Promise.all(sids.map((sid) => v3.stream(sid, { limit: 200 }).catch(() => null))).then((rs) => {
+      if (gone) return
+      const w: Record<string, { tasks: TaskRef[]; answered: boolean } | null> = {}
+      rs.forEach((r, i) => {
+        if (!r) return
+        for (const x of open) if (x.m.session_id === sids[i]) w[x.m.id] = null
+        r.messages.forEach((m, j) => {
+          if (ids.has(m.id)) w[m.id] = { tasks: m.tasks, answered: r.messages.slice(j + 1).some((x) => x.author === 'agent') }
+        })
+      })
+      setWhere((x) => ({ ...x, ...w }))
+    })
+    return () => {
+      gone = true
+    }
+  }, [d, awayKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useMarkRead(d?.messages)
   const msgs = d?.messages ?? []
   const firstNew = useFirstNew(id, d?.messages)
@@ -94,12 +143,29 @@ export function TaskView({
       .then((s) => setCtx((c) => ({ ...c, [k]: s.messages })))
       .catch(error)
   }
-  const items: ({ at: string; m: V3Message } | { at: string; e: TaskDetail['events'][number] })[] = [
+  // A sent message not (or no longer) in this task: itself while it is in no task yet (or the reload
+  // that shows it here has not come), else a line naming the task it is in now.
+  const awayItems = away.filter((x) => where[x.m.id] !== null).map((x) => {
+    const now = where[x.m.id]?.tasks
+    const other = now?.[0] && now[0].task_id !== t.id ? now[0] : undefined
+    return other ? { at: x.m.created_at, moved: { m: x.m, to: other } } : { at: x.m.created_at, m: { ...x.m, tasks: now ?? x.m.tasks }, waiting: now ? now.length === 0 : x.plain }
+  })
+  const stood = (p: V3Message) => !p.failed && (sent.some((x) => x.m.id === p.id) || d.messages.some((m) => m.id === p.id || (m.author === 'user' && (m.words ?? m.body) === p.words && new Date(m.created_at).getTime() >= new Date(p.created_at).getTime() - 60_000)))
+  const items: ({ at: string; m: V3Message; waiting?: boolean } | { at: string; e: TaskDetail['events'][number] } | { at: string; moved: { m: V3Message; to: TaskRef } })[] = [
     ...d.messages.map((m) => ({ at: m.created_at, m })),
-    ...pending.filter((p) => !d.messages.some((m) => m.author === 'user' && (m.words ?? m.body) === p.words && new Date(m.created_at).getTime() >= new Date(p.created_at).getTime() - 60_000)).map((m) => ({ at: m.created_at, m })),
+    ...pending.filter((p) => !stood(p)).map((m) => ({ at: m.created_at, m })),
+    ...awayItems,
     ...d.events.filter(shownEvent).map((e) => ({ at: e.at, e })),
   ].sort((a, b) => (a.at < b.at ? -1 : 1))
   const nearQ = answersNearQuestions(items.flatMap((it) => ('m' in it ? [it.m] : [])))
+  // The server's answer to a send (a message; forwarded to another agent: where it went, with it).
+  const keepSent = (r: unknown, to: string, plain: boolean) => {
+    const res = r as { message?: V3Message; session_id?: string } & V3Message
+    const msg = res?.message ?? res
+    if (!msg?.id || msg.kind === 'command') return
+    const sid = res.session_id ?? to
+    setSent((s) => [...s, { m: { ...msg, session_id: sid, tasks: plain ? [] : [{ task_id: t.id, title: t.title, status: t.status, source: 'person' }], open: 0 }, plain }])
+  }
   const lastBy: Record<string, V3Message> = {}
   const typing = t.agents.map((a) => byId.get(a.session_id)).filter((s) => s?.status === 'working')
   const assigned = t.agents.find((a) => a.role === 'assigned') ?? t.agents[0]
@@ -122,27 +188,51 @@ export function TaskView({
       void _to
       void _tasks
       follow.atBottom.current = true
-      if (toSel === 'new') await v3.newMessage({ ...rest, to: 'new', project_id: t.project_id, words, task_id: t.id, uploads })
-      else await v3.send(toSel, { ...rest, words, task_id: t.id, uploads })
+      if (toSel === 'new') {
+        await v3.newMessage({ ...rest, to: 'new', project_id: t.project_id, words, task_id: t.id, uploads })
+        // The server has it now: the stand-in goes once the reload shows it (or the message was cancelled).
+        setTimeout(() => setPending((p) => p.filter((x) => x !== tmp)), 1500)
+      } else {
+        keepSent(await v3.send(toSel, { ...rest, words, task_id: t.id, uploads }), toSel, false)
+        setPending((p) => p.filter((x) => x !== tmp))
+      }
       reload()
-      // The server has it now: the stand-in goes once the reload shows it (or the message was cancelled).
-      setTimeout(() => setPending((p) => p.filter((x) => x !== tmp)), 1500)
     } catch (e) {
-      setPending((p) => p.filter((x) => x !== tmp))
+      failed(tmp, o, false)
       error(e)
       throw e
     }
   }
+  // Not sent: the stand-in stays, marked, with Retry (the words also come back to the box).
+  const failed = (tmp: V3Message, o: Outgoing, plain: boolean) => {
+    retries.current.set(tmp.id, { o, plain })
+    setPending((p) => p.map((x) => (x === tmp ? { ...x, failed: true } : x)))
+  }
+  const retry = (m: V3Message) => {
+    const r = retries.current.get(m.id)
+    if (!r) return
+    retries.current.delete(m.id)
+    setPending((p) => p.filter((x) => x.id !== m.id))
+    ;(r.plain ? sendPlain : send)(r.o)
+      // Sent: the words the failure put back in the box are not to be sent twice.
+      .then(() => updateReplyDraft('v3:task:' + t.id, (d) => (d.words.trim() === r.o.words.trim() ? { ...d, words: '' } : d)))
+      .catch(() => {})
+  }
   // "Send without task": to the agent's stream, untagged, as its stream's box sends.
   const plainTo = home ?? taskOwner(t, sessions ?? []) ?? ''
   const sendPlain = async (o: Outgoing) => {
+    const tmp: V3Message = { id: 'tmp-' + Date.now(), thread_id: '', author: 'user', body: o.words, words: o.words, created_at: new Date().toISOString(), read_at: null, claimed_at: null, delivered_at: null, session_id: plainTo, tasks: [], open: 0, pending: true }
+    if (!o.forward_to && o.words) setPending((p) => [...p, tmp])
+    follow.atBottom.current = true
     try {
       const { to: _to, tasks: _tasks, ...rest } = o
       void _to
       void _tasks
-      await v3.send(plainTo, { ...rest, uploads: o.uploads.length ? o.uploads : undefined })
+      keepSent(await v3.send(plainTo, { ...rest, uploads: o.uploads.length ? o.uploads : undefined }), plainTo, true)
+      setPending((p) => p.filter((x) => x !== tmp))
       if (!o.forward_to) toast(`Sent to ${agentName(byId, plainTo)} without the task`)
     } catch (e) {
+      failed(tmp, o, true)
       error(e)
       throw e
     }
@@ -204,7 +294,27 @@ export function TaskView({
                     </div>
                   )
                 }
+                if ('moved' in it) {
+                  const { m, to } = it.moved
+                  return (
+                    <div key={'mv' + m.id} className="v-ev v-sent-moved" data-testid="sent-moved" data-message-id={m.id} data-task={to.task_id}>
+                      <span className="v-tm">{hhmm(m.created_at)}</span>
+                      <span className="v-m" />
+                      <span title={m.words ?? m.body}>
+                        Your message “{short((m.words ?? m.body).split('\n')[0]!, 48)}” moved to task: <TaskChip task={to} />
+                      </span>
+                    </div>
+                  )
+                }
                 const m = it.m
+                if (it.waiting) {
+                  // Sent without the task (or taken out of it): dotted, with its "waiting for … to place it".
+                  return (
+                    <div key={'w' + m.id} className="v-sent-wait" data-testid="sent-pending" data-message-id={m.id} style={{ display: 'contents' }}>
+                      <MessageView m={m} tasks={tasks} provisional onOpenAttachment={onOpenAttachment} onChanged={reload} />
+                    </div>
+                  )
+                }
                 const prev = lastBy[m.session_id]
                 lastBy[m.session_id] = m
                 const c = ctx[m.id]
@@ -223,7 +333,7 @@ export function TaskView({
                         New
                       </div>
                     )}
-                    <MessageView m={m} tasks={tasks} inTask={t.id} latest={m === lastUser} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} />
+                    <MessageView m={m} tasks={tasks} inTask={t.id} provisional={provisional.has(m.id)} onRetry={m.failed ? () => retry(m) : undefined} latest={m === lastUser} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} />
                     {m === lastUser && byId.get(m.session_id) && (
                       <div className="v-delivery">
                         <DeliveryLine m={m} session={byId.get(m.session_id)!} draftKey={'v3:task:' + t.id} compact />
