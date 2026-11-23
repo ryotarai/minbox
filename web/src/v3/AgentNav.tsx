@@ -86,7 +86,7 @@ export function SidebarButton() {
   )
   if (!open) return null
   return (
-    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Board, Search and the agents" onClick={open}>
+    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Inbox, Search and the agents" onClick={open}>
       <IconMenu size={18} />
     </button>
   )

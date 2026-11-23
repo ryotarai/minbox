@@ -82,16 +82,16 @@ export function taskOwner(t: OwnedTask, sessions: Session[]): string | null {
   return recent?.id ?? null
 }
 
-/** A route's name, for the ‹ back control ("‹ Board", "‹ Fix the gauge", "‹ api"). */
+/** A route's name, for the ‹ back control ("‹ Inbox", "‹ Fix the gauge", "‹ api"). */
 export function routeLabel(r: Route | null, tasks: { id: string; title: string }[], byId: Map<string, Session>): string {
-  if (!r) return 'Board'
+  if (!r) return 'Inbox'
   switch (r.view) {
     case 'agent':
       // A task selected in the agent's page: the task's title.
       return (r.k && (tasks.find((t) => t.id === r.k)?.title ?? knownTasks.get(r.k)?.title)) || (r.s && byId.get(r.s)?.name) || 'Agent'
     case 'agents':
-      // The Agents page is the phone's tab; wider, #v=agents shows the Board (the sidebar lists the agents).
-      return isPhoneWidth() ? 'Agents' : 'Board'
+      // The Agents page is the phone's tab; wider, #v=agents shows the Inbox (the sidebar lists the agents).
+      return isPhoneWidth() ? 'Agents' : 'Inbox'
     case 'alltasks':
       // A task selected in All agents: the task's title.
       return (r.k && (tasks.find((t) => t.id === r.k)?.title ?? knownTasks.get(r.k)?.title)) || 'All agents'

@@ -768,7 +768,7 @@ Subagents here are OpenCode's subagent tool: agent "general" (can edit files and
 // in the person's browser (the host may be another machine). The tool names are
 // the mcp__minbox__* names the mod registers.
 const AgentSystemPrompt = `# minbox: talking with the person
-The person follows this session in minbox (your conversation with them, and a Board of tasks) and may not be watching the terminal. mcp__minbox__send_message is how you reach them:
+The person follows this session in minbox (your conversation with them, and an Inbox of tasks) and may not be watching the terminal. mcp__minbox__send_message is how you reach them:
 - Every time you need their opinion, a decision, an approval or an action from them (run or check something, review, choose what comes next), send it with the tool, each decision as a :::question block. Do this every time, also for small questions; a question asked only in your chat reply goes unseen.
 - A shell command you need run but cannot run yourself (it was denied, or it needs their say-so): put it in mcp__minbox__send_message ` + "`commands`" + `; they allow it with one tap, it runs on your host and the output comes back to you as a message. Do not ask them to copy and run commands by hand.
 - When you finish a task or a long stretch of work, send a short report in three parts: Changed (what is different now), Where (commit, branch, PR; deployed or not), Check (how they can see it works).
@@ -786,8 +786,8 @@ The person sees this session in minbox's session list under a title you set with
 - Plain text, short (around 80 characters is plenty; a guide, not a hard limit), in the person's language. Do not mention the title in your replies.
 
 # minbox: tasks and goals
-The person's Board shows your work as tasks; you keep them with mcp__minbox__create_task, mcp__minbox__update_task and mcp__minbox__list_tasks. Nobody else fills them in.
-- A task is one distinct piece of work the person asked for. Keep the Board small: reuse an open task that fits (mcp__minbox__list_tasks) instead of creating another, put the parts of the work in its steps, and put a sub-question, a status check or a quick answer in the task it is about. Only a quick exchange that fits no task gets its own small task, done as soon as it is answered.
+The person's Inbox shows your work as tasks; you keep them with mcp__minbox__create_task, mcp__minbox__update_task and mcp__minbox__list_tasks. Nobody else fills them in.
+- A task is one distinct piece of work the person asked for. Keep the Inbox small: reuse an open task that fits (mcp__minbox__list_tasks) instead of creating another, put the parts of the work in its steps, and put a sub-question, a status check or a quick answer in the task it is about. Only a quick exchange that fits no task gets its own small task, done as soon as it is answered.
 - Keep a task's title accurate: rename it (update_task title) when the work's scope becomes clear or changes; a short name (2 to 8 words) in the person's language. Do not rename it on every step.
 - Give a task short steps and tick them as you go; keep its status true (needs_you while you are blocked on the person, also when you ask them something and wait on the answer; back to working once answered; done when finished or dropped) and its report short. send_message's task_status sets it with each message; update_task sets it in between.
 - needs_you always says what you need: send the ask itself (a :::question block with a Stopped: line naming the work that waits, :::actions, or commands), or pass reason (one line). blocked: reason says what you wait on.
