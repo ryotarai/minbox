@@ -4,6 +4,9 @@ import type { Page } from '@playwright/test'
 import { expect, expectTerminal, test, typeInTerminal } from './fixtures'
 import { startAgent, tray } from './v3'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 // Commands an agent asks the person to run (requests of kind command, or send_message `commands`,
 // docs/agent-commands.md): the request tray shows a card with Allow / Deny while they wait or run; an
 // allowed command runs on the agent's host, the card shows its exit code and output (the message's

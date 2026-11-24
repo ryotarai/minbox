@@ -5,6 +5,9 @@ import { test, expect } from './fixtures'
 import { agentReply, say, startAgent, taskNamed, tray } from './v3'
 import type { Page } from '@playwright/test'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 const SHOTS = process.env.QUESTION_SHOTS // a folder to save screenshots in (off by default)
 
 async function asked(minbox: any) {

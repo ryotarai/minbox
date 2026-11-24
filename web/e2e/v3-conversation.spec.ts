@@ -7,6 +7,9 @@ import { test, expect, expectTerminal, typeInTerminal, type Minbox } from './fix
 import type { Page } from '@playwright/test'
 import { agentReply, api, say, startAgent, taskNamed, type Agent, tray } from './v3'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 async function open(page: Page, m: Minbox, a: Agent) {
   await page.goto(`${m.url}/#v=agent&s=${a.id}`)
   await expect(page.getByTestId('composer-text')).toBeVisible()

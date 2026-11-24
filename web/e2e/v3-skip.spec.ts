@@ -6,6 +6,9 @@
 import { test, expect } from './fixtures'
 import { agentReply, api, board, openAsks, say, startAgent, taskNamed, tray } from './v3'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 const TOLD = 'Skipped: the person chose not to answer this. Go on with your own judgment'
 
 async function asked(minbox: any) {

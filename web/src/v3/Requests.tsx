@@ -7,7 +7,7 @@
 // question (or Accept recommended, Approve/Reject, Done/Can't on the last open action) moves on to the
 // next unanswered request; pick-any and free-text ones move on with Next (or Enter). After the last one
 // a short review says what goes, with Send.
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Answer, Message, Session } from '../api'
 import { answerIsEmpty } from '../components/QuestionCard'
 import { RunCommandsCard } from '../components/RunCommandsCard'
@@ -648,8 +648,8 @@ const trayKey = (id: string) => 'minbox:v3:tray:' + id
 
 // ---- where the requests show: the tray above the composer (bottom) or a pane on the right ----
 //
-// The person's choice, per browser. The right pane needs room: under 900px the tray shows whatever
-// was chosen, and the switch is not offered.
+// The person's choice, per browser; the pane unless they chose the tray. The right pane needs room:
+// under 900px the tray shows whatever was chosen, and the switch is not offered.
 
 const PLACE_KEY = 'minbox:v3:requests-place'
 const SIDE_KEY = 'minbox:v3:requests-side'
@@ -659,9 +659,9 @@ const placeSubs = new Set<() => void>()
 
 function readPlace(): Place {
   try {
-    return localStorage.getItem(PLACE_KEY) === 'right' ? 'right' : 'bottom'
+    return localStorage.getItem(PLACE_KEY) === 'bottom' ? 'bottom' : 'right'
   } catch {
-    return 'bottom'
+    return 'right'
   }
 }
 
@@ -685,10 +685,19 @@ const subscribeWide = (f: () => void) => {
   return () => m.removeEventListener('change', f)
 }
 
-/** Where the requests show: right is true when the pane is chosen and the window is wide enough. */
+/** The pane's width, and the least the stream (or task) column keeps beside it: when its column is
+ *  narrower than both (a docked terminal or files pane takes the room), the tray shows instead. */
+const SIDE_W = 360
+const MAIN_MIN = 420
+/** Whether the column RequestSplit wraps has room for the pane (true outside one). */
+const SplitRoom = createContext(true)
+
+/** Where the requests show: right is true when the pane is chosen (the default), the window is wide
+ *  enough and the column has room for it. wide says whether the switch is offered. */
 export function useRequestsPlace() {
   const place = useSyncExternalStore(subscribePlace, readPlace)
-  const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches)
+  const room = useContext(SplitRoom)
+  const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches) && room
   return { place, wide, right: wide && place === 'right' }
 }
 
@@ -715,21 +724,35 @@ function useReveal(p: Pager, on: boolean, show: () => void) {
 }
 
 /**
- * The stream (or task) column with the requests pane on its right, when the person chose the pane and
- * the window is wide; else just the column (and its tray). */
+ * The stream (or task) column with the requests pane on its right, when the pane is chosen, the window
+ * is wide and the column has room; else just the column (and its tray). The column's width is measured
+ * here, outside the pane, so showing the pane does not change whether it fits. */
 export function RequestSplit({ reqs, children }: { reqs: Request[]; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [room, setRoom] = useState(true)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const f = () => setRoom(el.clientWidth >= SIDE_W + MAIN_MIN)
+    f()
+    const ro = new ResizeObserver(f)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const pl = useRequestsPlace()
-  if (!pl.right) return <>{children}</>
+  const right = pl.right && room
   return (
-    <div className="rq-split" data-testid="request-split">
-      <div className="v-col rq-split-main">{children}</div>
-      <RequestSide reqs={reqs} />
-    </div>
+    <SplitRoom.Provider value={room}>
+      <div ref={box} className="rq-split" data-testid="request-split" data-right={right ? 'true' : 'false'}>
+        <div className="v-col rq-split-main">{children}</div>
+        {right && <RequestSide reqs={reqs} />}
+      </div>
+    </SplitRoom.Provider>
   )
 }
 
-/** The pane: the pager, the current request, a short list of all. Collapsible to a thin rail; a rail
- *  too when there are no open requests. */
+/** The pane: the list of all requests at the top (scrolling in itself when long), then the pager and
+ *  the current request. Collapsible to a thin rail; a rail too when there are no open requests. */
 function RequestSide({ reqs }: { reqs: Request[] }) {
   const [closed, setClosed] = useState(() => {
     try {
@@ -749,6 +772,17 @@ function RequestSide({ reqs }: { reqs: Request[] }) {
   }
   const p = usePager(reqs)
   useReveal(p, true, () => close(false))
+  const list = useRef<HTMLOListElement>(null)
+  // The current row stays in view as the page changes (a pick that moves on, ‹ ›, Open in the history):
+  // only the list scrolls, not the pane or the page around it.
+  useEffect(() => {
+    const ol = list.current
+    const li = ol?.querySelector<HTMLElement>('[aria-current="step"]')?.parentElement
+    if (!ol || !li) return
+    const top = li.getBoundingClientRect().top - ol.getBoundingClientRect().top - ol.clientTop + ol.scrollTop
+    if (top < ol.scrollTop) ol.scrollTop = top
+    else if (top + li.offsetHeight > ol.scrollTop + ol.clientHeight) ol.scrollTop = top + li.offsetHeight - ol.clientHeight
+  }, [p.idx, p.n, closed])
   const open = reqs.filter((r) => r.status === 'open')
   if (closed || reqs.length === 0) {
     return (
@@ -772,7 +806,6 @@ function RequestSide({ reqs }: { reqs: Request[] }) {
             {open.length}
           </span>
         )}
-        <PagerNav p={p} />
         <span className="rq-sp" />
         <PlaceToggle to="bottom" />
         <button type="button" className="rq-pg" data-testid="request-side-close" aria-label="Collapse the pane" title="Collapse the pane" onClick={() => close(true)}>
@@ -781,23 +814,37 @@ function RequestSide({ reqs }: { reqs: Request[] }) {
       </div>
       {reqs.length > 0 ? (
         <div className="rq-side-reqs">
-          <div className="rq-side-meta">
-            <PageMeta p={p} />
-          </div>
-          <RequestPage p={p} testid="request-side-list" />
           {p.n > 1 && (
-            <ol className="rq-side-all" data-testid="request-side-all" aria-label="All open requests">
-              {p.pages.map((g, i) => (
-                <li key={pageKey(g)}>
-                  <button type="button" className={'rq-rv-i' + (i === p.idx ? ' cur' : '')} aria-current={i === p.idx ? 'step' : undefined} data-answered={p.answered[i] ? 'true' : 'false'} onClick={() => p.go(i)}>
-                    <span aria-hidden="true" className={'rq-dot' + (p.answered[i] ? ' on' : '')} />
-                    <span className={'rq-kind k-' + g[0]!.kind}>{KIND_LABEL[g[0]!.kind]}</span>
-                    <span className="t">{pageTitle(g)}</span>
-                  </button>
-                </li>
-              ))}
+            <ol ref={list} className="rq-side-all" data-testid="request-side-all" aria-label="All open requests">
+              {p.pages.map((g, i) => {
+                const cur = i === p.idx && !p.review
+                return (
+                  <li key={pageKey(g)}>
+                    <button
+                      type="button"
+                      className={'rq-rv-i' + (cur ? ' cur' : '')}
+                      data-testid="request-side-row"
+                      aria-current={cur ? 'step' : undefined}
+                      data-answered={p.answered[i] ? 'true' : 'false'}
+                      title={pageTitle(g)}
+                      onClick={() => p.go(i)}
+                    >
+                      <span aria-hidden="true" className={'rq-dot' + (p.answered[i] ? ' on' : '')} />
+                      <span className={'rq-kind k-' + g[0]!.kind}>{KIND_LABEL[g[0]!.kind]}</span>
+                      <span className="t">{pageTitle(g)}</span>
+                    </button>
+                  </li>
+                )
+              })}
             </ol>
           )}
+          <div className="rq-side-cur" data-testid="request-side-current">
+            <div className="rq-side-meta">
+              <PagerNav p={p} />
+              <PageMeta p={p} />
+            </div>
+            <RequestPage p={p} testid="request-side-list" />
+          </div>
         </div>
       ) : (
         <div className="rq-side-empty" data-testid="request-side-empty">

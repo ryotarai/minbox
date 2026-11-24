@@ -5,6 +5,9 @@
 import { test, expect } from './fixtures'
 import { agentReply, board, openAsks, say, shot, startAgent, taskNamed, tray } from './v3'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 test('triage on the Inbox: a working task with a question stays in Working; its card opens the task to answer it; Mark done moves it to Done', async ({ page, minbox }) => {
   const api = await startAgent(minbox, 'api')
   await say(minbox, api, 'please fix the gauge reading on the dashboard')

@@ -3,6 +3,9 @@
 import { test, expect } from './fixtures'
 import { agentReply, api, openAsks, say, startAgent, taskNamed, tray } from './v3'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 test('in the task view a pick selects, Send sends; the answer is about the task', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')

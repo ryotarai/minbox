@@ -312,15 +312,18 @@ export class Minbox {
 
 }
 
-export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPaneMode: 'float' | 'pane'; minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
+export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPaneMode: 'float' | 'pane'; requestsPlace: 'default' | 'bottom' | 'right'; minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
   // The agent's terminal floats over the content by default (v3-terminal-float.spec, which sets
   // test.use({ agentTerminalMode: 'float' })); elsewhere the suite has it docked as a pane, as it was
   // before, unless the page chose otherwise in this browser.
   agentTerminalMode: ['pane', { option: true }],
   // The same for the agent's files (v3-files-float.spec floats them; minbox:files-pane-mode).
   filesPaneMode: ['pane', { option: true }],
+  // Where the requests show (minbox:v3:requests-place): the app's default (the pane on the right on a
+  // wide window), unless a spec that drives the tray asks for test.use({ requestsPlace: 'bottom' }).
+  requestsPlace: ['default', { option: true }],
   // The test's own browser is this machine's paired browser (contexts made with browser.newContext() are not).
-  context: async ({ context, agentTerminalMode, filesPaneMode }, use) => {
+  context: async ({ context, agentTerminalMode, filesPaneMode, requestsPlace }, use) => {
     await trustBrowser(context)
     if (agentTerminalMode === 'pane')
       await context.addInitScript(() => {
@@ -330,6 +333,10 @@ export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPane
       await context.addInitScript(() => {
         if (localStorage.getItem('minbox:files-pane-mode') === null) localStorage.setItem('minbox:files-pane-mode', 'pane')
       })
+    if (requestsPlace !== 'default')
+      await context.addInitScript((v) => {
+        if (localStorage.getItem('minbox:v3:requests-place') === null) localStorage.setItem('minbox:v3:requests-place', v)
+      }, requestsPlace)
     await use(context)
   },
   // All three agents configured: the fake claude, the fake pi and the fake opencode (2.x).

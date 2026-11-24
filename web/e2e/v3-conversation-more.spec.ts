@@ -4,6 +4,9 @@
 import { test, expect, expectTerminal, typeInTerminal } from './fixtures'
 import { agentReply, api, bindKeys, say, startAgent, taskNamed, tray } from './v3'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 test('the Reply key (picked: ⌥R) right after a double-click selection quotes it into the reply box', async ({ page, minbox }) => {
   await bindKeys(page, { reply: { code: 'KeyR', alt: true } })
   const a = await startAgent(minbox, 'api')

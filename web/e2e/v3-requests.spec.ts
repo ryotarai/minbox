@@ -5,8 +5,12 @@
 // REQUESTS_SHOTS=<dir> also saves screenshots (desktop light and dark, phone).
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
-import { agentReply, api, board, say, startAgent, taskNamed } from './v3'
+import { agentReply, api, asAgent, board, say, startAgent, taskNamed } from './v3'
 import type { Page } from '@playwright/test'
+
+// Most of these drive the tray above the composer; the pane on the right (the default on a wide
+// window) has its own tests below, without this.
+test.use({ requestsPlace: 'bottom' })
 
 const shots = process.env.REQUESTS_SHOTS
 
@@ -183,67 +187,155 @@ test("the history's Open shows the request in the tray", async ({ page, minbox }
   await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
 })
 
-test('the requests pane on the right: switched in the header, kept across a reload, answered there; the checklist stays in the header', async ({ page, minbox }) => {
-  const { a, t } = await asked(minbox)
-  await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { steps: [{ text: 'Find the slow query', done: true }, { text: 'Warm the cache on boot', done: false }, { text: 'Ship it', done: false }] })
-  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-  const tray = page.getByTestId('request-tray')
-  await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
-  await expect(page.getByTestId('request-side')).toHaveCount(0)
-  // The switch: the tray goes, the pane shows the same pager and the list of all requests.
-  await tray.getByTestId('requests-place').click()
-  await expect(page.getByTestId('request-tray')).toHaveCount(0)
-  const side = page.getByTestId('request-side')
-  await expect(side).toHaveAttribute('data-state', 'open')
-  await expect(side.getByTestId('request-pos')).toHaveText('1/5')
-  await expect(side.getByTestId('request-side-all').locator('li')).toHaveCount(5)
-  await expect(side.getByTestId('task-checklist')).toHaveCount(0)
-  // Full height, on the right of the stream, beside the composer.
-  const sb = (await side.boundingBox())!
-  const cb = (await page.getByTestId('composer').boundingBox())!
-  expect(sb.x).toBeGreaterThanOrEqual(cb.x + cb.width - 1)
-  expect(sb.y + sb.height).toBeGreaterThan(cb.y + cb.height - 2)
-  // Kept across a reload.
-  await page.reload()
-  await expect(page.getByTestId('request-side')).toHaveAttribute('data-state', 'open')
-  await expect(page.getByTestId('request-tray')).toHaveCount(0)
-  // Answered there: a pick moves on.
-  await side.getByRole('radio', { name: 'Postgres' }).click()
-  await expect(side.getByTestId('request-pos')).toHaveText('2/5')
-  await shot(page, 'right-agent')
-  // The task's own page: the checklist stays in the task's header, not in the pane.
-  await page.goto(`${minbox.url}/#v=agent&s=${a.id}&k=${t.id}`)
-  const card = page.getByTestId('task-card')
-  await expect(card).toBeVisible()
-  await expect(card.getByTestId('task-checklist')).toBeVisible()
-  await expect(card.getByTestId('task-checklist')).toContainText('Warm the cache on boot')
-  await expect(side.getByTestId('task-checklist')).toHaveCount(0)
-  await expect(side.getByTestId('request-pos')).toHaveText('2/5')
-  await shot(page, 'right-task')
-  // Collapse to a rail and back.
-  await side.getByTestId('request-side-close').click()
-  await expect(side).toHaveAttribute('data-state', 'rail')
-  await side.getByTestId('request-side-open').click()
-  await expect(side).toHaveAttribute('data-state', 'open')
-  // Back to the bottom: the tray again; the checklist is still in the header.
-  await side.getByTestId('requests-place').click()
-  await expect(page.getByTestId('request-side')).toHaveCount(0)
-  await expect(page.getByTestId('request-tray').getByTestId('request-pos')).toHaveText('2/5')
-  await expect(card.getByTestId('task-checklist')).toBeVisible()
-  await page.reload()
-  await expect(page.getByTestId('request-tray')).toBeVisible()
-  await expect(page.getByTestId('request-side')).toHaveCount(0)
-})
+/** An agent whose task asks n pick-one questions at once (the pane's list with many rows). */
+async function askedMany(minbox: any, n: number) {
+  const a = await startAgent(minbox, 'api')
+  await say(minbox, a, 'please fix the cache warmup')
+  const t = await taskNamed(minbox, /Fix the cache warmup/i)
+  await agentReply(minbox, a, /created a task/)
+  const requests = Array.from({ length: n }, (_, i) => ({ kind: 'question', title: `Cache setting ${i + 1}: which size should it use?`, choices: [{ label: 'Small' }, { label: 'Large' }] }))
+  await asAgent(minbox, a, 'POST', '/api/agent/messages', { task_id: t.id, task_status: 'needs_you', body: 'A few settings first.', requests })
+  return { a, t }
+}
 
-test('the pane is not offered on a narrow window: the tray shows', async ({ page, minbox }) => {
-  const { a } = await asked(minbox)
-  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-  await page.getByTestId('request-tray').getByTestId('requests-place').click()
-  await expect(page.getByTestId('request-side')).toBeVisible()
-  await page.setViewportSize({ width: 800, height: 800 })
-  await expect(page.getByTestId('request-side')).toHaveCount(0)
-  await expect(page.getByTestId('request-tray')).toBeVisible()
-  await expect(page.getByTestId('request-tray').getByTestId('requests-place')).toHaveCount(0)
+test.describe('the pane on the right', () => {
+  test.use({ requestsPlace: 'default' })
+
+  test('the default on a wide window: the list on top, the request below; switched to the tray and kept; the checklist stays in the header', async ({ page, minbox }) => {
+    const { a, t } = await asked(minbox)
+    await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { steps: [{ text: 'Find the slow query', done: true }, { text: 'Warm the cache on boot', done: false }, { text: 'Ship it', done: false }] })
+    await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+    // Nothing chosen: the pane, not the tray.
+    const side = page.getByTestId('request-side')
+    await expect(side).toHaveAttribute('data-state', 'open')
+    await expect(page.getByTestId('request-tray')).toHaveCount(0)
+    await expect(side.getByTestId('request-tray-count')).toHaveText('5')
+    await expect(side.getByTestId('request-pos')).toHaveText('1/5')
+    await expect(side.getByTestId('task-checklist')).toHaveCount(0)
+    // The header, then the list of all, then the pager and the current request.
+    const rows = side.getByTestId('request-side-row')
+    await expect(rows).toHaveCount(5)
+    await expect(rows.nth(0)).toHaveAttribute('aria-current', 'step')
+    const hb = (await side.locator('.rq-side-h').boundingBox())!
+    const lb = (await side.getByTestId('request-side-all').boundingBox())!
+    const cur = (await side.getByTestId('request-side-current').boundingBox())!
+    expect(hb.y + hb.height).toBeLessThanOrEqual(lb.y + 1)
+    expect(lb.y + lb.height).toBeLessThanOrEqual(cur.y + 1)
+    expect((await side.getByTestId('request').boundingBox())!.y).toBeGreaterThan(lb.y + lb.height - 1)
+    // Full height, on the right of the stream, beside the composer.
+    const sb = (await side.boundingBox())!
+    const cb = (await page.getByTestId('composer').boundingBox())!
+    expect(sb.x).toBeGreaterThanOrEqual(cb.x + cb.width - 1)
+    expect(sb.y + sb.height).toBeGreaterThan(cb.y + cb.height - 2)
+    // A pick moves on: the next row is the selected one, the answered one has its dot.
+    await side.getByRole('radio', { name: 'Postgres' }).click()
+    await expect(side.getByTestId('request-pos')).toHaveText('2/5')
+    await expect(rows.nth(1)).toHaveAttribute('aria-current', 'step')
+    await expect(rows.nth(0)).toHaveAttribute('data-answered', 'true')
+    await expect(rows.nth(0).locator('.rq-dot.on')).toHaveCount(1)
+    // A row selects its page.
+    await rows.nth(3).click()
+    await expect(side.getByTestId('request-pos')).toHaveText('4/5')
+    await expect(rows.nth(3)).toHaveAttribute('aria-current', 'step')
+    await expect(side.getByTestId('question-text-input')).toBeVisible()
+    await rows.nth(1).click()
+    await expect(side.getByTestId('request-pos')).toHaveText('2/5')
+    await shot(page, 'right-agent')
+    // The task's own page: the checklist stays in the task's header, not in the pane.
+    await page.goto(`${minbox.url}/#v=agent&s=${a.id}&k=${t.id}`)
+    const card = page.getByTestId('task-card')
+    await expect(card).toBeVisible()
+    await expect(card.getByTestId('task-checklist')).toBeVisible()
+    await expect(card.getByTestId('task-checklist')).toContainText('Warm the cache on boot')
+    await expect(side.getByTestId('task-checklist')).toHaveCount(0)
+    await expect(side.getByTestId('request-pos')).toHaveText('2/5')
+    await shot(page, 'right-task')
+    // Collapse to a rail and back.
+    await side.getByTestId('request-side-close').click()
+    await expect(side).toHaveAttribute('data-state', 'rail')
+    await side.getByTestId('request-side-open').click()
+    await expect(side).toHaveAttribute('data-state', 'open')
+    // To the bottom: the tray; a chosen bottom is kept across a reload; and back to the right.
+    await side.getByTestId('requests-place').click()
+    await expect(page.getByTestId('request-side')).toHaveCount(0)
+    await expect(page.getByTestId('request-tray').getByTestId('request-pos')).toHaveText('2/5')
+    await expect(card.getByTestId('task-checklist')).toBeVisible()
+    await page.reload()
+    await expect(page.getByTestId('request-tray')).toBeVisible()
+    await expect(page.getByTestId('request-side')).toHaveCount(0)
+    await page.getByTestId('request-tray').getByTestId('requests-place').click()
+    await expect(page.getByTestId('request-side')).toHaveAttribute('data-state', 'open')
+    await expect(page.getByTestId('request-tray')).toHaveCount(0)
+  })
+
+  test('many requests: the list scrolls in itself, and its selected row follows a pick that moves on', async ({ page, minbox }) => {
+    const { a } = await askedMany(minbox, 12)
+    await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+    const side = page.getByTestId('request-side')
+    await expect(side.getByTestId('request-tray-count')).toHaveText('12')
+    await expect(side.getByTestId('request-pos')).toHaveText('1/12')
+    const list = side.getByTestId('request-side-all')
+    const rows = side.getByTestId('request-side-row')
+    await expect(rows).toHaveCount(12)
+    // A short list: at most ~40% of the pane, scrolling inside; the request below it.
+    const sb = (await side.boundingBox())!
+    const lb = (await list.boundingBox())!
+    expect(lb.height).toBeLessThanOrEqual(sb.height * 0.4 + 1)
+    const m = await list.evaluate((el) => ({ sh: el.scrollHeight, ch: el.clientHeight, top: el.scrollTop }))
+    expect(m.sh).toBeGreaterThan(m.ch)
+    expect(m.top).toBe(0)
+    expect((await side.getByTestId('request-side-current').boundingBox())!.y).toBeGreaterThanOrEqual(lb.y + lb.height - 1)
+    // The pane itself does not scroll: only the list (and the request, when it is long).
+    expect(await side.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+    // A pick moves on; the selected row follows and stays in view, the list scrolling to it.
+    const inView = async (i: number) => {
+      const r = (await rows.nth(i).boundingBox())!
+      const l = (await list.boundingBox())!
+      return r.y >= l.y - 1 && r.y + r.height <= l.y + l.height + 1
+    }
+    for (let i = 0; i < 10; i++) {
+      await side.getByRole('radio', { name: 'Large' }).click()
+      await expect(side.getByTestId('request-pos')).toHaveText(`${i + 2}/12`)
+      await expect(rows.nth(i + 1)).toHaveAttribute('aria-current', 'step')
+      await expect(rows.nth(i)).toHaveAttribute('data-answered', 'true')
+      await expect.poll(() => inView(i + 1)).toBe(true)
+    }
+    expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+    await shot(page, 'right-many')
+    // A row far up selects its page and scrolls back to it.
+    await list.evaluate((el) => (el.scrollTop = 0))
+    await rows.nth(0).click()
+    await expect(side.getByTestId('request-pos')).toHaveText('1/12')
+    await expect.poll(() => inView(0)).toBe(true)
+  })
+
+  test('a few requests: the whole list shows, no scrolling', async ({ page, minbox }) => {
+    const { a } = await askedMany(minbox, 3)
+    await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+    const side = page.getByTestId('request-side')
+    await expect(side.getByTestId('request-side-row')).toHaveCount(3)
+    const list = side.getByTestId('request-side-all')
+    expect(await list.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+    await shot(page, 'right-3')
+  })
+
+  test('a narrow window shows the tray, without the switch', async ({ page, minbox }) => {
+    const { a } = await asked(minbox)
+    await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+    await expect(page.getByTestId('request-side')).toBeVisible()
+    await page.setViewportSize({ width: 800, height: 800 })
+    await expect(page.getByTestId('request-side')).toHaveCount(0)
+    await expect(page.getByTestId('request-tray')).toBeVisible()
+    await expect(page.getByTestId('request-tray').getByTestId('requests-place')).toHaveCount(0)
+    // Wide enough for the switch, but the column has no room for the pane beside it: the tray too.
+    await page.setViewportSize({ width: 1000, height: 800 })
+    await expect(page.getByTestId('request-tray')).toBeVisible()
+    await expect(page.getByTestId('request-side')).toHaveCount(0)
+    await expect(page.getByTestId('request-tray').getByTestId('requests-place')).toHaveCount(0)
+    // Wide again: the pane again (nothing was chosen).
+    await page.setViewportSize({ width: 1500, height: 900 })
+    await expect(page.getByTestId('request-side')).toHaveAttribute('data-state', 'open')
+  })
 })
 
 test.describe('phone', () => {

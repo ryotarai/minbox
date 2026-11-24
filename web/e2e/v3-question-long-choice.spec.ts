@@ -9,6 +9,9 @@ import { test, expect } from './fixtures'
 import { agentReply, api, say, startAgent, tray, type Agent } from './v3'
 import type { Locator, Page } from '@playwright/test'
 
+// These drive the request tray above the composer (the pane on the right is the default on a wide window).
+test.use({ requestsPlace: 'bottom' })
+
 const SHOTS = process.env.QUESTION_SHOTS // a folder to save screenshots in (off by default)
 
 const LONG = 'ツール定義が変わったら、プラグインが Claude Code に強制的に更新させる（breakPromptCache）— Claude Code がこの指定に対応しているかは未確認なので、まず確認から'

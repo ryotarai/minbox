@@ -118,14 +118,21 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 /* The pane on the right (RequestSplit): the column and a 360px pane, full height. */
 .rq-split { display: flex; flex: 1; min-height: 0; min-width: 0; }
 .rq-split > .rq-split-main { flex: 1 1 auto; min-width: 0; }
-.rq-side { flex: none; width: 360px; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; border-left: 1px solid var(--mb-line); background: var(--mb-surface); }
-.rq-side-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 6px 4px 14px; font-size: 12.5px; color: var(--mb-fg2); background: var(--mb-surface); border-bottom: 1px solid var(--mb-line); white-space: nowrap; }
-.rq-side-meta { display: flex; padding: 8px 14px 0; min-width: 0; }
-.rq-side-meta .rq-meta::before { content: none; }
-.rq-side .rq-body { border-top: 0; overflow: visible; padding: 0 14px 10px; }
-.rq-side-all { list-style: none; margin: 0 8px 10px; padding: 6px 0 0; border-top: 1px solid var(--mb-line); display: flex; flex-direction: column; gap: 1px; }
+/* Top to bottom: the header (Requests [n], the switch, collapse); the list of all, at most ~38% of the
+   pane (about 8 rows), scrolling in itself; then the pager and the current request, which take the
+   rest and scroll in themselves. */
+.rq-side { flex: none; width: 360px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-left: 1px solid var(--mb-line); background: var(--mb-surface); }
+.rq-side-h { flex: none; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 6px 4px 14px; font-size: 12.5px; color: var(--mb-fg2); background: var(--mb-surface); border-bottom: 1px solid var(--mb-line); white-space: nowrap; }
+.rq-side-reqs { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+.rq-side-all { flex: none; list-style: none; margin: 0; padding: 4px 8px; max-height: min(38%, 232px); overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--mb-line); display: flex; flex-direction: column; gap: 1px; }
 .rq-side-all .rq-rv-i .t { flex: 1 1 0; }
-.rq-side-all .rq-rv-i.cur { background: var(--mb-rowsel); color: var(--mb-fg); }
+.rq-side-all .rq-rv-i.cur { background: var(--mb-rowsel); color: var(--mb-fg); box-shadow: inset 2px 0 0 var(--mb-wait); }
+.rq-side-cur { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.rq-side-meta { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 8px 0 10px; min-width: 0; min-height: 30px; white-space: nowrap; }
+.rq-side-meta .rq-pager + .rq-meta::before { content: '·'; }
+.rq-side-meta .rq-meta::before { content: none; }
+.rq-side .rq-body { flex: 1 1 auto; border-top: 0; overflow-y: auto; padding: 0 14px 10px; }
+.rq-side-meta .rq-dots { display: none; } /* the list above says it */
 .rq-side-empty { padding: 12px 14px; font-size: 12.5px; color: var(--mb-subtle); }
 /* Collapsed (or nothing to show): a thin rail. */
 .rq-side.rail { width: 34px; align-items: center; padding: 6px 0; overflow: hidden; }
