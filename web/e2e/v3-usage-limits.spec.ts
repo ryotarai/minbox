@@ -45,7 +45,8 @@ test('usage limits: hidden without a report, shown with the reset times, marked 
   await expect(week).toHaveAttribute('data-used-at-reset', '42')
   await expect(week).not.toHaveClass(/\bout\b/)
   await expect(usage).toContainText('18%→ 42%')
-  await expect(usage).toHaveAttribute('title', /5-hour limit: 62% — .*; at this pace it runs out \d/)
+  // The run-out time is "15:10" on the same day, or with the day when it falls after midnight ("Wed, Nov 25 12:10 AM").
+  await expect(usage).toHaveAttribute('title', /5-hour limit: 62% — .*; at this pace it runs out (\w+, \w+ \d+ )?\d\d:\d\d/)
   await expect(usage).toHaveAttribute('title', /Weekly limit: 18% — resets .*; at this pace 42% at reset/)
   // The same over the API.
   const api = await (await fetch(minbox.url + '/api/v3/usage')).json()
