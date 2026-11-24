@@ -219,6 +219,7 @@ func (s *Server) chiefRoutes() *http.ServeMux {
 // via Chief. dev is the person's paired device when they confirmed the call (nil: Chief alone).
 func (s *Server) chiefDo(ctx context.Context, dev *devices.Device, method, path string, q url.Values, body any) (int, any) {
 	ctx = store.WithVia(ctx, store.ViaChief)
+	s.digestChiefCall(method, path)
 	t := trust{}
 	if dev != nil {
 		t = trust{via: "device", device: dev}

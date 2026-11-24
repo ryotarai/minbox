@@ -1247,7 +1247,7 @@ func (s *Server) agentDelivered(w http.ResponseWriter, r *http.Request, sess *st
 	// The next turn answers the delivered message's thread; minbox's own request to place messages in
 	// tasks (KindPlace, no longer sent; older ones stay stored), a command's results and the nudge of a
 	// quiet agent are no messages of the person to answer.
-	if m, err := s.store.GetMessage(r.Context(), r.PathValue("id")); err == nil && m.Kind != store.KindPlace && m.Kind != store.KindRunResult && m.Kind != KindIdleNudge {
+	if m, err := s.store.GetMessage(r.Context(), r.PathValue("id")); err == nil && m.Kind != store.KindPlace && m.Kind != store.KindRunResult && m.Kind != KindIdleNudge && m.Kind != KindChiefDigest {
 		s.noteDelivered(sess.ID, m.ThreadID)
 		if m.Kind != KindContinue {
 			s.idleProgress(sess.ID) // the person wrote to it: the nudges start over

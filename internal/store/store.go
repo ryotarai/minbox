@@ -372,6 +372,8 @@ type Store struct {
 	now func() time.Time
 	// onTaskChange is called after UpdateTask changed a task's title or status (nil: nothing).
 	onTaskChange func(old, cur Task)
+	// onTaskStatus is called after UpdateTask changed a task's status, with the call's ctx and by (nil: nothing).
+	onTaskStatus func(ctx context.Context, by string, old, cur Task)
 	// onSourceTask is called after a task took a message with a source (msgsources.go; nil: nothing).
 	onSourceTask func(src MessageSource, t Task)
 }
@@ -379,6 +381,13 @@ type Store struct {
 // OnTaskChange sets what is called after a task's title or status changed (UpdateTask). Set it once,
 // before the store is used.
 func (s *Store) OnTaskChange(f func(old, cur Task)) { s.onTaskChange = f }
+
+// OnTaskStatus sets what is called after a task's status changed (UpdateTask), with the call's ctx
+// (store.ViaOf tells Chief's calls) and by (the agent's session id, "" the person). Set it once,
+// before the store is used.
+func (s *Store) OnTaskStatus(f func(ctx context.Context, by string, old, cur Task)) {
+	s.onTaskStatus = f
+}
 
 const schema = `
 CREATE TABLE IF NOT EXISTS sessions (

@@ -36,6 +36,7 @@ import {
   type TaskRef,
   type V3Message,
 } from './data'
+import { ChiefDigestRow } from './ChiefDigest'
 
 export function useNav() {
   const { navigate, sessions } = useApp()
@@ -703,6 +704,8 @@ export function MessageView({
       </div>
     )
   }
+  // minbox's digest of events for Chief (chiefdigest.go): a quiet collapsed row.
+  if (m.kind === 'chief_digest') return <ChiefDigestRow m={m} />
   if (m.kind === 'idle_nudge') {
     // minbox poked an agent that was quiet with working tasks (idlenudge.go); the text is in the title.
     return (

@@ -375,7 +375,7 @@ func doneTaskLine(sendTool string) string {
 func wakeText(p wakeMsg, sendTool, readTool string) string {
 	// A goal's run ("continue"), a command's results and the nudge of a quiet agent are
 	// minbox's own words: as they are.
-	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge || p.Kind == KindChiefResult) {
+	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge || p.Kind == KindChiefResult || p.Kind == KindChiefDigest) {
 		return strings.TrimSpace(p.Body)
 	}
 	tl := tasksLine(p)

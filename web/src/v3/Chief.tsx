@@ -6,8 +6,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type ChiefAuditEntry, type ChiefStatus } from '../api'
 import { useApp } from '../lib/app'
 import { Modal } from '../components/ui'
-import { IconPlay, IconSparkle, IconStop, IconTasks } from '../components/icons'
+import { IconInfo, IconPlay, IconSparkle, IconStop, IconTasks } from '../components/icons'
 import { useNav } from './parts'
+import { ChiefDigestDialog } from './ChiefDigest'
 import './chief.css'
 
 /** Chief's status, kept current with the server's events. */
@@ -90,6 +91,7 @@ export function ChiefBar() {
   const [st, reload] = useChief()
   const { busy, start, stop } = useChiefControls(reload)
   const [audit, setAudit] = useState(false)
+  const [digest, setDigest] = useState(false)
   const state = stateOf(st)
   const live = state === 'running' || state === 'starting'
   return (
@@ -113,7 +115,11 @@ export function ChiefBar() {
       <button type="button" className="v-btn" data-testid="chief-audit-open" onClick={() => setAudit(true)}>
         <IconTasks size={12} /> Audit log
       </button>
+      <button type="button" className="v-btn" data-testid="chief-digest-open" title="What minbox tells Chief about, and how often" onClick={() => setDigest(true)}>
+        <IconInfo size={12} /> Digest
+      </button>
       {audit && <ChiefAuditDialog onClose={() => setAudit(false)} />}
+      {digest && <ChiefDigestDialog onClose={() => setDigest(false)} />}
     </div>
   )
 }

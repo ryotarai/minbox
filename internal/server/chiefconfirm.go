@@ -245,6 +245,7 @@ func (s *Server) chiefExpire(ctx context.Context) {
 	for _, id := range ids {
 		_ = s.store.AddAudit(ctx, store.AuditEntry{Tool: "confirm", Outcome: store.AuditRejected, Detail: "expired: nobody answered it within 24 hours", ConfirmID: id})
 	}
+	s.digestExpired(ctx, ids)
 	s.publishTasks()
 	s.hub.publish(Event{Type: "chief_audit"})
 }

@@ -624,6 +624,9 @@ func (s *Store) UpdateTask(ctx context.Context, id, by string, f TaskFields) (*T
 	if err == nil && s.onTaskChange != nil && (out.Title != cur.Title || out.Status != cur.Status) {
 		s.onTaskChange(*cur, *out)
 	}
+	if err == nil && s.onTaskStatus != nil && out.Status != cur.Status {
+		s.onTaskStatus(ctx, by, *cur, *out)
+	}
 	return out, err
 }
 

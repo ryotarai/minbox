@@ -297,6 +297,7 @@ func (s *Server) applyRequests(ctx context.Context, sess *store.Session, taskID 
 		if err := s.store.AddRequests(ctx, rows); err != nil {
 			return nil, err
 		}
+		s.digestRequests(ctx, sess, rows)
 		for _, r := range rows {
 			if r.Status == store.RequestOpen {
 				out.Created = append(out.Created, r.ID)

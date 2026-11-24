@@ -185,7 +185,7 @@ export function TaskView({
         nav.board()
       })
       .catch(error)
-  const lastUser = [...d.messages].reverse().find((m) => m.author === 'user' && m.kind !== 'note' && m.kind !== 'command' && m.kind !== 'run_result' && m.kind !== 'idle_nudge')
+  const lastUser = [...d.messages].reverse().find((m) => m.author === 'user' && m.kind !== 'note' && m.kind !== 'command' && m.kind !== 'run_result' && m.kind !== 'idle_nudge' && m.kind !== 'chief_digest')
   const send = async (o: Outgoing) => {
     const words = o.words
     const toSel = o.to
