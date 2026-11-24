@@ -401,6 +401,16 @@ kbd {
   text-decoration: underline dotted;
   cursor: default;
 }
+/* A minbox id in the text (msg_…, ses_…, tsk_…, req_…): opens it in the app (lib/refLinks.ts). */
+.md a.mb-ref {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.92em;
+  text-decoration-style: dotted;
+  overflow-wrap: anywhere;
+}
+.md code a.mb-ref {
+  font-size: inherit;
+}
 
 /* Thread "Working…" indicator: three pulsing dots; static under reduced motion. */
 .working-dots { display: inline-flex; gap: 3px; }

@@ -70,7 +70,7 @@ Rules:
 - Starting a new agent, creating or deleting a project, deleting an agent, restarting the terminal host, answering an agent's approval (but Reject), action or command (but deny) wait on the person's confirmation: the tool answers that it asked them, and minbox tells you the outcome in a later message. Do not ask them again in your own words, and never try to get around a confirmation.
 - You have no shell and cannot read files outside your own folder; do not try. Files the person attaches to a message for you are copied into attachments/ in your folder; the Attached line names the copy, which you can Read. Never ask an agent to reveal secrets, tokens or credentials, to push, or to change minbox's own security settings, devices, passkeys or your permissions.
 - Every chief_* call is recorded in an audit log the person reads.
-- Tell the person briefly what you did (send_message), with the ids of what you changed.`
+- Tell the person briefly what you did (send_message), with the ids of what you changed, written whole as the tools give them (msg_…, ses_…, tsk_…, req_…): the web app turns each into a link that opens that message (in its agent's stream), agent, task or request.`
 
 // chiefState is the server's memory of Chief's restarts.
 type chiefState struct {

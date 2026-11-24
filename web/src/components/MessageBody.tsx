@@ -5,6 +5,8 @@ import { Diagram } from './Diagram'
 import { HtmlEmbed } from './HtmlEmbed'
 import { cx } from './ui'
 import { useAppMaybe } from '../lib/app'
+import { linkifyRefs } from '../lib/refLinks'
+import { openRef } from '../v3/refs'
 
 // A message's Markdown with Plannotator's extras (spec §5): ```mermaid and
 // ```dot diagrams, ```html live pages, ```svg pictures, the images the message
@@ -96,6 +98,7 @@ function MarkdownPart({
   className?: string
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const app = useAppMaybe()
   const html = useMemo(() => renderMarkdown(text, { breaks: message.author === 'user' }), [text, message.author])
   const files = message.attachments ?? []
   const inline = message.inline_images ?? []
@@ -140,6 +143,8 @@ function MarkdownPart({
         a.classList.add('mb-inert-link')
       }
     }
+    // minbox ids in the text (msg_…, ses_…, tsk_…, req_…): links that open them in the app.
+    linkifyRefs(root)
     // Keyed by what the files are, not the arrays: a re-render (a reload of the same message) must not
     // rewrite the body, which would drop a selection in it (the Reply bubble's).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -149,6 +154,15 @@ function MarkdownPart({
       ref={ref}
       className={cx('md', className)}
       onClick={(e) => {
+        // A linked id: opened in place (a modified click opens its hash in a new tab, resolved there).
+        const r = (e.target as HTMLElement).closest('a[data-ref]') as HTMLElement | null
+        if (r) {
+          if (!app || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+          e.preventDefault()
+          e.stopPropagation()
+          void openRef(r.dataset.ref!, app)
+          return
+        }
         const el = (e.target as HTMLElement).closest('[data-attachment]') as HTMLElement | null
         if (!el) return
         const a = [...files, ...inline].find((x) => x.id === el.dataset.attachment)

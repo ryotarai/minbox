@@ -39,6 +39,7 @@ import { IconPaperclip } from '../components/icons'
 import IconTabInbox from 'lucide-react/icons/inbox'
 import IconTabAgents from 'lucide-react/icons/bot'
 import IconTabSearch from 'lucide-react/icons/search'
+import { openRef } from './refs'
 import './v3.css'
 import './shell.css'
 
@@ -213,6 +214,12 @@ export function V3App() {
       gone = true
     }
   }, [route.view, route.k, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A linked id opened directly (a new tab, a reload): #v=agent&m=<message> without its agent, #r=<request>
+  // without its task. Looked up and replaced with where it is (lib/refLinks.ts, refs.ts).
+  const unresolved = route.view === 'agent' && !route.s && route.m ? route.m : route.view === 'main' && !route.k && route.r ? route.r : null
+  useEffect(() => {
+    if (unresolved && sessions !== null) void openRef(unresolved, app, false)
+  }, [unresolved, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
   const openNew = useCallback((to?: string, mode?: NewMode) => setOverlay({ kind: 'v3-new', to, mode } as never), [setOverlay])
   // New agent: in the open agent's project by default (the dialog lets the person pick another, or a folder).
   const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: current?.project_id || undefined }), [setOverlay, current?.project_id])

@@ -159,6 +159,13 @@ export function StreamView({
     },
     !route.f,
   )
+  // A message asked for (#…&m=<id>, a linked msg_… id) older than what the stream loaded: the earlier
+  // pages come in until it is there (its row then scrolls itself to the middle, highlighted).
+  const wantOlder = !!highlight && !!s && !detail && (older.length ? olderMore : !!s.has_more) && !msgs.some((m) => m.id === highlight)
+  const loadOlderRef = useRef<() => void>(() => {})
+  useEffect(() => {
+    if (wantOlder) loadOlderRef.current()
+  }, [wantOlder, older.length])
   if (!sess)
     return (
       <div className="v-col">
@@ -222,6 +229,7 @@ export function StreamView({
       .catch(error)
       .finally(() => (loadingOlder.current = false))
   }
+  loadOlderRef.current = loadOlder
   const markUnread = (m: V3Message) =>
     markUnreadFrom(msgs, m)
       .then(() => {

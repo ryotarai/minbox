@@ -507,7 +507,8 @@ func (s *Server) chiefSend(ctx context.Context, chief *store.Session, e jobj, ru
 		return bad("minbox: that agent is archived (chief_agent unarchive brings it back).")
 	}
 	return run("POST", "/api/v3/sessions/"+target.ID+"/messages", nil, req, func(v any) string {
-		return "Sent to " + target.Name + " (" + target.ID + ") via Chief as message " + jtext(jget(v, "id")) + "."
+		id := jtext(jget(v, "id"))
+		return "Sent to " + target.Name + " (" + target.ID + ") via Chief as message " + id + ". Name " + id + " to the person as it is: their app links it to the message."
 	})
 }
 

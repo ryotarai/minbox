@@ -231,7 +231,7 @@ export type Overlay =
   | { kind: 'v3-help' }
   | null
 
-type AppState = {
+export type AppState = {
   route: Route
   navigate: (patch: Partial<Route>, opts?: { push?: boolean }) => void
   back: () => void

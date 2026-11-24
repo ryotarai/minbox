@@ -129,6 +129,9 @@ export const v3 = {
   setTask: (msg: string, task_id: string) => call<{ ok: boolean; from: string }>('PUT', `/api/v3/messages/${msg}/task`, { task_id }),
   /** An agent reply and the person's messages it answered move to another task (or a new one). */
   move: (msg: string, body: { to?: string; title?: string }) => call<{ ok: boolean; task_id: string; removed_task: string }>('POST', `/api/v3/messages/${msg}/move`, body),
+  /** Where a message is (its agent), and a request (its task, agent and message): ids only. 404: none such. */
+  locateMessage: (id: string) => call<{ message_id: string; session_id: string }>('GET', `/api/v3/messages/${encodeURIComponent(id)}/locate`),
+  locateRequest: (id: string) => call<{ request_id: string; task_id: string; session_id: string; message_id: string; status: string }>('GET', `/api/v3/requests/${encodeURIComponent(id)}/locate`),
   read: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/read', { message_ids: ids }),
   unread: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/unread', { message_ids: ids }),
   /** The Inbox's Later: set a task or a request aside (until: when it comes back by itself), or bring it back. */
