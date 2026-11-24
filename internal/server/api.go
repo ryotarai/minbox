@@ -1039,7 +1039,8 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		}
 	}
 	if reqTask != "" && taskStatus == store.TaskDone && !newBlocking {
-		// Done: what the task still asked expires (syncNeedsYou does it once the status is set).
+		// Done: what the task asked before expires (this message's own asks stay, on a done task).
+		s.closeTaskRequests(ctx, reqTask, messageID)
 	} else if reqTask != "" {
 		// A task with an open blocking request waits on the person, whatever the message said.
 		if blocking, err := s.store.BlockingRequests(ctx, reqTask); err == nil && len(blocking) > 0 {

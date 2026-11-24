@@ -376,8 +376,8 @@ func (s *Server) syncNeedsYou(ctx context.Context, taskID, by string, claim bool
 		return false
 	}
 	if t.Status == store.TaskDone {
-		// A finished task asks nothing any more: its open requests expire.
-		s.closeTaskRequests(ctx, taskID)
+		// A done task stays done (a question on it only counts); setting it done expired what it asked
+		// before (closeTaskRequests).
 		return false
 	}
 	auto, _ := s.store.TaskStatusAuto(ctx, taskID)
@@ -411,15 +411,21 @@ func (s *Server) syncNeedsYou(ctx context.Context, taskID, by string, claim bool
 	return false
 }
 
-// closeTaskRequests expires a task's open requests (the task is done); it answers how many.
-func (s *Server) closeTaskRequests(ctx context.Context, taskID string) int {
+// closeTaskRequests expires a task's open requests (it was set to done), but those of the message
+// keep (the one that set it done); it answers how many.
+func (s *Server) closeTaskRequests(ctx context.Context, taskID string, keep ...string) int {
 	open, err := s.store.ListRequests(ctx, store.RequestQuery{TaskID: taskID, Status: store.RequestOpen})
 	if err != nil || len(open) == 0 {
 		return 0
 	}
-	ids := make([]string, len(open))
-	for i, r := range open {
-		ids[i] = r.ID
+	var ids []string
+	for _, r := range open {
+		if len(keep) == 0 || r.MessageID != keep[0] {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return 0
 	}
 	closed, err := s.store.CloseRequests(ctx, ids, store.RequestExpired)
 	if err != nil {

@@ -631,6 +631,10 @@ func (s *Server) agentUpdateTask(w http.ResponseWriter, r *http.Request, sess *s
 			return
 		}
 	}
+	if f.Status != nil && *f.Status == store.TaskDone && cur.Status != store.TaskDone {
+		// Done: what it still asked expires.
+		s.closeTaskRequests(ctx, t.ID)
+	}
 	claim := f.Status != nil && *f.Status == store.TaskNeedsYou && (f.Reason == nil || *f.Reason == "")
 	if s.syncNeedsYou(ctx, t.ID, sess.ID, claim) || claim || plan.declared {
 		if cur, err := s.store.GetTask(ctx, t.ID); err == nil {
