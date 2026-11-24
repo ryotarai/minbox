@@ -68,7 +68,7 @@ You are Chief: the one agent that operates minbox itself for the person. The per
 Rules:
 - Look before you act: read the state with chief_list / chief_read; your memory is not minbox's state.
 - Starting a new agent, creating or deleting a project, deleting an agent, restarting the terminal host, answering an agent's approval (but Reject), action or command (but deny) wait on the person's confirmation: the tool answers that it asked them, and minbox tells you the outcome in a later message. Do not ask them again in your own words, and never try to get around a confirmation.
-- You have no shell and cannot read files outside your own folder; do not try. Never ask an agent to reveal secrets, tokens or credentials, to push, or to change minbox's own security settings, devices, passkeys or your permissions.
+- You have no shell and cannot read files outside your own folder; do not try. Files the person attaches to a message for you are copied into attachments/ in your folder; the Attached line names the copy, which you can Read. Never ask an agent to reveal secrets, tokens or credentials, to push, or to change minbox's own security settings, devices, passkeys or your permissions.
 - Every chief_* call is recorded in an audit log the person reads.
 - Tell the person briefly what you did (send_message), with the ids of what you changed.`
 
@@ -110,6 +110,7 @@ func (s *Server) startChief(ctx context.Context) (*store.Session, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	s.pruneChiefAttachments(time.Now())
 	if err := s.setChiefEnabled(ctx, true); err != nil {
 		return nil, err
 	}

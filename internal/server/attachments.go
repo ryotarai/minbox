@@ -1300,12 +1300,16 @@ func (s *Server) getMarkup(w http.ResponseWriter, r *http.Request) {
 }
 
 // withAttachedLines: the agent reads the person's files as Attached lines
-// after their words (never stored in the body).
-func (s *Server) withAttachedLines(r *http.Request, pending []store.PendingDelivery) {
+// after their words (never stored in the body). Chief reads copies in its own folder
+// (chiefAttachments): its file tools reach nothing else.
+func (s *Server) withAttachedLines(r *http.Request, sess *store.Session, pending []store.PendingDelivery) {
 	for i := range pending {
 		atts, err := s.store.AttachmentsOfMessage(r.Context(), pending[i].ID)
 		if err != nil || len(atts) == 0 {
 			continue
+		}
+		if sess != nil && sess.Role == store.RoleChief {
+			atts = s.chiefAttachments(atts)
 		}
 		pending[i].Attachments = atts
 		pending[i].Body = bodyForAgent(pending[i].Body, atts)

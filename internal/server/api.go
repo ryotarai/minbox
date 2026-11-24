@@ -1187,7 +1187,7 @@ func (s *Server) agentPending(w http.ResponseWriter, r *http.Request, sess *stor
 // servePending answers a poll: the list (protocol 0), or with ?proto=1 each message with the text to
 // inject (pendingV1).
 func (s *Server) servePending(w http.ResponseWriter, r *http.Request, sess *store.Session, pending []store.PendingDelivery) {
-	s.withAttachedLines(r, pending)
+	s.withAttachedLines(r, sess, pending)
 	s.linearInject(r.Context(), pending)
 	s.forkInject(r.Context(), sess.ID, pending)
 	s.commandInject(r.Context(), pending)
