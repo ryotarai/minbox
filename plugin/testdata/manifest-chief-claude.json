@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "7b4103b0bac8",
+  "version": "5985d881c437",
   "tools": [
     {
       "name": "send_message",
@@ -1101,7 +1101,7 @@
     },
     {
       "name": "chief_project",
-      "description": "Chief: manage a project. action: create (dir; name, host_id optional; waits on the person's confirmation; never the file system's root, a home folder itself or minbox's data folder), update (project_id; name, pinned, default_agent claude|pi|opencode|\"\", emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
+      "description": "Chief: manage a project. action: create (dir; name, host_id optional; waits on the person's confirmation; never the file system's root, a home folder itself or minbox's data folder), update (project_id; name, pinned, emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -1114,10 +1114,6 @@
               "unarchive",
               "delete"
             ],
-            "type": "string"
-          },
-          "default_agent": {
-            "description": "update: claude, pi, opencode, or \"\" for the setting's.",
             "type": "string"
           },
           "dir": {
@@ -1181,7 +1177,7 @@
     },
     {
       "name": "chief_settings",
-      "description": "Chief: the person's minbox settings. action get reads them; action set with key and value changes one of: theme, text_size, tab_count, reply_suggestions, default_agent, list. Security settings, the agents' extra instructions, integrations, notifications, devices and passkeys are not yours to change: tell the person where to change them.",
+      "description": "Chief: the person's minbox settings. action get reads them; action set with key and value changes one of: theme, text_size, tab_count, reply_suggestions, list. Security settings, the agents' extra instructions, integrations, notifications, devices and passkeys are not yours to change: tell the person where to change them.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -1200,7 +1196,6 @@
               "text_size",
               "tab_count",
               "reply_suggestions",
-              "default_agent",
               "list"
             ],
             "type": "string"

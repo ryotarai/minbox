@@ -50,7 +50,7 @@ var chiefDescription = map[string]string{
 	"chief_task":     "Chief: manage a task. action: create (project_id, title; kind task|goal, criteria, session_id to give it to an agent, autonomous), status (task_id, status working|needs_you|blocked|done), rename (task_id, title), update (task_id; summary, kind, criteria, parent_id), got_it (task_id: mark its unread finished-work report read, the Inbox's Got it), unread (message_ids: mark agent messages unread again), move_message (message_id to task_id), move_reply (an agent reply message_id and the messages it answered, to task_id or to a new task named title), auto (task_id; run start|pause|resume|stop: a goal's autonomous run), later (task_id or request_id; until optional: set the Inbox card aside until something new happens), back (task_id or request_id: bring it back from Later). Starting an autonomous run is limited to 5 an hour.",
 	"chief_answer":   "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. A question's answer goes at once; so do Reject on an approval and deny on a command. Every other answer to an approval (Approve, words of your own, a skip), allowing a command, and any answer to an action wait on the person's confirmation (minbox asks them; you get the outcome in a later message).",
 	"chief_search":   "Chief: search every project's tasks and messages (query; project_id to narrow it).",
-	"chief_project":  "Chief: manage a project. action: create (dir; name, host_id optional; waits on the person's confirmation; never the file system's root, a home folder itself or minbox's data folder), update (project_id; name, pinned, default_agent claude|pi|opencode|\"\", emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
+	"chief_project":  "Chief: manage a project. action: create (dir; name, host_id optional; waits on the person's confirmation; never the file system's root, a home folder itself or minbox's data folder), update (project_id; name, pinned, emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
 	"chief_host":     "Chief: a terminal host. action: retry (connect again now), restart (this machine's host: every agent on it stops and resumes; waits on the person's confirmation). host_id from chief_list what=hosts.",
 	"chief_settings": "Chief: the person's minbox settings. action get reads them; action set with key and value changes one of: " + strings.Join(chiefSettingKeys, ", ") + ". Security settings, the agents' extra instructions, integrations, notifications, devices and passkeys are not yours to change: tell the person where to change them.",
 }
@@ -126,14 +126,13 @@ func chiefToolSchema(tool string) jobj {
 		return chiefSchema(jobj{"query": sp("Words to find."), "project_id": sp("Only this project.")}, "query")
 	case "chief_project":
 		return chiefSchema(jobj{
-			"action":        enumProp("What to do.", "create", "update", "archive", "unarchive", "delete"),
-			"project_id":    sp("The project (every action but create)."),
-			"dir":           sp("create: the folder (absolute, or ~/...)."),
-			"name":          sp("create, update: the name."),
-			"host_id":       sp("create: the host (default this machine)."),
-			"pinned":        jobj{"type": "boolean", "description": "update: pin it."},
-			"default_agent": jobj{"type": "string", "description": "update: claude, pi, opencode, or \"\" for the setting's."},
-			"emoji":         sp("update: an emoji for its icon."),
+			"action":     enumProp("What to do.", "create", "update", "archive", "unarchive", "delete"),
+			"project_id": sp("The project (every action but create)."),
+			"dir":        sp("create: the folder (absolute, or ~/...)."),
+			"name":       sp("create, update: the name."),
+			"host_id":    sp("create: the host (default this machine)."),
+			"pinned":     jobj{"type": "boolean", "description": "update: pin it."},
+			"emoji":      sp("update: an emoji for its icon."),
 		}, "action")
 	case "chief_host":
 		return chiefSchema(jobj{"action": enumProp("What to do.", "retry", "restart"), "host_id": sp("The host.")}, "action", "host_id")
@@ -147,7 +146,7 @@ func chiefToolSchema(tool string) jobj {
 // about how the person notices or approves things (notifications, sound, single_key, decision_mode),
 // the agents' instructions (prompt_extra, orchestrator_prompt), claude_trust_folders, public_url,
 // linear (who may reach agents), onboarded, and Chief's own (not a setting at all).
-var chiefSettingKeys = []string{"theme", "text_size", "tab_count", "reply_suggestions", "default_agent", "list"}
+var chiefSettingKeys = []string{"theme", "text_size", "tab_count", "reply_suggestions", "list"}
 
 // chiefManifestTools are Chief's tools as a host registers them (prefix: Pi's and OpenCode's names).
 func chiefManifestTools(prefix string) []modTool {
@@ -284,6 +283,8 @@ func (s *Server) chiefTool(ctx context.Context, sess *store.Session, tool string
 	if live, err := s.store.ChiefSession(ctx); err != nil || live.ID != sess.ID {
 		res = refused("this session is not minbox's Chief any more.")
 	} else {
+		// Nothing Chief writes (to agents, in tasks) is drawn live in the person's browser.
+		e, _ = noEmbedsIn(e).(map[string]any)
 		res = s.chiefRun(ctx, sess, tool, e)
 	}
 	detail := res.text
@@ -485,17 +486,18 @@ func (s *Server) chiefSend(ctx context.Context, chief *store.Session, e jobj, ru
 			return bad("minbox: no project " + pid)
 		}
 		if to == "auto" {
-			// minbox picks one of the project's live agents, or starts one: the same as a new one.
-			if live, _ := s.liveAgents(ctx, pid); len(live) > 0 {
-				req["project_id"] = pid
-				return run("POST", "/api/v3/new", nil, req, sent)
+			// minbox picks one of the project's agents. A call of Chief's never starts one by itself
+			// (the server answers errChiefNeedsNewAgent): a new one waits on the person.
+			req["project_id"] = pid
+			status, v := s.chiefDo(ctx, nil, "POST", "/api/v3/new", nil, req)
+			if status >= 200 && status <= 299 {
+				return done(sent(v))
+			}
+			if status != 409 || jstr(jget(v, "error")) != errChiefNeedsNewAgent.Error() {
+				return bad(failText(status, v))
 			}
 		}
-		if !s.chiefAllow("agent", chiefAgentStartsPerHour) {
-			return refused("Chief started or restarted too many agents in the last hour; ask the person.")
-		}
-		return s.chiefAsk(ctx, chief, "chief_send", e, "start a new "+agentLabel(argStr(e, "agent"), p)+" agent in "+p.Name+" for a message",
-			"Folder: "+block(p.Dir)+"\nAgent: "+agentLabel(argStr(e, "agent"), p)+"\n\nThe message:\n\n"+block(body))
+		return s.chiefNewAgentAsk(ctx, chief, "chief_send", e, p, "for a message", "\n\nThe message:\n\n"+block(body))
 	}
 	target, res, ok := s.chiefTarget(ctx, jobj{"session_id": to})
 	if !ok {
@@ -523,11 +525,7 @@ func (s *Server) chiefAgent(ctx context.Context, chief *store.Session, e jobj, c
 		if err != nil {
 			return bad("minbox: no project " + pid)
 		}
-		if !s.chiefAllow("agent", chiefAgentStartsPerHour) {
-			return refused("Chief started or restarted too many agents in the last hour; ask the person.")
-		}
-		return s.chiefAsk(ctx, chief, "chief_agent", e, "start a new "+agentLabel(argStr(e, "agent"), p)+" agent in "+p.Name,
-			"Folder: "+block(p.Dir)+"\nAgent: "+agentLabel(argStr(e, "agent"), p)+"\nAn agent runs with its own permissions in that folder.")
+		return s.chiefNewAgentAsk(ctx, chief, "chief_agent", e, p, "", "\nAn agent runs with its own permissions in that folder.")
 	}
 	target, res, ok := s.chiefTarget(ctx, e)
 	if !ok {
@@ -637,9 +635,11 @@ func (s *Server) chiefTask(ctx context.Context, chief *store.Session, e jobj, ca
 		if msg != "" {
 			return bad(msg)
 		}
-		if kind == store.LaterRequest {
-			if rq, err := s.store.GetRequest(ctx, id); err == nil && (rq.SessionID == chief.ID || rq.Source == store.SourceChief) {
-				return refused("Chief does not set its own requests aside: the person answers them.")
+		// Only plain task cards and question cards: never a command, an approval or an action (they
+		// wait on the person), nor Chief's confirmations, nor a task holding one of those.
+		if action == "later" {
+			if why := s.chiefLaterBlocked(ctx, chief, kind, id); why != "" {
+				return refused(why)
 			}
 		}
 		if action == "back" {
@@ -756,12 +756,9 @@ func (s *Server) chiefProject(ctx context.Context, chief *store.Session, e jobj,
 		if v, ok := e["pinned"].(bool); ok {
 			req["pinned"] = v
 		}
-		if v, ok := e["default_agent"].(string); ok {
-			req["default_agent"] = strings.TrimSpace(v)
-		}
 		emoji := argStr(e, "emoji")
 		if len(req) == 0 && emoji == "" {
-			return bad("nothing to update: name, pinned, default_agent or emoji.")
+			return bad("nothing to update: name, pinned or emoji.")
 		}
 		res := done("Updated project " + pid + ".")
 		if len(req) > 0 {
@@ -832,7 +829,8 @@ func (s *Server) chiefAnswer(ctx context.Context, chief *store.Session, e jobj, 
 	free := rq.Kind == store.RequestQuestion
 	if rq.Kind == store.RequestApproval {
 		sel := argStrs(e["selected"])
-		free = len(sel) == 1 && sel[0] == store.ApprovalReject && e["skip"] != true && argStr(e, "other") == "" && argStr(e, "text") == ""
+		// A bare Reject: with a note (which could say "approved after all") it waits too.
+		free = len(sel) == 1 && sel[0] == store.ApprovalReject && e["skip"] != true && argStr(e, "other") == "" && argStr(e, "text") == "" && argStr(e, "note") == ""
 	}
 	if !free {
 		return s.chiefAsk(ctx, chief, "chief_answer", e, "answer "+rq.Kind+" "+strconv.Quote(cut(rq.Title, 120))+" for you: "+what,

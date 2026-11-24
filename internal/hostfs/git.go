@@ -78,12 +78,32 @@ func gitRefused(dir string) bool {
 	defer noGit.mu.RUnlock()
 	for _, p := range []string{filepath.Clean(dir), resolved(dir)} {
 		for _, d := range noGit.dirs {
-			if within(p, d) {
+			if within(p, d) || sameOrUnder(p, d) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// sameOrUnder: p is d or inside it by identity (os.SameFile on p and its existing ancestors), so
+// another spelling of d on a case-insensitive volume (~/.MINBOX/chief) is d too.
+func sameOrUnder(p, d string) bool {
+	di, err := os.Stat(d)
+	if err != nil {
+		return false
+	}
+	cur := filepath.Clean(p)
+	for {
+		if fi, err := os.Stat(cur); err == nil && os.SameFile(fi, di) {
+			return true
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return false
+		}
+		cur = parent
+	}
 }
 
 // gitHardening are the -c settings that keep a repository's own config from running a program.

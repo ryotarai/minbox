@@ -63,6 +63,8 @@ func (s *Server) chiefRunTool(ctx context.Context, sess *store.Session, names to
 		_ = s.store.AddAudit(ctx, store.AuditEntry{SessionID: sess.ID, Tool: tool, Args: auditArgs(e), Outcome: store.AuditRefused, Detail: "not one of Chief's tools"})
 		return "", nil, "minbox: Chief does not have the tool " + tool + "."
 	}
+	// Nothing Chief writes is drawn live in the person's browser (html, svg, diagrams).
+	e, _ = noEmbedsIn(e).(map[string]any)
 	text, effects, errText := s.runToolPlain(ctx, sess, names, tool, e)
 	outcome, detail := store.AuditDone, text
 	if errText != "" {
@@ -83,12 +85,13 @@ func (s *Server) chiefOwnFile(ctx context.Context, fsys hostfs.FS, home, cwd, p 
 	if err != nil {
 		return fmt.Errorf("%s: no such file", named)
 	}
-	root, err := fsys.EvalSymlinks(ctx, s.chiefDir())
-	if err != nil {
-		root = s.chiefDir()
+	if sameDir(real, s.chiefDir()) || !sameOrUnder(real, s.chiefDir()) {
+		return fmt.Errorf("%s: Chief attaches only files of its own folder (%s)", named, s.chiefDir())
 	}
-	if !strings.HasPrefix(real, root+string(filepath.Separator)) {
-		return fmt.Errorf("%s: Chief attaches only files of its own folder (%s)", named, root)
+	// No page or image the person's browser would run (an HTML attachment is drawn live).
+	switch strings.ToLower(filepath.Ext(real)) {
+	case ".html", ".htm", ".xhtml", ".svg", ".svgz", ".xml", ".mhtml":
+		return fmt.Errorf("%s: Chief does not attach HTML or SVG files (they would run in the person's browser)", named)
 	}
 	return nil
 }
@@ -102,21 +105,41 @@ func (s *Server) chiefBadProjectDir(ctx context.Context, dir string) string {
 	}
 	env, _ := fsys.Env(ctx)
 	real := realPath(ctx, fsys, hostfs.ResolveIn(env.Home, "/", strings.TrimSpace(dir)))
-	data, err := fsys.EvalSymlinks(ctx, s.cfg.DataDir)
-	if err != nil {
-		data = filepath.Clean(s.cfg.DataDir)
-	}
-	home := env.Home
-	if h, err := fsys.EvalSymlinks(ctx, home); err == nil {
-		home = h
-	}
+	// By identity: a link, or another spelling on a case-insensitive volume, is the same folder.
 	switch {
-	case real == "/" || real == filepath.Dir(real) && filepath.Dir(real) == real:
+	case real == "/" || filepath.Dir(real) == real || sameDir(real, "/"):
 		return "a project is never the whole file system."
-	case home != "" && real == home:
+	case env.Home != "" && (real == env.Home || sameDir(real, env.Home)):
 		return "a project is never the whole home folder."
-	case real == data || strings.HasPrefix(real, data+string(filepath.Separator)):
+	case sameOrUnder(real, s.cfg.DataDir):
 		return "minbox's own data folder (Chief's included) is never a project."
+	}
+	return ""
+}
+
+// chiefLaterBlocked is why Chief may not set this card aside in Later ("" when it may).
+func (s *Server) chiefLaterBlocked(ctx context.Context, chief *store.Session, kind, id string) string {
+	risky := func(rq store.Request) bool {
+		return rq.Kind != store.RequestQuestion || rq.SessionID == chief.ID || rq.Source == store.SourceChief
+	}
+	if kind == store.LaterRequest {
+		rq, err := s.store.GetRequest(ctx, id)
+		if err != nil {
+			return "no request " + id
+		}
+		if risky(*rq) {
+			return "Chief sets aside only question cards: commands, approvals, actions and its own confirmations stay before the person."
+		}
+		return ""
+	}
+	open, err := s.store.ListRequests(ctx, store.RequestQuery{TaskID: id, Status: store.RequestOpen})
+	if err != nil {
+		return err.Error()
+	}
+	for _, rq := range open {
+		if risky(rq) {
+			return "that task has an open " + rq.Kind + " request; it stays before the person."
+		}
 	}
 	return ""
 }
@@ -161,7 +184,7 @@ func commandDetail(cmd, cwd string) string {
 	if strings.Count(cmd, "\n") > 0 {
 		d += ", " + fmt.Sprint(strings.Count(cmd, "\n")+1) + " lines"
 	}
-	if len([]rune(cmd)) > 300 {
+	if len([]rune(cmd)) > 120 {
 		d += ": long, read all of it"
 	}
 	return d + "):\n" + block(cmd) + "\nIn the folder: " + block(cwd)
@@ -181,8 +204,15 @@ func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string
 		return bad("minbox: " + err.Error())
 	}
 	id := store.NewID("req")
+	// Every character the person would not see (runs of spaces, tabs, controls, bidi and zero-width
+	// characters) is shown as a mark, with a warning.
+	title, oddTitle := visible(title)
+	detail, oddDetail := visible(strings.TrimSpace(detail))
+	if oddTitle || oddDetail {
+		detail = "⚠️ **This contains hidden or unusual characters**, shown as ⟦U+XXXX⟧ and ␠×N (N spaces). Read it closely.\n\n" + detail
+	}
 	q := question.Question{Key: id, Kind: question.Single, Prompt: "Chief wants to " + title,
-		Context: strings.TrimSpace(detail) + "\n\nIt runs only if you approve (within 24 hours). Chief's audit log records it.",
+		Context: detail + "\n\nIt runs only if you approve (within 24 hours). Chief's audit log records it.",
 		Choices: []question.Choice{{Label: store.ApprovalApprove}, {Label: store.ApprovalReject}}}
 	msg, err := s.store.AddMessage(ctx, stream, store.NewMessage{Author: store.AuthorAgent, Body: "**Chief wants to " + title + ".** minbox asks you to confirm it.", Questions: []question.Question{q}})
 	if err != nil {

@@ -60,6 +60,13 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &req) {
 		return
 	}
+	if chiefCreateBlocked(r.Context()) {
+		httpError(w, 409, errChiefNeedsNewAgent.Error())
+		return
+	}
+	if store.ViaOf(r.Context()) == store.ViaChief {
+		req.Env, req.CustomAgent = nil, "" // never Chief's: variables or a custom executable
+	}
 	sess, err := s.sessions.CreateAgentFrom(r.Context(), strings.TrimSpace(req.Kind), strings.TrimSpace(req.Agent), strings.TrimSpace(req.Name), strings.TrimSpace(req.Cwd), strings.TrimSpace(req.HostID), strings.TrimSpace(req.ProjectID), req.Env, strings.TrimSpace(req.CustomAgent))
 	if err != nil {
 		httpError(w, 400, err.Error())

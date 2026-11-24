@@ -257,7 +257,7 @@ func TestChiefLater(t *testing.T) {
 	e.mustTool(chief, "chief_task", map[string]any{"action": "back", "task_id": task})
 	e.mustTool(chief, "chief_agent", map[string]any{"action": "delete", "session_id": a.ID})
 	c := e.openConfirms(chief)[0]
-	if _, errText := e.tool(chief, "chief_task", map[string]any{"action": "later", "request_id": c.ID}); !strings.Contains(errText, "own requests") {
+	if _, errText := e.tool(chief, "chief_task", map[string]any{"action": "later", "request_id": c.ID}); !strings.Contains(errText, "only question cards") {
 		t.Fatalf("own confirmation: %q", errText)
 	}
 	// Agents read that Chief's messages are never the person's approval.

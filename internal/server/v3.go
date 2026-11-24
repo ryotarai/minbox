@@ -678,12 +678,23 @@ func (s *Server) v3New(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sess, _, err := s.agentFor(ctx, pid, strings.TrimSpace(req.Agent), strings.TrimSpace(req.Name), req.Words, "new message")
+		if errors.Is(err, errChiefNeedsNewAgent) {
+			httpError(w, 409, err.Error())
+			return
+		}
 		if err != nil {
 			httpError(w, 400, err.Error())
 			return
 		}
 		to = sess.ID
 	case "new":
+		if chiefCreateBlocked(ctx) {
+			httpError(w, 409, errChiefNeedsNewAgent.Error())
+			return
+		}
+		if store.ViaOf(ctx) == store.ViaChief {
+			req.Env, req.CustomAgent = nil, "" // never Chief's: variables or a custom executable
+		}
 		sess, err := s.sessions.CreateAgentFrom(ctx, store.KindClaude, strings.TrimSpace(req.Agent), strings.TrimSpace(req.Name), "", "", strings.TrimSpace(req.ProjectID), req.Env, strings.TrimSpace(req.CustomAgent))
 		if err != nil {
 			httpError(w, 400, err.Error())

@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -85,5 +86,11 @@ func TestGitRefusedFolder(t *testing.T) {
 	}
 	if err := GitCommand(context.Background(), dir, "--version").Run(); errors.Is(err, ErrGitRefused) {
 		t.Fatal("refused outside the folder")
+	}
+	// Another spelling of the folder on a case-insensitive volume is the same folder (identity).
+	if upper := filepath.Join(strings.ToUpper(dir), "CHIEF", "R", "WT"); func() bool { _, err := os.Stat(upper); return err == nil }() {
+		if err := GitCommand(context.Background(), upper, "status").Run(); !errors.Is(err, ErrGitRefused) {
+			t.Fatalf("git ran in %s: %v", upper, err)
+		}
 	}
 }

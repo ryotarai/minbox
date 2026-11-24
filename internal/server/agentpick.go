@@ -214,6 +214,10 @@ func (s *Server) agentFor(ctx context.Context, projectID, agentKind, name, work,
 			return sess, ch, nil
 		}
 	}
+	if chiefCreateBlocked(ctx) {
+		// Chief's call (not confirmed by the person) only ever reaches an agent that exists.
+		return nil, ch, errChiefNeedsNewAgent
+	}
 	sess, err := s.sessions.CreateAgent(ctx, store.KindClaude, agentKind, name, "", "", projectID)
 	if err != nil {
 		return nil, ch, err
