@@ -420,10 +420,17 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-taskcard { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: flex-start; }
 .v-taskcard-main { flex: 1 1 300px; min-width: 0; }
 .v-column .v-taskcard .v-r2 { flex-wrap: wrap; }
+/* Its status and where it stands share one row: the status first, the summary cut short after it (a goal's
+   run controls between them; with no room left the summary takes the next line). */
+.v-column .v-taskcard .v-taskcard-r2 { margin-top: 4px; row-gap: 3px; }
+.v-taskcard-r2 > select { flex: none; }
+.v-taskcard-r2 > .v-colsub { margin-top: 0; flex: 1 1 200px; min-width: 0; }
+/* Compact rows (22px), three shown until "Show all". */
 .v-taskcheck { position: relative; flex: 0 1 340px; min-width: 220px; }
-.v-taskcheck-list { font-size: 12.5px; }
-.v-taskcheck-list.folded { max-height: 118px; overflow: auto; overscroll-behavior: contain; }
-.v-taskcheck-more { font-size: 12px; margin-top: 2px; border: 0; background: none; padding: 0; }
+.v-taskcheck-list { font-size: 13px; line-height: 20px; }
+.v-taskcheck-list .v-st { padding: 1px 0; }
+.v-taskcheck-list.folded { max-height: 66px; overflow: auto; overscroll-behavior: contain; }
+.v-taskcheck-more { font-size: 12px; line-height: 16px; margin-top: 1px; border: 0; background: none; padding: 0; }
 @media (max-width: 699px) { .v-taskcheck { flex-basis: 100%; } }
 /* Phone: folded, the checklist is one row (the progress bar and a chevron) that a tap unfolds; open, a
    small chevron at the list's top right folds it. */

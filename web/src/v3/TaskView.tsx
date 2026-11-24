@@ -267,8 +267,8 @@ export function TaskView({
           <StatusDot t={t} live={working} />
           <TaskTitle t={t} goal={t.kind === 'goal'} onShow={(title) => setD((x) => (x ? { ...x, task: { ...x.task, title } } : x))} onSaved={reload} />
         </div>
-        {sub}
-        <div className="v-r2">
+        {/* One row: its status (set here), then where it stands (cut short), so the card stays short. */}
+        <div className="v-r2 v-taskcard-r2">
           <select className="v-chip" aria-label="Status" data-testid="task-status" value={t.status} onChange={(e) => v3.patchTask(t.id, { status: e.target.value as TaskStatus }).then(reload).catch(error)}>
             {(['working', 'needs_you', 'blocked', 'done'] as const).map((s) => (
               <option key={s} value={s}>
@@ -277,6 +277,7 @@ export function TaskView({
             ))}
           </select>
           {t.kind === 'goal' && <GoalRun t={t} reload={reload} />}
+          {sub}
         </div>
       </div>
       <TaskChecklist t={t} reload={reload} />
@@ -407,8 +408,9 @@ export function TaskView({
   )
 }
 
-/** Up to this many steps show before "Show all" (the rest scroll in the box until then). */
-const FOLDED_STEPS = 5
+/** Up to this many steps show before "Show all": the box shows three rows (the current step, one before
+ *  it and one after), the rest scroll in it until then. */
+const FOLDED_STEPS = 3
 
 /** Phone: a checklist longer than this starts folded to its progress bar (until the person chooses). */
 const PHONE_OPEN_STEPS = 3
@@ -433,8 +435,8 @@ function writeFold(folded: boolean) {
 
 /**
  * The task card's checklist: just its steps (a goal: its "done when" criteria), each ticked by a click;
- * no progress bar or count, the list says it. A long list stays a short box (scrolled to the current
- * step) until "Show all". On a phone (the checklist under the summary) it folds to one row, the progress
+ * no progress bar or count, the list says it. A long list stays a short box of three rows (scrolled to
+ * the current step, one done step above it) until "Show all". On a phone (the checklist under the summary) it folds to one row, the progress
  * bar (segments, no count) with a chevron, that a tap unfolds; unfolded, a small chevron at the list's
  * top right folds it again. The choice is kept for every task; with no choice yet a short list (up to
  * PHONE_OPEN_STEPS) shows open, a longer one folded, so the conversation keeps the screen.
@@ -456,7 +458,8 @@ function TaskChecklist({ t, reload }: { t: BoardTask; reload: () => void }) {
     const el = box.current
     if (!el || all || !long) return
     const cur = el.querySelector<HTMLElement>('.v-st.doing')
-    if (cur) el.scrollTop = Math.max(0, cur.offsetTop - el.offsetTop - 24)
+    // One row of the steps before it shows above it.
+    if (cur) el.scrollTop = Math.max(0, cur.offsetTop - el.offsetTop - cur.offsetHeight)
   }, [t.id, all, long, folded])
   // A goal always shows its criteria (editable, with the field to add one), even with none yet.
   if (!n && !goal) return null
