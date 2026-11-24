@@ -280,6 +280,8 @@ type Thread struct {
 	ForkedFrom  *ForkedFrom `json:"forked_from,omitempty"`
 	Forks       []ForkChild `json:"forks,omitempty"`
 	undelivered int
+	// reqs: the requests of its messages' questions (by message, then key): their state wins.
+	reqs map[string]map[string]*Request
 }
 
 type Message struct {
@@ -596,6 +598,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(topicSchema); err != nil {
 		return err
 	}
+	if _, err := db.Exec(requestSchema); err != nil {
+		return fmt.Errorf("requests: %w", err)
+	}
 	if _, err := db.Exec(pushSchema); err != nil {
 		return fmt.Errorf("push_subscriptions: %w", err)
 	}
@@ -694,7 +699,13 @@ func Open(path string) (*Store, error) {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		_ = os.Chmod(path+suffix, 0o600)
 	}
-	return &Store{db: db, now: time.Now}, nil
+	st := &Store{db: db, now: time.Now}
+	// The questions and commands of messages from before requests become requests (once each).
+	if err := st.migrateRequests(context.Background()); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("migrate requests: %w", err)
+	}
+	return st, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -1288,6 +1299,9 @@ func (s *Store) loadThreads(ctx context.Context, where string, args ...any) ([]T
 				threads[i].Messages[j].RunCommands = rcs[threads[i].Messages[j].ID]
 			}
 		}
+		if reqs, err := s.threadRequests(ctx, threads[i].ID); err == nil {
+			threads[i].reqs = reqs
+		}
 		derive(&threads[i], status[threads[i].ID], s.now())
 	}
 	if threads == nil {
@@ -1333,6 +1347,27 @@ func derive(t *Thread, sessionStatus string, now time.Time) {
 		case AuthorAgent:
 			lastAgent = i
 			m.AnswerState = state[m.ID]
+			if rq := t.reqs[m.ID]; len(rq) > 0 {
+				// The requests say which questions were answered (an answer may come from the tray,
+				// with another message's): the answers they recorded.
+				as := map[string]question.Answer{}
+				for k, a := range m.AnswerState {
+					if _, ok := rq[k]; !ok {
+						as[k] = a
+					}
+				}
+				for k, r := range rq {
+					if r.Answer != nil && (r.Status == RequestAnswered || r.Status == RequestSkipped) {
+						a := *r.Answer
+						a.Key = k
+						as[k] = a
+					}
+				}
+				m.AnswerState = nil
+				if len(as) > 0 {
+					m.AnswerState = as
+				}
+			}
 			if m.ReadAt == nil {
 				t.Unread++
 			}
@@ -1364,9 +1399,14 @@ func derive(t *Thread, sessionStatus string, now time.Time) {
 			}
 			reason := ""
 			_, ignored := m.Ignored[q.Key]
+			r := t.reqs[m.ID][q.Key]
 			switch {
 			case ignored:
 				reason = ClosedSkipped
+			case r != nil && r.Status == RequestOpen:
+				// Open while its request is: a later message, a read mark or an archive does not close it.
+			case r != nil:
+				reason = r.Status // withdrawn or expired
 			case replaced[normPrompt(q.Prompt)] && q.Replaces == "":
 				reason = ClosedReplaced
 			case i != lastAgent && t.Kind != ThreadStream:

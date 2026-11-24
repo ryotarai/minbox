@@ -193,6 +193,7 @@ var taskAddedColumns = []struct{ table, column, def string }{
 	{"tasks", "title_by", "TEXT NOT NULL DEFAULT ''"},
 	{"tasks", "reason", "TEXT NOT NULL DEFAULT ''"},
 	{"tasks", "status_at", "INTEGER"},
+	{"tasks", "status_auto", "INTEGER NOT NULL DEFAULT 0"}, // needs_you set by its blocking requests (requests.go)
 }
 
 // KindGoal is the kind of a goal.
@@ -605,8 +606,10 @@ func (s *Store) UpdateTask(ctx context.Context, id, by string, f TaskFields) (*T
 	if manualAt != nil {
 		mAt = ms(*manualAt)
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET title=?, summary=?, detail=?, status=?, steps=?, report=?, links=?, updated_at=?, done_at=?, manual_status=?, manual_at=?, kind=?, parent_id=?, criteria=?, title_by=?, reason=?, status_at=? WHERE id=?`,
-		t.Title, t.Summary, t.Detail, t.Status, jsonText(t.Steps), t.Report, jsonText(t.Links), ms(now), done, manualStatus, mAt, t.Kind, t.ParentID, jsonText(t.Criteria), t.TitleBy, t.Reason, statusAt, id); err != nil {
+	// A status someone sets is theirs: no longer the one the task's requests set (requests.go).
+	statusSet := f.Status != nil && strings.TrimSpace(*f.Status) != ""
+	if _, err := tx.ExecContext(ctx, `UPDATE tasks SET title=?, summary=?, detail=?, status=?, steps=?, report=?, links=?, updated_at=?, done_at=?, manual_status=?, manual_at=?, kind=?, parent_id=?, criteria=?, title_by=?, reason=?, status_at=?, status_auto=CASE WHEN ? THEN 0 ELSE status_auto END WHERE id=?`,
+		t.Title, t.Summary, t.Detail, t.Status, jsonText(t.Steps), t.Report, jsonText(t.Links), ms(now), done, manualStatus, mAt, t.Kind, t.ParentID, jsonText(t.Criteria), t.TitleBy, t.Reason, statusAt, statusSet, id); err != nil {
 		return nil, err
 	}
 	for _, e := range evs {

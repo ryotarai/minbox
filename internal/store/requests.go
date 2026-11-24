@@ -1,0 +1,685 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/ryotarai/minbox/internal/question"
+)
+
+// Requests: what an agent asks the person to do, one row each (docs/v3/requests.md): a question
+// (one choice, several, or free text), a command to allow, an action (a thing only they can do), or
+// an approval (an outside source's ask, e.g. Chief, later). A request is open until the person
+// answers it (answered, or skipped), the agent withdraws it (withdrawn), or it runs out (expired).
+//
+// A request rides on an agent message (message_id): its question is in the message's questions
+// (Key), its command in message_commands (CommandID), so the answer and the command's run go the
+// ways they always went (question.Compose, runcommands.go). The requests table is the truth of
+// which asks are open: the views read it, and derive takes a message's answer state from it.
+
+const requestSchema = `
+CREATE TABLE IF NOT EXISTS requests (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  style TEXT NOT NULL DEFAULT '',
+  task_id TEXT NOT NULL DEFAULT '',
+  session_id TEXT NOT NULL DEFAULT '',
+  project_id TEXT NOT NULL DEFAULT '',
+  thread_id TEXT NOT NULL DEFAULT '',
+  message_id TEXT NOT NULL DEFAULT '',
+  key TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  choices TEXT NOT NULL DEFAULT '[]',
+  recommended TEXT NOT NULL DEFAULT '',
+  meta TEXT NOT NULL DEFAULT '{}',
+  command_id TEXT NOT NULL DEFAULT '',
+  command TEXT NOT NULL DEFAULT '',
+  cwd TEXT NOT NULL DEFAULT '',
+  blocking INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'open',
+  answer TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'agent',
+  answer_message_id TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  answered_at INTEGER,
+  closed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS requests_task ON requests(task_id, status);
+CREATE INDEX IF NOT EXISTS requests_session ON requests(session_id, status);
+CREATE INDEX IF NOT EXISTS requests_project ON requests(project_id, status);
+CREATE INDEX IF NOT EXISTS requests_thread ON requests(thread_id);
+CREATE UNIQUE INDEX IF NOT EXISTS requests_message_key ON requests(message_id, key) WHERE key != '';
+CREATE UNIQUE INDEX IF NOT EXISTS requests_command ON requests(command_id) WHERE command_id != '';
+`
+
+// Request kinds.
+const (
+	RequestQuestion = "question"
+	RequestCommand  = "command"
+	RequestAction   = "action"
+	RequestApproval = "approval"
+)
+
+// Request statuses.
+const (
+	RequestOpen      = "open"
+	RequestAnswered  = "answered"
+	RequestSkipped   = "skipped"
+	RequestExpired   = "expired"
+	RequestWithdrawn = "withdrawn"
+)
+
+// Where a request came from (Request.Source).
+const (
+	SourceAgent = "agent"
+	SourceChief = "chief" // not used yet: an outside ask list's approvals
+)
+
+// Approval's choices.
+const (
+	ApprovalApprove = "Approve"
+	ApprovalReject  = "Reject"
+)
+
+// KindRequests: an agent message minbox writes for the requests an agent made without a message of
+// its own (update_task requests): it carries them, and the stream shows it as a short line.
+const KindRequests = "requests"
+
+// RequestMeta is the rest of a question's fields.
+type RequestMeta struct {
+	Stopped  string   `json:"stopped,omitempty"`
+	HoldsUp  []string `json:"holds_up,omitempty"`
+	Replaces string   `json:"replaces,omitempty"`
+	Group    string   `json:"group,omitempty"`
+}
+
+// Request is one thing an agent asks the person.
+type Request struct {
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	Style     string `json:"style,omitempty"` // question: single | multi | text
+	TaskID    string `json:"task_id"`
+	SessionID string `json:"session_id"`
+	ProjectID string `json:"project_id"`
+	ThreadID  string `json:"thread_id"`
+	MessageID string `json:"message_id"`
+	// Key: the question's key in its message's questions ("" for a command).
+	Key         string            `json:"key,omitempty"`
+	Title       string            `json:"title"`
+	Body        string            `json:"body,omitempty"`
+	Choices     []question.Choice `json:"choices"`
+	Recommended string            `json:"recommended,omitempty"`
+	Multi       bool              `json:"multi,omitempty"`
+	Meta        RequestMeta       `json:"meta"`
+	// A command: its row in message_commands, the command line and its folder.
+	CommandID   string           `json:"command_id,omitempty"`
+	Command     string           `json:"command,omitempty"`
+	Cwd         string           `json:"cwd,omitempty"`
+	Blocking    bool             `json:"blocking"`
+	Status      string           `json:"status"`
+	Answer      *question.Answer `json:"answer,omitempty"`
+	Note        string           `json:"note,omitempty"`
+	Source      string           `json:"source"`
+	AnswerMsgID string           `json:"answer_message_id,omitempty"`
+	CreatedAt   time.Time        `json:"created_at"`
+	AnsweredAt  *time.Time       `json:"answered_at,omitempty"`
+	ClosedAt    *time.Time       `json:"closed_at,omitempty"`
+	// Run (a command, filled by ListRequests): its state and result.
+	Run *RunCommand `json:"run,omitempty"`
+}
+
+// Question is the request as its message's question (kind question, action or approval).
+func (r *Request) Question() question.Question {
+	q := question.Question{Key: r.Key, Prompt: r.Title, Context: r.Body, Choices: r.Choices, RecommendedText: r.Recommended,
+		Stopped: r.Meta.Stopped, HoldsUp: r.Meta.HoldsUp, Replaces: r.Meta.Replaces, Group: r.Meta.Group}
+	switch r.Kind {
+	case RequestAction:
+		q.Kind = question.Action
+	default:
+		q.Kind = r.Style
+		if q.Kind == "" {
+			q.Kind = question.Single
+		}
+	}
+	return q
+}
+
+// RequestFromQuestion is a question of a message as a request (not stored yet).
+func RequestFromQuestion(id string, q question.Question) Request {
+	r := Request{ID: id, Kind: RequestQuestion, Style: q.Kind, Key: q.Key, Title: q.Prompt, Body: q.Context, Choices: q.Choices,
+		Recommended: q.RecommendedText, Meta: RequestMeta{Stopped: q.Stopped, HoldsUp: q.HoldsUp, Replaces: q.Replaces, Group: q.Group},
+		Blocking: true, Status: RequestOpen, Source: SourceAgent}
+	if q.Kind == question.Action {
+		r.Kind, r.Style = RequestAction, ""
+	}
+	if r.Choices == nil {
+		r.Choices = []question.Choice{}
+	}
+	return r
+}
+
+const requestCols = `id, kind, style, task_id, session_id, project_id, thread_id, message_id, key, title, body, choices, recommended, meta, command_id, command, cwd, blocking, status, answer, note, source, answer_message_id, created_at, answered_at, closed_at`
+
+func scanRequest(row interface{ Scan(...any) error }) (*Request, error) {
+	var r Request
+	var choices, meta, answer string
+	var created int64
+	var answered, closed sql.NullInt64
+	if err := row.Scan(&r.ID, &r.Kind, &r.Style, &r.TaskID, &r.SessionID, &r.ProjectID, &r.ThreadID, &r.MessageID, &r.Key, &r.Title, &r.Body, &choices, &r.Recommended, &meta,
+		&r.CommandID, &r.Command, &r.Cwd, &r.Blocking, &r.Status, &answer, &r.Note, &r.Source, &r.AnswerMsgID, &created, &answered, &closed); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	if json.Unmarshal([]byte(choices), &r.Choices) != nil || r.Choices == nil {
+		r.Choices = []question.Choice{}
+	}
+	_ = json.Unmarshal([]byte(meta), &r.Meta)
+	if answer != "" {
+		var a question.Answer
+		if json.Unmarshal([]byte(answer), &a) == nil {
+			r.Answer = &a
+		}
+	}
+	r.Multi = r.Style == question.Multi
+	r.CreatedAt, r.AnsweredAt, r.ClosedAt = fromMs(created), fromNullMs(answered), fromNullMs(closed)
+	return &r, nil
+}
+
+func answerJSON(a *question.Answer) string {
+	if a == nil {
+		return ""
+	}
+	b, _ := json.Marshal(a)
+	return string(b)
+}
+
+// insertRequest stores a request (one already there for the same message question or command is
+// kept: the insert is idempotent).
+func insertRequest(ctx context.Context, x interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, r *Request, now time.Time) error {
+	if r.ID == "" {
+		r.ID = NewID("req")
+	}
+	if r.Status == "" {
+		r.Status = RequestOpen
+	}
+	if r.Source == "" {
+		r.Source = SourceAgent
+	}
+	if r.CreatedAt.IsZero() {
+		r.CreatedAt = now
+	}
+	meta, _ := json.Marshal(r.Meta)
+	var answered, closed any
+	if r.AnsweredAt != nil {
+		answered = ms(*r.AnsweredAt)
+	}
+	if r.ClosedAt != nil {
+		closed = ms(*r.ClosedAt)
+	}
+	_, err := x.ExecContext(ctx, `INSERT OR IGNORE INTO requests(`+requestCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		r.ID, r.Kind, r.Style, r.TaskID, r.SessionID, r.ProjectID, r.ThreadID, r.MessageID, r.Key, r.Title, r.Body, jsonOf(r.Choices), r.Recommended, string(meta),
+		r.CommandID, r.Command, r.Cwd, r.Blocking, r.Status, answerJSON(r.Answer), r.Note, r.Source, r.AnswerMsgID, ms(r.CreatedAt), answered, closed)
+	return err
+}
+
+// AddRequests stores requests.
+func (s *Store) AddRequests(ctx context.Context, rs []Request) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	now := s.now()
+	for i := range rs {
+		if err := insertRequest(ctx, tx, &rs[i], now); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// RequestQuery filters ListRequests; empty fields do not filter.
+type RequestQuery struct {
+	IDs        []string
+	TaskID     string
+	SessionID  string
+	ProjectID  string
+	ThreadIDs  []string
+	MessageIDs []string
+	// Status: one status, or "" for any.
+	Status string
+	// LiveOnly: leave out the requests of archived sessions.
+	LiveOnly bool
+}
+
+// ListRequests lists requests, oldest first, commands with their run.
+func (s *Store) ListRequests(ctx context.Context, q RequestQuery) ([]Request, error) {
+	var where []string
+	var args []any
+	in := func(col string, vals []string) {
+		where = append(where, col+` IN (`+placeholders(len(vals))+`)`)
+		for _, v := range vals {
+			args = append(args, v)
+		}
+	}
+	if q.IDs != nil {
+		in("r.id", q.IDs)
+	}
+	if q.ThreadIDs != nil {
+		in("r.thread_id", q.ThreadIDs)
+	}
+	if q.MessageIDs != nil {
+		in("r.message_id", q.MessageIDs)
+	}
+	for _, f := range []struct{ col, v string }{{requestTask, q.TaskID}, {"r.session_id", q.SessionID}, {"r.project_id", q.ProjectID}, {"r.status", q.Status}} {
+		if f.v != "" {
+			where = append(where, f.col+`=?`)
+			args = append(args, f.v)
+		}
+	}
+	if q.LiveOnly {
+		where = append(where, `NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id=r.session_id AND s.archived_at IS NOT NULL)`)
+	}
+	w := "1=1"
+	if len(where) > 0 {
+		w = strings.Join(where, " AND ")
+	}
+	cols := strings.Replace(prefixCols("r.", requestCols), "r.task_id", requestTask, 1)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+cols+` FROM requests r WHERE `+w+` ORDER BY r.created_at, r.rowid`, args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []Request
+	var cmdIDs []string
+	for rows.Next() {
+		r, err := scanRequest(rows)
+		if err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, *r)
+		if r.CommandID != "" {
+			cmdIDs = append(cmdIDs, r.CommandID)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(cmdIDs) > 0 {
+		args := make([]any, len(cmdIDs))
+		for i, id := range cmdIDs {
+			args[i] = id
+		}
+		cmds, err := s.queryRunCommands(ctx, `id IN (`+placeholders(len(cmdIDs))+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		byID := map[string]*RunCommand{}
+		for i := range cmds {
+			byID[cmds[i].ID] = &cmds[i]
+		}
+		for i := range out {
+			if c := byID[out[i].CommandID]; c != nil {
+				out[i].Run = c
+			}
+		}
+	}
+	if out == nil {
+		out = []Request{}
+	}
+	return out, nil
+}
+
+// requestTask is a request's task: its message's (the message may have moved), else its own.
+const requestTask = `COALESCE((SELECT mt.task_id FROM message_tasks mt WHERE mt.message_id=r.message_id LIMIT 1), r.task_id)`
+
+func prefixCols(p, cols string) string {
+	parts := strings.Split(cols, ", ")
+	for i := range parts {
+		parts[i] = p + parts[i]
+	}
+	return strings.Join(parts, ", ")
+}
+
+// GetRequest is one request.
+func (s *Store) GetRequest(ctx context.Context, id string) (*Request, error) {
+	rs, err := s.ListRequests(ctx, RequestQuery{IDs: []string{id}})
+	if err != nil {
+		return nil, err
+	}
+	if len(rs) == 0 {
+		return nil, ErrNotFound
+	}
+	return &rs[0], nil
+}
+
+// AnswerRequests records the person's answers to questions of a message (by key) on its open
+// requests: answered, or skipped. It answers the requests it changed.
+func (s *Store) AnswerRequests(ctx context.Context, messageID string, answers []question.Answer, answerMsgID string) ([]Request, error) {
+	if len(answers) == 0 {
+		return nil, nil
+	}
+	now := s.now()
+	var changed []string
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	for _, a := range answers {
+		if a.Empty() {
+			continue
+		}
+		st := RequestAnswered
+		if a.Skipped {
+			st = RequestSkipped
+		}
+		a := a
+		var id string
+		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, note=?, answer_message_id=?, answered_at=?, closed_at=? WHERE message_id=? AND key=? AND status=? RETURNING id`,
+			st, answerJSON(&a), strings.TrimSpace(a.Note), answerMsgID, ms(now), ms(now), messageID, a.Key, RequestOpen).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		changed = append(changed, id)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if len(changed) == 0 {
+		return nil, nil
+	}
+	return s.ListRequests(ctx, RequestQuery{IDs: changed})
+}
+
+// DecideCommandRequest records the person's Allow or Deny of a command on its open request; it
+// answers the request when it changed.
+func (s *Store) DecideCommandRequest(ctx context.Context, commandID string, allow bool) (*Request, error) {
+	label := "Deny"
+	if allow {
+		label = "Allow"
+	}
+	now := s.now()
+	a := question.Answer{Selected: []string{label}}
+	var id string
+	err := s.db.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, answered_at=?, closed_at=? WHERE command_id=? AND status=? RETURNING id`,
+		RequestAnswered, answerJSON(&a), ms(now), ms(now), commandID, RequestOpen).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.GetRequest(ctx, id)
+}
+
+// CloseRequests closes open requests (status withdrawn or expired); a command's pending run is
+// denied with them, so it never runs (and is not reported: the agent withdrew it). It answers the
+// requests it closed.
+func (s *Store) CloseRequests(ctx context.Context, ids []string, status string) ([]Request, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	now := s.now()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var closed []string
+	for _, id := range ids {
+		var cmd string
+		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, closed_at=? WHERE id=? AND status=? RETURNING command_id`, status, ms(now), id, RequestOpen).Scan(&cmd)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		closed = append(closed, id)
+		if cmd != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE message_commands SET state=?, decided_by=?, decided_at=?, result_message_id=? WHERE id=? AND state=?`,
+				RunDenied, "withdrawn", ms(now), "withdrawn", cmd, RunPending); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	if len(closed) == 0 {
+		return nil, nil
+	}
+	return s.ListRequests(ctx, RequestQuery{IDs: closed})
+}
+
+// SetRequestsTask puts the open and answered requests of a message in a task (the message moved).
+func (s *Store) SetRequestsTask(ctx context.Context, messageID, taskID string) error {
+	return s.exec(ctx, `UPDATE requests SET task_id=? WHERE message_id=?`, taskID, messageID)
+}
+
+// BlockingRequests lists the open blocking requests of a task, oldest first.
+func (s *Store) BlockingRequests(ctx context.Context, taskID string) ([]Request, error) {
+	rs, err := s.ListRequests(ctx, RequestQuery{TaskID: taskID, Status: RequestOpen})
+	if err != nil {
+		return nil, err
+	}
+	out := []Request{}
+	for _, r := range rs {
+		if r.Blocking {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// TaskStatusAuto tells whether a task's needs_you was set by its blocking requests (minbox sets it
+// back when they are gone).
+func (s *Store) TaskStatusAuto(ctx context.Context, taskID string) (bool, error) {
+	var v bool
+	err := s.db.QueryRowContext(ctx, `SELECT status_auto FROM tasks WHERE id=?`, taskID).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	return v, err
+}
+
+// SetTaskStatusAuto marks (or unmarks) a task's status as set by its requests.
+func (s *Store) SetTaskStatusAuto(ctx context.Context, taskID string, auto bool) error {
+	return s.exec(ctx, `UPDATE tasks SET status_auto=? WHERE id=?`, auto, taskID)
+}
+
+// ---- the requests of older messages ----
+
+// migrateRequests makes requests of the questions and commands of agent messages that have none yet
+// (messages of before requests): each with the state the messages give it (derive): open, answered
+// (or skipped) with its answer, or closed unanswered (expired; withdrawn when a later question
+// replaced it). An open one blocks while its task waits on the person (needs_you), as before. It
+// runs at every start and changes nothing once every message has its requests.
+func (s *Store) migrateRequests(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT m.thread_id FROM messages m WHERE m.author=? AND (m.questions NOT IN ('[]','','null') OR EXISTS (SELECT 1 FROM message_commands c WHERE c.message_id=m.id))
+	  AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.message_id=m.id)`, AuthorAgent)
+	if err != nil {
+		return err
+	}
+	var threadIDs []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		threadIDs = append(threadIDs, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, tid := range threadIDs {
+		ths, err := s.loadThreads(ctx, `t.id=?`, tid)
+		if err != nil {
+			return err
+		}
+		for i := range ths {
+			if err := s.migrateThreadRequests(ctx, &ths[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *Store) migrateThreadRequests(ctx context.Context, th *Thread) error {
+	var ids []string
+	for _, m := range th.Messages {
+		if m.Author == AuthorAgent && (len(m.Questions) > 0 || len(m.RunCommands) > 0) {
+			ids = append(ids, m.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	var have map[string]bool
+	if done, err := s.ListRequests(ctx, RequestQuery{MessageIDs: ids}); err == nil {
+		have = map[string]bool{}
+		for _, r := range done {
+			have[r.MessageID] = true
+		}
+	}
+	tags, err := s.TasksOf(ctx, ids)
+	if err != nil {
+		return err
+	}
+	// Where each answer came from: the person's message that carried it.
+	answeredBy := map[string]map[string]*Message{}
+	for i := range th.Messages {
+		m := &th.Messages[i]
+		if m.Author == AuthorUser && m.AnswersFor != "" {
+			if answeredBy[m.AnswersFor] == nil {
+				answeredBy[m.AnswersFor] = map[string]*Message{}
+			}
+			for _, a := range m.Answers {
+				answeredBy[m.AnswersFor][a.Key] = m
+			}
+		}
+	}
+	var rs []Request
+	for i := range th.Messages {
+		m := &th.Messages[i]
+		if m.Author != AuthorAgent || have[m.ID] || (len(m.Questions) == 0 && len(m.RunCommands) == 0) {
+			continue
+		}
+		taskID, taskStatus := "", ""
+		if tg := tags[m.ID]; len(tg) > 0 {
+			taskID, taskStatus = tg[0].TaskID, tg[0].Status
+		}
+		base := Request{TaskID: taskID, SessionID: th.SessionID, ProjectID: th.ProjectID, ThreadID: th.ID, MessageID: m.ID, CreatedAt: m.CreatedAt}
+		for _, q := range m.Questions {
+			r := RequestFromQuestion(NewID("req"), q)
+			r.TaskID, r.SessionID, r.ProjectID, r.ThreadID, r.MessageID, r.CreatedAt = base.TaskID, base.SessionID, base.ProjectID, base.ThreadID, base.MessageID, base.CreatedAt
+			r.Blocking = taskStatus == TaskNeedsYou
+			at := m.CreatedAt
+			switch a, ok := m.AnswerState[q.Key]; {
+			case ok && !a.Empty():
+				a := a
+				r.Status, r.Answer, r.Note = RequestAnswered, &a, strings.TrimSpace(a.Note)
+				if a.Skipped {
+					r.Status = RequestSkipped
+				}
+				if by := answeredBy[m.ID][q.Key]; by != nil {
+					at = by.CreatedAt
+					r.AnswerMsgID = by.ID
+				}
+				r.AnsweredAt, r.ClosedAt = &at, &at
+			case q.Kind != question.Text && q.Kind != question.Action && allSettled(q):
+				// A decision already made: a record, not an ask.
+				var sel []string
+				for _, c := range q.Choices {
+					if c.Settled {
+						sel = append(sel, c.Label)
+					}
+				}
+				r.Status, r.Answer = RequestAnswered, &question.Answer{Key: q.Key, Selected: sel}
+				r.AnsweredAt, r.ClosedAt = &at, &at
+			case m.Closed[q.Key] == ClosedSkipped:
+				r.Status, r.Answer = RequestSkipped, &question.Answer{Key: q.Key, Skipped: true}
+				r.AnsweredAt, r.ClosedAt = &at, &at
+			case m.Closed[q.Key] == ClosedReplaced:
+				r.Status, r.ClosedAt = RequestWithdrawn, &at
+			case m.Closed[q.Key] != "":
+				r.Status, r.ClosedAt = RequestExpired, &at
+			}
+			if r.Status != RequestOpen {
+				r.Blocking = false
+			}
+			rs = append(rs, r)
+		}
+		for _, c := range m.RunCommands {
+			r := base
+			r.ID, r.Kind, r.Title, r.Body, r.CommandID, r.Command, r.Cwd = NewID("req"), RequestCommand, firstNonEmptyStr(c.Description, c.Command), c.Description, c.ID, c.Command, c.Cwd
+			r.Choices, r.Source, r.Status = []question.Choice{}, SourceAgent, RequestOpen
+			r.Blocking = taskStatus == TaskNeedsYou
+			if c.State != RunPending {
+				label := "Allow"
+				if c.State == RunDenied {
+					label = "Deny"
+				}
+				at := m.CreatedAt
+				if c.DecidedAt != nil {
+					at = *c.DecidedAt
+				}
+				r.Status, r.Answer, r.AnsweredAt, r.ClosedAt, r.Blocking = RequestAnswered, &question.Answer{Selected: []string{label}}, &at, &at, false
+				if c.DecidedBy == "withdrawn" {
+					r.Status, r.Answer, r.AnsweredAt = RequestWithdrawn, nil, nil
+				}
+			}
+			rs = append(rs, r)
+		}
+	}
+	return s.AddRequests(ctx, rs)
+}
+
+func firstNonEmptyStr(vs ...string) string {
+	for _, v := range vs {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// ---- derive's view of the requests ----
+
+// threadRequests loads the requests of a thread's messages, by message and question key.
+func (s *Store) threadRequests(ctx context.Context, threadID string) (map[string]map[string]*Request, error) {
+	rs, err := s.ListRequests(ctx, RequestQuery{ThreadIDs: []string{threadID}})
+	if err != nil || len(rs) == 0 {
+		return nil, err
+	}
+	out := map[string]map[string]*Request{}
+	for i := range rs {
+		r := &rs[i]
+		if r.Key == "" {
+			continue
+		}
+		if out[r.MessageID] == nil {
+			out[r.MessageID] = map[string]*Request{}
+		}
+		out[r.MessageID][r.Key] = r
+	}
+	return out, nil
+}
