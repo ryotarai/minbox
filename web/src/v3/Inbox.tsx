@@ -5,17 +5,18 @@
 // questions and reports that left on their own today, with why. On a phone the columns are stacked
 // sections (Needs you and To read open). The project chips narrow every column.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment, Project, Question, Session } from '../api'
+import type { Attachment, Project, Session } from '../api'
 import { useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
 import { MessageBody } from '../components/MessageBody'
-import { RunCommandsCard } from '../components/RunCommandsCard'
 import { ProjectIcon } from '../components/ProjectMenu'
 import { IconCheck, IconChevronRight, IconGoal, IconPlus } from '../components/icons'
 import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
 import { ago, standing, v3, type Board, type BoardTask, type V3Message } from './data'
-import { ActionBlock, AnswerBar, Bar, ProjectChips, QuestionBlock, StatusDot, Steps, openQuestions, preselectRecommended, useNav, useSessionsById } from './parts'
+import { Bar, ProjectChips, StatusDot, Steps, useNav, useSessionsById } from './parts'
+import { InboxRequests } from './Requests'
+import type { Request } from './requestData'
 import { COLS, DAY, asksOf, clearedReasons, columnOf, columns, loadCleared, moveCard, saveCleared, undoMove, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
 
 type Ctx = {
@@ -27,6 +28,8 @@ type Ctx = {
   /** The person acted on the card here (answered, read): the cleared list leaves it out. */
   acted: (id: string) => void
   phone: boolean
+  /** The open requests (the Requests section answers them; a Needs you card counts its own). */
+  requests: Request[]
 }
 
 const agentOf = (t: BoardTask, byId: Map<string, Session>): Session | undefined => byId.get(t.last_agent) ?? byId.get(t.agents[0]?.session_id ?? '')
@@ -61,8 +64,11 @@ export function InboxView({
   const glow = useArrivals(cols)
   const { cleared, acted } = useCleared(all, byId)
   const projectOf = (id: string) => projects?.find((p) => p.id === id) ?? undefined
-  const ctx: Ctx = { byId, projectOf: (id) => (id ? projectOf(id) : undefined), glow, reload, onOpenAttachment, acted, phone: isPhone }
+  const ctx: Ctx = { byId, projectOf: (id) => (id ? projectOf(id) : undefined), glow, reload, onOpenAttachment, acted, phone: isPhone, requests: board?.requests ?? [] }
   const shownCleared = cleared.filter((c) => !live || c.project === project)
+  // The open requests (of the shown project): answered in the Requests section above the columns.
+  const reqs = (board?.requests ?? []).filter((r) => !live || r.project_id === project)
+  const reqSec = <InboxRequests reqs={reqs} byId={byId} phone={isPhone} />
   if (!board) return <div className="v-col"><div className="v-empty">Loading…</div></div>
   const n = (c: Col) => cols[c].length
   const where = live ? ' in ' + (projectOf(project)?.name ?? 'this project') : ''
@@ -90,10 +96,11 @@ export function InboxView({
     </div>
   )
   const foot = <ClearedFold items={shownCleared} />
-  if (isPhone) return <PhoneInbox head={head} cols={cols} ctx={ctx} where={where} foot={foot} scroll={scroll} />
+  if (isPhone) return <PhoneInbox head={head} requests={reqSec} cols={cols} ctx={ctx} where={where} foot={foot} scroll={scroll} />
   return (
     <div className="v-col" data-testid="inbox" ref={scroll}>
       {head}
+      {reqSec}
       <div className="kb-wrap">
         <div className="kb" data-testid="inbox-board">
           {COLS.map((c) => (
@@ -195,32 +202,21 @@ function TaskTitle({ t }: { t: BoardTask }) {
   )
 }
 
-function kindOf(t: BoardTask, open: Question[]): [string, string] {
-  if (open.some((q) => q.kind !== 'action')) return ['Decision', 'ans']
-  if (open.length) return ['To do on your side', 'dev']
-  if ((t.open_messages ?? []).some((m) => m.run_commands?.some((c) => c.state === 'pending'))) return ['Approve a command', 'cmd']
+function kindOf(open: Request[]): [string, string] {
+  if (open.some((r) => r.kind === 'question' || r.kind === 'approval')) return ['Decision', 'ans']
+  if (open.some((r) => r.kind === 'action')) return ['To do on your side', 'dev']
+  if (open.some((r) => r.kind === 'command')) return ['Approve a command', 'cmd']
   return ['Needs you', 'ans']
 }
 
 function NeedsCard({ t, ctx }: { t: BoardTask; ctx: Ctx }) {
-  const app = useApp()
   const nav = useNav()
   const msgs = t.open_messages ?? []
-  const ids = msgs.map((m) => m.id).join(' ')
-  useEffect(() => {
-    msgs.forEach(preselectRecommended)
-  }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
-  const open = msgs.flatMap((m) => openQuestions(m))
-  const [label, cls] = kindOf(t, open)
-  const meta = open.find((q) => q.stopped || q.holds_up?.length)
+  // Its open requests: answered in the Requests section above (the card says how many).
+  const open = ctx.requests.filter((r) => r.task_id === t.id)
+  const [label, cls] = kindOf(open)
+  const meta = open.map((r) => r.meta).find((m) => m?.stopped || m?.holds_up?.length)
   const agent = agentOf(t, ctx.byId)
-  const name = agent?.name ?? 'the agent'
-  const moved = (what: string) => {
-    ctx.acted(t.id)
-    moveCard(t, 'work')
-    app.toast(`${what} — the card moves to Working`)
-    ctx.reload()
-  }
   const last = msgs[msgs.length - 1]
   return (
     <article className={'ib-item q' + (ctx.glow.has(t.id) ? ' arrive' : '')} data-testid="inbox-card" data-task={t.id} data-col="needs">
@@ -250,11 +246,14 @@ function NeedsCard({ t, ctx }: { t: BoardTask; ctx: Ctx }) {
       <p className={'ib-ctx' + (t.reason ? '' : ' none')} data-testid="inbox-reason">
         <b>Needs:</b> {t.reason || 'No reason given'}
       </p>
-      {msgs.map((m) => (
-        <OpenAsks key={m.id} m={m} phone={ctx.phone} onAnswered={() => moved(`Answer sent to ${name}`)} onDecided={(b) => openQuestions(m).length === 0 && msgs.length === 1 && moved(`${b.allow?.length ? 'Allowed' : 'Denied'} the command for ${name}`)} />
-      ))}
       <div className="ib-acts">
-        {msgs.length === 0 && <span className="ib-hint">Nothing to answer here: reply in the task.</span>}
+        {open.length > 0 ? (
+          <button type="button" className="lnk" data-testid="inbox-card-requests" onClick={() => document.querySelector(`[data-testid="inbox-requests"] [data-request="${open[0]!.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>
+            {open.length === 1 ? '1 request' : `${open.length} requests`} ↑
+          </button>
+        ) : (
+          <span className="ib-hint">Nothing to answer here: reply in the task.</span>
+        )}
         <span className="sp" />
         <button type="button" className="lnk" data-testid="inbox-open-task" onClick={() => nav.task(t.id)}>
           Task ↗
@@ -266,34 +265,6 @@ function NeedsCard({ t, ctx }: { t: BoardTask; ctx: Ctx }) {
         )}
       </div>
     </article>
-  )
-}
-
-/** One agent message's open asks: its questions and actions (drafted, then sent with its Send bar) and
- *  its commands waiting for Allow or Deny. */
-function OpenAsks({ m, phone, onAnswered, onDecided }: { m: V3Message; phone: boolean; onAnswered: () => void; onDecided: (b: { allow?: string[]; deny?: string[] }) => void }) {
-  const qs = (m.questions ?? []) as Question[]
-  const open = new Set(openQuestions(m).map((q) => q.key))
-  const nonAction = qs.filter((q) => q.kind !== 'action')
-  const groups: Question[][] = []
-  for (const q of qs) {
-    if (q.kind !== 'action') continue
-    const g = groups.find((x) => x[0]!.group === q.group)
-    if (g) g.push(q)
-    else groups.push([q])
-  }
-  const pending = (m.run_commands ?? []).some((c) => c.state === 'pending')
-  return (
-    <div className="ib-asks" data-testid="inbox-asks" data-message={m.id}>
-      {nonAction.filter((q) => open.has(q.key)).map((q) => (
-        <QuestionBlock key={q.key} m={m} q={q} index={nonAction.indexOf(q)} total={nonAction.length} />
-      ))}
-      {groups.filter((g) => g.some((q) => open.has(q.key))).map((g) => (
-        <ActionBlock key={g[0]!.key} m={m} items={g} />
-      ))}
-      {pending && <RunCommandsCard m={m} phone={phone} onDecided={onDecided} />}
-      {qs.length > 0 && <AnswerBar m={m} onSent={onAnswered} testid="inbox-send" />}
-    </div>
   )
 }
 
@@ -415,12 +386,13 @@ function More({ t, nav }: { t: BoardTask; nav: ReturnType<typeof useNav> }) {
 
 // ---- phone: stacked sections ----
 
-function PhoneInbox({ head, cols, ctx, where, foot, scroll }: { head: React.ReactNode; cols: Record<Col, BoardTask[]>; ctx: Ctx; where: string; foot: React.ReactNode; scroll: React.RefObject<HTMLDivElement | null> }) {
+function PhoneInbox({ head, requests, cols, ctx, where, foot, scroll }: { head: React.ReactNode; requests: React.ReactNode; cols: Record<Col, BoardTask[]>; ctx: Ctx; where: string; foot: React.ReactNode; scroll: React.RefObject<HTMLDivElement | null> }) {
   const [openSecs, setOpenSecs] = useState<Record<Col, boolean>>({ needs: true, read: true, work: false, wait: false, done: false })
   return (
     <div className="v-col ph" data-testid="inbox">
       {head}
       <div className="v-scroll" ref={scroll} data-scroll="inbox">
+        {requests}
         {COLS.map((c) => {
           const ts = cols[c.id]
           const open = openSecs[c.id]

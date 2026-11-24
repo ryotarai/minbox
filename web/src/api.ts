@@ -395,7 +395,7 @@ export type Message = {
   delivered_at: string | null
   answer_state?: Record<string, Answer> | null
   delivery?: Delivery
-  kind?: 'message' | 'note' | 'command' | 'run_result' | 'idle_nudge'
+  kind?: 'message' | 'note' | 'command' | 'run_result' | 'idle_nudge' | 'requests'
   command?: MessageCommand | null
   /** Commands this agent message asks the person to run. */
   run_commands?: RunCommand[] | null

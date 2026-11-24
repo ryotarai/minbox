@@ -12,7 +12,7 @@ import { MessageBody } from '../components/MessageBody'
 import { AttachmentTiles } from '../components/AttachmentTiles'
 import { ActionItems, QuestionCard, answerIsEmpty } from '../components/QuestionCard'
 import { CommandMessage } from '../components/CommandMessage'
-import { RunCommandsCard } from '../components/RunCommandsCard'
+import { RequestRef } from './Requests'
 import { IconAgentKind, IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconLink, IconMarkUnread, IconMoreV, IconPlus, IconReact, IconRefresh, IconReply, IconTerminal, IconThumb, IconWarning } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
@@ -384,7 +384,7 @@ const ANS_KEY = 'minbox:v3:answers:'
 const ansCache = new Map<string, Record<string, Answer>>()
 const ansListeners = new Set<() => void>()
 let ansVersion = 0
-function loadAnswers(id: string): Record<string, Answer> {
+export function loadAnswers(id: string): Record<string, Answer> {
   let v = ansCache.get(id)
   if (!v) {
     try {
@@ -396,7 +396,7 @@ function loadAnswers(id: string): Record<string, Answer> {
   }
   return v
 }
-function saveAnswers(id: string, v: Record<string, Answer>) {
+export function saveAnswers(id: string, v: Record<string, Answer>) {
   ansCache.set(id, v)
   try {
     if (Object.keys(v).length) localStorage.setItem(ANS_KEY + id, JSON.stringify(v))
@@ -706,8 +706,6 @@ export function MessageView({
   const task = me && words ? parseTaskMessage(words) : null
   const text = task ? task.text : words
   const segs = me ? [{ kind: 'md' as const, text }] : splitQuestions(m.body)
-  const questions = (m.questions ?? []) as Question[]
-  const nonAction = questions.filter((q) => q.kind !== 'action')
   const decision = m.decision
   const decisionTask = m.decision_task ? taskOf(m.decision_task) ?? m.tasks.find((t) => t.task_id === m.decision_task) : undefined
   // The decision is worth a line only when it changed something: a new task, or the person's move.
@@ -792,9 +790,10 @@ export function MessageView({
     <>
       {/* The flat stream quotes the question first, then the person's words (as a reply quotes). */}
       {inline && answersEl}
+      {/* Question and action blocks are requests now: the tray answers them, the reference line says what was asked. */}
       {segs.map((seg, i) => {
         if (seg.kind === 'md') {
-          if (!seg.text.trim()) return null
+          if (!seg.text.trim() || m.kind === 'requests') return null
           const md = (text: string, key: string | number) => <MessageBody key={key} text={text} message={m} baseDir={sess?.cwd ?? ''} onOpen={(a) => onOpenAttachment(a, m)} author={me ? 'you' : name} className={inline ? 'text-[14.5px]' : 'text-[13.5px]'} />
           const rep = inline && !me ? splitReport(seg.text) : null
           if (!rep) return md(seg.text, i)
@@ -810,18 +809,11 @@ export function MessageView({
             </Fragment>
           )
         }
-        if (seg.kind === 'actions') {
-          const items = questions.slice(seg.start, seg.start + seg.count)
-          return <ActionBlock key={i} m={m} items={items} />
-        }
-        const q = questions[seg.index]
-        if (!q) return null
-        return <QuestionBlock key={q.key} m={m} q={q} index={nonAction.indexOf(q)} total={nonAction.length} inline={inline} />
+        return null
       })}
       {!inline && answersEl}
       {(m.attachments?.length ?? 0) > 0 && <AttachmentTiles items={m.attachments!} annotations={[]} onOpen={(a) => onOpenAttachment(a, m)} openId={null} newestId={null} unfurl={inline} />}
-      {!me && (m.run_commands?.length ?? 0) > 0 && <RunCommandsCard m={m} phone={isPhoneWidth()} inline={inline} />}
-      {!me && questions.length > 0 && <AnswerBar m={m} onSent={onChanged} testid="send-answers" />}
+      {!me && <RequestRef m={m} />}
     </>
   )
   if (flat) {

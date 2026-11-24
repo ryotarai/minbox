@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { call, type Answer, type Message, type Question, type ReplyRequest, type RunCommand, type SuggestResult } from '../api'
 import type { StreamTaskEvent } from './StreamEvents'
+import type { Request } from './requestData'
 
 export type TaskStatus = 'working' | 'needs_you' | 'blocked' | 'done'
 export const STATUS_LABEL: Record<TaskStatus, string> = { working: 'Working', needs_you: 'Needs you', blocked: 'Blocked', done: 'Done' }
@@ -61,6 +62,9 @@ export type BoardTask = Task & {
   unread_ids?: string[]
   /** The person answered last (nothing from the agent and no status change since). */
   answered_at?: string
+  /** Its open requests, and how many of them block (they make it needs you). */
+  requests?: number
+  blocking_requests?: number
 }
 
 export type V3Message = Message & {
@@ -80,6 +84,8 @@ export type V3Message = Message & {
   failed?: boolean
   /** The person's answers: the agent message they answer (its task, its start) and the questions answered. */
   answers_to?: AnswersTo
+  /** An agent message: the requests it made, in any state (the history's short line). */
+  requests?: Request[]
 }
 
 export type AnswersTo = { message_id: string; task_id?: string; line?: string; questions: Question[] }
@@ -87,9 +93,9 @@ export type AnswersTo = { message_id: string; task_id?: string; line?: string; q
 export type TaskEvent = { id: string; task_id: string; at: string; kind: string; text: string; session_id?: string; message_id?: string }
 
 /** The Board: tasks and goals; per agent, its unread messages and its open tasks set to needs you. */
-export type Board = { tasks: BoardTask[]; agents: Record<string, { unread: number; needs_you: number }> }
-export type TaskDetail = { task: BoardTask; messages: V3Message[]; events: TaskEvent[]; tasks: BoardTask[]; goal: Task | null }
-export type Stream = { messages: V3Message[]; has_more: boolean; tasks: Task[]; stream_thread_id: string; task_events?: StreamTaskEvent[] }
+export type Board = { tasks: BoardTask[]; agents: Record<string, { unread: number; needs_you: number; requests?: number }>; requests?: Request[] }
+export type TaskDetail = { task: BoardTask; messages: V3Message[]; events: TaskEvent[]; tasks: BoardTask[]; goal: Task | null; requests?: Request[] }
+export type Stream = { messages: V3Message[]; has_more: boolean; tasks: Task[]; stream_thread_id: string; task_events?: StreamTaskEvent[]; requests?: Request[] }
 export type SearchResult = { tasks: Task[]; messages: { id: string; session_id: string; thread_id: string; author: 'agent' | 'user'; text: string; created_at: string; tasks: TaskRef[] }[] }
 
 /** task_id: the one task the message is about (a message belongs to exactly one task). */

@@ -6,6 +6,7 @@
 // reorder the projects; touch (no handle) uses Move up / Move down in its menu. The order is saved on
 // the server, so every device shows the same one. Pinned projects stay in their own block at the top: a heading drags within its block, and pinning moves it between blocks.
 // Every live project is a heading, also one with no agents (its ＋ starts the first).
+import { RequestsBadge } from './Requests'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { api, type Project, type Session } from '../api'
 import { useApp } from '../lib/app'
@@ -30,7 +31,7 @@ import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board, type BoardTask } from './data'
 
 /** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
-export type Counts = Record<string, { unread: number; needs_you: number }>
+export type Counts = Record<string, { unread: number; needs_you: number; requests?: number }>
 
 type Entry = { id: string; testid: string; label: string; title: string; icon: React.ComponentType<{ size?: number; className?: string }>; active: boolean; run: () => void }
 
@@ -128,6 +129,7 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
               {att.read}
             </span>
           )}
+          <RequestsBadge n={board?.requests?.length ?? 0} testid="inbox-badge-requests" />
         </span>
       </button>
       <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
@@ -537,6 +539,7 @@ function AgentRow({ a, sel, counts, onRename }: { a: Session; sel: boolean; coun
         </span>
         <span className="v-ag-marks" data-testid="agent-marks">
           <StuckMark session={a} />
+          <RequestsBadge n={counts?.requests ?? 0} testid="agent-requests" />
           {u > 0 && (
             <span className="v-badge u" data-testid="agent-unread" title={unreadText(u)}>
               {u}

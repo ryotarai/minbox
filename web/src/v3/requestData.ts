@@ -1,0 +1,178 @@
+// Requests (internal/store/requests.go): what an agent asks the person — a question, a command to
+// allow, an action only they can do, an approval. Open ones show in the agent's tray (above the
+// composer) and in the Inbox's Requests section; the history keeps a short line per asking message.
+// The person's picks are drafts kept per question (in this browser) until sent.
+import { call, type Answer, type Choice, type Question, type RunCommand } from '../api'
+import { answerIsEmpty } from '../components/QuestionCard'
+import { loadAnswers, saveAnswers, useAnswersVersion } from './parts'
+
+export type RequestKind = 'question' | 'command' | 'action' | 'approval'
+export type RequestStatus = 'open' | 'answered' | 'skipped' | 'expired' | 'withdrawn'
+
+export type Request = {
+  id: string
+  kind: RequestKind
+  style?: 'single' | 'multi' | 'text'
+  task_id: string
+  session_id: string
+  project_id: string
+  thread_id: string
+  message_id: string
+  key?: string
+  title: string
+  body?: string
+  choices: Choice[]
+  recommended?: string
+  multi?: boolean
+  meta: { stopped?: string; holds_up?: string[]; replaces?: string; group?: string }
+  command_id?: string
+  command?: string
+  cwd?: string
+  blocking: boolean
+  status: RequestStatus
+  answer?: Answer
+  note?: string
+  source: string
+  created_at: string
+  answered_at?: string
+  closed_at?: string
+  /** A command: its run (state, exit code, output). */
+  run?: RunCommand
+  /** The views' copy: its task's title. */
+  task_title?: string
+}
+
+/** The person's answer to one request, by id. */
+export type RequestAnswer = Omit<Answer, 'key'> & { id: string }
+
+export const requestsApi = {
+  list: (q: { session?: string; project?: string; task?: string; status?: string }) => {
+    const p = new URLSearchParams()
+    for (const [k, v] of Object.entries(q)) if (v) p.set(k, v)
+    return call<{ requests: Request[] }>('GET', '/api/v3/requests' + (p.toString() ? '?' + p.toString() : ''))
+  },
+  answer: (answers: RequestAnswer[], words = '') => call<{ messages: unknown[] }>('POST', '/api/v3/requests/answer', { answers, words }),
+}
+
+/** A request as its question (the cards answer questions). */
+export function requestQuestion(r: Request): Question {
+  const kind: Question['kind'] = r.kind === 'action' ? 'action' : r.kind === 'command' ? 'single' : (r.style ?? 'single')
+  return {
+    key: keyOf(r),
+    kind,
+    prompt: r.title,
+    context: r.body,
+    choices: r.choices,
+    recommended_text: r.recommended,
+    stopped: r.meta?.stopped,
+    holds_up: r.meta?.holds_up,
+  }
+}
+
+// ---- drafts ----
+//
+// A request's draft is its question's draft under its message (parts.tsx's answer drafts, by message and
+// question key): the composer's picks chip counts it, and Send in the composer sends it with the words.
+
+const keyOf = (r: Request) => r.key || r.id
+
+function load(r: Request): Answer | undefined {
+  const a = loadAnswers(r.message_id)[keyOf(r)]
+  return a && !answerIsEmpty(a) ? a : undefined
+}
+
+function save(r: Request, a: Answer | undefined) {
+  const cur = { ...loadAnswers(r.message_id) }
+  if (a && !answerIsEmpty(a)) cur[keyOf(r)] = { ...a, key: keyOf(r) }
+  else delete cur[keyOf(r)]
+  saveAnswers(r.message_id, cur)
+}
+
+/** Re-renders when a draft changes; get reads a request's draft, set writes it, clear drops it. */
+export function useRequestDrafts() {
+  useAnswersVersion()
+  return { get: load, set: (r: Request, a: Answer) => save(r, a), clear: (r: Request) => save(r, undefined) }
+}
+
+/** Picks the recommended choice of each open question that has no draft yet (the Inbox does): a draft
+ *  like any pick, so Send sends it and the person can change it first. */
+export function preselect(reqs: Request[]) {
+  for (const r of reqs) {
+    if (r.kind !== 'question' || r.style === 'text' || load(r)) continue
+    const rec = r.choices.filter((c) => c.recommended).map((c) => c.label)
+    if (!rec.length) continue
+    save(r, { key: keyOf(r), selected: r.style === 'multi' ? rec : rec.slice(0, 1) })
+  }
+}
+
+/** Sends the drafted answers of these requests (one call); clears them once sent. */
+export async function sendDrafts(reqs: Request[], words = ''): Promise<number> {
+  const list: RequestAnswer[] = []
+  const sent: Request[] = []
+  for (const r of reqs) {
+    const a = load(r)
+    if (!a) continue
+    const { key: _key, ...rest } = a
+    void _key
+    list.push({ ...rest, id: r.id })
+    sent.push(r)
+  }
+  if (!list.length) return 0
+  await requestsApi.answer(list, words)
+  for (const r of sent) save(r, undefined)
+  return list.length
+}
+
+/** Skips requests now (one call): they close and the agent is told (each drafted note goes along). */
+export async function skipRequests(rs: Request[]): Promise<void> {
+  if (!rs.length) return
+  await requestsApi.answer(
+    rs.map((r) => {
+      const note = load(r)?.note?.trim()
+      return { id: r.id, skipped: true, ...(note ? { note } : {}) }
+    }),
+  )
+  for (const r of rs) save(r, undefined)
+}
+
+/** Asks the tray to show a request (the history's "Open"). */
+export function revealRequest(id: string) {
+  window.dispatchEvent(new CustomEvent('minbox:reveal-request', { detail: id }))
+}
+
+/** "1 question", "2 commands": what a set of requests asks, by kind. */
+export function requestCounts(reqs: Request[]): string {
+  const n: Record<RequestKind, number> = { question: 0, command: 0, action: 0, approval: 0 }
+  for (const r of reqs) n[r.kind]++
+  const word: Record<RequestKind, [string, string]> = {
+    question: ['question', 'questions'],
+    command: ['command', 'commands'],
+    action: ['action', 'actions'],
+    approval: ['approval', 'approvals'],
+  }
+  return (Object.keys(n) as RequestKind[])
+    .filter((k) => n[k] > 0)
+    .map((k) => `${n[k]} ${word[k][n[k] === 1 ? 0 : 1]}`)
+    .join(', ')
+}
+
+/** A closed request's outcome in a few words. */
+export function outcomeOf(r: Request): string {
+  if (r.status === 'withdrawn') return 'withdrawn'
+  if (r.status === 'expired') return 'expired'
+  if (r.status === 'skipped') return 'skipped'
+  if (r.kind === 'command') {
+    const c = r.run
+    if (!c || c.state === 'denied') return r.answer?.selected?.[0] === 'Deny' || c?.state === 'denied' ? 'denied' : 'allowed'
+    if (c.state === 'allowed') return 'allowed · queued'
+    if (c.state === 'running') return 'running…'
+    if (c.stop === 'skipped') return 'skipped'
+    if (c.stop === 'stopped') return 'stopped'
+    if (c.error) return 'failed'
+    return `exit ${c.exit_code}`
+  }
+  const a = r.answer
+  if (!a) return r.status
+  const v = [...(a.selected ?? []), a.other, a.text].filter((x) => x && String(x).trim()).join(', ')
+  return v || (a.note ? 'note' : r.status)
+}

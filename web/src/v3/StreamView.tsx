@@ -11,6 +11,7 @@ import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Me
 import { SidebarButton } from './AgentNav'
 import { BackButton, MessageView, answersNearQuestions, msgTask, useNav, useSessionsById } from './parts'
 import { Composer, type Outgoing } from './Composer'
+import { RequestTray } from './Requests'
 import { CompactRow, NewPill, markUnreadFrom, useFirstNew, useFollow, useKeepPosition } from './conversation'
 import { QuoteBubble } from './quote'
 import { api } from '../api'
@@ -430,6 +431,7 @@ export function StreamView({
             </div>
           </div>
         </div>
+        <RequestTray sessionId={id} reqs={s?.requests ?? []} phone={isPhone} />
         <Composer
           toId={id}
           toOptions={[sess]}

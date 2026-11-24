@@ -14,6 +14,8 @@ import { leaves, short, standing, useLive, useMarkRead, v3, hhmm, STATUS_LABEL, 
 import { GoalRun } from './GoalRun'
 import { Bar, MessageView, StatusDot, Steps, TaskChip, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
 import { Composer, type Outgoing } from './Composer'
+import { RequestTray } from './Requests'
+import { isPhoneWidth } from '../lib/app'
 import { NewPill, markUnreadFrom, useFirstNew, useFollow } from './conversation'
 import { QuoteBubble } from './quote'
 import { CriteriaEditor } from './Criteria'
@@ -346,6 +348,7 @@ export function TaskView({
             </div>
           </div>
         </div>
+        <RequestTray sessionId={'task:' + t.id} reqs={d?.requests ?? []} phone={isPhoneWidth()} />
         <Composer
           testid="task-composer"
           toId={toId}
