@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/ryotarai/minbox/internal/store"
 )
 
 // The wording the agent reads: tool descriptions, delivered messages, tool results, reminders. It used
@@ -345,6 +347,7 @@ type wakeTask struct {
 type wakeMsg struct {
 	ID, ThreadID, Subject, Body, Kind string
 	NewThread, Stream                 bool
+	Via                               string // store.ViaChief: Chief wrote it for the person
 	Tasks                             []wakeTask
 }
 
@@ -372,7 +375,7 @@ func doneTaskLine(sendTool string) string {
 func wakeText(p wakeMsg, sendTool, readTool string) string {
 	// A goal's run ("continue"), a command's results and the nudge of a quiet agent are
 	// minbox's own words: as they are.
-	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge) {
+	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge || p.Kind == KindChiefResult) {
 		return strings.TrimSpace(p.Body)
 	}
 	tl := tasksLine(p)
@@ -380,7 +383,11 @@ func wakeText(p wakeMsg, sendTool, readTool string) string {
 	if tl != "" {
 		dot = ""
 	}
-	lines := []string{"minbox: a message from the person (message " + p.ID + ")" + dot}
+	from := "a message from the person"
+	if p.Via == store.ViaChief {
+		from = "a message Chief (minbox's operator agent) sent on the person's behalf"
+	}
+	lines := []string{"minbox: " + from + " (message " + p.ID + ")" + dot}
 	if !p.Stream {
 		about := "an earlier conversation"
 		if subject := squash(p.Subject); subject != "" {

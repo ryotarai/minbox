@@ -276,7 +276,7 @@ func (v *v3View) boardTask(t store.Task, tasks []store.Task) BoardTask {
 	lastAgentMsg := -1
 	for _, i := range v.byTask[t.ID] {
 		m := &v.msgs[i]
-		if m.Kind == store.KindPlace || m.Kind == store.KindRunResult || m.Kind == KindIdleNudge {
+		if m.Kind == store.KindPlace || m.Kind == store.KindRunResult || m.Kind == KindIdleNudge || m.Kind == KindChiefResult {
 			continue
 		}
 		b.MessageCount++

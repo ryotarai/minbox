@@ -130,6 +130,8 @@ type Server struct {
 	proxy     map[string]*proxyState
 	closing   chan struct{}
 	closeOnce sync.Once
+	// Chief (chief.go): its restarts and the routes its tools call.
+	chief chiefState
 
 	files *fileState
 
@@ -212,6 +214,8 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 		},
 	}
 	s.sessions.modLog, s.sessions.modForget = s.modLog, s.modForget
+	s.chief.kick = make(chan struct{}, 1)
+	s.sessions.exited = s.chiefExited
 	s.sessions.spawned = func(id string) {
 		s.stuckSpawned(id)
 		s.idleActive(id)
@@ -264,6 +268,7 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	go s.runGoals(2 * time.Second)
 	go s.runStuck()
 	go s.runIdleNudge()
+	go s.runChiefWatch()
 	return s
 }
 
@@ -417,6 +422,10 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/v3/later/{id}", s.v3ClearLater)
 	mux.HandleFunc("GET /api/v3/search", s.v3Search)
 	mux.HandleFunc("GET /api/v3/usage", s.v3Usage)
+	mux.HandleFunc("GET /api/chief", s.getChief)
+	mux.HandleFunc("POST /api/chief/start", s.postChiefStart)
+	mux.HandleFunc("POST /api/chief/stop", s.postChiefStop)
+	mux.HandleFunc("GET /api/chief/audit", s.getChiefAudit)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("GET /api/notifications", s.listNotifications)

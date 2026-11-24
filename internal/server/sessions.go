@@ -47,6 +47,8 @@ type sessionManager struct {
 
 	// spawned: an agent's process was started (stuck.go); nil in a bare manager.
 	spawned func(id string)
+	// exited: an agent's process exited and the session is ended (chief.go: Chief comes back); nil in a bare manager.
+	exited func(id string)
 
 	mu sync.Mutex
 	// shellMu serialises starting companion shells (two attaches must not spawn twice).
@@ -212,6 +214,12 @@ func (m *sessionManager) CreateAgentEnv(ctx context.Context, kind, agentKind, na
 // CreateAgentFrom is CreateAgentEnv from a custom agent (customagents.go; "" for none): the agent
 // runs the custom agent's kind (agentKind must be "" or the same) with its variables and arguments.
 func (m *sessionManager) CreateAgentFrom(ctx context.Context, kind, agentKind, name, cwd, hostID, projectID string, env map[string]string, customAgentID string) (*store.Session, error) {
+	return m.createAgent(ctx, kind, agentKind, name, cwd, hostID, projectID, env, customAgentID, "")
+}
+
+// createAgent is CreateAgentFrom with the session's role ("" or store.RoleChief), set before it
+// starts (Chief's command line and tools depend on it).
+func (m *sessionManager) createAgent(ctx context.Context, kind, agentKind, name, cwd, hostID, projectID string, env map[string]string, customAgentID, role string) (*store.Session, error) {
 	if err := validateAgentEnv(env); err != nil {
 		return nil, err
 	}
@@ -303,6 +311,12 @@ func (m *sessionManager) CreateAgentFrom(ctx context.Context, kind, agentKind, n
 			return nil, err
 		}
 		sess.CustomAgentID = customAgentID
+	}
+	if role != "" {
+		if err := m.store.SetSessionRole(ctx, sess.ID, role); err != nil {
+			return nil, err
+		}
+		sess.Role = role
 	}
 	if err := m.spawn(ctx, sess, false); err != nil {
 		_ = m.store.SetSessionEnded(ctx, sess.ID, -1)
@@ -452,8 +466,12 @@ func (m *sessionManager) argvWith(ctx context.Context, sess *store.Session, resu
 		req.Instructions = m.instructions(ctx, sess)
 	}
 	argv := a.Argv(req)
-	if ca != nil {
+	if ca != nil && sess.Role != store.RoleChief {
 		argv = append(argv, ca.Args...)
+	}
+	if sess.Role == store.RoleChief && a.Kind() == agent.Claude {
+		// Last, so nothing before can widen Chief's built-in tools (chief.go).
+		argv = append(argv, chiefClaudeArgs()...)
 	}
 	return argv
 }
@@ -558,6 +576,9 @@ func instructionsWith(stored map[string]json.RawMessage, sess *store.Session) st
 	text := buildInstructionsFor(a, settingOn(stored, "orchestrator_prompt", true) && a.Caps().Subagents, settingString(stored, "prompt_extra"))
 	if note := relocationNote(sess); note != "" {
 		text += "\n\n" + note
+	}
+	if sess.Role == store.RoleChief {
+		text += "\n\n" + chiefInstructions
 	}
 	return text
 }
@@ -1109,6 +1130,9 @@ func (m *sessionManager) onExit(ctx context.Context, id string, code int) {
 	delete(m.stopping, id)
 	m.mu.Unlock()
 	m.endShell(ctx, id)
+	if m.exited != nil {
+		defer m.exited(id)
+	}
 	if m.modLog != nil {
 		m.modLog(id, "exit", "terminal exited code=%d", code)
 	}

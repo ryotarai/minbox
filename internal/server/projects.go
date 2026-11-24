@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/ryotarai/minbox/internal/agent"
@@ -35,6 +36,10 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		storeError(w, err)
 		return
+	}
+	// Chief's own folder is not a project the person works in: the sidebar's Chief row stands for it.
+	if chief := s.chiefProjectID(r.Context()); chief != "" {
+		ps = slices.DeleteFunc(ps, func(p store.Project) bool { return p.ID == chief })
 	}
 	writeJSON(w, 200, s.projectJSON(r, ps...))
 }

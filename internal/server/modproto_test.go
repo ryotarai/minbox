@@ -20,8 +20,15 @@ import (
 // the integrations' node tests run against these files (their guards' JavaScript patterns
 // included). MINBOX_UPDATE_FIXTURES=1 rewrites them.
 func TestManifestFixtures(t *testing.T) {
-	for _, kind := range []string{"claude", "pi", "opencode"} {
-		b, _ := json.MarshalIndent(manifestFor(kind), "", "  ")
+	// "chief-claude": the Chief's (a Claude Code session with role chief, chief.go).
+	for _, kind := range []string{"claude", "pi", "opencode", "chief-claude"} {
+		var m modManifest
+		if kind == "chief-claude" {
+			m = manifestForRole("claude", store.RoleChief)
+		} else {
+			m = manifestFor(kind)
+		}
+		b, _ := json.MarshalIndent(m, "", "  ")
 		b = append(b, '\n')
 		p := filepath.Join("..", "..", "plugin", "testdata", "manifest-"+kind+".json")
 		if os.Getenv("MINBOX_UPDATE_FIXTURES") == "1" {

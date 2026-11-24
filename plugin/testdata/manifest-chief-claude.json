@@ -1,0 +1,1266 @@
+{
+  "protocol": 1,
+  "version": "a2e25a58a841",
+  "tools": [
+    {
+      "name": "send_message",
+      "description": "Send a message to the person in minbox: your conversation with them (your stream) is how they hear from you; they may not be watching the terminal. Use it EVERY time you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at. Ask with `requests` (a question, a command to allow, a thing only they can do): they answer each one in minbox. It does not block: their reply arrives later as a new message here. Never wait or poll for it, and do not also ask the same thing in the chat. It reaches the person at once and cannot be taken back: never send placeholder, test or draft text. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id); never guess ids. Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message); the person's messages it answers that are in no task yet go in it too. Without it, it goes in the one task you created in this turn, else in the task of the message it answers. About two tasks: one message per task. `task_ids` is the older name (one id). Pass `task_status` (required): the task's status once the person reads it: needs_you when your work waits on their answer (its requests, else `reason`); done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. An open blocking request keeps the task needs_you until it is answered or withdrawn. `requests` is the task's whole set of open asks: {id} keeps one you made before, an entry without id is new, and an open one of yours left out is withdrawn. Leave it out to change none. The result lists the open ones with ids. attachments: files to show beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "attachments": {
+            "description": "Files to show the person beside your message, e.g. [\"docs/plan.md\", \"/tmp/checkout.png\", \"src/retry.mjs\"]: absolute (anywhere you can read) or relative to the session's folder. For something visual, a screenshot or image usually reads fastest; attach the HTML or source too when they should open or click through it. Any regular file, any size. Markdown, plain text, config and data files, Mermaid and Graphviz sources and HTML (its relative images and frames load from its folder) open in minbox's viewers; images (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO) show in the message; videos (MP4, MOV, WebM) play beside it, and the person comments at moments (each comment comes back with its time and the paused frame's path); source code, scripts and other text open as code with line comments; PDFs and anything else are offered as a download. Folders and .env files are refused. The inbox keeps the version you sent and shows the file as it is now, saying when it changed. The person's annotations, including comments on images and code lines, come back in their reply. Each attachment's kind in the result is markdown, text, html, mermaid, graphviz, code, image, video, pdf or file; treat any other as file. A markdown link to an attached file in the body, e.g. [the mock](proto/admin.html), opens it beside the message.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "body": {
+            "description": "The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.\nAsk decisions, approvals and things to do with `requests`, not in the body: the person answers each one in minbox (choices, Other, a note, or skip: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.\nFenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline \u003csvg\u003e) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.\nA finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
+            "type": "string"
+          },
+          "reason": {
+            "description": "One line: with status needs_you (required to set it), what you need from the person (\"Pick the cache database\", \"Approve the staging dump\"); with blocked, what you wait on (\"CI run #8812\"). Shown on the task's card in the person's Inbox.",
+            "type": "string"
+          },
+          "requests": {
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "items": {
+              "properties": {
+                "blocking": {
+                  "description": "Whether your work waits on it (default true: the task is needs_you while it is open).",
+                  "type": "boolean"
+                },
+                "body": {
+                  "description": "Context: what it affects and what you know (Markdown, short).",
+                  "type": "string"
+                },
+                "choices": {
+                  "description": "A question's choices (2 or more; none for style text).",
+                  "items": {
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "recommended": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "command": {
+                  "description": "A command: the command line, exactly as it should run (sh -c).",
+                  "type": "string"
+                },
+                "cwd": {
+                  "description": "A command: where it runs (absolute, or relative to your working directory). Default: your working directory.",
+                  "type": "string"
+                },
+                "description": {
+                  "description": "A command: one short line on what it does, shown to the person.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "An open request to keep (from an earlier result or list_requests). Leave out for a new one.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "What is asked (default question).",
+                  "enum": [
+                    "question",
+                    "command",
+                    "action",
+                    "approval"
+                  ],
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The label of the choice you recommend (or a suggested answer).",
+                  "type": "string"
+                },
+                "style": {
+                  "description": "A question: pick one (default), pick any, or free text.",
+                  "enum": [
+                    "single",
+                    "multi",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The question, or the thing to do: one line.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "review": {
+            "description": "A guided review of your changes: minbox snapshots each file's diff, in the git repository or worktree that holds the file. Lead with the section the person should look at most. Working in a worktree or on a branch whose changes are committed: set cwd to the worktree and base to the branch you started from (e.g. main), or the review shows only uncommitted changes.",
+            "properties": {
+              "base": {
+                "description": "A branch or commit to diff from (from where your HEAD left it), so committed changes show as well as uncommitted ones, e.g. \"main\". Default: HEAD (uncommitted changes only).",
+                "type": "string"
+              },
+              "cwd": {
+                "description": "Where relative file paths resolve, e.g. the git worktree you work in (absolute, or relative to the session directory). Default: the session directory.",
+                "type": "string"
+              },
+              "sections": {
+                "items": {
+                  "properties": {
+                    "files": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "files"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "summary": {
+                "description": "What changed and why, in two or three sentences.",
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "sections"
+            ],
+            "type": "object"
+          },
+          "task_id": {
+            "description": "The one task this message is about (an id from create_task or list_tasks, or shown with the person's message). The person's messages this reply answers that are in no task yet go in it too.",
+            "type": "string"
+          },
+          "task_ids": {
+            "description": "Legacy: the older name of task_id, as a list of one id.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "task_status": {
+            "description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer (its requests, else `reason`). done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session). An open blocking request keeps the task needs_you.",
+            "enum": [
+              "working",
+              "needs_you",
+              "blocked",
+              "done"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "body",
+          "task_status"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "read_stream",
+      "description": "Read a conversation in minbox: an agent's stream, the person's conversation with that agent (its messages and the person's, with the task each one is about). Without `session_id`: your own stream. With `session_id` (from list_sessions or search; \"self\" = this session): that agent's stream, read-only when it is not yours. It returns the newest `limit` messages (default 30, at most 100), oldest first, and says how many exist; pass `before` (the message id the answer names) to page back to older ones. Long messages are cut and the whole answer is bounded, with a marker where text is missing.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "before": {
+            "description": "A message id from an earlier answer (\"older messages: before \u003cid\u003e\"): returns the messages before it.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Most messages to return: the newest ones (default 30, at most 100).",
+            "type": "number"
+          },
+          "session_id": {
+            "description": "The agent whose stream to read (a session id, or \"self\"). Leave out for your own.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "set_session_title",
+      "description": "Set this session's title in the person's minbox session list: a few words saying what you are working on now (e.g. \"Fix login redirect loop\"). Call it when the work becomes clear and again when it changes; it costs nothing and needs no reply. Parameters: `title`.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "title": {
+            "description": "One line, about 3-8 words, about 80 characters or fewer (a guide, not a hard limit); plain text, in the language the person writes in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "open_url",
+      "description": "Open a web page (a PR, an issue, a CI run, docs) in the person's browser, wherever they have minbox open. Use it instead of `open URL`, `xdg-open`, `gh … --web` or `gh browse`: those open the page on the machine Claude runs on, which may not be the person's computer. Parameters: `url`.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "url": {
+            "description": "An absolute http(s) URL, e.g. https://github.com/owner/repo/pull/12.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "create_task",
+      "description": "Add a task to the person's minbox Inbox: the Inbox is how they follow your work, and only you fill it in. A task is one distinct piece of work the person asked for (a feature, a bug, an investigation). Create one only for new work: first check the tasks shown with their message (or list_tasks) and keep using an open one that fits. Not for steps inside one piece of work (put those in its `steps`), not for a sub-question or a status check (they go in the task they are about). Every message must be about a task: a quick exchange that fits no task gets a small one, with status done once answered; message_ids moves earlier messages to it (a message belongs to exactly one task). The person's message that asked for it goes in it by itself, and so does your reply in this turn when it names no other task (send_message task_id). If the result lists similar_tasks that are the same work, use that task (send_message task_id) and do not create more. kind \"goal\": an outcome to keep pursuing until its `criteria` are met (\"keep going until CI is green\"); tasks can serve it (goal_id). Set autonomous: true only when the person asked you to keep going on your own: minbox then continues you until the criteria are met. It returns the task id; keep the task current with update_task. A reply that needs the id waits for this result: do not call send_message in the same parallel batch. Parameters: title (required), kind, goal_id, summary, detail, status, reason, steps, criteria, autonomous, message_ids.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "autonomous": {
+            "description": "Goals only: minbox keeps continuing you until the criteria are met. Only when the person asked for it.",
+            "type": "boolean"
+          },
+          "criteria": {
+            "description": "A goal's \"done when\" criteria: checkable outcomes (e.g. \"CI is green on the PR\"). Replaces the current ones.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "description": "Optional: a few sentences (Markdown) on what it is about, what was decided, what is left.",
+            "type": "string"
+          },
+          "goal_id": {
+            "description": "The goal this task serves.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "task (default) or goal (an outcome pursued until its criteria are met).",
+            "enum": [
+              "task",
+              "goal"
+            ],
+            "type": "string"
+          },
+          "message_ids": {
+            "description": "Ids of earlier messages about it (the ones of this turn belong to it anyway).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "One line: with status needs_you (required to set it), what you need from the person (\"Pick the cache database\", \"Approve the staging dump\"); with blocked, what you wait on (\"CI run #8812\"). Shown on the task's card in the person's Inbox.",
+            "type": "string"
+          },
+          "status": {
+            "description": "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take); it requires `reason`, unless the task has open blocking requests (then it is needs_you by itself, and back to working when they are answered or withdrawn). blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped.",
+            "enum": [
+              "working",
+              "needs_you",
+              "blocked",
+              "done"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "description": "The checklist: short imperative steps, in order, each with done (sub-steps nest one level). Replaces the current steps.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                },
+                "steps": {
+                  "description": "Sub-steps (one level).",
+                  "items": {
+                    "properties": {
+                      "done": {
+                        "type": "boolean"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "description": "One line on what is being done now, concretely (the step, the finding), never only who does it or how (\"a subagent is on it\", \"investigating\"): the task's card in the person's Inbox shows it. Update it as the work moves.",
+            "type": "string"
+          },
+          "title": {
+            "description": "A short name for the work (2 to 8 words), in the person's language.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "update_task",
+      "description": "Update a task or goal of your project by its task_id (from create_task or list_tasks). Pass only what changed. Tick steps as you finish them (check_steps: their numbers from 1, in reading order), or replace the checklist with steps. A goal: tick its criteria with check_criteria; when all are met it is done. Each send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (with `reason`: what you need from them; better, ask them with `requests`), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads with the task, as concrete. requests: the task's whole set of open asks, as in send_message: {id} keeps one, an entry without id is new, an open one of yours left out is withdrawn (e.g. requests: [] withdraws all of them when they are no longer needed). Use it to add or withdraw asks without a message. message_ids: earlier messages that are about this task (they move to it: a message belongs to exactly one task). title: rename it when the work's scope becomes clear or changes, not on every step. A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only. Parameters: task_id (required), title, summary, detail, report, status, reason, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids, requests.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "check_criteria": {
+            "description": "Numbers (from 1) of a goal's criteria that are now met.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "check_steps": {
+            "description": "Numbers (from 1, in reading order) of steps that are now done.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "criteria": {
+            "description": "A goal's \"done when\" criteria: checkable outcomes (e.g. \"CI is green on the PR\"). Replaces the current ones.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "detail": {
+            "description": "The fuller summary (Markdown); replaces the current one.",
+            "type": "string"
+          },
+          "goal_id": {
+            "description": "The goal this task serves.",
+            "type": "string"
+          },
+          "message_ids": {
+            "description": "Ids of more messages that are about this task.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "reason": {
+            "description": "One line: with status needs_you (required to set it), what you need from the person (\"Pick the cache database\", \"Approve the staging dump\"); with blocked, what you wait on (\"CI run #8812\"). Shown on the task's card in the person's Inbox.",
+            "type": "string"
+          },
+          "report": {
+            "description": "The latest report the person reads with the task: what is done and what is being done, concretely (not who does it or how).",
+            "type": "string"
+          },
+          "requests": {
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "items": {
+              "properties": {
+                "blocking": {
+                  "description": "Whether your work waits on it (default true: the task is needs_you while it is open).",
+                  "type": "boolean"
+                },
+                "body": {
+                  "description": "Context: what it affects and what you know (Markdown, short).",
+                  "type": "string"
+                },
+                "choices": {
+                  "description": "A question's choices (2 or more; none for style text).",
+                  "items": {
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "recommended": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "command": {
+                  "description": "A command: the command line, exactly as it should run (sh -c).",
+                  "type": "string"
+                },
+                "cwd": {
+                  "description": "A command: where it runs (absolute, or relative to your working directory). Default: your working directory.",
+                  "type": "string"
+                },
+                "description": {
+                  "description": "A command: one short line on what it does, shown to the person.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "An open request to keep (from an earlier result or list_requests). Leave out for a new one.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "What is asked (default question).",
+                  "enum": [
+                    "question",
+                    "command",
+                    "action",
+                    "approval"
+                  ],
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The label of the choice you recommend (or a suggested answer).",
+                  "type": "string"
+                },
+                "style": {
+                  "description": "A question: pick one (default), pick any, or free text.",
+                  "enum": [
+                    "single",
+                    "multi",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The question, or the thing to do: one line.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "description": "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take); it requires `reason`, unless the task has open blocking requests (then it is needs_you by itself, and back to working when they are answered or withdrawn). blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped.",
+            "enum": [
+              "working",
+              "needs_you",
+              "blocked",
+              "done"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "description": "The checklist: short imperative steps, in order, each with done (sub-steps nest one level). Replaces the current steps.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                },
+                "steps": {
+                  "description": "Sub-steps (one level).",
+                  "items": {
+                    "properties": {
+                      "done": {
+                        "type": "boolean"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "description": "One line on what is being done now, concretely (the step, the finding), never only who does it or how (\"a subagent is on it\", \"investigating\"): the task's card in the person's Inbox shows it. Update it as the work moves.",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The task or goal to update (from create_task or list_tasks).",
+            "type": "string"
+          },
+          "title": {
+            "description": "A new name, when the work's scope has become clear or changed (2 to 8 words, in the person's language). A name the person gave the task is kept.",
+            "type": "string"
+          },
+          "uncheck_steps": {
+            "description": "Numbers (from 1) of steps that are not done after all.",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "task_id"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "list_tasks",
+      "description": "List your tasks and goals in the person's minbox Inbox (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before update_task or send_message task_id. Other projects can be read too: `project_id` (from list_projects) lists that project's tasks, `all_projects: true` the tasks of every project, and `session_id` (from list_sessions; \"self\" = this session) only the tasks that agent works on, in any project. Tasks of another project are read-only: update_task and send_message task_id take only your project's tasks.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "all": {
+            "description": "Every open task of the project, not only yours.",
+            "type": "boolean"
+          },
+          "all_projects": {
+            "description": "The open tasks of every project.",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "List the tasks of this project (any project; ids from list_projects). Read-only for another project.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "Only the tasks this agent session works on (ids from list_sessions; \"self\" = this session), in any project unless project_id is set.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "list_requests",
+      "description": "List your requests (asks of the person made with send_message or update_task `requests`) with their ids, kind, whether they block, status (open, answered, skipped, withdrawn, expired) and the answer. Open ones by default; status \"all\" lists the answered and closed ones too. task_id: the requests of one task (every agent's). Use it before stating a task's set of requests, to keep the ones still needed by id.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "status": {
+            "description": "Which ones (default open).",
+            "enum": [
+              "open",
+              "answered",
+              "skipped",
+              "withdrawn",
+              "expired",
+              "all"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "description": "Only this task's requests (any agent's).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "list_projects",
+      "description": "List the person's minbox projects (a project is a folder on a host): id, name, folder, host, default agent, session count, open tasks and how many of them need the person (needs_you), unread messages, last activity. Read-only. Archived projects only with `archived`.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "archived": {
+            "description": "List archived projects instead of live ones.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": true
+    },
+    {
+      "name": "get_project",
+      "description": "One minbox project by `project_id` (from list_projects): its folder, host, default agent, counts and its sessions (id, name, title, agent, status). Its tasks: list_tasks with project_id. Read-only.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "project_id": {
+            "description": "A project id from list_projects.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_id"
+        ],
+        "type": "object"
+      },
+      "deferred": true
+    },
+    {
+      "name": "list_sessions",
+      "description": "List minbox sessions (agents: one coding-agent session each, Claude Code, Pi or OpenCode): id, name, title, folder, agent, status, project, unread and waiting counts. Newest activity first. Filter by `project_id`, `status` or `agent`; archived sessions with `archived`. Read an agent's conversation with read_stream (session_id). Read-only; returns at most `limit` rows and says how many exist.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "agent": {
+            "enum": [
+              "claude",
+              "pi",
+              "opencode"
+            ],
+            "type": "string"
+          },
+          "archived": {
+            "description": "List archived sessions instead of live ones.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Most rows (default 50, at most 200).",
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "status": {
+            "description": "The session's state.",
+            "enum": [
+              "starting",
+              "working",
+              "idle",
+              "ended"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": true
+    },
+    {
+      "name": "search",
+      "description": "Full-text search of minbox for the words in `query`: tasks (title, summary, detail, report, steps), message bodies of the agents and of the person, and attachment names/text. Returns tasks with their id, status and project, and messages and files with the agent (session) they are in, a snippet and the date; read a task's agent with read_stream (session_id) or list its tasks with list_tasks. Narrow it with `project_id`, `session_id` (\"self\" = this session) or `from` (agent | person: messages only); at most `limit` hits per kind. Read-only.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "from": {
+            "description": "Only messages written by an agent or by the person (tasks are left out).",
+            "enum": [
+              "agent",
+              "person"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "Most hits per kind (default 20, at most 50).",
+            "type": "number"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "query": {
+            "description": "Words that must all appear (case-insensitive).",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "A session id, or \"self\" for this session.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "deferred": true
+    },
+    {
+      "name": "chief_list",
+      "description": "Chief: list what minbox has, as the person sees it in the web app. what: projects, agents (every agent, its status, project and title), tasks (every project's open tasks; include_done for the recently done), requests (the open asks of agents to the person), hosts (the terminal hosts), audit (your own audit log). Filters: project_id, session_id (requests), status (tasks), archived (projects, agents), limit.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "archived": {
+            "description": "Projects, agents: the archived ones too.",
+            "type": "boolean"
+          },
+          "include_done": {
+            "description": "Tasks: the recently done too.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "At most this many (default 100).",
+            "type": "number"
+          },
+          "project_id": {
+            "description": "Only this project (agents, tasks, requests).",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "Only this agent's (requests).",
+            "type": "string"
+          },
+          "status": {
+            "description": "Tasks of this status only.",
+            "enum": [
+              "working",
+              "needs_you",
+              "blocked",
+              "done"
+            ],
+            "type": "string"
+          },
+          "what": {
+            "description": "What to list.",
+            "enum": [
+              "projects",
+              "agents",
+              "tasks",
+              "requests",
+              "hosts",
+              "audit"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "what"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_read",
+      "description": "Chief: read one agent's stream (session_id; limit, before for older messages) or one task with its messages and timeline (task_id).",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "before": {
+            "description": "Stream: messages before this message id (older ones).",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Stream: the newest this many messages (default 30, at most 200).",
+            "type": "number"
+          },
+          "session_id": {
+            "description": "The agent whose stream to read.",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The task to read.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_send",
+      "description": "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional); \"auto\" lets minbox pick one of project_id's agents. body: the message; task_id: the task it is about (optional). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "description": "send (default) or cancel.",
+            "enum": [
+              "send",
+              "cancel"
+            ],
+            "type": "string"
+          },
+          "agent": {
+            "description": "With to new: the coding agent (default: the project's).",
+            "enum": [
+              "claude",
+              "pi",
+              "opencode"
+            ],
+            "type": "string"
+          },
+          "body": {
+            "description": "The message (Markdown).",
+            "type": "string"
+          },
+          "message_id": {
+            "description": "With action cancel: the message to take back.",
+            "type": "string"
+          },
+          "name": {
+            "description": "With to new: the new agent's name.",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "With to new or auto: the project.",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The task it is about (optional).",
+            "type": "string"
+          },
+          "to": {
+            "description": "An agent's session_id, \"new\" (a new agent in project_id) or \"auto\" (minbox picks one of project_id's agents).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_agent",
+      "description": "Chief: manage an agent. action: start (a new agent in project_id; agent claude|pi|opencode and name optional), stop, restart (resumes its conversation), rename (name), archive (stops it first), unarchive, delete (waits on the person's confirmation). Not on yourself.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "description": "What to do.",
+            "enum": [
+              "start",
+              "stop",
+              "restart",
+              "rename",
+              "archive",
+              "unarchive",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "agent": {
+            "description": "start: the coding agent (default: the project's).",
+            "enum": [
+              "claude",
+              "pi",
+              "opencode"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "start, rename: the name.",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "start: the project.",
+            "type": "string"
+          },
+          "session_id": {
+            "description": "The agent (every action but start).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_task",
+      "description": "Chief: manage a task. action: create (project_id, title; kind task|goal, criteria, session_id to give it to an agent, autonomous), status (task_id, status working|needs_you|blocked|done), rename (task_id, title), update (task_id; summary, kind, criteria, parent_id), got_it (task_id: mark its unread finished-work report read, the Inbox's Got it), unread (message_ids: mark agent messages unread again), move_message (message_id to task_id), move_reply (an agent reply message_id and the messages it answered, to task_id or to a new task named title), auto (task_id; run start|pause|resume|stop: a goal's autonomous run).",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "description": "What to do.",
+            "enum": [
+              "create",
+              "status",
+              "rename",
+              "update",
+              "got_it",
+              "unread",
+              "move_message",
+              "move_reply",
+              "auto"
+            ],
+            "type": "string"
+          },
+          "autonomous": {
+            "description": "create a goal: start its autonomous run.",
+            "type": "boolean"
+          },
+          "criteria": {
+            "description": "A goal's \"done when\" criteria: checkable outcomes (e.g. \"CI is green on the PR\"). Replaces the current ones.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "done": {
+                  "type": "boolean"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "description": "create, update: task or goal.",
+            "enum": [
+              "task",
+              "goal"
+            ],
+            "type": "string"
+          },
+          "message_id": {
+            "description": "move_message, move_reply: the message.",
+            "type": "string"
+          },
+          "message_ids": {
+            "description": "unread: the agent messages.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "parent_id": {
+            "description": "update: the goal it serves (\"\" for none).",
+            "type": "string"
+          },
+          "project_id": {
+            "description": "create: the project.",
+            "type": "string"
+          },
+          "run": {
+            "description": "auto: what to do with the goal's run.",
+            "enum": [
+              "start",
+              "pause",
+              "resume",
+              "stop"
+            ],
+            "type": "string"
+          },
+          "session_id": {
+            "description": "create: the agent to give it to.",
+            "type": "string"
+          },
+          "status": {
+            "description": "status: the new status.",
+            "enum": [
+              "working",
+              "needs_you",
+              "blocked",
+              "done"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "description": "update: one line on what is being done now.",
+            "type": "string"
+          },
+          "task_id": {
+            "description": "The task (most actions); move_message, move_reply: the task to move to.",
+            "type": "string"
+          },
+          "title": {
+            "description": "create, rename: the title; move_reply: a new task's title.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_answer",
+      "description": "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. Approving an approval and allowing a command wait on the person's confirmation (minbox asks them; you get the outcome in a later message); rejecting, denying and every other answer go at once.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "allow": {
+            "description": "A command: allow (true, waits on the person) or deny (false).",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "A note with the answer.",
+            "type": "string"
+          },
+          "other": {
+            "description": "A question: an answer of your own instead of the choices.",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "The request (chief_list what=requests).",
+            "type": "string"
+          },
+          "selected": {
+            "description": "The chosen labels.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skip": {
+            "description": "Skip it: the agent goes on with its own judgment.",
+            "type": "boolean"
+          },
+          "text": {
+            "description": "A text question: the answer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_search",
+      "description": "Chief: search every project's tasks and messages (query; project_id to narrow it).",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "project_id": {
+            "description": "Only this project.",
+            "type": "string"
+          },
+          "query": {
+            "description": "Words to find.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_project",
+      "description": "Chief: manage a project. action: create (dir; name, host_id optional), update (project_id; name, pinned, default_agent claude|pi|opencode|\"\", emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "description": "What to do.",
+            "enum": [
+              "create",
+              "update",
+              "archive",
+              "unarchive",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "default_agent": {
+            "description": "update: claude, pi, opencode, or \"\" for the setting's.",
+            "type": "string"
+          },
+          "dir": {
+            "description": "create: the folder (absolute, or ~/...).",
+            "type": "string"
+          },
+          "emoji": {
+            "description": "update: an emoji for its icon.",
+            "type": "string"
+          },
+          "host_id": {
+            "description": "create: the host (default this machine).",
+            "type": "string"
+          },
+          "name": {
+            "description": "create, update: the name.",
+            "type": "string"
+          },
+          "pinned": {
+            "description": "update: pin it.",
+            "type": "boolean"
+          },
+          "project_id": {
+            "description": "The project (every action but create).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_host",
+      "description": "Chief: a terminal host. action: retry (connect again now), restart (this machine's host: every agent on it stops and resumes; waits on the person's confirmation). host_id from chief_list what=hosts.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "description": "What to do.",
+            "enum": [
+              "retry",
+              "restart"
+            ],
+            "type": "string"
+          },
+          "host_id": {
+            "description": "The host.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "host_id"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "chief_settings",
+      "description": "Chief: the person's minbox settings. action get reads them; action set with key and value changes one of: theme, text_size, notifications, sound, tab_count, single_key, decision_mode, reply_suggestions, default_agent, orchestrator_prompt, list. Security settings, the agents' extra instructions, integrations, notifications, devices and passkeys are not yours to change: tell the person where to change them.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "action": {
+            "description": "get or set.",
+            "enum": [
+              "get",
+              "set"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "description": "set: the setting.",
+            "enum": [
+              "theme",
+              "text_size",
+              "notifications",
+              "sound",
+              "tab_count",
+              "single_key",
+              "decision_mode",
+              "reply_suggestions",
+              "default_agent",
+              "orchestrator_prompt",
+              "list"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "description": "set: its new value (string, number, boolean or object, as the setting takes)."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "deferred": false
+    }
+  ],
+  "guards": [
+    {
+      "tools": [
+        "Bash",
+        "PowerShell",
+        "WebFetch",
+        "WebSearch",
+        "NotebookEdit",
+        "Agent",
+        "Task"
+      ],
+      "deny": "minbox: Chief has no shell, web fetch or subagents. Operate minbox with the chief_* tools; ask the person (send_message) for anything else."
+    },
+    {
+      "tools": [
+        "Bash"
+      ],
+      "patterns": [
+        "(?:^|[;\u0026|(\\x60]|\\$\\()\\s*(?:open|xdg-open|gio\\s+open|sensible-browser|x-www-browser|wslview)\\s+(?:[^;\u0026|\\n]*?[\\s'\"])?['\"]?https?:\\/\\/",
+        "(?:^|[;\u0026|(\\x60]|\\$\\()\\s*gh\\s+(?:browse\\b|[^;\u0026|\\n]*\\s(?:--web|-w)(?=[\\s;\u0026|)]|$))"
+      ],
+      "deny": "minbox: this would open the page on the host machine, not in the person's browser. Call mcp__minbox__open_url with the page's URL instead (with gh, get it with e.g. `gh pr view --json url -q .url`)."
+    },
+    {
+      "tools": [
+        "Bash"
+      ],
+      "patterns": [
+        "(?:^|[^\\w.-])minbox['\"]?\\s+(?:[^;\u0026|\\n]*\\s)?pair\\s+(?:[^;\u0026|\\n]*\\s)?accept\\b"
+      ],
+      "deny": "minbox: accepting a pairing lets a browser or a server act as the person, so only the person does it, in their own terminal (or in Settings › Devices on a paired browser). Do not run `minbox pair accept` yourself, in any form; if the person asked for it, tell them the command to run."
+    }
+  ]
+}

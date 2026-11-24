@@ -330,7 +330,7 @@ func (s *Server) agentHeartbeat(w http.ResponseWriter, r *http.Request, sess *st
 		s.goalResumeKick(sess.ID) // after a restart: a running goal may go on (resumeIdle)
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "server_time": now.UTC().Format(time.RFC3339Nano),
-		"protocol": ModProtocol, "tools_version": manifestFor(sessKind(sess)).Version,
+		"protocol": ModProtocol, "tools_version": manifestOf(sess).Version,
 		"instructions_version": promptID(s.sessions.instructions(r.Context(), sess))})
 }
 

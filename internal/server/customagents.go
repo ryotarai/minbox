@@ -339,6 +339,9 @@ func (s *Server) deleteCustomAgent(w http.ResponseWriter, r *http.Request) {
 // customAgent is the custom agent definition a start of sess uses (nil for none, or one of
 // another kind than the session's agent, which never happens through the API).
 func (m *sessionManager) customAgent(ctx context.Context, sess *store.Session) *store.CustomAgent {
+	if sess.Role == store.RoleChief {
+		return nil // Chief runs as minbox starts it: no custom agent's executable, arguments or variables
+	}
 	a, err := m.store.SessionCustomAgent(ctx, sess)
 	if err != nil {
 		log.Printf("session %s (%s): read its custom agent: %v", sess.ID, sess.Name, err)
@@ -353,6 +356,9 @@ func (m *sessionManager) customAgent(ctx context.Context, sess *store.Session) *
 // startEnv is the person's variables a start of sess gets: its custom agent's, with the agent's
 // own on top.
 func agentStartEnv(sess *store.Session, ca *store.CustomAgent) map[string]string {
+	if sess.Role == store.RoleChief {
+		return nil // no variables of the person's for Chief
+	}
 	if ca == nil || len(ca.Env) == 0 {
 		return sess.Env
 	}

@@ -59,12 +59,20 @@ type modManifest struct {
 	Guards   []modGuard `json:"guards"`
 }
 
-var manifestCache sync.Map // agent kind -> modManifest
+var manifestCache sync.Map // agent kind | role -> modManifest
 
 // manifestFor is the tool set of an agent kind, with the names the host registers: Claude Code adds
 // its own mcp__minbox__ prefix, Pi and OpenCode take the names as given (minbox_*).
-func manifestFor(kind string) modManifest {
-	if m, ok := manifestCache.Load(kind); ok {
+func manifestFor(kind string) modManifest { return manifestForRole(kind, "") }
+
+// manifestForRole is manifestFor for a session's role: Chief's (store.RoleChief) adds its tools
+// (chieftools.go) and refuses its host's shell, web and subagent tools.
+func manifestForRole(kind, role string) modManifest {
+	if role != store.RoleChief {
+		role = ""
+	}
+	key := kind + "|" + role
+	if m, ok := manifestCache.Load(key); ok {
 		return m.(modManifest)
 	}
 	a := agent.Must(kind)
@@ -120,13 +128,24 @@ func manifestFor(kind string) modManifest {
 		}
 		tools = append(tools, title, open)
 	}
+	if role == store.RoleChief {
+		named := prefix
+		if a.Kind() == agent.Claude {
+			named = "" // Claude Code adds its own mcp__minbox__
+		}
+		tools = append(tools, chiefManifestTools(named)...)
+		guards = append([]modGuard{{Tools: chiefGuardTools, Deny: chiefGuardDeny}}, guards...)
+	}
 	m := modManifest{Protocol: ModProtocol, Tools: tools, Guards: guards}
 	b, _ := json.Marshal(m)
 	sum := sha256.Sum256(b)
 	m.Version = hex.EncodeToString(sum[:])[:12]
-	manifestCache.Store(kind, m)
+	manifestCache.Store(key, m)
 	return m
 }
+
+// manifestOf is the session's tool set: its agent kind's, and Chief's for the Chief.
+func manifestOf(sess *store.Session) modManifest { return manifestForRole(sessKind(sess), sess.Role) }
 
 func sessKind(sess *store.Session) string { return agent.Must(sess.Agent).Kind() }
 
@@ -136,7 +155,7 @@ func sessNames(sess *store.Session) toolNames {
 
 // GET /api/agent/tools: the session's tool set (names, descriptions, schemas), its guards and version.
 func (s *Server) agentTools(w http.ResponseWriter, r *http.Request, sess *store.Session) {
-	writeJSON(w, 200, manifestFor(sessKind(sess)))
+	writeJSON(w, 200, manifestOf(sess))
 }
 
 // GET /api/agent/instructions: the session's instructions text and its version (the hash the
@@ -276,6 +295,11 @@ func (s *Server) agentTool(w http.ResponseWriter, r *http.Request, sess *store.S
 }
 
 func (s *Server) runTool(ctx context.Context, sess *store.Session, names toolNames, tool string, e jobj) (text string, effects jobj, errText string) {
+	if isChiefTool(tool) {
+		// Chief's tools: only the Chief's session has them (chieftools.go).
+		text, errText := s.chiefTool(ctx, sess, tool, e)
+		return text, nil, errText
+	}
 	call := func(c apiCall) (any, string) {
 		status, v := s.agentDo(ctx, sess, c)
 		if status < 200 || status > 299 {
@@ -636,7 +660,7 @@ func pendingV1(sess *store.Session, pending []store.PendingDelivery) jobj {
 		var item jobj
 		b, _ := json.Marshal(p)
 		_ = json.Unmarshal(b, &item)
-		wm := wakeMsg{ID: p.ID, ThreadID: p.ThreadID, Subject: p.Subject, Body: p.Body, Kind: p.Kind, NewThread: p.NewThread, Stream: p.Stream}
+		wm := wakeMsg{ID: p.ID, ThreadID: p.ThreadID, Subject: p.Subject, Body: p.Body, Kind: p.Kind, NewThread: p.NewThread, Stream: p.Stream, Via: p.Via}
 		for _, t := range p.Tasks {
 			wm.Tasks = append(wm.Tasks, wakeTask{ID: t.TaskID, Title: t.Title, Status: t.Status})
 		}

@@ -90,6 +90,7 @@ func (s *Server) updateSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) {
+	s.chiefStoppedByPerson(r.Context(), r.PathValue("id"))
 	if err := s.sessions.Delete(r.Context(), r.PathValue("id")); err != nil {
 		storeError(w, err)
 		return
@@ -110,6 +111,7 @@ func (s *Server) restartSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stopSession(w http.ResponseWriter, r *http.Request) {
+	s.chiefStoppedByPerson(r.Context(), r.PathValue("id"))
 	if err := s.sessions.Stop(r.Context(), r.PathValue("id")); err != nil {
 		httpError(w, 400, err.Error())
 		return
@@ -550,6 +552,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 			log.Printf("requests of %s: %v", m.AnswersFor, err)
 		} else {
 			s.syncRequestTasks(ctx, rs)
+			s.chiefDecided(r, rs) // Chief's confirmations among them run (or are dropped) now
 		}
 	}
 	s.publishThread(th.SessionID, id)
@@ -733,7 +736,7 @@ func (s *Server) agentHello(w http.ResponseWriter, r *http.Request, sess *store.
 	}
 	instr := s.sessions.instructions(ctx, sess)
 	writeJSON(w, 200, map[string]any{"session_id": sess.ID, "name": sess.Name, "agent": agent.Must(sess.Agent).Kind(), "instructions": instr, "prompt_extra": extra, "orchestrator": orch,
-		"protocol": ModProtocol, "tools_version": manifestFor(sessKind(sess)).Version, "instructions_version": promptID(instr)})
+		"protocol": ModProtocol, "tools_version": manifestOf(sess).Version, "instructions_version": promptID(instr)})
 }
 
 func (s *Server) agentStatus(w http.ResponseWriter, r *http.Request, sess *store.Session) {
