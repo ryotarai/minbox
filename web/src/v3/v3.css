@@ -73,6 +73,10 @@ select.v-chip { padding: 1px 4px; }
 .v-head .v-title-edit { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; color: var(--mb-fg); background: var(--mb-surface); border: 1px solid var(--mb-accent); border-radius: 5px; padding: 1px 6px; outline: none; }
 /* A task title with an unread agent message about it: bold until the person has seen it. */
 .v-unr-t, .v-mt .v-a.v-unr-t { font-weight: 600; }
+/* Read tasks: a slightly dimmer title (the text only: status dots and badges keep their colour);
+   the selected row and a hovered one stay bright. */
+.is-read, .v-mt .v-a.is-read { color: var(--mb-fg2); }
+.v-mt.sel .v-a.is-read, .v-mt:hover .v-a.is-read { color: var(--mb-fg); }
 .v-unread { width: 6px; height: 6px; border-radius: 50%; background: var(--mb-work); display: inline-block; flex: none; }
 .v-bar { display: flex; gap: 2px; width: 120px; height: 5px; flex: none; }
 .v-bar i { flex: 1; border-radius: 2px; background: var(--v-track); }

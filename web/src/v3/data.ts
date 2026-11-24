@@ -217,8 +217,12 @@ export function useMarkRead(messages: V3Message[] | undefined, active = true) {
   }, [messages, active, visible])
 }
 
-/** A task title's class while an agent message about it is unread (bold, as in a mail inbox). */
-export const unreadCls = (t: { unread?: number }) => ((t.unread ?? 0) > 0 ? ' v-unr-t' : '')
+/** A task is read once the person has seen its agent messages: none about it is unread. */
+export const isTaskRead = (t: { unread?: number }) => (t.unread ?? 0) === 0
+
+/** A task title's class: bold while an agent message about it is unread (as in a mail inbox),
+ *  slightly dimmer text once read (`.is-read`, any list of tasks can use it). */
+export const unreadCls = (t: { unread?: number }) => (isTaskRead(t) ? ' is-read' : ' v-unr-t')
 
 /** The answer's choice, Other text or free text ("Skipped"), without its note. */
 export function answerChoice(a: Answer): string {

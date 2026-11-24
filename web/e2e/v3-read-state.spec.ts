@@ -49,11 +49,30 @@ test('a task with unread agent messages is bold in the Tasks pane until opened',
   expect(await title(gauge.id).evaluate((e) => getComputedStyle(e).fontWeight)).toBe('400')
   await expect(title(billing.id)).toHaveAttribute('data-unread', 'true')
   expect(await title(billing.id).evaluate((e) => getComputedStyle(e).fontWeight)).toBe('600')
+  // Read and not selected: a slightly dimmer title (--mb-fg2) than an unread one (--mb-fg).
+  await pane.locator('.v-sec').first().hover()
+  const color = (id: string) => title(id).evaluate((e) => getComputedStyle(e).color)
+  const cssVar = (n: string) => page.evaluate((n) => {
+    const d = document.createElement('div')
+    d.style.color = `var(${n})`
+    document.body.appendChild(d)
+    const c = getComputedStyle(d).color
+    d.remove()
+    return c
+  }, n)
+  await expect(title(gauge.id)).toHaveClass(/is-read/)
+  await expect(pane.locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`)).toHaveAttribute('aria-current', 'true')
+  expect(await color(billing.id)).toBe(await cssVar('--mb-fg'))
 
   // Opening it reads it: normal weight.
   await pane.locator(`[data-testid="agent-task"][data-task="${billing.id}"]`).click()
   await expect(page.getByTestId('agent-task-detail')).toBeVisible()
   await expect(title(billing.id)).not.toHaveAttribute('data-unread', /.*/)
+  // Now the gauge task is read and not selected: dimmer than the unread title was.
+  await pane.locator('.v-sec').first().hover()
+  await expect(title(gauge.id)).toHaveClass(/is-read/)
+  expect(await color(gauge.id)).toBe(await cssVar('--mb-fg2'))
+  expect(await color(gauge.id)).not.toBe(await cssVar('--mb-fg'))
 
   // Back on the gauge task, a new agent reply about billing makes it bold live (the person's own
   // message about it does not count).
