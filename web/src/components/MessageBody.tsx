@@ -4,6 +4,7 @@ import { renderMarkdown } from '../lib/markdown'
 import { Diagram } from './Diagram'
 import { HtmlEmbed } from './HtmlEmbed'
 import { cx } from './ui'
+import { useAppMaybe } from '../lib/app'
 
 // A message's Markdown with Plannotator's extras (spec §5): ```mermaid and
 // ```dot diagrams, ```html live pages, ```svg pictures, the images the message
@@ -175,13 +176,21 @@ export function MessageBody({
   className?: string
 }) {
   const parts = useMemo(() => splitFences(text), [text])
-  // What Chief wrote for the person (via Chief) is never drawn live: its html, svg and diagrams show as code.
-  const plain = message?.via === 'chief'
+  const sessions = useAppMaybe()?.sessions
+  // What Chief writes (its own messages, by its session's role) or wrote for the person (via Chief) is
+  // never drawn live: its html, svg and diagrams show as code.
+  const sid = (message as { session_id?: string } | undefined)?.session_id
+  const plain = message?.via === 'chief' || (!!sid && sessions?.find((s) => s.id === sid)?.role === 'chief')
   return (
     <>
       {parts.map((p, i) => {
         if (p.kind === 'md') return <MarkdownPart key={i} text={p.text} message={message} baseDir={baseDir} onOpen={onOpen} className={className} />
-        if (plain) return <MarkdownPart key={i} text={'```text\n' + p.code + '\n```'} message={message} baseDir={baseDir} onOpen={onOpen} className={className} />
+        if (plain)
+          return (
+            <pre key={i} className="mb-plain-code" data-testid="plain-fence" data-lang={p.lang}>
+              <code>{p.code}</code>
+            </pre>
+          )
         if (DIAGRAM[p.lang]) return <Diagram key={i} language={DIAGRAM[p.lang]!} source={p.code} className="rounded-lg border border-line bg-surface p-3" />
         if (p.lang === 'html') return <HtmlEmbed key={i} html={p.code} author={author} />
         if (p.lang === 'svg' && p.code.includes('<svg') && p.code.length <= SVG_MAX_CHARS)

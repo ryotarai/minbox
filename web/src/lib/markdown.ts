@@ -14,7 +14,45 @@ marked.use({ tokenizer: { del: (src) => (src.startsWith('~~') ? false : undefine
  */
 export function renderMarkdown(src: string, opts: { breaks?: boolean } = {}): string {
   const html = marked.parse(src.replace(/\r\n?/g, '\n'), { async: false, breaks: !!opts.breaks }) as string
-  return DOMPurify.sanitize(html, { ADD_ATTR: ['target'] })
+  const body = DOMPurify.sanitize(html, { ADD_ATTR: ['target'], FORBID_TAGS: ['style', 'link', 'meta', 'base'], RETURN_DOM: true }) as HTMLElement
+  dropRemoteLoads(body)
+  return body.innerHTML
+}
+
+/**
+ * A URL the browser would fetch from somewhere else: any scheme but data: and blob:, or a
+ * protocol-relative one (//host, \\host). Relative URLs stay on this minbox.
+ */
+export function isRemoteUrl(url: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  const u = url.replace(/[\u0000-\u0020\u007f-\u00a0]+/g, '')
+  if (/^[\\/]{2}/.test(u)) return true
+  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(u)
+  return !!scheme && !/^(data|blob)$/i.test(scheme[1]!)
+}
+
+/**
+ * Nothing rendered from Markdown loads from elsewhere when it is shown (a remote image would tell its
+ * host that the person looked, and what the URL carries): remote images become a note with the URL,
+ * remote src / srcset / poster / background / xlink:href are dropped, and so is any style with url().
+ * Links stay: they load only when the person clicks.
+ */
+export function dropRemoteLoads(root: HTMLElement) {
+  for (const el of Array.from(root.querySelectorAll('*'))) {
+    if (el.hasAttribute('srcset')) el.removeAttribute('srcset')
+    if (el.hasAttribute('background')) el.removeAttribute('background')
+    if (/url\s*\(/i.test(el.getAttribute('style') ?? '')) el.removeAttribute('style')
+    for (const attr of ['src', 'poster', 'data', 'xlink:href', 'formaction', 'action']) {
+      const v = el.getAttribute(attr)
+      if (v === null || !isRemoteUrl(v)) continue
+      if (el.tagName === 'IMG' && attr === 'src') {
+        el.replaceWith(Object.assign(document.createElement('span'), { className: 'text-[12px] text-subtle', textContent: `[remote image not shown: ${v}]`, title: 'Remote images are not loaded' }))
+        break
+      }
+      el.removeAttribute(attr)
+    }
+    if (el.tagName !== 'A' && el.hasAttribute('href') && isRemoteUrl(el.getAttribute('href')!)) el.removeAttribute('href') // svg <image href>, <use href>
+  }
 }
 
 export type Segment =

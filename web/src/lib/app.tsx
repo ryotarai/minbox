@@ -274,6 +274,11 @@ export function useApp(): AppState {
   return v
 }
 
+/** useApp, or null outside the provider (components also drawn on their own). */
+export function useAppMaybe(): AppState | null {
+  return useContext(Ctx)
+}
+
 export function attentionOf(s: Session): number {
   // waiting already counts the stopped and holding threads.
   return s.waiting
