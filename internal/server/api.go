@@ -908,6 +908,7 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 	// Chief sends no review (its git calls read repositories) and attaches only files of its own
 	// folder (its Claude Code reads nowhere else; the server must not read for it).
 	if sess.Role == store.RoleChief {
+		body = noEmbeds(body) // whatever way it came (the tool call already did): never drawn live
 		if req.Review != nil {
 			httpError(w, 400, "review: Chief does not send reviews")
 			return

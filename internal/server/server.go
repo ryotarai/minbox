@@ -540,6 +540,9 @@ func (s *Server) static() http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
+		// The app never loads an image from elsewhere (rendered Markdown drops remote ones too: a remote
+		// image would tell its host the person looked). Frames (the HTML embeds) have their own policy.
+		w.Header().Set("Content-Security-Policy", appCSP)
 		_, _ = w.Write(b)
 	})
 }
@@ -588,3 +591,6 @@ func decode(w http.ResponseWriter, r *http.Request, v any) bool {
 	}
 	return true
 }
+
+// appCSP is the app page's Content-Security-Policy: images only from minbox itself (and data:, blob:).
+const appCSP = "img-src 'self' data: blob:"
