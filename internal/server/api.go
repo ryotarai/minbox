@@ -898,6 +898,24 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		httpError(w, 400, fmt.Sprintf("commands: at most %d in one message", runCmdMax))
 		return
 	}
+	// Chief sends no review (its git calls read repositories) and attaches only files of its own
+	// folder (its Claude Code reads nowhere else; the server must not read for it).
+	if sess.Role == store.RoleChief {
+		if req.Review != nil {
+			httpError(w, 400, "review: Chief does not send reviews")
+			return
+		}
+		if len(req.Commands) > 0 {
+			httpError(w, 400, "commands: Chief does not ask the person to run commands")
+			return
+		}
+		for i, p := range req.Attachments {
+			if err := s.chiefOwnFile(ctx, fsys, home, sess.Cwd, p); err != nil {
+				httpError(w, 400, fmt.Sprintf("attachments[%d]: %v", i, err))
+				return
+			}
+		}
+	}
 	// Snapshot first: a bad path refuses the whole message.
 	var snaps []*attachmentSnapshot
 	for i, p := range req.Attachments {
@@ -1011,7 +1029,7 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 	// Images the body shows are kept as they are now; a failure never refuses the send.
 	var inline []store.Attachment
 	notShown := []imageNotShown{}
-	if fsys != nil {
+	if fsys != nil && sess.Role != store.RoleChief { // Chief's body shows no files of the machine
 		inline, notShown = s.captureInlineImages(ctx, fsys, home, sess.Cwd, body)
 	}
 	for i := range inline {

@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "a2e25a58a841",
+  "version": "7b4103b0bac8",
   "tools": [
     {
       "name": "send_message",
@@ -219,24 +219,6 @@
         },
         "required": [
           "title"
-        ],
-        "type": "object"
-      },
-      "deferred": false
-    },
-    {
-      "name": "open_url",
-      "description": "Open a web page (a PR, an issue, a CI run, docs) in the person's browser, wherever they have minbox open. Use it instead of `open URL`, `xdg-open`, `gh … --web` or `gh browse`: those open the page on the machine Claude runs on, which may not be the person's computer. Parameters: `url`.",
-      "input_schema": {
-        "additionalProperties": true,
-        "properties": {
-          "url": {
-            "description": "An absolute http(s) URL, e.g. https://github.com/owner/repo/pull/12.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "url"
         ],
         "type": "object"
       },
@@ -827,7 +809,7 @@
     },
     {
       "name": "chief_send",
-      "description": "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional); \"auto\" lets minbox pick one of project_id's agents. body: the message; task_id: the task it is about (optional). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
+      "description": "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional; waits on the person's confirmation); \"auto\" lets minbox pick one of project_id's live agents (with none, it is a new one, confirmed the same way). body: the message; task_id: the task it is about (optional). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -879,7 +861,7 @@
     },
     {
       "name": "chief_agent",
-      "description": "Chief: manage an agent. action: start (a new agent in project_id; agent claude|pi|opencode and name optional), stop, restart (resumes its conversation), rename (name), archive (stops it first), unarchive, delete (waits on the person's confirmation). Not on yourself.",
+      "description": "Chief: manage an agent. action: start (a new agent in project_id; agent claude|pi|opencode and name optional; waits on the person's confirmation), stop, restart (resumes its conversation; starting and restarting are limited to 10 an hour), rename (name), archive (stops it first), unarchive, delete (waits on the person's confirmation). Not on yourself.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -927,7 +909,7 @@
     },
     {
       "name": "chief_task",
-      "description": "Chief: manage a task. action: create (project_id, title; kind task|goal, criteria, session_id to give it to an agent, autonomous), status (task_id, status working|needs_you|blocked|done), rename (task_id, title), update (task_id; summary, kind, criteria, parent_id), got_it (task_id: mark its unread finished-work report read, the Inbox's Got it), unread (message_ids: mark agent messages unread again), move_message (message_id to task_id), move_reply (an agent reply message_id and the messages it answered, to task_id or to a new task named title), auto (task_id; run start|pause|resume|stop: a goal's autonomous run).",
+      "description": "Chief: manage a task. action: create (project_id, title; kind task|goal, criteria, session_id to give it to an agent, autonomous), status (task_id, status working|needs_you|blocked|done), rename (task_id, title), update (task_id; summary, kind, criteria, parent_id), got_it (task_id: mark its unread finished-work report read, the Inbox's Got it), unread (message_ids: mark agent messages unread again), move_message (message_id to task_id), move_reply (an agent reply message_id and the messages it answered, to task_id or to a new task named title), auto (task_id; run start|pause|resume|stop: a goal's autonomous run), later (task_id or request_id; until optional: set the Inbox card aside until something new happens), back (task_id or request_id: bring it back from Later). Starting an autonomous run is limited to 5 an hour.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -942,7 +924,9 @@
               "unread",
               "move_message",
               "move_reply",
-              "auto"
+              "auto",
+              "later",
+              "back"
             ],
             "type": "string"
           },
@@ -996,6 +980,10 @@
             "description": "create: the project.",
             "type": "string"
           },
+          "request_id": {
+            "description": "later, back: a request's card instead of a task's.",
+            "type": "string"
+          },
           "run": {
             "description": "auto: what to do with the goal's run.",
             "enum": [
@@ -1031,6 +1019,10 @@
           "title": {
             "description": "create, rename: the title; move_reply: a new task's title.",
             "type": "string"
+          },
+          "until": {
+            "description": "later: when it comes back by itself (RFC 3339; optional).",
+            "type": "string"
           }
         },
         "required": [
@@ -1042,7 +1034,7 @@
     },
     {
       "name": "chief_answer",
-      "description": "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. Approving an approval and allowing a command wait on the person's confirmation (minbox asks them; you get the outcome in a later message); rejecting, denying and every other answer go at once.",
+      "description": "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. A question's answer goes at once; so do Reject on an approval and deny on a command. Every other answer to an approval (Approve, words of your own, a skip), allowing a command, and any answer to an action wait on the person's confirmation (minbox asks them; you get the outcome in a later message).",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -1109,7 +1101,7 @@
     },
     {
       "name": "chief_project",
-      "description": "Chief: manage a project. action: create (dir; name, host_id optional), update (project_id; name, pinned, default_agent claude|pi|opencode|\"\", emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
+      "description": "Chief: manage a project. action: create (dir; name, host_id optional; waits on the person's confirmation; never the file system's root, a home folder itself or minbox's data folder), update (project_id; name, pinned, default_agent claude|pi|opencode|\"\", emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -1189,7 +1181,7 @@
     },
     {
       "name": "chief_settings",
-      "description": "Chief: the person's minbox settings. action get reads them; action set with key and value changes one of: theme, text_size, notifications, sound, tab_count, single_key, decision_mode, reply_suggestions, default_agent, orchestrator_prompt, list. Security settings, the agents' extra instructions, integrations, notifications, devices and passkeys are not yours to change: tell the person where to change them.",
+      "description": "Chief: the person's minbox settings. action get reads them; action set with key and value changes one of: theme, text_size, tab_count, reply_suggestions, default_agent, list. Security settings, the agents' extra instructions, integrations, notifications, devices and passkeys are not yours to change: tell the person where to change them.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -1206,14 +1198,9 @@
             "enum": [
               "theme",
               "text_size",
-              "notifications",
-              "sound",
               "tab_count",
-              "single_key",
-              "decision_mode",
               "reply_suggestions",
               "default_agent",
-              "orchestrator_prompt",
               "list"
             ],
             "type": "string"

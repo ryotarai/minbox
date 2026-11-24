@@ -41,7 +41,8 @@ func (s *Server) inboxLater(ctx context.Context, tasks []BoardTask, reqs []V3Req
 // POST /api/v3/later {kind: "task" | "request", id, until?}: the person defers a card to Later
 // (until: when it comes back by itself, besides on new activity).
 func (s *Server) v3SetLater(w http.ResponseWriter, r *http.Request) {
-	if trustOf(r).device == nil {
+	// Chief may too (its tools call in-process, marked via Chief): Later hides nothing for good.
+	if trustOf(r).device == nil && store.ViaOf(r.Context()) != store.ViaChief {
 		httpError(w, http.StatusForbidden, "only the person, from a paired browser, can move a card to Later")
 		return
 	}
@@ -97,7 +98,7 @@ func (s *Server) v3SetLater(w http.ResponseWriter, r *http.Request) {
 
 // DELETE /api/v3/later/{id}: Move back: the card returns to its column now.
 func (s *Server) v3ClearLater(w http.ResponseWriter, r *http.Request) {
-	if trustOf(r).device == nil {
+	if trustOf(r).device == nil && store.ViaOf(r.Context()) != store.ViaChief {
 		httpError(w, http.StatusForbidden, "only the person, from a paired browser, can move a card back")
 		return
 	}

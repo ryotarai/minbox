@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,7 +13,6 @@ import (
 	"strings"
 
 	"github.com/ryotarai/minbox/internal/devices"
-	"github.com/ryotarai/minbox/internal/question"
 	"github.com/ryotarai/minbox/internal/store"
 )
 
@@ -47,12 +45,12 @@ func chiefSchema(props jobj, required ...string) jobj {
 var chiefDescription = map[string]string{
 	"chief_list":     "Chief: list what minbox has, as the person sees it in the web app. what: projects, agents (every agent, its status, project and title), tasks (every project's open tasks; include_done for the recently done), requests (the open asks of agents to the person), hosts (the terminal hosts), audit (your own audit log). Filters: project_id, session_id (requests), status (tasks), archived (projects, agents), limit.",
 	"chief_read":     "Chief: read one agent's stream (session_id; limit, before for older messages) or one task with its messages and timeline (task_id).",
-	"chief_send":     "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional); \"auto\" lets minbox pick one of project_id's agents. body: the message; task_id: the task it is about (optional). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
-	"chief_agent":    "Chief: manage an agent. action: start (a new agent in project_id; agent claude|pi|opencode and name optional), stop, restart (resumes its conversation), rename (name), archive (stops it first), unarchive, delete (waits on the person's confirmation). Not on yourself.",
-	"chief_task":     "Chief: manage a task. action: create (project_id, title; kind task|goal, criteria, session_id to give it to an agent, autonomous), status (task_id, status working|needs_you|blocked|done), rename (task_id, title), update (task_id; summary, kind, criteria, parent_id), got_it (task_id: mark its unread finished-work report read, the Inbox's Got it), unread (message_ids: mark agent messages unread again), move_message (message_id to task_id), move_reply (an agent reply message_id and the messages it answered, to task_id or to a new task named title), auto (task_id; run start|pause|resume|stop: a goal's autonomous run).",
-	"chief_answer":   "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. Approving an approval and allowing a command wait on the person's confirmation (minbox asks them; you get the outcome in a later message); rejecting, denying and every other answer go at once.",
+	"chief_send":     "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional; waits on the person's confirmation); \"auto\" lets minbox pick one of project_id's live agents (with none, it is a new one, confirmed the same way). body: the message; task_id: the task it is about (optional). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
+	"chief_agent":    "Chief: manage an agent. action: start (a new agent in project_id; agent claude|pi|opencode and name optional; waits on the person's confirmation), stop, restart (resumes its conversation; starting and restarting are limited to 10 an hour), rename (name), archive (stops it first), unarchive, delete (waits on the person's confirmation). Not on yourself.",
+	"chief_task":     "Chief: manage a task. action: create (project_id, title; kind task|goal, criteria, session_id to give it to an agent, autonomous), status (task_id, status working|needs_you|blocked|done), rename (task_id, title), update (task_id; summary, kind, criteria, parent_id), got_it (task_id: mark its unread finished-work report read, the Inbox's Got it), unread (message_ids: mark agent messages unread again), move_message (message_id to task_id), move_reply (an agent reply message_id and the messages it answered, to task_id or to a new task named title), auto (task_id; run start|pause|resume|stop: a goal's autonomous run), later (task_id or request_id; until optional: set the Inbox card aside until something new happens), back (task_id or request_id: bring it back from Later). Starting an autonomous run is limited to 5 an hour.",
+	"chief_answer":   "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. A question's answer goes at once; so do Reject on an approval and deny on a command. Every other answer to an approval (Approve, words of your own, a skip), allowing a command, and any answer to an action wait on the person's confirmation (minbox asks them; you get the outcome in a later message).",
 	"chief_search":   "Chief: search every project's tasks and messages (query; project_id to narrow it).",
-	"chief_project":  "Chief: manage a project. action: create (dir; name, host_id optional), update (project_id; name, pinned, default_agent claude|pi|opencode|\"\", emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
+	"chief_project":  "Chief: manage a project. action: create (dir; name, host_id optional; waits on the person's confirmation; never the file system's root, a home folder itself or minbox's data folder), update (project_id; name, pinned, default_agent claude|pi|opencode|\"\", emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
 	"chief_host":     "Chief: a terminal host. action: retry (connect again now), restart (this machine's host: every agent on it stops and resumes; waits on the person's confirmation). host_id from chief_list what=hosts.",
 	"chief_settings": "Chief: the person's minbox settings. action get reads them; action set with key and value changes one of: " + strings.Join(chiefSettingKeys, ", ") + ". Security settings, the agents' extra instructions, integrations, notifications, devices and passkeys are not yours to change: tell the person where to change them.",
 }
@@ -97,7 +95,9 @@ func chiefToolSchema(tool string) jobj {
 		}, "action")
 	case "chief_task":
 		return chiefSchema(jobj{
-			"action":      enumProp("What to do.", "create", "status", "rename", "update", "got_it", "unread", "move_message", "move_reply", "auto"),
+			"action":      enumProp("What to do.", "create", "status", "rename", "update", "got_it", "unread", "move_message", "move_reply", "auto", "later", "back"),
+			"request_id":  sp("later, back: a request's card instead of a task's."),
+			"until":       sp("later: when it comes back by itself (RFC 3339; optional)."),
 			"task_id":     sp("The task (most actions); move_message, move_reply: the task to move to."),
 			"project_id":  sp("create: the project."),
 			"title":       sp("create, rename: the title; move_reply: a new task's title."),
@@ -143,10 +143,11 @@ func chiefToolSchema(tool string) jobj {
 	return chiefSchema(jobj{})
 }
 
-// chiefSettingKeys are the settings Chief may change: how the app looks and behaves for the person.
-// Not: prompt_extra (every agent's instructions, its own included), claude_trust_folders, public_url,
+// chiefSettingKeys are the settings Chief may change: how the app looks for the person. Not: anything
+// about how the person notices or approves things (notifications, sound, single_key, decision_mode),
+// the agents' instructions (prompt_extra, orchestrator_prompt), claude_trust_folders, public_url,
 // linear (who may reach agents), onboarded, and Chief's own (not a setting at all).
-var chiefSettingKeys = []string{"theme", "text_size", "notifications", "sound", "tab_count", "single_key", "decision_mode", "reply_suggestions", "default_agent", "orchestrator_prompt", "list"}
+var chiefSettingKeys = []string{"theme", "text_size", "tab_count", "reply_suggestions", "default_agent", "list"}
 
 // chiefManifestTools are Chief's tools as a host registers them (prefix: Pi's and OpenCode's names).
 func chiefManifestTools(prefix string) []modTool {
@@ -202,6 +203,8 @@ func (s *Server) chiefRoutes() *http.ServeMux {
 			{"POST /api/v3/read", s.v3Read},
 			{"POST /api/v3/unread", s.v3Unread},
 			{"GET /api/v3/search", s.v3Search},
+			{"POST /api/v3/later", s.v3SetLater},
+			{"DELETE /api/v3/later/{id}", s.v3ClearLater},
 			{"GET /api/settings", s.getSettings},
 			{"PUT /api/settings", s.putSettings},
 		} {
@@ -296,8 +299,8 @@ func (s *Server) chiefTool(ctx context.Context, sess *store.Session, tool string
 func auditArgs(e jobj) json.RawMessage {
 	c := jobj{}
 	for k, v := range e {
-		if str, ok := v.(string); ok && len(str) > 400 {
-			v = cut(str, 400) + "…"
+		if str, ok := v.(string); ok && len(str) > 4000 {
+			v = cut(str, 4000) + "…"
 		}
 		c[k] = v
 	}
@@ -374,7 +377,7 @@ func (s *Server) chiefRun(ctx context.Context, chief *store.Session, tool string
 		case "retry":
 			return run("POST", "/api/hosts/"+id+"/retry", nil, jobj{}, func(any) string { return "Connecting to host " + id + " again." })
 		case "restart":
-			return s.chiefAsk(ctx, chief, "chief_host", e, "restart the terminal host "+id+" (every agent on it stops and resumes)")
+			return s.chiefAsk(ctx, chief, "chief_host", e, "restart the terminal host "+id, "Every agent on it stops and resumes.")
 		}
 		return bad("action must be retry or restart.")
 	case "chief_settings":
@@ -477,17 +480,22 @@ func (s *Server) chiefSend(ctx context.Context, chief *store.Session, e jobj, ru
 		if s.chiefOwnProject(ctx, chief, pid) {
 			return refused("that is Chief's own folder, not a project.")
 		}
-		req["project_id"] = pid
-		if to == "new" {
-			req["to"] = "new"
-			req["agent"], req["name"] = argStr(e, "agent"), argStr(e, "name")
+		p, err := s.store.GetProject(ctx, pid)
+		if err != nil {
+			return bad("minbox: no project " + pid)
 		}
-		return run("POST", "/api/v3/new", nil, req, func(v any) string {
-			if sid := jstr(jget(v, "session_id")); sid != "" {
-				return "Sent (via Chief) to agent " + sid + "."
+		if to == "auto" {
+			// minbox picks one of the project's live agents, or starts one: the same as a new one.
+			if live, _ := s.liveAgents(ctx, pid); len(live) > 0 {
+				req["project_id"] = pid
+				return run("POST", "/api/v3/new", nil, req, sent)
 			}
-			return sent(v)
-		})
+		}
+		if !s.chiefAllow("agent", chiefAgentStartsPerHour) {
+			return refused("Chief started or restarted too many agents in the last hour; ask the person.")
+		}
+		return s.chiefAsk(ctx, chief, "chief_send", e, "start a new "+agentLabel(argStr(e, "agent"), p)+" agent in "+p.Name+" for a message",
+			"Folder: "+block(p.Dir)+"\nAgent: "+agentLabel(argStr(e, "agent"), p)+"\n\nThe message:\n\n"+block(body))
 	}
 	target, res, ok := s.chiefTarget(ctx, jobj{"session_id": to})
 	if !ok {
@@ -511,9 +519,15 @@ func (s *Server) chiefAgent(ctx context.Context, chief *store.Session, e jobj, c
 		if s.chiefOwnProject(ctx, chief, pid) {
 			return refused("that is Chief's own folder, not a project.")
 		}
-		return run("POST", "/api/sessions", nil, jobj{"project_id": pid, "agent": argStr(e, "agent"), "name": argStr(e, "name")}, func(v any) string {
-			return "Started agent " + jtext(jget(v, "name")) + " (" + jtext(jget(v, "id")) + ", " + jtext(jget(v, "agent")) + ")."
-		})
+		p, err := s.store.GetProject(ctx, pid)
+		if err != nil {
+			return bad("minbox: no project " + pid)
+		}
+		if !s.chiefAllow("agent", chiefAgentStartsPerHour) {
+			return refused("Chief started or restarted too many agents in the last hour; ask the person.")
+		}
+		return s.chiefAsk(ctx, chief, "chief_agent", e, "start a new "+agentLabel(argStr(e, "agent"), p)+" agent in "+p.Name,
+			"Folder: "+block(p.Dir)+"\nAgent: "+agentLabel(argStr(e, "agent"), p)+"\nAn agent runs with its own permissions in that folder.")
 	}
 	target, res, ok := s.chiefTarget(ctx, e)
 	if !ok {
@@ -527,6 +541,9 @@ func (s *Server) chiefAgent(ctx context.Context, chief *store.Session, e jobj, c
 	case "stop":
 		return run("POST", "/api/sessions/"+id+"/stop", nil, jobj{}, ok2("Stopped"))
 	case "restart":
+		if !s.chiefAllow("agent", chiefAgentStartsPerHour) {
+			return refused("Chief started or restarted too many agents in the last hour; ask the person.")
+		}
 		return run("POST", "/api/sessions/"+id+"/restart", nil, jobj{}, ok2("Restarted"))
 	case "rename":
 		n := argStr(e, "name")
@@ -544,7 +561,7 @@ func (s *Server) chiefAgent(ctx context.Context, chief *store.Session, e jobj, c
 	case "unarchive":
 		return run("POST", "/api/sessions/"+id+"/unarchive", nil, jobj{}, ok2("Unarchived"))
 	case "delete":
-		return s.chiefAsk(ctx, chief, "chief_agent", e, "delete the agent "+name+" ("+id+") and its conversation for good")
+		return s.chiefAsk(ctx, chief, "chief_agent", e, "delete the agent "+name+" ("+id+")", "Its conversation and messages are deleted for good. Folder: "+block(target.Cwd))
 	}
 	return bad("action must be start, stop, restart, rename, archive, unarchive or delete.")
 }
@@ -571,6 +588,9 @@ func (s *Server) chiefTask(ctx context.Context, chief *store.Session, e jobj, ca
 			req["criteria"] = c
 		}
 		if e["autonomous"] == true {
+			if !s.chiefAllow("goal", chiefGoalStartsPerHour) {
+				return refused("Chief started too many autonomous goal runs in the last hour; ask the person.")
+			}
 			req["autonomous"] = true
 		}
 		return run("POST", "/api/v3/tasks", nil, req, func(v any) string {
@@ -605,6 +625,31 @@ func (s *Server) chiefTask(ctx context.Context, chief *store.Session, e jobj, ca
 			return bad("task_id or title is required.")
 		}
 		return run("POST", "/api/v3/messages/"+mid+"/move", nil, req, func(v any) string { return "Moved the reply " + mid + " to task " + jtext(jget(v, "task_id")) + "." })
+	}
+	if action == "later" || action == "back" {
+		// The Inbox's Later: a card (a task, or a request with request_id) set aside until something new
+		// happens (or until), and back. Not Chief's own confirmations: the person must see those.
+		kind, key := store.LaterTask, "task_id"
+		if argStr(e, "request_id") != "" {
+			kind, key = store.LaterRequest, "request_id"
+		}
+		id, msg := chiefID(e, key)
+		if msg != "" {
+			return bad(msg)
+		}
+		if kind == store.LaterRequest {
+			if rq, err := s.store.GetRequest(ctx, id); err == nil && (rq.SessionID == chief.ID || rq.Source == store.SourceChief) {
+				return refused("Chief does not set its own requests aside: the person answers them.")
+			}
+		}
+		if action == "back" {
+			return run("DELETE", "/api/v3/later/"+id, nil, nil, func(any) string { return "Moved " + id + " back to its column." })
+		}
+		req := jobj{"kind": kind, "id": id}
+		if u := argStr(e, "until"); u != "" {
+			req["until"] = u
+		}
+		return run("POST", "/api/v3/later", nil, req, func(any) string { return "Set " + id + " aside in Later." })
 	}
 	tid, msg := chiefID(e, "task_id")
 	if msg != "" {
@@ -665,6 +710,9 @@ func (s *Server) chiefTask(ctx context.Context, chief *store.Session, e jobj, ca
 		if r == "" {
 			return bad("run is required: start, pause, resume or stop.")
 		}
+		if (r == "start" || r == "resume") && !s.chiefAllow("goal", chiefGoalStartsPerHour) {
+			return refused("Chief started too many autonomous goal runs in the last hour; ask the person.")
+		}
 		return run("POST", "/api/v3/tasks/"+tid+"/auto", nil, jobj{"action": r}, func(v any) string {
 			return "Goal " + tid + ": autonomous run " + firstNonEmpty(jstr(jget(jget(v, "auto"), "state")), r) + "."
 		})
@@ -687,7 +735,10 @@ func (s *Server) chiefProject(ctx context.Context, chief *store.Session, e jobj,
 		if dir == "" {
 			return bad("dir is required.")
 		}
-		return run("POST", "/api/projects", nil, jobj{"dir": dir, "name": argStr(e, "name"), "host_id": argStr(e, "host_id")}, projOK("Created"))
+		if why := s.chiefBadProjectDir(ctx, dir); why != "" {
+			return refused(why)
+		}
+		return s.chiefAsk(ctx, chief, "chief_project", e, "create a project in "+cut(dir, 200), "Folder: "+block(dir)+"\nHost: "+firstNonEmpty(argStr(e, "host_id"), store.LocalHostID)+"\nAgents started in it work in that folder.")
 	}
 	pid, msg := chiefID(e, "project_id")
 	if msg != "" {
@@ -734,7 +785,7 @@ func (s *Server) chiefProject(ctx context.Context, chief *store.Session, e jobj,
 		} else {
 			return bad("minbox: no project " + pid)
 		}
-		return s.chiefAsk(ctx, chief, "chief_project", e, "delete the project "+name+" with all its agents and their conversations")
+		return s.chiefAsk(ctx, chief, "chief_project", e, "delete the project "+name, "All its agents and their conversations are deleted for good.")
 	}
 	return bad("action must be create, update, archive, unarchive or delete.")
 }
@@ -754,44 +805,66 @@ func (s *Server) chiefAnswer(ctx context.Context, chief *store.Session, e jobj, 
 	if rq.Status != store.RequestOpen {
 		return bad("minbox: request " + id + " is already " + rq.Status + ".")
 	}
-	selected := argStrs(e["selected"])
-	switch rq.Kind {
-	case store.RequestCommand:
+	agent := rq.SessionID
+	if a, err := s.store.GetSession(ctx, rq.SessionID); err == nil {
+		agent = a.Name + " (" + a.ID + ")"
+	}
+	link := "[the request](#v=agent&s=" + rq.SessionID + "&m=" + rq.MessageID + ") " + rq.ID + " of agent " + agent
+	if rq.Kind == store.RequestCommand {
 		allow, ok := e["allow"].(bool)
 		if !ok {
 			return bad("a command: allow true or false.")
 		}
-		if allow {
-			return s.chiefAsk(ctx, chief, "chief_answer", e, "allow the command `"+cut(rq.Command, 300)+"` (in "+rq.Cwd+") that agent "+rq.SessionID+" asked to run")
+		if !allow {
+			// Denying runs nothing: Chief may (the route lets a call marked via Chief deny).
+			return run("POST", "/api/v3/messages/"+rq.MessageID+"/commands", nil, jobj{"deny": []string{rq.CommandID}}, func(any) string { return "Denied the command of request " + id + "." })
 		}
-		// Denying runs nothing: Chief may, as "Chief" (the route wants a named decider).
-		status, v := s.chiefDo(ctx, &devices.Device{Name: "Chief"}, "POST", "/api/v3/messages/"+rq.MessageID+"/commands", nil, jobj{"deny": []string{rq.CommandID}})
-		if status < 200 || status > 299 {
-			return bad(failText(status, v))
-		}
-		return done("Denied the command of request " + id + ".")
-	case store.RequestApproval:
-		if slices.Contains(selected, any(store.ApprovalApprove)) {
-			return s.chiefAsk(ctx, chief, "chief_answer", e, "approve "+strconv.Quote(cut(rq.Title, 200))+" that agent "+rq.SessionID+" asked the person to approve")
-		}
+		return s.chiefAsk(ctx, chief, "chief_answer", e, "allow a command agent "+agent+" asked to run",
+			commandDetail(rq.Command, rq.Cwd)+"\n\n"+link)
 	}
+	a, what := chiefAnswerOf(e, id)
+	if a == nil {
+		return bad("nothing to answer: selected, other, text, or skip.")
+	}
+	// A question is answered at once. An approval may be rejected at once; any other answer to it
+	// (Approve, a choice of words, a skip) waits on the person, as does any answer to an action (Done or
+	// Can't do it says what the person did).
+	free := rq.Kind == store.RequestQuestion
+	if rq.Kind == store.RequestApproval {
+		sel := argStrs(e["selected"])
+		free = len(sel) == 1 && sel[0] == store.ApprovalReject && e["skip"] != true && argStr(e, "other") == "" && argStr(e, "text") == ""
+	}
+	if !free {
+		return s.chiefAsk(ctx, chief, "chief_answer", e, "answer "+rq.Kind+" "+strconv.Quote(cut(rq.Title, 120))+" for you: "+what,
+			"The "+rq.Kind+":\n\n"+block(rq.Title+"\n\n"+rq.Body)+"\nChief's answer: "+block(what)+"\n\n"+link)
+	}
+	return run("POST", "/api/v3/requests/answer", nil, jobj{"answers": []any{a}}, func(any) string { return "Answered request " + id + " (via Chief)." })
+}
+
+// chiefAnswerOf is the answer Chief gave (for /api/v3/requests/answer) and its words, or nil.
+func chiefAnswerOf(e jobj, id string) (jobj, string) {
 	a := jobj{"id": id}
 	if e["skip"] == true {
 		a["skipped"] = true
-	} else {
-		if len(selected) > 0 {
-			a["selected"] = selected
-		}
-		for _, k := range []string{"other", "text", "note"} {
-			if v := argStr(e, k); v != "" {
-				a[k] = v
-			}
-		}
-		if len(a) == 1 {
-			return bad("nothing to answer: selected, other, text, or skip.")
+		return a, "skip it"
+	}
+	var words []string
+	if sel := argStrs(e["selected"]); len(sel) > 0 {
+		a["selected"] = sel
+		for _, x := range sel {
+			words = append(words, x.(string))
 		}
 	}
-	return run("POST", "/api/v3/requests/answer", nil, jobj{"answers": []any{a}}, func(any) string { return "Answered request " + id + " (via Chief)." })
+	for _, k := range []string{"other", "text", "note"} {
+		if v := argStr(e, k); v != "" {
+			a[k] = v
+			words = append(words, k+": "+v)
+		}
+	}
+	if len(a) == 1 {
+		return nil, ""
+	}
+	return a, strings.Join(words, "; ")
 }
 
 func (s *Server) chiefList(ctx context.Context, chief *store.Session, e jobj, call func(string, string, url.Values, any) (any, string)) chiefResult {
@@ -1011,147 +1084,4 @@ func chiefSearchText(v any) string {
 		return "No matches."
 	}
 	return strings.Join(lines, "\n")
-}
-
-// ---- confirmations ----
-
-// chiefAsk puts a gated call before the person: an approval request in Chief's stream (minbox's
-// message, source chief). The call runs when they approve it (chiefDecided).
-func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string, e jobj, summary string) chiefResult {
-	stream, err := s.store.StreamThread(ctx, chief.ID)
-	if err != nil {
-		return bad("minbox: " + err.Error())
-	}
-	id := store.NewID("req")
-	q := question.Question{Key: id, Kind: question.Single, Prompt: "Let Chief " + summary + "?",
-		Context: "Chief asked to do this; it runs only if you approve. It is recorded in Chief's audit log.",
-		Choices: []question.Choice{{Label: store.ApprovalApprove}, {Label: store.ApprovalReject}}}
-	msg, err := s.store.AddMessage(ctx, stream, store.NewMessage{Author: store.AuthorAgent, Body: "Chief asks for your confirmation: " + summary + ".", Questions: []question.Question{q}})
-	if err != nil {
-		return bad("minbox: " + err.Error())
-	}
-	r := store.RequestFromQuestion(id, q)
-	r.Kind, r.Style, r.Source = store.RequestApproval, question.Single, store.SourceChief
-	r.SessionID, r.ProjectID, r.ThreadID, r.MessageID, r.CreatedAt = chief.ID, chief.ProjectID, stream, msg.ID, msg.CreatedAt
-	if err := s.store.AddRequests(ctx, []store.Request{r}); err != nil {
-		return bad("minbox: " + err.Error())
-	}
-	args, _ := json.Marshal(e)
-	if err := s.store.AddChiefConfirm(ctx, &store.ChiefConfirm{ID: id, Tool: tool, Args: args, Summary: summary}); err != nil {
-		return bad("minbox: " + err.Error())
-	}
-	s.publishThread(chief.ID, stream)
-	s.publishTasks()
-	return chiefResult{text: "This waits on the person's confirmation: minbox asked them (request " + id + ") to let you " + summary + ". Nothing is done until they approve; minbox tells you the outcome in a later message. Do not ask them again.", outcome: store.AuditConfirm, confirm: id}
-}
-
-// chiefDecided runs after the person answered requests (reply): Chief's confirmations among them are
-// carried out (approved) or dropped (rejected), once, and Chief is told the outcome. Answers Chief
-// itself made never count.
-func (s *Server) chiefDecided(r *http.Request, rs []store.Request) {
-	ctx := r.Context()
-	if store.ViaOf(ctx) != "" {
-		return
-	}
-	dev := trustOf(r).device
-	by := "the person"
-	if dev != nil {
-		by = dev.Name
-	}
-	for _, rq := range rs {
-		if rq.Source != store.SourceChief {
-			continue
-		}
-		c, err := s.store.GetChiefConfirm(ctx, rq.ID)
-		if err != nil {
-			continue
-		}
-		approve := rq.Status == store.RequestAnswered && rq.Answer != nil && slices.Contains(rq.Answer.Selected, store.ApprovalApprove)
-		state := store.ConfirmRejected
-		if approve {
-			state = store.ConfirmApproved
-		}
-		changed, err := s.store.DecideChiefConfirm(ctx, c.ID, state, by)
-		if err != nil || !changed {
-			continue
-		}
-		outcome, result := store.AuditRejected, "The person rejected it: nothing was done."
-		if approve {
-			var failed bool
-			result, failed = s.chiefExecute(context.WithoutCancel(ctx), c, dev)
-			outcome = store.AuditApproved
-			if failed {
-				outcome = store.AuditFailed
-			}
-		}
-		_ = s.store.SetChiefConfirmResult(ctx, c.ID, result)
-		chief, _ := s.store.ChiefSession(ctx)
-		sid := ""
-		if chief != nil {
-			sid = chief.ID
-		}
-		_ = s.store.AddAudit(ctx, store.AuditEntry{SessionID: sid, Tool: c.Tool, Args: c.Args, Outcome: outcome, Detail: cut(squash(result), 500), ConfirmID: c.ID})
-		s.hub.publish(Event{Type: "chief_audit"})
-		if chief != nil {
-			body := fmt.Sprintf("minbox: your request %s (%s) was %s by the person. %s", c.ID, c.Summary, state, result)
-			_, _, _ = s.postToStream(context.WithoutCancel(ctx), chief.ID, store.NewMessage{Body: body, Kind: KindChiefResult}, nil, "", nil)
-		}
-	}
-}
-
-// chiefExecute runs a confirmed call, with the confirming person's device (dev) as the decider.
-func (s *Server) chiefExecute(ctx context.Context, c *store.ChiefConfirm, dev *devices.Device) (string, bool) {
-	var e jobj
-	_ = json.Unmarshal(c.Args, &e)
-	if dev != nil {
-		d := *dev
-		d.Name += " via Chief"
-		dev = &d
-	} else {
-		dev = &devices.Device{Name: "the person via Chief"}
-	}
-	do := func(method, path string, body any, ok string) (string, bool) {
-		status, v := s.chiefDo(ctx, dev, method, path, nil, body)
-		if status < 200 || status > 299 {
-			return "It failed: " + failText(status, v), true
-		}
-		return ok, false
-	}
-	switch c.Tool {
-	case "chief_agent":
-		id := argStr(e, "session_id")
-		if sess, err := s.store.GetSession(ctx, id); err != nil || sess.Role == store.RoleChief || !chiefIDRe.MatchString(id) {
-			return "It failed: no such agent.", true
-		}
-		return do("DELETE", "/api/sessions/"+id, nil, "Deleted the agent "+id+".")
-	case "chief_project":
-		id := argStr(e, "project_id")
-		if !chiefIDRe.MatchString(id) {
-			return "It failed: no such project.", true
-		}
-		return do("DELETE", "/api/projects/"+id, nil, "Deleted the project "+id+".")
-	case "chief_host":
-		id := argStr(e, "host_id")
-		if !chiefIDRe.MatchString(id) {
-			return "It failed: no such host.", true
-		}
-		return do("POST", "/api/hosts/"+id+"/restart", jobj{"resume": true}, "Restarted the terminal host "+id+".")
-	case "chief_answer":
-		rq, err := s.store.GetRequest(ctx, argStr(e, "request_id"))
-		if err != nil {
-			return "It failed: the request is gone.", true
-		}
-		if rq.Status != store.RequestOpen {
-			return "Nothing was done: the request is already " + rq.Status + ".", true
-		}
-		if rq.Kind == store.RequestCommand {
-			return do("POST", "/api/v3/messages/"+rq.MessageID+"/commands", jobj{"allow": []string{rq.CommandID}}, "Allowed the command of request "+rq.ID+"; it runs now.")
-		}
-		a := jobj{"id": rq.ID, "selected": []string{store.ApprovalApprove}}
-		if n := argStr(e, "note"); n != "" {
-			a["note"] = n
-		}
-		return do("POST", "/api/v3/requests/answer", jobj{"answers": []any{a}}, "Approved request "+rq.ID+".")
-	}
-	return "It failed: minbox does not know the call " + c.Tool + ".", true
 }

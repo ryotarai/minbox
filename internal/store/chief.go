@@ -72,6 +72,7 @@ const (
 	ConfirmPending  = "pending"
 	ConfirmApproved = "approved"
 	ConfirmRejected = "rejected"
+	ConfirmExpired  = "expired" // nobody answered it in time (ExpireChiefConfirms)
 )
 
 // ChiefConfirm is an action of Chief's that waits on the person: its id is the approval request's.
@@ -202,4 +203,30 @@ func (s *Store) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) 
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// CountChiefConfirmsSince is how many confirmations Chief asked for since t (its rate limit).
+func (s *Store) CountChiefConfirmsSince(ctx context.Context, t time.Time) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM chief_confirms WHERE created_at>=?`, ms(t)).Scan(&n)
+	return n, err
+}
+
+// ExpireChiefConfirms moves the confirmations still pending that were asked before t to expired; it
+// answers their ids (their requests are closed by the caller).
+func (s *Store) ExpireChiefConfirms(ctx context.Context, before time.Time) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `UPDATE chief_confirms SET state=?, decided_at=? WHERE state=? AND created_at<? RETURNING id`, ConfirmExpired, ms(s.now()), ConfirmPending, ms(before))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
 }

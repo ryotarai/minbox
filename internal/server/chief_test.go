@@ -187,8 +187,11 @@ func TestChiefSendMarksViaChief(t *testing.T) {
 	}
 	// A new agent for a message in a project.
 	text = e.mustTool(chief, "chief_send", map[string]any{"to": "new", "project_id": a.ProjectID, "body": "Start on the docs."})
-	if !strings.Contains(text, "Sent (via Chief)") {
+	if !strings.Contains(text, "waits on the person's confirmation") {
 		t.Fatalf("new: %s", text)
+	}
+	if res := e.approveChief(chief); !strings.Contains(res, "Started a new agent") {
+		t.Fatalf("new, approved: %s", res)
 	}
 	if _, errText := e.tool(chief, "chief_send", map[string]any{"to": "new", "project_id": chief.ProjectID, "body": "x"}); !strings.Contains(errText, "Chief's own folder") {
 		t.Fatalf("own project: %q", errText)
@@ -200,8 +203,11 @@ func TestChiefManagesAgents(t *testing.T) {
 	a := e.createSession()
 	chief := e.startChief()
 	text := e.mustTool(chief, "chief_agent", map[string]any{"action": "start", "project_id": a.ProjectID, "name": "docs"})
-	if !strings.Contains(text, "Started agent docs") {
+	if !strings.Contains(text, "waits on the person's confirmation") {
 		t.Fatalf("start: %s", text)
+	}
+	if res := e.approveChief(chief); !strings.Contains(res, "Started agent docs") {
+		t.Fatalf("start, approved: %s", res)
 	}
 	e.mustTool(chief, "chief_agent", map[string]any{"action": "rename", "session_id": a.ID, "name": "renamed"})
 	if s, _ := e.st.GetSession(context.Background(), a.ID); s.Name != "renamed" {

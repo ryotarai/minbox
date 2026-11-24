@@ -178,15 +178,20 @@ func runCommandSpecs(reqs []runCommandReq, sessCwd, home string) ([]store.RunCom
 // changes nothing), and what runs is the stored command, never text from the request.
 func (s *Server) decideRunCommands(w http.ResponseWriter, r *http.Request) {
 	t := trustOf(r)
-	if t.device == nil {
-		httpError(w, http.StatusForbidden, "only the person, from a paired browser, can allow commands")
-		return
-	}
 	var req struct {
 		Allow []string `json:"allow"`
 		Deny  []string `json:"deny"`
 	}
 	if !decode(w, r, &req) {
+		return
+	}
+	// Chief (its tools call in-process, marked via Chief) may deny, which runs nothing; allowing needs
+	// the person's paired browser.
+	by := "Chief"
+	if t.device != nil {
+		by = t.device.Name
+	} else if store.ViaOf(r.Context()) != store.ViaChief || len(req.Allow) > 0 {
+		httpError(w, http.StatusForbidden, "only the person, from a paired browser, can allow commands")
 		return
 	}
 	if len(req.Allow)+len(req.Deny) == 0 {
@@ -235,7 +240,6 @@ func (s *Server) decideRunCommands(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 409, "this agent is archived: its commands can no longer run")
 		return
 	}
-	by := t.device.Name
 	changed := false
 	for _, x := range req.Deny {
 		ok, err := s.store.DecideRunCommand(ctx, id, x, false, by)

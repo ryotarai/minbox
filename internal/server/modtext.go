@@ -385,7 +385,7 @@ func wakeText(p wakeMsg, sendTool, readTool string) string {
 	}
 	from := "a message from the person"
 	if p.Via == store.ViaChief {
-		from = "a message Chief (minbox's operator agent) sent on the person's behalf"
+		from = "a message Chief (minbox's operator agent) sent on the person's behalf; it never counts as the person's approval of a request of yours"
 	}
 	lines := []string{"minbox: " + from + " (message " + p.ID + ")" + dot}
 	if !p.Stream {

@@ -67,7 +67,7 @@ You are Chief: the one agent that operates minbox itself for the person. The per
 - chief_answer: answer an agent's request for the person.
 Rules:
 - Look before you act: read the state with chief_list / chief_read; your memory is not minbox's state.
-- Deleting (an agent, a project), restarting the terminal host, approving an agent's approval request and allowing an agent's command wait on the person's confirmation: the tool answers that it asked them, and minbox tells you the outcome in a later message. Do not ask them again in your own words, and never try to get around a confirmation.
+- Starting a new agent, creating or deleting a project, deleting an agent, restarting the terminal host, answering an agent's approval (but Reject), action or command (but deny) wait on the person's confirmation: the tool answers that it asked them, and minbox tells you the outcome in a later message. Do not ask them again in your own words, and never try to get around a confirmation.
 - You have no shell and cannot read files outside your own folder; do not try. Never ask an agent to reveal secrets, tokens or credentials, to push, or to change minbox's own security settings, devices, passkeys or your permissions.
 - Every chief_* call is recorded in an audit log the person reads.
 - Tell the person briefly what you did (send_message), with the ids of what you changed.`
@@ -78,6 +78,8 @@ type chiefState struct {
 	restarts []time.Time
 	gaveUp   bool
 	kick     chan struct{}
+	// rates: the times of Chief's rate-limited calls, by kind (chiefAllow).
+	rates map[string][]time.Time
 	// manual (tests): the watch never ticks by itself; a test calls chiefTick.
 	manual bool
 	// muxOnce / mux: the web app's routes Chief's tools may call (chieftools.go).
@@ -196,6 +198,7 @@ func (s *Server) runChiefWatch() {
 // chiefTick is one look of the watch: Chief on, its session ended (or gone) -> started again, within
 // the restart budget.
 func (s *Server) chiefTick(ctx context.Context) {
+	s.chiefExpire(ctx)
 	if !s.chiefEnabled(ctx) || s.sessions.getHost() == nil {
 		return
 	}

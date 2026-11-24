@@ -137,6 +137,14 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 		body := trimRunes(firstNonEmpty(it.Body, it.Context), maxRequestBody)
 		id := store.NewID("req")
 		switch kind {
+		case store.RequestCommand, store.RequestApproval:
+			if sess.Role == store.RoleChief {
+				// Chief asks no approvals or commands of its own: the only approvals in its stream are
+				// minbox's confirmations of its actions (chieftools.go chiefAsk).
+				return nil, fmt.Errorf("requests[%d]: Chief asks questions and actions only, not %ss", i, kind)
+			}
+		}
+		switch kind {
 		case store.RequestCommand:
 			specs = append(specs, runCommandReq{Command: it.Command, Cwd: it.Cwd, Description: firstNonEmpty(it.Description, title)})
 			p.cmdReqs = append(p.cmdReqs, store.Request{ID: id, Kind: store.RequestCommand, Title: title, Body: body, Blocking: blocking, Status: store.RequestOpen, Source: store.SourceAgent, Choices: []question.Choice{}})

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -129,6 +130,15 @@ func manifestForRole(kind, role string) modManifest {
 		tools = append(tools, title, open)
 	}
 	if role == store.RoleChief {
+		// Chief gets only the agent tools it needs (no open_url: it would open any page in the
+		// person's browser), and its own.
+		kept := tools[:0]
+		for _, t := range tools {
+			if slices.Contains(chiefAgentTools, strings.TrimPrefix(t.Name, prefix)) {
+				kept = append(kept, t)
+			}
+		}
+		tools = kept
 		named := prefix
 		if a.Kind() == agent.Claude {
 			named = "" // Claude Code adds its own mcp__minbox__
@@ -295,11 +305,15 @@ func (s *Server) agentTool(w http.ResponseWriter, r *http.Request, sess *store.S
 }
 
 func (s *Server) runTool(ctx context.Context, sess *store.Session, names toolNames, tool string, e jobj) (text string, effects jobj, errText string) {
-	if isChiefTool(tool) {
-		// Chief's tools: only the Chief's session has them (chieftools.go).
-		text, errText := s.chiefTool(ctx, sess, tool, e)
-		return text, nil, errText
+	if isChiefTool(tool) || sess.Role == store.RoleChief {
+		// Chief's tools, and Chief's calls of every agent's tools (chieftools.go).
+		return s.chiefRunTool(ctx, sess, names, tool, e)
 	}
+	return s.runToolPlain(ctx, sess, names, tool, e)
+}
+
+// runToolPlain runs one of every agent's minbox tools.
+func (s *Server) runToolPlain(ctx context.Context, sess *store.Session, names toolNames, tool string, e jobj) (text string, effects jobj, errText string) {
 	call := func(c apiCall) (any, string) {
 		status, v := s.agentDo(ctx, sess, c)
 		if status < 200 || status > 299 {
