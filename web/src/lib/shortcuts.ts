@@ -48,6 +48,11 @@ const mod = (code: string): Combo => (isMac() ? { code, meta: true } : { code, c
 
 const none = () => null
 
+// A key that types nothing, also in a text box: ⌃⌥ on a Mac (⌥ alone types "å", a dead accent…, and
+// people want those characters); Alt elsewhere (there Alt with a letter types nothing; Ctrl+Alt is
+// AltGr on many layouts and would).
+const nav = (code: string): Combo => (isMac() ? { code, ctrl: true, alt: true } : { code, alt: true })
+
 export const SHORTCUTS: Shortcut[] = [
   { id: 'palette', label: 'Quick actions', anywhere: true, def: () => mod('KeyK') },
   { id: 'help', label: 'Keyboard help', def: none },
@@ -64,8 +69,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
   { id: 'decide', label: 'Decision mode (when on)', def: none },
   { id: 'mark-read', label: "Mark the agent's stream read (back to the Inbox)", def: none },
-  { id: 'all-agents', label: 'Open All agents (then j / k, h / l pick a task, Enter opens it)', anywhere: true, def: () => ({ code: 'KeyA', alt: true }) },
-  { id: 'inbox', label: 'Open the Inbox', anywhere: true, def: () => ({ code: 'KeyI', alt: true }) },
+  { id: 'all-agents', label: 'Open All agents (then j / k, h / l pick a task, Enter opens it)', anywhere: true, def: () => nav('KeyA') },
+  { id: 'inbox', label: 'Open the Inbox', anywhere: true, def: () => nav('KeyI') },
 ]
 
 export const SHORTCUT_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))

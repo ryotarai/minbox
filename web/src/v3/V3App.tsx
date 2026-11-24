@@ -320,8 +320,9 @@ export function V3App() {
     return () => window.removeEventListener('keydown', on)
   }, [])
   // All agents (the keyboard on its first task: j / k, h / l, Enter; see AgentTaskList) and the Inbox:
-  // also from a text box (the reply box, a search field), caught before it sees the key, so ⌥A types no
-  // "å" and ⌥I starts no dead accent. Not in a terminal: there ⌥ is Meta (ESC a) for the program in it.
+  // also from a text box (the reply box, a search field), caught before it sees the key (their default
+  // keys, ⌃⌥A / ⌃⌥I on a Mac, type nothing; ⌥A alone is the box's: "å"). Not in a terminal: there ⌥
+  // is Meta (ESC a) for the program in it.
   const navKeysRef = useRef<(e: KeyboardEvent) => void>(() => {})
   navKeysRef.current = (e: KeyboardEvent) => {
     if (e.isComposing || e.keyCode === 229 || overlay) return

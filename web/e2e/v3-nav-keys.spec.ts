@@ -1,13 +1,19 @@
-// The keys to All agents and the Inbox (⌥A, ⌥I by default; Settings › Keyboard), and the keyboard in
-// All agents' task list: opened by its key, the first task is selected; j / k move down / up, h / l to
-// the first task of the previous / next section (OPEN TASKS, RECENTLY DONE…), Enter opens the task (as
-// a click), Esc drops the selection. The list's bare keys are text in the reply box; ⌥A / ⌥I work from
-// there too and type nothing (no "å", no dead accent). Both are in ⌘K with their keys, and in the
+// The keys to All agents and the Inbox (⌃⌥A, ⌃⌥I by default on a Mac, Alt+A, Alt+I elsewhere;
+// Settings › Keyboard), and the keyboard in All agents' task list: opened by its key, the first task is
+// selected; j / k move down / up, h / l to the first task of the previous / next section (OPEN TASKS,
+// RECENTLY DONE…), Enter opens the task (as a click), Esc drops the selection. The list's bare keys are
+// text in the reply box; the two keys work from there too and type nothing. ⌥A / ⌥I alone are the
+// box's again on a Mac (å, the dead accent): not caught. Both are in ⌘K with their keys, and in the
 // keyboard help.
 import { expect, test } from './fixtures'
 import { api, startAgent, type Agent } from './v3'
 
-const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
+const mac = process.platform === 'darwin'
+const mod = mac ? 'Meta' : 'Control'
+// The default keys: ⌃⌥ on a Mac (⌥ alone types text there), Alt elsewhere.
+const nav = mac ? 'Control+Alt' : 'Alt'
+const ALL = `${nav}+KeyA`
+const INBOX = `${nav}+KeyI`
 
 async function setup(minbox: Parameters<typeof startAgent>[0]) {
   const a = await startAgent(minbox, 'api')
@@ -21,14 +27,14 @@ async function setup(minbox: Parameters<typeof startAgent>[0]) {
   return { one, two, three, done }
 }
 
-test('⌥A opens All agents on its first task; j / k, h / l move; Enter opens; Esc clears; ⌥I opens the Inbox', async ({ page, minbox }) => {
+test('⌃⌥A opens All agents on its first task; j / k, h / l move; Enter opens; Esc clears; ⌃⌥I opens the Inbox', async ({ page, minbox }) => {
   const { done } = await setup(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url + '/')
   await expect(page.getByTestId('inbox')).toBeVisible()
 
-  // ⌥A: All agents, the first task selected (with the keyboard's ring).
-  await page.keyboard.press('Alt+KeyA')
+  // ⌃⌥A: All agents, the first task selected (with the keyboard's ring).
+  await page.keyboard.press(ALL)
   await expect(page).toHaveURL(/#v=alltasks$/)
   const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
   const rows = list.locator('[data-testid="agent-task"]')
@@ -89,8 +95,8 @@ test('⌥A opens All agents on its first task; j / k, h / l move; Enter opens; E
   await box.fill('')
   await box.blur()
 
-  // ⌥I: the Inbox.
-  await page.keyboard.press('Alt+KeyI')
+  // ⌃⌥I: the Inbox.
+  await page.keyboard.press(INBOX)
   await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page).not.toHaveURL(/v=alltasks/)
   // Bare h j k l on the Inbox do nothing.
@@ -99,13 +105,13 @@ test('⌥A opens All agents on its first task; j / k, h / l move; Enter opens; E
   await page.waitForTimeout(200)
   expect(page.url()).toBe(url)
 
-  // ⌥A from there again: All agents, the first task selected again.
-  await page.keyboard.press('Alt+KeyA')
+  // ⌃⌥A from there again: All agents, the first task selected again.
+  await page.keyboard.press(ALL)
   await expect(page).toHaveURL(/#v=alltasks$/)
   await expect(cur).toHaveAttribute('data-task', ids[0])
 })
 
-test('⌥A and ⌥I from the reply box: they open All agents / the Inbox and type nothing', async ({ page, minbox }) => {
+test('⌃⌥A and ⌃⌥I from the reply box: they open All agents / the Inbox and type nothing', async ({ page, minbox }) => {
   await setup(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url + '/')
@@ -121,7 +127,7 @@ test('⌥A and ⌥I from the reply box: they open All agents / the Inbox and typ
   const log = () => page.evaluate(() => (window as unknown as { __keys: { code: string; prevented: boolean; value: string }[] }).__keys.slice(-1)[0])
   const inputs = () => page.evaluate(() => (window as unknown as { __inputs: number }).__inputs)
 
-  await page.keyboard.press('Alt+KeyA')
+  await page.keyboard.press(ALL)
   await expect(page).toHaveURL(/#v=alltasks$/)
   const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
   const cur = list.locator('[data-cursor="true"]')
@@ -139,9 +145,9 @@ test('⌥A and ⌥I from the reply box: they open All agents / the Inbox and typ
   const before = await inputs()
   expect(before).toBeGreaterThan(0)
 
-  // ⌥A in the box: All agents on its first task; the key's default (the "å") prevented, the box's
-  // text as it was, no input.
-  await page.keyboard.press('Alt+KeyA')
+  // ⌃⌥A in the box: All agents on its first task; the key's default prevented, the box's text as it
+  // was, no input.
+  await page.keyboard.press(ALL)
   await expect(page).toHaveURL(/#v=alltasks$/)
   await expect(cur).toHaveAttribute('data-task', ids[0])
   expect(await log()).toEqual({ code: 'KeyA', prevented: true, value: 'hello' })
@@ -150,14 +156,14 @@ test('⌥A and ⌥I from the reply box: they open All agents / the Inbox and typ
   await page.keyboard.press('j')
   await expect(cur).toHaveAttribute('data-task', ids[1])
 
-  // ⌥I in the box: the Inbox; nothing typed.
+  // ⌃⌥I in the box: the Inbox; nothing typed.
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(new RegExp(`#v=alltasks&k=${ids[1]}$`))
   await box.click()
   await box.fill('draft')
   await expect(box).toHaveValue('draft')
   const before2 = await inputs()
-  await page.keyboard.press('Alt+KeyI')
+  await page.keyboard.press(INBOX)
   await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page).not.toHaveURL(/v=alltasks/)
   expect(await log()).toEqual({ code: 'KeyI', prevented: true, value: 'draft' })
@@ -169,7 +175,7 @@ test('⌘K lists Open All agents and Open Inbox with their keys; the help shows 
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url + '/')
   await expect(page.getByTestId('inbox')).toBeVisible()
-  const alt = process.platform === 'darwin' ? '⌥' : 'Alt+'
+  const alt = mac ? '⌃⌥' : 'Alt+'
 
   await page.keyboard.press(`${mod}+k`)
   await page.getByTestId('palette-input').fill('>all agents')
@@ -200,4 +206,32 @@ test('⌘K lists Open All agents and Open Inbox with their keys; the help shows 
   await expect(help).toContainText(alt + 'I')
   await expect(help).toContainText('J / K')
   await expect(help).toContainText('H / L')
+})
+
+test('⌥A and ⌥I alone in the reply box on a Mac are the box\'s (å, the dead accent): not caught, the view stays', async ({ page, minbox }) => {
+  test.skip(!mac, 'a Mac key: elsewhere Alt+A is the shortcut')
+  const { one } = await setup(minbox)
+  await page.setViewportSize({ width: 1400, height: 860 })
+  await page.goto(minbox.url + '/#v=alltasks&k=' + one.id)
+  const box = page.locator('.v-main').getByTestId('all-agents-view').getByTestId('task-composer').getByTestId('composer-text')
+  await expect(box).toBeVisible()
+  await page.evaluate(() => {
+    const w = window as unknown as { __keys: { code: string; prevented: boolean }[] }
+    w.__keys = []
+    // Bubble phase on the window: after every handler of the app.
+    window.addEventListener('keydown', (e) => w.__keys.push({ code: e.code, prevented: e.defaultPrevented }))
+  })
+  const last = () => page.evaluate(() => (window as unknown as { __keys: { code: string; prevented: boolean }[] }).__keys.slice(-1)[0])
+  await box.click()
+  await box.fill('draft')
+  const url = page.url()
+
+  await page.keyboard.press('Alt+KeyA')
+  await expect.poll(last).toEqual({ code: 'KeyA', prevented: false })
+  await page.keyboard.press('Alt+KeyI')
+  await expect.poll(last).toEqual({ code: 'KeyI', prevented: false })
+  await page.waitForTimeout(200)
+  expect(page.url()).toBe(url)
+  await expect(box).toBeFocused()
+  await expect(page.getByTestId('inbox')).toHaveCount(0)
 })
