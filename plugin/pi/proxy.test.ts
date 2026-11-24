@@ -43,7 +43,7 @@ test('the parsers take what the server sends and refuse anything else', () => {
   assert.equal(serverUrlOf('{"url":"file:///x"}'), null)
   assert.equal(serverUrlOf('nope'), null)
   assert.equal(manifestOf([]), null)
-  assert.equal(load('claude').tools.length, 11)
+  assert.equal(load('claude').tools.length, 12)
   assert.deepEqual(pendingOf({ items: [{ id: 'a', text: 'x' }, { id: 'b' }], joiner: '|' }), { items: [{ id: 'a', text: 'x' }], joiner: '|' })
   assert.equal(pendingOf([]), null) // a protocol-0 list
   assert.deepEqual(argsOf({ tool: 'x', tool_use_id: 'i', body: 'b' }, ['tool', 'tool_use_id']), { body: 'b' })

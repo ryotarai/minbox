@@ -2,11 +2,12 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, expectTerminal, test, typeInTerminal } from './fixtures'
-import { startAgent } from './v3'
+import { startAgent, tray } from './v3'
 
-// Commands an agent asks the person to run (send_message `commands`, docs/agent-commands.md): the
-// message shows a card with Allow / Deny; an allowed command runs on the agent's host, the card shows
-// its exit code and output, and the agent gets the results as a message from minbox.
+// Commands an agent asks the person to run (requests of kind command, or send_message `commands`,
+// docs/agent-commands.md): the request tray shows a card with Allow / Deny while they wait or run; an
+// allowed command runs on the agent's host, the card shows its exit code and output (the message's
+// line, Details, once they finished), and the agent gets the results as a message from minbox.
 
 const SHOTS = process.env.RUN_COMMANDS_SHOTS ?? ''
 
@@ -21,11 +22,14 @@ test('an agent asks to run commands: Allow runs one, Deny skips one, the results
   await typeInTerminal(page, `cmds [{"command": "echo hello-from-allow; echo to-stderr >&2", "description": "Say hello"}, {"command": "echo nope > never.txt", "description": "Should be denied"}]`)
   await expectTerminal(page, /commands sent msg_/)
 
-  const card = page.getByTestId('run-commands')
+  const card = tray(page).getByTestId('run-commands')
   await expect(card).toBeVisible()
   await expect(card).toHaveAttribute('data-state', 'Waiting')
   const rows = card.getByTestId('run-command')
   await expect(rows).toHaveCount(2)
+  // The message itself keeps one line: it asked to run 2 commands.
+  const ref = page.getByTestId('request-ref').last()
+  await expect(ref).toContainText('Asked to run 2 commands')
   await expect(rows.nth(0).getByTestId('run-command-line')).toContainText('$ echo hello-from-allow; echo to-stderr >&2')
   await expect(rows.nth(0)).toContainText('Say hello')
   await expect(rows.nth(0).getByTestId('run-command-cwd')).toContainText(join(minbox.dataDir, 'proj'))
@@ -36,18 +40,25 @@ test('an agent asks to run commands: Allow runs one, Deny skips one, the results
   await snap(page, 'run-commands-desktop-pending')
 
   await rows.nth(1).getByTestId('run-command-deny').click()
-  await expect(rows.nth(1)).toHaveAttribute('data-state', 'denied')
-  await expect(rows.nth(1).getByTestId('run-command-status')).toContainText('Denied')
-  // One left: no "all" buttons, the row's own Allow.
+  // Denied: it leaves the tray. One left: no "all" buttons, the row's own Allow.
+  await expect(rows).toHaveCount(1)
   await expect(card.getByTestId('run-commands-allow-all')).toHaveCount(0)
   await rows.nth(0).getByTestId('run-command-allow').click()
-  await expect(rows.nth(0)).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
-  await expect(rows.nth(0).getByTestId('run-command-status')).toContainText('Exit 0')
-  await expect(rows.nth(0).getByTestId('run-command-output')).toHaveCount(0)
-  await rows.nth(0).getByTestId('run-command-toggle').click()
-  await expect(rows.nth(0).getByTestId('run-command-output')).toContainText('hello-from-allow')
-  await expect(rows.nth(0).getByTestId('run-command-output')).toContainText('to-stderr')
-  await expect(card.getByTestId('run-commands-reported')).toBeVisible()
+  // Run: the tray goes; the message's line has the results (Details).
+  await expect(tray(page)).toHaveCount(0, { timeout: 15_000 })
+  await ref.getByTestId('request-ref-more').click()
+  const done = ref.getByTestId('run-commands')
+  const drows = done.getByTestId('run-command')
+  await expect(drows).toHaveCount(2)
+  await expect(drows.nth(1)).toHaveAttribute('data-state', 'denied')
+  await expect(drows.nth(1).getByTestId('run-command-status')).toContainText('Denied')
+  await expect(drows.nth(0)).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
+  await expect(drows.nth(0).getByTestId('run-command-status')).toContainText('Exit 0')
+  await expect(drows.nth(0).getByTestId('run-command-output')).toHaveCount(0)
+  await drows.nth(0).getByTestId('run-command-toggle').click()
+  await expect(drows.nth(0).getByTestId('run-command-output')).toContainText('hello-from-allow')
+  await expect(drows.nth(0).getByTestId('run-command-output')).toContainText('to-stderr')
+  await expect(done.getByTestId('run-commands-reported')).toBeVisible()
   await expect(page.locator('[data-testid="v3-message"][data-kind="run_result"]')).toHaveCount(1)
   expect(existsSync(join(minbox.dataDir, 'proj', 'never.txt'))).toBe(false)
   // The agent gets them as a message from minbox, in Markdown with the output.
@@ -56,9 +67,11 @@ test('an agent asks to run commands: Allow runs one, Deny skips one, the results
 
   // Still there after a reload; nothing to decide any more.
   await page.reload()
-  await expect(card.getByTestId('run-command')).toHaveCount(2)
-  await expect(card.getByTestId('run-command-allow')).toHaveCount(0)
-  await expect(card).toHaveAttribute('data-state', 'Done')
+  await ref.getByTestId('request-ref-more').click()
+  await expect(done.getByTestId('run-command')).toHaveCount(2)
+  await expect(done.getByTestId('run-command-allow')).toHaveCount(0)
+  await expect(done).toHaveAttribute('data-state', 'Done')
+  await expect(tray(page)).toHaveCount(0)
 })
 
 test('phone: Allow all runs every command in order and the card fits the screen', async ({ page, minbox }) => {
@@ -70,7 +83,7 @@ test('phone: Allow all runs every command in order and the card fits the screen'
   await expectTerminal(page, /commands sent msg_/)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-  const card = page.getByTestId('run-commands')
+  const card = tray(page).getByTestId('run-commands')
   await expect(card).toBeVisible()
   await card.scrollIntoViewIfNeeded()
   const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }))
@@ -81,14 +94,18 @@ test('phone: Allow all runs every command in order and the card fits the screen'
   expect(allow!.height).toBeGreaterThanOrEqual(40)
   await snap(page, 'run-commands-phone-pending')
   await card.getByTestId('run-commands-allow-all').click()
-  const rows = card.getByTestId('run-command')
+  // They run (the tray keeps them meanwhile), then the results are in the message's line.
+  await expect(tray(page)).toHaveCount(0, { timeout: 20_000 })
+  const ref = page.getByTestId('request-ref').last()
+  await ref.getByTestId('request-ref-more').click()
+  const rows = ref.getByTestId('run-commands').getByTestId('run-command')
   await expect(rows.nth(2)).toHaveAttribute('data-state', 'done', { timeout: 15_000 })
   await expect(rows.nth(0).getByTestId('run-command-status')).toContainText('Exit 0')
   // A failure does not stop the rest; the second saw the first's file.
   await expect(rows.nth(1).getByTestId('run-command-status')).toContainText('Exit 2')
   await rows.nth(1).getByTestId('run-command-toggle').click()
   await expect(rows.nth(1).getByTestId('run-command-output')).toContainText('one')
-  await expect(card.getByTestId('run-commands-reported')).toBeVisible()
+  await expect(ref.getByTestId('run-commands-reported')).toBeVisible()
   await snap(page, 'run-commands-phone-done')
 })
 
@@ -98,7 +115,8 @@ test('Stop: a running command is stopped, the one queued after it skipped, and t
   await expectTerminal(page, 'ready>')
   await typeInTerminal(page, `cmds [{"command": "echo stop-me-started; sleep 60", "description": "Long build"}, {"command": "echo never > never-after-stop.txt", "description": "Queued after it"}]`)
   await expectTerminal(page, /commands sent msg_/)
-  const card = page.getByTestId('run-commands')
+  // While they run, the tray keeps them: Stop is there.
+  const card = tray(page).getByTestId('run-commands')
   await card.getByTestId('run-commands-allow-all').click()
   const rows = card.getByTestId('run-command')
   await expect(rows.nth(0)).toHaveAttribute('data-state', 'running')
@@ -117,19 +135,25 @@ test('Stop: a running command is stopped, the one queued after it skipped, and t
   // Keyboard: focus the button and press Enter.
   await stop.focus()
   await page.keyboard.press('Enter')
-  await expect(rows.nth(0)).toHaveAttribute('data-stop', 'stopped', { timeout: 15_000 })
-  await expect(rows.nth(0)).toHaveAttribute('data-state', 'done')
-  await expect(rows.nth(0).getByTestId('run-command-status')).toContainText('Stopped after')
-  await expect(rows.nth(1)).toHaveAttribute('data-stop', 'skipped')
-  await expect(rows.nth(1).getByTestId('run-command-status')).toContainText('Skipped')
-  await expect(card).toHaveAttribute('data-state', 'Stopped')
-  await rows.nth(0).getByTestId('run-command-toggle').click()
-  await expect(rows.nth(0).getByTestId('run-command-output')).toContainText('stop-me-started')
-  await expect(card.getByTestId('run-commands-reported')).toBeVisible()
+  // Stopped: the tray goes; the message's line has how they ended (Details).
+  await expect(tray(page)).toHaveCount(0, { timeout: 15_000 })
+  const ref = page.getByTestId('request-ref').last()
+  await ref.getByTestId('request-ref-more').click()
+  const done = ref.getByTestId('run-commands')
+  const drows = done.getByTestId('run-command')
+  await expect(drows.nth(0)).toHaveAttribute('data-stop', 'stopped', { timeout: 15_000 })
+  await expect(drows.nth(0)).toHaveAttribute('data-state', 'done')
+  await expect(drows.nth(0).getByTestId('run-command-status')).toContainText('Stopped after')
+  await expect(drows.nth(1)).toHaveAttribute('data-stop', 'skipped')
+  await expect(drows.nth(1).getByTestId('run-command-status')).toContainText('Skipped')
+  await expect(done).toHaveAttribute('data-state', 'Stopped')
+  await drows.nth(0).getByTestId('run-command-toggle').click()
+  await expect(drows.nth(0).getByTestId('run-command-output')).toContainText('stop-me-started')
+  await expect(done.getByTestId('run-commands-reported')).toBeVisible()
   expect(existsSync(join(minbox.dataDir, 'proj', 'never-after-stop.txt'))).toBe(false)
   await expectTerminal(page, /<<< inbox[\s\S]*0 ran, 1\s+stopped\s+by\s+the\s+person,\s+1\s+skipped,\s+0\s+denied/)
   if (SHOTS) {
-    await card.scrollIntoViewIfNeeded()
+    await done.scrollIntoViewIfNeeded()
     await snap(page, 'stop-stopped-light')
     await page.emulateMedia({ colorScheme: 'dark' })
     await snap(page, 'stop-stopped-dark')

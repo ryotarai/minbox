@@ -1,5 +1,5 @@
-// The Inbox (home, replacing the Board): one card per task in five columns by status. Needs you and
-// To read cards are answered and read in place; the badge and the tab title count only those two;
+// The Inbox (home, replacing the Board): one card per task in five columns by status, under the
+// Requests section (the open asks, answered in place). To read cards are read in place; the badge and the tab title count only those two;
 // the project chips narrow every column; a phone stacks the columns; old Board links land here.
 import { test, expect } from './fixtures'
 import { api, asAgent, board, startAgent, type Agent } from './v3'
@@ -43,8 +43,11 @@ test('tasks land in their columns; the badge and the title count Needs you and T
   await expect(q.getByTestId('inbox-stopped')).toContainText('the migration')
   await expect(q.getByTestId('inbox-stopped')).toContainText('the retention job')
   await expect(q.getByTestId('inbox-reason')).toHaveText('Needs: Which store should the audit log use?')
-  await expect(q.getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
-  await expect(q.getByTestId('inbox-send')).toBeVisible()
+  // Its question is in the Requests section above the columns, its recommendation picked; the card counts it.
+  const reqs = page.getByTestId('inbox-requests')
+  await expect(reqs.getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
+  await expect(reqs.getByTestId('requests-send')).toBeVisible()
+  await expect(q.getByTestId('inbox-card-requests')).toHaveText('1 request ↑')
   // The report card shows the report.
   await expect(card(page, s.read).getByTestId('inbox-report')).toContainText('Invoice PDFs embed Noto Sans JP')
   // Compact cards: what is happening now, what a waiting one waits on; a click unfolds the steps.
@@ -70,9 +73,9 @@ test('tasks land in their columns; the badge and the title count Needs you and T
 test('answering inline moves the card to Working; Got it moves a report to Done (with Undo)', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
-  const q = card(page, s.needs)
-  await expect(q.getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
-  await q.getByTestId('inbox-send').click()
+  const reqs = page.getByTestId('inbox-requests')
+  await expect(reqs.getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
+  await reqs.getByTestId('requests-send').click()
   await expect(page.getByTestId('inbox-col-work').locator(`[data-task="${s.needs}"]`)).toHaveCount(1)
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   // The agent got the recommended answer.
@@ -155,7 +158,7 @@ test.describe('phone', () => {
     await expect(page.getByTestId('tab-agents')).toBeVisible()
     await expect(page.getByTestId('tab-search')).toBeVisible()
     // Answer on the phone: the card moves to Working.
-    await sec('needs').getByTestId('inbox-send').click()
+    await page.getByTestId('inbox-requests').getByTestId('requests-send').click()
     await expect(sec('needs').locator(`[data-task="${s.needs}"]`)).toHaveCount(0)
     await expect(sec('work').locator(`[data-task="${s.needs}"]`)).toBeVisible()
   })

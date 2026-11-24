@@ -103,6 +103,16 @@ export async function openAsks(m: Minbox, a: Agent): Promise<number> {
 
 export { api }
 
+/** The request tray above the agent's (or the task's) composer: its open requests. */
+export function tray(page: Page): Locator {
+  return page.getByTestId('request-tray')
+}
+
+/** One open request in the tray, by its text. */
+export function trayRequest(page: Page, text: string | RegExp): Locator {
+  return tray(page).locator('[data-testid="request"]', { hasText: text })
+}
+
 /** The agent API as the agent's mod calls it (with its session's token). */
 export async function asAgent(m: Minbox, a: Agent, method: string, path: string, body?: unknown): Promise<any> {
   const db = readdirSync(m.dataDir).find((f) => f.endsWith('.db'))!

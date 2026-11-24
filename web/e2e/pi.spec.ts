@@ -13,7 +13,7 @@ test('with two agents installed the dialog offers both and starts a Pi session',
   await expectTerminal(page, 'hello agent=pi orchestration=yes tools=minbox_')
   await expect(page.getByTestId('agent-tag').first()).toHaveText('Pi')
   // Mod protocol 1: the tool set is the server's, and the session is not flagged as an old mod.
-  await expectTerminal(page, 'tool set 11 tools, send=yes')
+  await expectTerminal(page, 'tool set 12 tools, send=yes')
   await expect(page.locator('[data-testid="mod-conn"][data-outdated]')).toHaveCount(0)
 
   await typeInTerminal(page, 'args')

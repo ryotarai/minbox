@@ -5,7 +5,7 @@
 // menu (snooze), Linear.
 import { test, expect, expectTerminal, typeInTerminal, type Minbox } from './fixtures'
 import type { Page } from '@playwright/test'
-import { agentReply, api, say, startAgent, taskNamed, type Agent } from './v3'
+import { agentReply, api, say, startAgent, taskNamed, type Agent, tray } from './v3'
 
 async function open(page: Page, m: Minbox, a: Agent) {
   await page.goto(`${m.url}/#v=agent&s=${a.id}`)
@@ -314,11 +314,11 @@ test('a pick and typed words go in one message on Send', async ({ page, minbox }
   const q = await agentReply(minbox, a, /One decision first/)
   await open(page, minbox, a)
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-  await msg.getByTestId('question').getByText('Oregon', { exact: true }).click()
+  await tray(page).getByTestId('question').getByText('Oregon', { exact: true }).click()
   await expect(page.getByTestId('picks-chip')).toContainText('1 pick')
   await box(page).fill('and use the blue build')
   await page.getByTestId('composer-send').click()
-  await expect(msg.getByTestId('question')).toHaveAttribute('data-open', 'false')
+  await expect(msg.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
   const s = await stream(minbox, a)
   const ans = s.messages.find((m: any) => m.answers_for === q.id)
   expect(ans.answers[0].selected).toEqual(['Oregon'])
@@ -334,11 +334,11 @@ test('task view: a pick and words go together to the agent, about the task; its 
   const q = await agentReply(minbox, a, /One decision first/)
   await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${t.id}`)
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-  await msg.getByTestId('question').getByText('Tokyo', { exact: true }).click()
+  await tray(page).getByTestId('question').getByText('Tokyo', { exact: true }).click()
   const tbox = page.getByTestId('task-composer').getByTestId('composer-text')
   await tbox.fill('ship it today')
   await page.getByTestId('task-composer').getByTestId('composer-send').click()
-  await expect(msg.getByTestId('question')).toHaveAttribute('data-open', 'false')
+  await expect(msg.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
   const s = await stream(minbox, a)
   const ans = s.messages.find((m: any) => m.answers_for === q.id)
   expect(ans.words).toBe('ship it today')

@@ -1,12 +1,12 @@
 // A long choice (here Japanese, three lines on a phone) grows its box: the text wraps inside the option,
-// left-aligned with the icon at its first line, in the open card (pick one and pick any), once answered,
-// and in the answers shown under the question. Nothing spills out of its box and the page never scrolls
+// left-aligned with the icon at its first line, in the open cards of the request tray (pick one and pick
+// any), and in the answers shown under the question. Nothing spills out of its box and the page never scrolls
 // sideways, on a phone and on a desktop.
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
-import { agentReply, api, say, startAgent, type Agent } from './v3'
+import { agentReply, api, say, startAgent, tray, type Agent } from './v3'
 import type { Locator, Page } from '@playwright/test'
 
 const SHOTS = process.env.QUESTION_SHOTS // a folder to save screenshots in (off by default)
@@ -89,18 +89,17 @@ for (const width of [390, 1280]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 900 }, hasTouch: width < 600 })
     test(`a long choice wraps inside its box at ${width}px`, async ({ page, minbox }) => {
-      const { a, done, open, ans } = await cards(minbox)
+      const { a, ans } = await cards(minbox)
       await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-      const doneMsg = page.locator(`[data-testid="v3-message"][data-message-id="${done.id}"]`)
-      const openMsg = page.locator(`[data-testid="v3-message"][data-message-id="${open.id}"]`)
-      await expect(doneMsg.getByTestId('question-card')).toHaveCount(2)
-      await expect(doneMsg.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Answered')
-      await expect(openMsg.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Open')
-      // Pick the long choice in the open pick-any card too: a selected, unsent choice.
-      await openMsg.getByTestId('question-card').first().getByRole('checkbox', { name: LONG }).click()
+      // The answered questions are history (the message's short line); the open ones are in the tray.
+      const openCards = tray(page)
+      await expect(openCards.getByTestId('question-card')).toHaveCount(2)
+      await expect(openCards.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Open')
+      // Pick the long choice in the open pick-any card: a selected, unsent choice.
+      await openCards.getByTestId('question-card').first().getByRole('checkbox', { name: LONG }).click()
       for (const theme of ['light', 'dark'] as const) {
         await page.evaluate((th) => (document.documentElement.dataset.theme = th), theme)
-        for (const [name, msg] of [['answered', doneMsg], ['open', openMsg]] as const) {
+        for (const [name, msg] of [['open', openCards]] as const) {
           const cs = msg.getByTestId('question-card')
           for (let i = 0; i < 2; i++) {
             const card = cs.nth(i)

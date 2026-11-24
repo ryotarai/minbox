@@ -228,6 +228,24 @@ def turn(p, body):
         named = [t["id"] for t in tasks if any(w in words(body) for w in words(t["title"]) if len(w) >= 4 and w not in STOP)]
         say("Two things for you.\n\n:::actions\n- [ ] Restart the staging box\n- [ ] Rotate the API key\n:::", named[:1])
         return
+    if "WITHDRAW" in body:
+        # update_task with an empty set of requests: every open one of the task is withdrawn.
+        named = [t["id"] for t in tasks if any(w in words(body) for w in words(t["title"]) if len(w) >= 4 and w not in STOP)]
+        api("PATCH", "/api/agent/tasks/" + named[0], {"requests": []})
+        say("Never mind, I sorted it out myself.", named[:1], "working")
+        return
+    if "REQUESTS" in body:
+        # The new way to ask: requests (a question, an approval, an action, a command, a free text one
+        # that does not block).
+        named = [t["id"] for t in tasks if any(w in words(body) for w in words(t["title"]) if len(w) >= 4 and w not in STOP)]
+        say("A few things before I ship.", named[:1], "needs_you", requests=[
+            {"kind": "question", "title": "Which database should the cache use?", "body": "Both work; SQLite needs no server.", "choices": [{"label": "SQLite", "description": "simplest", "recommended": True}, {"label": "Postgres"}]},
+            {"kind": "approval", "title": "Ship v2 to production today?"},
+            {"kind": "action", "title": "Rotate the staging API key"},
+            {"kind": "command", "command": "echo cache-ready", "description": "Warm the cache"},
+            {"kind": "question", "style": "text", "title": "Anything to add to the release notes?", "blocking": False},
+        ])
+        return
     if "ASK" in body:
         named = [t["id"] for t in tasks if any(w in words(body) for w in words(t["title"]) if len(w) >= 4 and w not in STOP)]
         say("One decision first.\n\n:::question\nWhich region should it deploy to?\n- [ ] Tokyo\n- [ ] Oregon\nRecommended: Tokyo\n:::", named[:1])

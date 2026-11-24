@@ -2,7 +2,7 @@
 // (muted, short) over a "↳" line with the answer; moved to another task (or anywhere that message is not shown
 // just above) they show each question's prompt with the choice and the note, and "↳" reveals the question.
 import { test, expect } from './fixtures'
-import { agentReply, api, say, startAgent, taskNamed } from './v3'
+import { agentReply, api, say, startAgent, taskNamed, tray } from './v3'
 
 async function ask(minbox: any) {
   const a = await startAgent(minbox, 'api')
@@ -34,9 +34,9 @@ test('answering in the stream: the sent bubble shows the question with the answe
   const { a, q } = await ask(minbox)
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   const qm = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-  await qm.getByTestId('question').getByText('Tokyo', { exact: true }).click()
-  await qm.getByTestId('send-answers').click()
-  await expect(qm.getByTestId('question')).toHaveAttribute('data-open', 'false')
+  await tray(page).getByTestId('question').getByText('Tokyo', { exact: true }).click()
+  await tray(page).getByTestId('requests-send').click()
+  await expect(qm.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
   const item = page.locator('[data-testid="v3-message"]').getByTestId('sent-answer')
   await expect(item.getByTestId('answer-prompt')).toHaveText('Which region should it deploy to?')
   await expect(item.locator('.v-sans-a')).toHaveText('↳ Tokyo')
@@ -65,7 +65,7 @@ test('an answer moved to another task shows the question, the choice and the not
   await expect(page).toHaveURL(new RegExp(`k=${t.id}`))
   const question = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
   await expect(question).toHaveClass(/\bhl\b/)
-  await expect(question.getByTestId('question')).toHaveAttribute('data-open', 'false')
+  await expect(question.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
 })
 
 test.describe('phone', () => {

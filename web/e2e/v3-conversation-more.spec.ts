@@ -2,7 +2,7 @@
 // Accept recommended; action items' Done / Can't do go with Send; a task view opens at its newest
 // message; on a phone the message menu starts a new thread.
 import { test, expect, expectTerminal, typeInTerminal } from './fixtures'
-import { agentReply, api, bindKeys, say, startAgent, taskNamed } from './v3'
+import { agentReply, api, bindKeys, say, startAgent, taskNamed, tray } from './v3'
 
 test('the Reply key (picked: ⌥R) right after a double-click selection quotes it into the reply box', async ({ page, minbox }) => {
   await bindKeys(page, { reply: { code: 'KeyR', alt: true } })
@@ -22,7 +22,7 @@ test('Accept recommended picks it (and says Switch once another is picked); Send
   await say(minbox, a, 'ASK about the deploy')
   const q = await agentReply(minbox, a, /One decision first/)
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-  const card = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`).getByTestId('question-card')
+  const card = tray(page).getByTestId('question-card')
   const btn = card.getByTestId('accept-recommended')
   await expect(btn).toHaveText('Accept recommended')
   await card.getByTestId('choice').filter({ hasText: 'Oregon' }).click()
@@ -46,7 +46,9 @@ test('action items: Done and Can’t do it go with Send and reach the agent', as
   await page.getByTestId('composer-send').click()
   await expect(page.getByTestId('picks-chip')).toHaveCount(0)
   await expectTerminal(page, /Add the GitHub labels/)
-  await expect(items.nth(0)).toHaveAttribute('data-state', /done/i)
+  // Answered: they leave the tray; the message's line says how they ended.
+  await expect(items).toHaveCount(0)
+  await expect(page.getByTestId('request-ref').last()).toHaveAttribute('data-open', '0')
 })
 
 test('a task view opens at its newest message', async ({ page, minbox }) => {

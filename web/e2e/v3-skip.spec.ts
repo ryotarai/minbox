@@ -1,9 +1,10 @@
-// Skip, the one way to decline a question (Ignore was merged into it): the card has Skip and no
-// Ignore. A click closes the question at once (the card reads Skipped, the task has no open question)
+// Skip, the one way to decline a question (Ignore was merged into it): the card (in the request tray) has
+// Skip and no Ignore. A click closes the question at once (it leaves the tray, the message's line reads
+// skipped, the task has no open question)
 // and the agent is told it was skipped, in words that let it go on with its own judgment. The task's
 // status stays the agent's. Decision mode's Skip does the same, sent with the thread's answers.
 import { test, expect } from './fixtures'
-import { agentReply, api, board, openAsks, say, startAgent, taskNamed } from './v3'
+import { agentReply, api, board, openAsks, say, startAgent, taskNamed, tray } from './v3'
 
 const TOLD = 'Skipped: the person chose not to answer this. Go on with your own judgment'
 
@@ -28,7 +29,7 @@ test('the card has one decline action, Skip: it closes the question at once and 
   const { a, t, q } = await asked(minbox)
   await page.goto(`${minbox.url}/#v=task&k=${t.id}`)
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-  const block = msg.getByTestId('question')
+  const block = tray(page).getByTestId('question')
   await expect(block).toHaveAttribute('data-open', 'true')
   await expect(block.getByTestId('skip-question')).toHaveCount(1)
   await expect(block.getByTestId('ignore-question')).toHaveCount(0)
@@ -38,10 +39,9 @@ test('the card has one decline action, Skip: it closes the question at once and 
   await block.getByTestId('add-note').click()
   await block.getByTestId('question-note').fill('your call')
   await block.getByTestId('skip-question').click()
-  await expect(block).toHaveAttribute('data-open', 'false')
-  await expect(block.getByTestId('question-state')).toHaveText('Skipped')
-  await expect(block.getByTestId('choice').first()).toBeDisabled()
-  await expect(block.getByTestId('skip-question')).toHaveCount(0)
+  // It leaves the tray; the message's line says it was skipped.
+  await expect(tray(page)).toHaveCount(0)
+  await expect(msg.getByTestId('request-ref-state')).toHaveText('skipped')
   await expect.poll(async () => (await board(minbox)).tasks.find((x: any) => x.id === t.id)?.open_questions).toBe(0)
   expect(await openAsks(minbox, a)).toBe(0)
   // No Send needed: the skip went to the agent as an answer, with the words that tell it to go on.
@@ -61,12 +61,14 @@ test('Skip on an :::actions block skips the open items and tells the agent', asy
   const m = await agentReply(minbox, a, /Two things for you/)
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${m.id}"]`)
-  await expect(msg.getByTestId('action-item')).toHaveCount(2)
-  await expect(msg.getByTestId('ignore-actions')).toHaveCount(0)
-  await msg.getByTestId('skip-actions').click()
-  await expect(msg.getByTestId('action-item').first()).toContainText('Skipped')
-  await expect(msg.getByTestId('action-item').nth(1)).toContainText('Skipped')
-  await expect(msg.getByTestId('skip-actions')).toHaveCount(0)
+  await expect(tray(page).getByTestId('action-item')).toHaveCount(2)
+  await expect(tray(page).getByTestId('ignore-actions')).toHaveCount(0)
+  // One checklist, one Skip: both items close together.
+  await expect(tray(page).getByTestId('skip-actions')).toHaveCount(1)
+  await tray(page).getByTestId('skip-actions').click()
+  await expect(tray(page)).toHaveCount(0)
+  await msg.getByTestId('request-ref-more').click()
+  await expect(msg.locator('[data-testid="request-ref-item"][data-status="skipped"]')).toHaveCount(2)
   await expect.poll(async () => (await answersTo(minbox, a, m.id)).length).toBe(1)
   const [ans] = await answersTo(minbox, a, m.id)
   expect(ans.body).toContain('- Skipped: Restart the staging box')
@@ -80,7 +82,7 @@ test('Decision mode: Skip sends the skip to the agent', async ({ page, minbox })
   await page.goto(`${minbox.url}/`)
   await page.getByTestId('open-decide').click()
   await expect(page.getByTestId('decide')).toBeVisible()
-  await expect(page.getByText('Which region should it deploy to?')).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Decide' }).getByText('Which region should it deploy to?')).toBeVisible()
   await expect(page.getByTestId('decide-skip')).toHaveCount(1)
   await expect(page.getByText('Ignore', { exact: true })).toHaveCount(0)
   await page.getByTestId('decide-skip').click()
@@ -97,10 +99,10 @@ test.describe('phone', () => {
   test('the card has Skip (and no Ignore) on a phone', async ({ page, minbox }) => {
     const { a, q } = await asked(minbox)
     await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-    const block = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`).getByTestId('question')
+    const block = tray(page).getByTestId('question')
     await expect(block.getByTestId('ignore-question')).toHaveCount(0)
     await block.getByTestId('skip-question').tap()
-    await expect(block.getByTestId('question-state')).toHaveText('Skipped')
+    await expect(page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`).getByTestId('request-ref-state')).toHaveText('skipped')
     await expect.poll(async () => openAsks(minbox, a)).toBe(0)
     await expect.poll(async () => (await answersTo(minbox, a, q.id)).length).toBe(1)
   })

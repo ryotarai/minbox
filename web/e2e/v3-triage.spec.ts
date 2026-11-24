@@ -1,9 +1,9 @@
 // UC1 (morning triage), UC5 (progress inline), UC10 (close done work): the Inbox answers "what
 // needs me, and what is moving?" at a glance. Needs you is the tasks set to needs you; a working task
-// with an open question stays in Working, and the question is answered in the task. A card opens its
+// with an open question stays in Working, and the question is answered in the task's request tray. A card opens its
 // task; a task marked done moves to Done.
 import { test, expect } from './fixtures'
-import { agentReply, board, openAsks, say, shot, startAgent, taskNamed } from './v3'
+import { agentReply, board, openAsks, say, shot, startAgent, taskNamed, tray } from './v3'
 
 test('triage on the Inbox: a working task with a question stays in Working; its card opens the task to answer it; Mark done moves it to Done', async ({ page, minbox }) => {
   const api = await startAgent(minbox, 'api')
@@ -32,9 +32,9 @@ test('triage on the Inbox: a working task with a question stays in Working; its 
   await card.getByTestId('inbox-open-task').click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-  await msg.getByTestId('question').getByText('Oregon', { exact: true }).click()
-  await msg.getByTestId('send-answers').click()
-  await expect(msg.getByTestId('question')).toHaveAttribute('data-open', 'false')
+  await tray(page).getByTestId('question').getByText('Oregon', { exact: true }).click()
+  await tray(page).getByTestId('requests-send').click()
+  await expect(msg.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
   await agentReply(minbox, api, /carrying on/)
   await expect.poll(async () => openAsks(minbox, api)).toBe(0)
 

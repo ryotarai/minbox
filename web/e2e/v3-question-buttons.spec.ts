@@ -2,7 +2,7 @@
 // label never breaks inside a word ("Ski p"). Buttons keep their text on one line and the row
 // wraps to a second line instead; the page never scrolls sideways.
 import { test, expect } from './fixtures'
-import { agentReply, say, startAgent, taskNamed } from './v3'
+import { agentReply, say, startAgent, taskNamed, tray } from './v3'
 import type { Page } from '@playwright/test'
 
 const SHOTS = process.env.QUESTION_SHOTS // a folder to save screenshots in (off by default)
@@ -44,10 +44,10 @@ for (const width of [320, 390, 768, 1280]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 844 }, hasTouch: width < 600 })
     test(`question card buttons keep their labels on one line at ${width}px`, async ({ page, minbox }) => {
-      const { t, q } = await asked(minbox)
+      const { t } = await asked(minbox)
       for (const view of [`#v=task&k=${t.id}`]) {
         await page.goto(`${minbox.url}/${view}`)
-        const card = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`).getByTestId('question-card')
+        const card = tray(page).getByTestId('question-card')
         await expect(card.getByTestId('skip-question')).toBeVisible()
         await card.scrollIntoViewIfNeeded()
         for (const theme of ['light', 'dark'] as const) {

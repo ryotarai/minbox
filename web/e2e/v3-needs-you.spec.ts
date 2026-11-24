@@ -18,7 +18,7 @@ test('a task set to needs you without a question: a card that says what it needs
 
   await page.goto(minbox.url)
   const needs = page.getByTestId('inbox-col-needs')
-  await expect(page.getByTestId('question-card')).toHaveCount(0)
+  await expect(needs.getByTestId('question-card')).toHaveCount(0)
   const card = needs.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
   await expect(card).toHaveCount(1)
   await expect(card).toContainText('Fix the gauge reading')
@@ -62,7 +62,7 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   const needs = page.getByTestId('inbox-col-needs')
   await expect(page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)).toHaveCount(1)
   await expect(needs.getByTestId('inbox-card')).toHaveCount(0)
-  await expect(page.getByTestId('question-card')).toHaveCount(0)
+  await expect(needs.getByTestId('question-card')).toHaveCount(0)
   await expect(needs).toContainText('Nothing needs you')
   await expect(page.getByTestId('needs-count')).toHaveText('0 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
