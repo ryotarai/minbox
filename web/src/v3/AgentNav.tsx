@@ -29,6 +29,7 @@ import { RenameAgentDialog } from './AgentActions'
 import { attentionCounts, useInboxOverrides } from './inboxState'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board, type BoardTask } from './data'
+import { ChiefRow } from './Chief'
 
 /** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
 export type Counts = Record<string, { unread: number; needs_you: number; requests?: number }>
@@ -60,7 +61,8 @@ function useGlobalEntries(): Entry[] {
 export function useAgentLists(): { agents: Session[]; shells: Session[] } {
   const { sessions } = useApp()
   return useMemo(() => {
-    const live = (sessions ?? []).filter((s) => !s.archived_at)
+    // Chief has its own row (ChiefRow), not one among the agents.
+    const live = (sessions ?? []).filter((s) => !s.archived_at && s.role !== 'chief')
     const agents = live.filter((s) => s.kind !== 'shell').sort((a, b) => ((a.last_activity ?? '') < (b.last_activity ?? '') ? 1 : -1))
     return { agents, shells: live.filter((s) => s.kind === 'shell') }
   }, [sessions])
@@ -145,6 +147,7 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
           <e.icon size={15} /> {e.label}
         </button>
       ))}
+      <ChiefRow sel={view === 'agent' ? selAgent : null} />
       <div className="v-sb-h">
         AGENTS
         <button type="button" className="v-proj-new" style={{ marginLeft: 'auto' }} data-testid="sidebar-new-agent" aria-label="New agent" title="New agent (pick a project or a folder)" onClick={() => newAgent()}>

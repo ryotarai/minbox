@@ -205,6 +205,13 @@ def turn(p, body):
         else:
             say(f"Goal progress: step {continued[gid]} done.", [gid], "working")
         return
+    if body.startswith("CHIEF_TOOL "):
+        # A fake Chief: "CHIEF_TOOL <tool> <json args>" calls one of Chief's tools (POST /api/agent/tool,
+        # as the mod does) and replies with what minbox answered.
+        _, tool, rest = body.split(" ", 2)
+        r = api("POST", "/api/agent/tool", {"tool": "mcp__minbox__" + tool, "args": json.loads(rest)})
+        say("Tool " + tool + ": " + (r.get("text") or r.get("error") or json.dumps(r)))
+        return
     if body.startswith("## Answers") or "Answers to your questions" in body:
         say("Thanks, carrying on with that.")
         return

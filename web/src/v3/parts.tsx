@@ -693,6 +693,16 @@ export function MessageView({
       </div>
     )
   }
+  if (m.kind === 'chief_result') {
+    // minbox told Chief what came of an action the person confirmed or rejected (chief.go).
+    return (
+      <div className="v-msg cont" data-testid="v3-message" data-kind="chief_result" data-message-id={m.id}>
+        <div className="v-bd" title={m.body}>
+          <IconCheck size={12} /> {m.body.replace(/^minbox: /, '')}
+        </div>
+      </div>
+    )
+  }
   if (m.kind === 'idle_nudge') {
     // minbox poked an agent that was quiet with working tasks (idlenudge.go); the text is in the title.
     return (
@@ -882,6 +892,11 @@ export function MessageView({
               {me ? (
                 <>
                   <span className="v-nm">You</span>
+                  {m.via === 'chief' && (
+                    <span className="v-via" data-testid="via-chief" title="Chief, minbox’s operator agent, wrote this for you">
+                      via Chief
+                    </span>
+                  )}
                   {/* The task view mixes agents' streams: to whom the person wrote. */}
                   {showAgent !== false && (
                     <button type="button" className="v-src" onClick={() => nav.agent(m.session_id)}>

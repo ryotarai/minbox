@@ -1,0 +1,15 @@
+/* Chief (Chief.tsx): its sidebar row, the bar over its stream, the audit log, the "via Chief" mark. */
+.v-chief-row .v-cnt { margin-left: auto; }
+.v-chief-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--mb-line2); }
+.v-chief-dot.on { background: var(--mb-ok, #3fb950); }
+.v-chief-bar { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-bottom: 1px solid var(--mb-line); font-size: 12.5px; color: var(--mb-fg2); flex-wrap: wrap; }
+.v-chief-what { flex: 1 1 260px; min-width: 0; }
+.v-chief-state { font-size: 12px; padding: 1px 8px; border-radius: 6px; background: var(--mb-chip); }
+.v-chief-bar[data-state='running'] .v-chief-state { color: var(--mb-ok, #3fb950); }
+.v-chief-audit { max-height: 65vh; overflow: auto; font-size: 12.5px; }
+.v-chief-audit table { width: 100%; border-collapse: collapse; }
+.v-chief-audit th, .v-chief-audit td { text-align: left; vertical-align: top; padding: 4px 8px; border-bottom: 1px solid var(--mb-line); }
+.v-chief-audit .o-refused, .v-chief-audit .o-failed, .v-chief-audit .o-rejected { color: var(--mb-warn, #d29922); }
+.v-chief-audit .o-confirm { color: var(--mb-accent); }
+.v-chief-args { font-family: ui-monospace, monospace; font-size: 11.5px; opacity: .75; word-break: break-all; }
+.v-via { font-size: 11px; padding: 0 6px; border-radius: 6px; background: var(--mb-chip); color: var(--mb-fg2); }

@@ -30,6 +30,7 @@ import { TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
 import { DayDivider, flatLayout, reactions } from './flatRows'
 import type { FloatKind, FloatMode, PaneKind, SidePane } from './layout'
+import { ChiefBar } from './Chief'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { keyHint } from '../lib/shortcuts'
@@ -235,7 +236,7 @@ export function StreamView({
       .then(() => toast('Archived this conversation', { action: 'Undo', undo: true, onAction: () => api.unarchiveThread(thread.id).catch(error) }))
       .catch(error)
   }
-  const lastUser = [...msgs].reverse().find((m) => m.author === 'user' && m.kind !== 'note' && m.kind !== 'command' && m.kind !== 'run_result' && m.kind !== 'idle_nudge')
+  const lastUser = [...msgs].reverse().find((m) => m.author === 'user' && m.kind !== 'note' && m.kind !== 'command' && m.kind !== 'run_result' && m.kind !== 'idle_nudge' && m.kind !== 'chief_result')
   const openQs = (s?.messages ?? []).reduce((n, m) => n + m.open, 0)
   // The Linear issue's comments and changes between the messages (by time).
   const linearEv = groupLinearEvents(shown, thread?.linear_events)
@@ -266,6 +267,7 @@ export function StreamView({
             <AgentPaneToggles sess={sess} side={side} />
           </div>
         </div>
+        {sess.role === 'chief' && <ChiefBar />}
         <StaleAgentBanner session={sess} />
         {/* Phone: the terminal is a view of its own (a history entry); else the pane beside the stream. */}
         <StuckAgentBanner session={sess} onOpenTerminal={() => (isPhone ? navigate({ tab: 'terminal' }, { push: true }) : side.show('terminal'))} />

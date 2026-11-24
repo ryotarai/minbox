@@ -92,6 +92,8 @@ export type Session = {
   custom_agent_id?: string
   custom_agent_name?: string
   custom_agent_deleted?: boolean
+  /** 'chief': minbox's operator agent (one at most; its own row in the sidebar). */
+  role?: 'chief'
   exit_code: number | null
   created_at: string
   updated_at: string
@@ -395,7 +397,9 @@ export type Message = {
   delivered_at: string | null
   answer_state?: Record<string, Answer> | null
   delivery?: Delivery
-  kind?: 'message' | 'note' | 'command' | 'run_result' | 'idle_nudge' | 'requests'
+  kind?: 'message' | 'note' | 'command' | 'run_result' | 'idle_nudge' | 'requests' | 'chief_result'
+  /** The person's message Chief wrote for them. */
+  via?: 'chief'
   command?: MessageCommand | null
   /** Commands this agent message asks the person to run. */
   run_commands?: RunCommand[] | null
@@ -967,7 +971,7 @@ export type About = {
   data_dir: string
 }
 
-export type ServerEvent = { type: 'sessions' | 'threads' | 'thread' | 'topics' | 'tasks' | 'settings' | 'hosts' | 'devices' | 'projects' | 'notifications' | 'custom_agents' | 'linear' | 'slack' | 'open' | 'usage'; session_id?: string; thread_id?: string; url?: string }
+export type ServerEvent = { type: 'sessions' | 'threads' | 'thread' | 'topics' | 'tasks' | 'settings' | 'hosts' | 'devices' | 'projects' | 'notifications' | 'custom_agents' | 'linear' | 'slack' | 'open' | 'usage' | 'chief' | 'chief_audit'; session_id?: string; thread_id?: string; url?: string }
 
 export class ApiError extends Error {
   constructor(
@@ -1037,6 +1041,10 @@ export type ReplyRequest = {
   forward_to?: string
   resume?: boolean
 }
+
+/** Chief, minbox's operator agent (internal/server/chief.go). */
+export type ChiefStatus = { enabled: boolean; state: 'none' | 'stopped' | 'starting' | 'running' | 'gave_up'; session_id?: string; session: Session | null; dir: string }
+export type ChiefAuditEntry = { id: string; at: string; session_id: string; tool: string; args: Record<string, unknown>; outcome: 'done' | 'failed' | 'refused' | 'confirm' | 'approved' | 'rejected'; detail: string; confirm_id?: string }
 
 export const api = {
   sessions: () => call<Session[]>('GET', '/api/sessions'),
@@ -1184,6 +1192,10 @@ export const api = {
   storage: () => call<Storage>('GET', '/api/storage'),
   clearScratch: () => call<{ removed: number }>('POST', '/api/storage/clear-scratch'),
   about: () => call<About>('GET', '/api/about'),
+  chief: () => call<ChiefStatus>('GET', '/api/chief'),
+  chiefStart: () => call<ChiefStatus>('POST', '/api/chief/start'),
+  chiefStop: () => call<ChiefStatus>('POST', '/api/chief/stop'),
+  chiefAudit: (limit = 200) => call<{ entries: ChiefAuditEntry[] }>('GET', `/api/chief/audit?limit=${limit}`),
   linearStatus: () => call<LinearStatus>('GET', '/api/integrations/linear'),
   linearLogin: () => call<{ url: string; redirect_uri: string }>('POST', '/api/integrations/linear/login'),
   linearDisconnect: () => call<LinearStatus>('POST', '/api/integrations/linear/disconnect'),

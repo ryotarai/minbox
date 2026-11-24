@@ -454,6 +454,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (ev.type === 'hosts') reloadHosts()
         if (ev.type === 'notifications') window.dispatchEvent(new Event('minbox:notifications'))
         if (ev.type === 'usage') window.dispatchEvent(new Event('minbox:usage'))
+        if (ev.type === 'chief' || ev.type === 'chief_audit' || ev.type === 'sessions') window.dispatchEvent(new Event('minbox:chief'))
         if (ev.type === 'custom_agents') window.dispatchEvent(new Event('minbox:custom-agents'))
         if (ev.type === 'linear') window.dispatchEvent(new Event('minbox:linear'))
         if (ev.type === 'slack') window.dispatchEvent(new Event('minbox:slack'))
