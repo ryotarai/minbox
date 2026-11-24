@@ -1,4 +1,43 @@
+@layer ui-sdk;
 @import 'tailwindcss';
+@import '@ui-sdk/core/web.css' layer(components);
+
+/* ui-sdk's stylesheet also styles bare a, code, kbd, hr and the focus ring of a and summary, and
+   sets touch-action on controls. Those rules sit in components.ui-sdk and would beat the base layer
+   (Tailwind's preflight and ours below), so they are undone here for elements that are not ui-sdk
+   parts: rules directly in `components` come after its sub-layer and win whatever the specificity.
+   ui-sdk parts carry data-slot and keep its look; Tailwind utilities and unlayered rules (.md) still win. */
+@layer components {
+  :where(a, summary, button, input, select, textarea, label):not([data-slot]) {
+    touch-action: auto;
+    -webkit-tap-highlight-color: initial;
+  }
+  :where(a):not([data-slot]) {
+    color: inherit;
+    text-decoration: inherit;
+    text-underline-offset: auto;
+  }
+  :where(a, summary):not([data-slot]):focus-visible {
+    outline: 2px solid var(--mb-accent);
+    outline-offset: 2px;
+  }
+  :where(hr):not([data-slot]) {
+    align-self: auto;
+    height: 0;
+    margin: 0;
+    border: 0 solid;
+    border-top-width: 1px;
+    background: none;
+  }
+  :where(code, kbd):not([data-slot]) {
+    padding: 0;
+    border: 0 solid;
+    border-radius: 0;
+    background: none;
+    font-family: var(--font-mono);
+    font-size: 1em;
+  }
+}
 
 /* Design tokens. Dark is the default; [data-theme='light'] on <html> switches. */
 :root {

@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+Also read `AGENTS.md` (ui-sdk in the web UI).
+
 ## npm dependencies: no versions younger than 72 hours
 
 Never add or lock an npm package version that was published less than 72 hours ago. This
