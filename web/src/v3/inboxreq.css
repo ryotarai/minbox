@@ -1,8 +1,8 @@
-/* The Inbox's request cards (InboxRequestCards.tsx): a .kc card whose edge is amber when the agent waits
-   on it, blue when not; the kind's icon, the title on two lines, agent · task, then not blocking, the
+/* The Inbox's request cards (InboxRequestCards.tsx): a .kc card tinted amber when the agent waits on it,
+   plain when not; the kind's icon, the title on two lines, agent · task, then not blocking, the
    one-tap recommended answer and the age. */
-.kc.rqc { --kc-c: var(--mb-wait); background: color-mix(in srgb, var(--mb-wait) 5%, var(--mb-surface)); }
-.kc.rqc.nb { --kc-c: var(--mb-work); background: var(--mb-surface); }
+.kc.rqc { background: color-mix(in srgb, var(--mb-wait) 5%, var(--mb-surface)); }
+.kc.rqc.nb { background: var(--mb-surface); }
 .kc.rqc.sel { background: color-mix(in srgb, var(--mb-accent) 7%, var(--mb-surface)); }
 .rqc-t { display: flex; gap: 7px; align-items: flex-start; min-width: 0; color: var(--mb-fg); font-size: 13px; font-weight: 600; line-height: 1.35; }
 .rqc-tt { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }

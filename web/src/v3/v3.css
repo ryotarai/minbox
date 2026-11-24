@@ -525,9 +525,8 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .kcol-empty.big b { color: var(--mb-fg); font-size: 14px; }
 
 /* the card: title, agent (and project), one or two lines of where it stands, requests · steps · age.
-   Its left edge is the status's color. */
-.kc { --kc-c: var(--mb-work); position: relative; display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; background: var(--mb-surface); border: 1px solid var(--mb-line); border-radius: 8px; padding: 8px 10px 7px 12px; cursor: default; min-width: 0; box-shadow: inset 3px 0 0 var(--kc-c); }
-.kc.s-needs_you { --kc-c: var(--mb-wait); } .kc.s-blocked { --kc-c: var(--mb-danger); } .kc.s-done { --kc-c: var(--mb-ok); } .kc.s-goal { --kc-c: var(--mb-purple); }
+   No colored edge: the status dot in the title carries the status's color. */
+.kc { position: relative; display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; background: var(--mb-surface); border: 1px solid var(--mb-line); border-radius: 8px; padding: 8px 10px 7px 10px; cursor: default; min-width: 0; }
 @media (hover: hover) and (pointer: fine) { .kc:hover { border-color: var(--mb-linestrong); } }
 .kc:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 1px; }
 .kc.sel { border-color: var(--mb-accent); background: color-mix(in srgb, var(--mb-accent) 7%, var(--mb-surface)); }
@@ -549,12 +548,12 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .kc .meta .age { margin-left: auto; }
 .kc .k-req { font-weight: 600; color: var(--mb-work); background: color-mix(in srgb, var(--mb-work) 13%, transparent); border-radius: 8px; padding: 0 6px; line-height: 16px; }
 .kc .k-req.b { color: var(--mb-wait); background: color-mix(in srgb, var(--mb-wait) 15%, transparent); }
-.kc.done-c { background: transparent; border-style: dashed; padding: 6px 9px 6px 12px; }
+.kc.done-c { background: transparent; border-style: dashed; padding: 6px 9px 6px 10px; }
 .kc.done-c .t { font-weight: 500; color: var(--mb-fg2); font-size: 12.5px; }
 .kc .tagx { font-size: 10.5px; font-weight: 600; border-radius: 4px; padding: 0 5px; line-height: 16px; }
 .tagx.ok { color: var(--mb-ok); background: color-mix(in srgb, var(--mb-ok) 13%, transparent); }
 .kc.arrive { animation: ib-arrive 1.8s ease; }
-@keyframes ib-arrive { 0%, 35% { box-shadow: inset 3px 0 0 var(--kc-c), 0 0 0 2px var(--mb-accent); } 100% { box-shadow: inset 3px 0 0 var(--kc-c), 0 0 0 0 transparent; } }
+@keyframes ib-arrive { 0%, 35% { box-shadow: 0 0 0 2px var(--mb-accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .kc.arrive { animation: none; outline: 2px solid var(--mb-accent); } }
 
 /* the drawer: the task's details over the right of the board */
