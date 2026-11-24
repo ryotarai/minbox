@@ -167,9 +167,9 @@ func TestV3LegacyIgnoredReadsSkipped(t *testing.T) {
 	}
 }
 
-// A skip leaves the task's status to the agent: a task set to needs_you keeps it until the agent,
-// told of the skip, moves it on.
-func TestV3SkipLeavesStatusToAgent(t *testing.T) {
+// A skip closes the question's request: a task that was needs_you because of it (the agent's
+// needs_you came from the ask, with no reason of its own) is back to working.
+func TestV3SkipSetsDerivedNeedsYouBack(t *testing.T) {
 	e := newEnv(t)
 	sess := e.createSession()
 	e.personSays(sess, "ship it")
@@ -179,7 +179,7 @@ func TestV3SkipLeavesStatusToAgent(t *testing.T) {
 		t.Fatalf("ignore: %d", code)
 	}
 	bt := boardTaskOf(t, e, tk["task_id"])
-	if bt["status"] != "needs_you" || bt["open_questions"].(float64) != 0 {
+	if bt["status"] != "working" || bt["open_questions"].(float64) != 0 {
 		t.Fatalf("task = %v", bt)
 	}
 }

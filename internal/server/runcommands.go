@@ -253,6 +253,19 @@ func (s *Server) decideRunCommands(w http.ResponseWriter, r *http.Request) {
 		}
 		changed = changed || ok
 	}
+	// The decided commands' requests are answered; their tasks may need the person no more.
+	var decided []store.Request
+	for _, set := range []struct {
+		ids   []string
+		allow bool
+	}{{req.Deny, false}, {req.Allow, true}} {
+		for _, x := range set.ids {
+			if rq, err := s.store.DecideCommandRequest(ctx, x, set.allow); err == nil && rq != nil {
+				decided = append(decided, *rq)
+			}
+		}
+	}
+	s.syncRequestTasks(ctx, decided)
 	if changed {
 		go s.runAllowedCommands(sess.ID, id)
 	}

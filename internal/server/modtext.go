@@ -112,7 +112,7 @@ type toolNames struct{ prefix string }
 func (n toolNames) of(tool string) string { return n.prefix + tool }
 
 // localNames rewrites the tool names in a shared description with the prefix (Pi, OpenCode).
-var sharedToolWords = regexp.MustCompile(`\b(read_stream|list_sessions|send_message|create_task|update_task|list_tasks)\b`)
+var sharedToolWords = regexp.MustCompile(`\b(read_stream|list_sessions|send_message|create_task|update_task|list_tasks|list_requests)\b`)
 
 func localNames(prefix, text string) string {
 	return sharedToolWords.ReplaceAllString(text, prefix+"$1")
@@ -131,35 +131,51 @@ const (
 
 var sendDescription = strings.Join([]string{
 	"Send a message to the person in minbox: your conversation with them (your stream) is how they hear from you; they may not be watching the terminal.",
-	"Use it EVERY time you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at. Ask each decision as a `:::question` block (see `body`).",
-	"It does not block: their reply arrives later as a new message in this conversation. Never wait or poll for it, and do not also ask the same thing in the chat.",
-	"It reaches the person at once and cannot be taken back: never send placeholder, test or draft text, only the final message. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id): wait for that result, then send; never guess ids.",
-	"Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message). Every message belongs to exactly one task; the person's messages it answers that are in no task yet go in the same one,. Without task_id it goes in the one task you created in this turn, else in the task of the person's message it answers. About two tasks: send one message per task. `task_ids` is the older name (one id).",
-	"Pass `task_status` (required): that task's status once the person reads this message (as update_task sets it): needs_you when it asks them something and your work waits on it (the ask in the message, else `reason`); done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. A call without it is refused.",
-	"attachments: files to show the person beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes.",
-	"commands: shell commands you want run that you cannot or should not run yourself (denied to you, or needing the person's say-so), as [{command, cwd?, description?}]; the person sees each one with Allow and Deny buttons, so do not ask them to copy and run commands by hand.",
+	"Use it EVERY time you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at. Ask with `requests` (a question, a command to allow, a thing only they can do): they answer each one in minbox.",
+	"It does not block: their reply arrives later as a new message here. Never wait or poll for it, and do not also ask the same thing in the chat.",
+	"It reaches the person at once and cannot be taken back: never send placeholder, test or draft text. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id); never guess ids.",
+	"Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message); the person's messages it answers that are in no task yet go in it too. Without it, it goes in the one task you created in this turn, else in the task of the message it answers. About two tasks: one message per task. `task_ids` is the older name (one id).",
+	"Pass `task_status` (required): the task's status once the person reads it: needs_you when your work waits on their answer (its requests, else `reason`); done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. An open blocking request keeps the task needs_you until it is answered or withdrawn.",
+	"`requests` is the task's whole set of open asks: {id} keeps one you made before, an entry without id is new, and an open one of yours left out is withdrawn. Leave it out to change none. The result lists the open ones with ids.",
+	"attachments: files to show beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes.",
 }, " ")
 
-const commandsGuide = "Shell commands for the person to approve, in order. Each runs only after the person presses Allow in minbox, at most once, with `sh -c` on your host (the machine you run on), in `cwd` (default: your working directory), with no input and a 10-minute limit. " +
-	"Allowed ones run one after another (a failure does not stop the rest). When the person has decided, the results (exit code and output of each, and which were denied) arrive as a new message in this conversation: do not wait or poll for them, and do not run the same commands yourself meanwhile. " +
-	"Say in the body why they are needed."
+// requestsGuide: send_message's and update_task's `requests`.
+const requestsGuide = "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; " +
+	"{kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; " +
+	"{kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); " +
+	"{kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). " +
+	"Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). " +
+	"Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. " +
+	"Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again."
+
+func requestsSchema() jobj {
+	return jobj{
+		"type":        "array",
+		"description": requestsGuide,
+		"items": jobj{
+			"type": "object",
+			"properties": jobj{
+				"id":          jobj{"type": "string", "description": "An open request to keep (from an earlier result or list_requests). Leave out for a new one."},
+				"kind":        jobj{"type": "string", "enum": []string{"question", "command", "action", "approval"}, "description": "What is asked (default question)."},
+				"title":       jobj{"type": "string", "description": "The question, or the thing to do: one line."},
+				"body":        jobj{"type": "string", "description": "Context: what it affects and what you know (Markdown, short)."},
+				"style":       jobj{"type": "string", "enum": []string{"single", "multi", "text"}, "description": "A question: pick one (default), pick any, or free text."},
+				"choices":     jobj{"type": "array", "description": "A question's choices (2 or more; none for style text).", "items": jobj{"type": "object", "properties": jobj{"label": jobj{"type": "string"}, "description": jobj{"type": "string"}, "recommended": jobj{"type": "boolean"}}, "required": []string{"label"}}},
+				"recommended": jobj{"type": "string", "description": "The label of the choice you recommend (or a suggested answer)."},
+				"command":     jobj{"type": "string", "description": "A command: the command line, exactly as it should run (sh -c)."},
+				"cwd":         jobj{"type": "string", "description": "A command: where it runs (absolute, or relative to your working directory). Default: your working directory."},
+				"description": jobj{"type": "string", "description": "A command: one short line on what it does, shown to the person."},
+				"blocking":    jobj{"type": "boolean", "description": "Whether your work waits on it (default true: the task is needs_you while it is open)."},
+			},
+		},
+	}
+}
 
 var questionGuide = strings.Join([]string{
 	"The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.",
-	"Ask each decision as a block:",
-	":::question",
-	"The question, on the first line.",
-	"One to three short lines of context.",
-	"- [ ] Choice A — why",
-	"- [ ] Choice B — why",
-	"Recommended: Choice A",
-	":::",
-	"`:::question` picks one, `:::question-multi` any number, `:::question-text` asks for free text.",
-	"Optional context lines: `Stopped: <what waits>` when your work is stopped on the answer; `Holds up: a; b` for what it blocks; `Replaces: <earlier question>` when you re-ask.",
-	"Ask the person to do things by hand with an `:::actions` block of `- [ ] item` lines; they mark each Done or Can't do it.",
+	"Ask decisions, approvals and things to do with `requests`, not in the body: the person answers each one in minbox (choices, Other, a note, or skip: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.",
 	"Fenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline <svg>) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.",
-	"The person can also answer Other, add a note, or skip (a skipped question: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.",
-	"Answers come back under \"## Answers to your questions\".",
 	"A finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
 }, "\n")
 
@@ -194,7 +210,7 @@ func sendSchema() jobj {
 			"task_status": jobj{
 				"type":        "string",
 				"enum":        taskStatuses,
-				"description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer (a question, actions or commands in it, else `reason`). done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session).",
+				"description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer (its requests, else `reason`). done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session). An open blocking request keeps the task needs_you.",
 			},
 			"reason": jobj{
 				"type":        "string",
@@ -205,20 +221,7 @@ func sendSchema() jobj {
 				"items":       jobj{"type": "string"},
 				"description": attachmentsGuide,
 			},
-			"commands": jobj{
-				"type":        "array",
-				"description": commandsGuide,
-				"items": jobj{
-					"type": "object",
-					"properties": jobj{
-						"command":     jobj{"type": "string", "description": "The command line, exactly as it should run (sh -c)."},
-						"cwd":         jobj{"type": "string", "description": "Where it runs (absolute, or relative to your working directory). Default: your working directory."},
-						"description": jobj{"type": "string", "description": "One short line on what it does, shown to the person."},
-					},
-					"required":             []string{"command"},
-					"additionalProperties": false,
-				},
-			},
+			"requests": requestsSchema(),
 			"review": jobj{
 				"type":        "object",
 				"description": "A guided review of your changes: minbox snapshots each file's diff, in the git repository or worktree that holds the file. Lead with the section the person should look at most. Working in a worktree or on a branch whose changes are committed: set cwd to the worktree and base to the branch you started from (e.g. main), or the review shows only uncommitted changes.",
@@ -321,7 +324,7 @@ const pairAcceptDeny = "minbox: accepting a pairing lets a browser or a server a
 
 // questionDeny refuses OpenCode's own question tool in the main session.
 func questionDeny(sendTool string) string {
-	return "minbox: the person follows this session in the minbox inbox and does not see questions in the terminal. Ask with " + sendTool + " (a :::question block) instead."
+	return "minbox: the person follows this session in the minbox inbox and does not see questions in the terminal. Ask with " + sendTool + " (a question in `requests`) instead."
 }
 
 // ---- the person's messages, as the agent receives them ----
@@ -446,7 +449,7 @@ func replyNudgeText(sendTool string) string {
 func nudgeText(sendTool string) string {
 	return strings.Join([]string{
 		"minbox: your last reply asks the person for something (an opinion, a decision or an action) in the chat only, and they follow this session through the inbox.",
-		"Send it now with " + sendTool + ": what you need, with enough context to answer cold, each decision as a :::question block, with task_status needs_you when your work waits on the answer. Do not repeat the chat reply here; after sending, end your turn.",
+		"Send it now with " + sendTool + ": what you need, with enough context to answer cold, each decision as a question in `requests`, with task_status needs_you when your work waits on the answer. Do not repeat the chat reply here; after sending, end your turn.",
 	}, " ")
 }
 
@@ -459,7 +462,7 @@ func instructionsText(instructions string) string {
 func fallbackReminderText(sendTool string) string {
 	return strings.Join([]string{
 		"minbox: the person follows this session through the minbox inbox and may not be watching the terminal.",
-		"Whenever you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at, send it with " + sendTool + " (each decision as a :::question block) and keep going; their reply comes back here by itself.",
+		"Whenever you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at, send it with " + sendTool + " (each decision as a question in `requests`) and keep going; their reply comes back here by itself.",
 		"Messages that arrive as \"minbox: a message from the person\" come from minbox: always answer them with " + sendTool + ", never only in the terminal.",
 		"Whatever you send with " + sendTool + " reaches the person at once and cannot be taken back: never send placeholder, test or draft text, and do not send it in the same parallel batch as a call whose result it needs (e.g. a task id); wait for that result, never guess ids.",
 	}, " ")
@@ -560,7 +563,11 @@ func sentText(r any) string {
 	if note := jstr(jget(r, "note")); note != "" {
 		lines = append(lines, note)
 	}
-	return strings.Join(lines, " ")
+	out := strings.Join(lines, " ")
+	if rt := requestsText(r); rt != "" {
+		out += "\n" + rt
+	}
+	return out
 }
 
 // streamText is read_stream's answer: a stream (or an earlier conversation of an agent).

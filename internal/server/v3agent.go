@@ -114,7 +114,7 @@ const reasonLen = 300
 // needsYouReasonMissing is what create_task, update_task and send_message answer when they set a task
 // to needs_you without saying what the person is needed for: nothing is changed or sent.
 const needsYouReasonMissing = "needs_you needs a reason: say what you need from the person. Pass reason (one line, e.g. \"Pick the database for the cache\"), " +
-	"or with send_message put the ask in the message itself (a :::question or :::actions block, or commands to approve). " +
+	"or ask with `requests` (a question, an action, a command to approve, an approval). " +
 	"If nothing is needed from the person, use working, or blocked when you wait on something else. Nothing was changed or sent: call again with a reason."
 
 // replyReason is the reason a send_message with task_status needs_you gives: its reason, else what
@@ -336,6 +336,8 @@ type v3TaskBody struct {
 	// Reason: with status needs_you, what the agent needs from the person (required when it sets
 	// needs_you); with blocked, what it waits on.
 	Reason *string `json:"reason"`
+	// Requests (update_task): the task's whole set of open requests (requests.go).
+	Requests *[]requestItem `json:"requests"`
 }
 
 func (b *v3TaskBody) fields(cur *store.Task) (store.TaskFields, string) {
@@ -563,8 +565,23 @@ func (s *Server) agentUpdateTask(w http.ResponseWriter, r *http.Request, sess *s
 		httpError(w, 400, msg)
 		return
 	}
-	// needs_you says what the person is needed for: a task that becomes needs_you takes a reason.
-	if f.Status != nil && *f.Status == store.TaskNeedsYou && cur.Status != store.TaskNeedsYou && (f.Reason == nil || *f.Reason == "") {
+	// Requests: checked before anything changes.
+	home := ""
+	if b.Requests != nil {
+		if fsys, err := s.sessions.fsOf(sess.HostID); err == nil && fsys != nil {
+			env, _ := fsys.Env(ctx)
+			home = env.Home
+		}
+	}
+	plan, err := s.planRequests(ctx, sess, b.Requests, home)
+	if err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	asks := len(plan.keep)+len(plan.news)+len(plan.cmds) > 0
+	// needs_you says what the person is needed for: a task that becomes needs_you takes a reason (or
+	// requests that say it).
+	if f.Status != nil && *f.Status == store.TaskNeedsYou && cur.Status != store.TaskNeedsYou && (f.Reason == nil || *f.Reason == "") && !asks {
 		httpError(w, 400, needsYouReasonMissing)
 		return
 	}
@@ -588,10 +605,45 @@ func (s *Server) agentUpdateTask(w http.ResponseWriter, r *http.Request, sess *s
 	if added, _ := s.store.LinkMessages(ctx, t.ID, s.withTurns(ctx, ids), store.LinkAgent); len(added) > 0 {
 		_ = s.store.AddTaskEvent(ctx, t.ID, "link", strconv.Itoa(len(added))+" earlier message(s) added by "+sess.Name, sess.ID, "")
 	}
+	var reqOut *requestOutcome
+	if plan.declared {
+		// New requests ride on a message minbox writes in the agent's stream (a short line there).
+		var rows []store.Request
+		if len(plan.news)+len(plan.cmds) > 0 {
+			stream, err := s.store.StreamThread(ctx, sess.ID)
+			if err != nil {
+				storeError(w, err)
+				return
+			}
+			msg, err := s.store.AddMessage(ctx, stream, store.NewMessage{Author: store.AuthorAgent, Kind: store.KindRequests, Body: carrierBody(plan), Questions: plan.newQs, RunCommands: plan.cmds})
+			if err != nil {
+				storeError(w, err)
+				return
+			}
+			_, _ = s.store.LinkMessages(ctx, t.ID, []string{msg.ID}, store.LinkAgent)
+			rows = requestRows(msg, sess, t.ID, plan, true)
+			s.publishThread(sess.ID, stream)
+			s.notifyAgentMessage(ctx, sess, stream, msg.ID, t.ID, t.Title, msg.Body, true, nil)
+		}
+		reqOut, err = s.applyRequests(ctx, sess, t.ID, rows, plan)
+		if err != nil {
+			storeError(w, err)
+			return
+		}
+	}
+	claim := f.Status != nil && *f.Status == store.TaskNeedsYou && (f.Reason == nil || *f.Reason == "")
+	if s.syncNeedsYou(ctx, t.ID, sess.ID, claim) || claim || plan.declared {
+		if cur, err := s.store.GetTask(ctx, t.ID); err == nil {
+			t = cur
+		}
+	}
 	t = s.agentTaskUpdated(ctx, sess, t, b.Autonomous, b.MaxTurns)
 	s.modLog(sess.ID, "task-update", "task=%q status=%s", t.ID, t.Status)
 	s.publishTasks()
 	res := map[string]any{"task_id": t.ID, "task": t, "id": t.ID, "title": t.Title, "status": t.Status, "kind": t.Kind, "steps": t.Steps, "criteria": t.Criteria}
+	if reqOut != nil {
+		res["requests"] = reqOut
+	}
 	if note != "" {
 		res["note"] = note
 	}

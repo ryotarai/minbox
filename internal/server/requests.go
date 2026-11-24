@@ -1,0 +1,761 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"strings"
+
+	"github.com/ryotarai/minbox/internal/question"
+	"github.com/ryotarai/minbox/internal/store"
+)
+
+// Requests (store/requests.go): what an agent asks the person. The agent states a task's whole set of
+// open requests (send_message or update_task `requests`): an entry with an id keeps that request, one
+// without an id makes a new one, and the task's open requests of the agent that the set leaves out are
+// withdrawn. The older ways to ask (:::question and :::actions blocks in the body, send_message
+// `commands`) still make requests, added to the set. A task is needs_you while it has an open blocking
+// request, and minbox sets it back to working when the last one is answered or withdrawn (syncNeedsYou).
+//
+// The person answers in the agent's stream (the tray above the composer) or in the Inbox: answers go to
+// the agent as their message ("## Answers to your questions", the reply machinery), a command's Allow or
+// Deny runs it and its results come back as before (runcommands.go).
+
+const (
+	maxRequestItems   = 20
+	maxRequestTitle   = 400
+	maxRequestBody    = 4000
+	maxRequestChoices = 12
+)
+
+// requestChoice is a choice of a question: a label, or {label, description, recommended}.
+type requestChoice struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Recommended bool   `json:"recommended"`
+}
+
+func (c *requestChoice) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		c.Label = s
+		return nil
+	}
+	type plain requestChoice
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	*c = requestChoice(p)
+	return nil
+}
+
+// requestItem is one entry of an agent's `requests`: {id} keeps an open request; without an id it is a
+// new one.
+type requestItem struct {
+	ID          string          `json:"id"`
+	Kind        string          `json:"kind"`  // question (default) | command | action | approval
+	Style       string          `json:"style"` // question: single (default) | multi | text
+	Multi       bool            `json:"multi"`
+	Title       string          `json:"title"`
+	Prompt      string          `json:"prompt"` // another name of title
+	Body        string          `json:"body"`
+	Context     string          `json:"context"` // another name of body
+	Choices     []requestChoice `json:"choices"`
+	Recommended string          `json:"recommended"`
+	Command     string          `json:"command"`
+	Cwd         string          `json:"cwd"`
+	Description string          `json:"description"`
+	Blocking    *bool           `json:"blocking"`
+	Stopped     string          `json:"stopped"`
+	HoldsUp     []string        `json:"holds_up"`
+}
+
+// requestPlan is an agent's `requests` checked: the ids it keeps, and the new requests (their
+// questions and commands ride on the message that carries them).
+type requestPlan struct {
+	declared bool // `requests` was given: open requests left out are withdrawn
+	keep     map[string]bool
+	notes    []string
+	news     []store.Request
+	// newQs: the new requests' questions (Key = the request's id), cmds: their commands, cmdReqs the
+	// requests of cmds (same order).
+	newQs   []question.Question
+	cmds    []store.RunCommandSpec
+	cmdReqs []store.Request
+}
+
+func trimRunes(s string, n int) string {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) > n {
+		return cut(s, n-1) + "…"
+	}
+	return s
+}
+
+// planRequests checks an agent's requests (nil: none given). The kept ids must be requests of the
+// agent's project; ones already answered or closed are history and only noted.
+func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[]requestItem, home string) (*requestPlan, error) {
+	p := &requestPlan{keep: map[string]bool{}}
+	if items == nil {
+		return p, nil
+	}
+	p.declared = true
+	if len(*items) > 50 {
+		return nil, fmt.Errorf("requests: at most 50 entries")
+	}
+	var specs []runCommandReq
+	for i, it := range *items {
+		if id := strings.TrimSpace(it.ID); id != "" {
+			r, err := s.store.GetRequest(ctx, id)
+			if err != nil || r.ProjectID != sess.ProjectID {
+				return nil, fmt.Errorf("requests[%d]: no request %s in this project (list_requests lists them; leave id out to make a new one)", i, id)
+			}
+			if r.Status != store.RequestOpen {
+				p.notes = append(p.notes, id+" is already "+r.Status+" (history): it is not open any more")
+				continue
+			}
+			p.keep[id] = true
+			continue
+		}
+		kind := strings.ToLower(strings.TrimSpace(it.Kind))
+		if kind == "" {
+			kind = store.RequestQuestion
+			if strings.TrimSpace(it.Command) != "" {
+				kind = store.RequestCommand
+			}
+		}
+		blocking := it.Blocking == nil || *it.Blocking
+		title := trimRunes(firstNonEmpty(it.Title, it.Prompt), maxRequestTitle)
+		body := trimRunes(firstNonEmpty(it.Body, it.Context), maxRequestBody)
+		id := store.NewID("req")
+		switch kind {
+		case store.RequestCommand:
+			specs = append(specs, runCommandReq{Command: it.Command, Cwd: it.Cwd, Description: firstNonEmpty(it.Description, title)})
+			p.cmdReqs = append(p.cmdReqs, store.Request{ID: id, Kind: store.RequestCommand, Title: title, Body: body, Blocking: blocking, Status: store.RequestOpen, Source: store.SourceAgent, Choices: []question.Choice{}})
+			continue
+		case store.RequestQuestion, store.RequestAction, store.RequestApproval:
+		default:
+			return nil, fmt.Errorf("requests[%d]: kind must be question, command, action or approval", i)
+		}
+		if title == "" {
+			return nil, fmt.Errorf("requests[%d]: title is required (the question, or the thing to do)", i)
+		}
+		q := question.Question{Key: id, Prompt: title, Context: body, Stopped: trimRunes(it.Stopped, 300), HoldsUp: it.HoldsUp}
+		switch kind {
+		case store.RequestAction:
+			q.Kind = question.Action
+			q.Choices = []question.Choice{{Label: question.ActionDone}, {Label: question.ActionCannot}}
+		case store.RequestApproval:
+			q.Kind = question.Single
+			q.Choices = []question.Choice{{Label: store.ApprovalApprove}, {Label: store.ApprovalReject}}
+		default:
+			style := strings.ToLower(strings.TrimSpace(it.Style))
+			if it.Multi {
+				style = question.Multi
+			}
+			switch style {
+			case "", "single", "one":
+				q.Kind = question.Single
+			case "multi", "multiple", "many":
+				q.Kind = question.Multi
+			case "text", "free", "free_text":
+				q.Kind = question.Text
+			default:
+				return nil, fmt.Errorf("requests[%d]: style must be single, multi or text", i)
+			}
+			if len(it.Choices) > maxRequestChoices {
+				return nil, fmt.Errorf("requests[%d]: at most %d choices", i, maxRequestChoices)
+			}
+			if q.Kind != question.Text && len(it.Choices) < 2 {
+				return nil, fmt.Errorf("requests[%d]: a %s question needs at least 2 choices (or style text for a free answer)", i, q.Kind)
+			}
+			rec := strings.TrimSpace(it.Recommended)
+			seen := map[string]bool{}
+			for _, c := range it.Choices {
+				l := trimRunes(c.Label, 200)
+				if l == "" || seen[l] {
+					continue
+				}
+				seen[l] = true
+				ch := question.Choice{Label: l, Description: trimRunes(c.Description, 500), Recommended: c.Recommended || (rec != "" && strings.EqualFold(rec, l))}
+				q.Choices = append(q.Choices, ch)
+			}
+			if rec != "" && !seen[rec] {
+				found := false
+				for _, c := range q.Choices {
+					found = found || strings.EqualFold(c.Label, rec)
+				}
+				if !found {
+					q.RecommendedText = trimRunes(rec, 400)
+				}
+			}
+		}
+		r := store.RequestFromQuestion(id, q)
+		if kind == store.RequestApproval {
+			r.Kind, r.Style = store.RequestApproval, question.Single
+		}
+		r.Blocking = blocking
+		p.newQs = append(p.newQs, q)
+		p.news = append(p.news, r)
+	}
+	if len(p.news)+len(p.cmdReqs) > maxRequestItems {
+		return nil, fmt.Errorf("requests: at most %d new ones at a time", maxRequestItems)
+	}
+	if len(specs) > 0 {
+		cmds, err := runCommandSpecs(specs, sess.Cwd, home)
+		if err != nil {
+			return nil, fmt.Errorf("requests: %w", err)
+		}
+		p.cmds = cmds
+		for i := range p.cmdReqs {
+			p.cmdReqs[i].Command, p.cmdReqs[i].Cwd = cmds[i].Command, cmds[i].Cwd
+			if p.cmdReqs[i].Title == "" {
+				p.cmdReqs[i].Title = trimRunes(firstNonEmpty(cmds[i].Description, cmds[i].Command), maxRequestTitle)
+			}
+		}
+	}
+	return p, nil
+}
+
+// requestRows are the requests of a stored agent message: one per question (a new one's from the plan,
+// an older block's made here, blocking when its task waits on the person) and per command.
+func requestRows(msg *store.Message, sess *store.Session, taskID string, p *requestPlan, oldBlocking bool) []store.Request {
+	byID := map[string]store.Request{}
+	for _, r := range p.news {
+		byID[r.ID] = r
+	}
+	var out []store.Request
+	for _, q := range msg.Questions {
+		r, ok := byID[q.Key]
+		if !ok {
+			r = store.RequestFromQuestion(store.NewID("req"), q)
+			r.Blocking = oldBlocking
+			// A decision already made is a record: answered with its settled choices.
+			if q.Kind != question.Text && q.Kind != question.Action && settled(q) {
+				var sel []string
+				for _, c := range q.Choices {
+					if c.Settled {
+						sel = append(sel, c.Label)
+					}
+				}
+				at := msg.CreatedAt
+				r.Status, r.Answer, r.AnsweredAt, r.ClosedAt, r.Blocking = store.RequestAnswered, &question.Answer{Key: q.Key, Selected: sel}, &at, &at, false
+			}
+		}
+		out = append(out, r)
+	}
+	// The plan's commands come after the older `commands` (agentSend stores them in that order).
+	nOld := len(msg.RunCommands) - len(p.cmds)
+	for i, c := range msg.RunCommands {
+		var r store.Request
+		if i >= nOld && i-nOld < len(p.cmdReqs) {
+			r = p.cmdReqs[i-nOld]
+		} else {
+			r = store.Request{ID: store.NewID("req"), Kind: store.RequestCommand, Title: trimRunes(firstNonEmpty(c.Description, c.Command), maxRequestTitle), Body: c.Description,
+				Blocking: oldBlocking, Status: store.RequestOpen, Source: store.SourceAgent, Choices: []question.Choice{}}
+		}
+		r.CommandID, r.Command, r.Cwd = c.ID, c.Command, c.Cwd
+		out = append(out, r)
+	}
+	for i := range out {
+		out[i].TaskID, out[i].SessionID, out[i].ProjectID, out[i].ThreadID, out[i].MessageID = taskID, sess.ID, sess.ProjectID, msg.ThreadID, msg.ID
+		out[i].CreatedAt = msg.CreatedAt
+	}
+	return out
+}
+
+// requestOutcome is what a call with requests did: the task's open requests of the agent after it, the
+// ones it made and the ones it withdrew.
+type requestOutcome struct {
+	Open      []store.Request `json:"open"`
+	Created   []string        `json:"created"`
+	Withdrawn []store.Request `json:"withdrawn"`
+	Notes     []string        `json:"notes,omitempty"`
+}
+
+// applyRequests stores a message's requests and, when the agent stated its set (p.declared), withdraws
+// the task's other open requests of the agent. It answers what changed.
+func (s *Server) applyRequests(ctx context.Context, sess *store.Session, taskID string, rows []store.Request, p *requestPlan) (*requestOutcome, error) {
+	out := &requestOutcome{Created: []string{}, Withdrawn: []store.Request{}, Notes: p.notes}
+	if len(rows) > 0 {
+		if err := s.store.AddRequests(ctx, rows); err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			if r.Status == store.RequestOpen {
+				out.Created = append(out.Created, r.ID)
+			}
+		}
+	}
+	if p.declared {
+		if taskID == "" {
+			out.Notes = append(out.Notes, "the requests are in no task yet, so none was withdrawn: name the task (task_id) to state its set")
+		} else {
+			made := map[string]bool{}
+			for _, r := range rows {
+				made[r.ID] = true
+			}
+			cur, err := s.store.ListRequests(ctx, store.RequestQuery{TaskID: taskID, SessionID: sess.ID, Status: store.RequestOpen})
+			if err != nil {
+				return nil, err
+			}
+			var drop []string
+			for _, r := range cur {
+				if !made[r.ID] && !p.keep[r.ID] {
+					drop = append(drop, r.ID)
+				}
+			}
+			w, err := s.store.CloseRequests(ctx, drop, store.RequestWithdrawn)
+			if err != nil {
+				return nil, err
+			}
+			if w != nil {
+				out.Withdrawn = w
+			}
+		}
+	}
+	if taskID != "" {
+		open, err := s.store.ListRequests(ctx, store.RequestQuery{TaskID: taskID, SessionID: sess.ID, Status: store.RequestOpen})
+		if err != nil {
+			return nil, err
+		}
+		out.Open = open
+	} else {
+		open, _ := s.store.ListRequests(ctx, store.RequestQuery{IDs: out.Created})
+		out.Open = open
+	}
+	if out.Open == nil {
+		out.Open = []store.Request{}
+	}
+	return out, nil
+}
+
+// requestsReason is a needs_you reason from a task's blocking requests: the first one ("+N more").
+func requestsReason(rs []store.Request) string {
+	if len(rs) == 0 {
+		return ""
+	}
+	r := rs[0]
+	t := strings.Join(strings.Fields(r.Title), " ")
+	switch r.Kind {
+	case store.RequestAction:
+		t = "Do: " + t
+	case store.RequestCommand:
+		t = "Approve: " + t
+	case store.RequestApproval:
+		t = "Approve? " + t
+	}
+	if len(rs) > 1 {
+		t += " (+" + strconv.Itoa(len(rs)-1) + " more)"
+	}
+	return truncRunes(t, reasonLen)
+}
+
+// syncNeedsYou keeps a task's status with its blocking requests: needs_you while it has one open
+// (status_auto marks that minbox set it), back to working when the last one is gone, if minbox set it.
+// A needs_you someone set with their own reason stays. claim: the agent's needs_you just now came from
+// its asks (send_message without a reason): minbox may set it back. by: the session the change is
+// recorded for. It answers whether the status changed.
+func (s *Server) syncNeedsYou(ctx context.Context, taskID, by string, claim bool) bool {
+	if taskID == "" {
+		return false
+	}
+	t, err := s.store.GetTask(ctx, taskID)
+	if err != nil {
+		return false
+	}
+	blocking, err := s.store.BlockingRequests(ctx, taskID)
+	if err != nil {
+		return false
+	}
+	auto, _ := s.store.TaskStatusAuto(ctx, taskID)
+	if by == "" {
+		by = "minbox"
+	}
+	switch {
+	case len(blocking) > 0 && t.Status != store.TaskNeedsYou:
+		st, reason := store.TaskNeedsYou, requestsReason(blocking)
+		if _, err := s.store.UpdateTask(ctx, taskID, by, store.TaskFields{Status: &st, Reason: &reason}); err != nil {
+			log.Printf("task %s: needs_you from its requests: %v", taskID, err)
+			return false
+		}
+		_ = s.store.SetTaskStatusAuto(ctx, taskID, true)
+		return true
+	case len(blocking) > 0 && (auto || claim):
+		if claim && !auto {
+			_ = s.store.SetTaskStatusAuto(ctx, taskID, true)
+		}
+		if reason := requestsReason(blocking); reason != t.Reason && (auto || t.Reason == "") {
+			_, _ = s.store.UpdateTask(ctx, taskID, by, store.TaskFields{Reason: &reason})
+		}
+	case len(blocking) == 0 && t.Status == store.TaskNeedsYou && auto:
+		st := store.TaskWorking
+		if _, err := s.store.UpdateTask(ctx, taskID, by, store.TaskFields{Status: &st}); err != nil {
+			log.Printf("task %s: back to working: %v", taskID, err)
+			return false
+		}
+		return true
+	}
+	return false
+}
+
+// syncRequestTasks re-derives the status of the tasks of changed requests.
+func (s *Server) syncRequestTasks(ctx context.Context, rs []store.Request) {
+	seen := map[string]bool{}
+	for _, r := range rs {
+		if r.TaskID == "" || seen[r.TaskID] {
+			continue
+		}
+		seen[r.TaskID] = true
+		s.syncNeedsYou(ctx, r.TaskID, r.SessionID, false)
+	}
+	if len(rs) > 0 {
+		s.publishTasks()
+	}
+}
+
+// syncMessagesTasks re-derives the status of the tasks a message's requests left or joined (a move).
+func (s *Server) syncMessagesTasks(ctx context.Context, messageIDs []string, oldTasks []string) {
+	if len(messageIDs) == 0 {
+		return
+	}
+	rs, err := s.store.ListRequests(ctx, store.RequestQuery{MessageIDs: messageIDs})
+	if err != nil {
+		return
+	}
+	for _, t := range oldTasks {
+		if t != "" {
+			s.syncNeedsYou(ctx, t, "", false)
+		}
+	}
+	s.syncRequestTasks(ctx, rs)
+}
+
+// ---- the agent's side ----
+
+// GET /api/agent/requests?task_id=&status=open|all: the agent's requests (open ones by default), of
+// one task or all of its own, with their state and answers.
+func (s *Server) agentListRequests(w http.ResponseWriter, r *http.Request, sess *store.Session) {
+	ctx := r.Context()
+	q := store.RequestQuery{SessionID: sess.ID, Status: store.RequestOpen}
+	if v := strings.TrimSpace(r.URL.Query().Get("task_id")); v != "" {
+		t, err := s.store.GetTask(ctx, v)
+		if err != nil || (t.ProjectID != "" && t.ProjectID != sess.ProjectID) {
+			httpError(w, 404, "no task "+v+" in this project (list_tasks lists them)")
+			return
+		}
+		q.TaskID, q.SessionID = v, ""
+	}
+	switch st := r.URL.Query().Get("status"); st {
+	case "", store.RequestOpen:
+	case "all":
+		q.Status = ""
+	case store.RequestAnswered, store.RequestSkipped, store.RequestWithdrawn, store.RequestExpired:
+		q.Status = st
+	default:
+		httpError(w, 400, "status must be open, answered, skipped, withdrawn, expired or all")
+		return
+	}
+	rs, err := s.store.ListRequests(ctx, q)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if len(rs) > 100 {
+		rs = rs[len(rs)-100:]
+	}
+	writeJSON(w, 200, map[string]any{"requests": rs})
+}
+
+// ---- the person's side ----
+
+// V3Request is a request as the views show it: with its task's title.
+type V3Request struct {
+	store.Request
+	TaskTitle string `json:"task_title,omitempty"`
+}
+
+func (s *Server) v3Requests(ctx context.Context, q store.RequestQuery) ([]V3Request, error) {
+	q.LiveOnly = true
+	rs, err := s.store.ListRequests(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, r := range rs {
+		if r.TaskID != "" {
+			ids = append(ids, r.TaskID)
+		}
+	}
+	titles := map[string]string{}
+	if ts, err := s.store.TasksByID(ctx, ids); err == nil {
+		for _, t := range ts {
+			titles[t.ID] = t.Title
+		}
+	}
+	out := make([]V3Request, len(rs))
+	for i, r := range rs {
+		out[i] = V3Request{Request: r, TaskTitle: titles[r.TaskID]}
+	}
+	return out, nil
+}
+
+// GET /api/v3/requests?session=&project=&task=&status=open: requests for the tray (an agent's) and the
+// Inbox (a project's); open ones by default (status=all: every one).
+func (s *Server) v3ListRequests(w http.ResponseWriter, r *http.Request) {
+	qs := r.URL.Query()
+	q := store.RequestQuery{SessionID: qs.Get("session"), ProjectID: qs.Get("project"), TaskID: qs.Get("task"), Status: store.RequestOpen}
+	if st := qs.Get("status"); st == "all" {
+		q.Status = ""
+	} else if st != "" {
+		q.Status = st
+	}
+	rs, err := s.v3Requests(r.Context(), q)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"requests": rs})
+}
+
+// requestAnswer is the person's answer to one request (by id).
+type requestAnswer struct {
+	ID       string   `json:"id"`
+	Selected []string `json:"selected"`
+	Other    string   `json:"other"`
+	Text     string   `json:"text"`
+	Note     string   `json:"note"`
+	Skipped  bool     `json:"skipped"`
+}
+
+// POST /api/v3/requests/answer {answers: [{id, selected?, other?, text?, note?, skipped?}], words?,
+// task_id?}: the person answers open requests (questions, actions, approvals; a command is allowed or
+// denied with POST /api/v3/messages/{id}/commands). The answers go to the agent as the person's
+// message, one per agent message the requests came with (as the answers under a message always did);
+// words go with the first.
+func (s *Server) v3AnswerRequests(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Answers []requestAnswer `json:"answers"`
+		Words   string          `json:"words"`
+		TaskID  string          `json:"task_id"`
+	}
+	if !decode(w, r, &req) {
+		return
+	}
+	if len(req.Answers) == 0 {
+		httpError(w, 400, "no answers")
+		return
+	}
+	ctx := r.Context()
+	type group struct {
+		messageID, threadID, taskID string
+		answers                     []question.Answer
+	}
+	var groups []*group
+	byMsg := map[string]*group{}
+	seen := map[string]bool{}
+	for _, a := range req.Answers {
+		if seen[a.ID] {
+			httpError(w, 400, "request "+a.ID+" answered twice")
+			return
+		}
+		seen[a.ID] = true
+		rq, err := s.store.GetRequest(ctx, a.ID)
+		if err != nil {
+			httpError(w, 404, "no request "+a.ID)
+			return
+		}
+		if rq.Kind == store.RequestCommand {
+			httpError(w, 400, "request "+a.ID+" is a command: allow or deny it")
+			return
+		}
+		if rq.Status != store.RequestOpen {
+			httpError(w, 409, "request "+a.ID+" is already "+rq.Status)
+			return
+		}
+		if rq.MessageID == "" || rq.Key == "" {
+			httpError(w, 400, "request "+a.ID+" cannot be answered here")
+			return
+		}
+		g := byMsg[rq.MessageID]
+		if g == nil {
+			g = &group{messageID: rq.MessageID, threadID: rq.ThreadID, taskID: rq.TaskID}
+			byMsg[rq.MessageID] = g
+			groups = append(groups, g)
+		}
+		g.answers = append(g.answers, question.Answer{Key: rq.Key, Selected: a.Selected, Other: a.Other, Text: a.Text, Note: a.Note, Skipped: a.Skipped})
+	}
+	var sent []json.RawMessage
+	for i, g := range groups {
+		words := ""
+		if i == 0 {
+			words = req.Words
+		}
+		task := firstNonEmpty(req.TaskID, g.taskID)
+		body, _ := json.Marshal(map[string]any{"words": words, "answers_for": g.messageID, "answers": g.answers, "task_id": task})
+		rr := r.Clone(ctx)
+		rr.Body = io.NopCloser(bytes.NewReader(body))
+		rr.ContentLength = int64(len(body))
+		rr.SetPathValue("id", g.threadID)
+		rec := httptest.NewRecorder()
+		s.reply(rec, rr)
+		if rec.Code < 200 || rec.Code > 299 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(rec.Code)
+			_, _ = io.Copy(w, rec.Body)
+			return
+		}
+		sent = append(sent, json.RawMessage(rec.Body.Bytes()))
+	}
+	writeJSON(w, 201, map[string]any{"messages": sent})
+}
+
+// ---- the text the agent reads ----
+
+func requestLine(r any) string {
+	kind := jstr(jget(r, "kind"))
+	what := kind
+	if st := jstr(jget(r, "style")); kind == "question" && st != "" && st != "single" {
+		what += " (" + st + ")"
+	}
+	line := jtext(jget(r, "id")) + " [" + what
+	if b, ok := jget(r, "blocking").(bool); ok && !b {
+		line += ", not blocking"
+	}
+	line += "] \"" + cut(squashAny(jget(r, "title")), 120) + "\""
+	if st := jstr(jget(r, "status")); st != "" && st != "open" {
+		line += " — " + st
+		if a := jget(r, "answer"); a != nil {
+			if t := answerLine(a); t != "" {
+				line += ": " + t
+			}
+		}
+	}
+	return line
+}
+
+func answerLine(a any) string {
+	var parts []string
+	if truthy(jget(a, "skipped")) {
+		parts = append(parts, "skipped")
+	}
+	if sel := jarr(jget(a, "selected")); len(sel) > 0 {
+		ss := make([]string, len(sel))
+		for i, x := range sel {
+			ss[i] = jtext(x)
+		}
+		parts = append(parts, strings.Join(ss, ", "))
+	}
+	for _, k := range []string{"other", "text"} {
+		if v := squashAny(jget(a, k)); v != "" {
+			parts = append(parts, "\""+cut(v, 200)+"\"")
+		}
+	}
+	if v := squashAny(jget(a, "note")); v != "" {
+		parts = append(parts, "note: \""+cut(v, 200)+"\"")
+	}
+	return strings.Join(parts, "; ")
+}
+
+// requestsText is the part of send_message's and update_task's result about requests: the task's open
+// set (with ids, to keep them in the next set), what was withdrawn, and notes.
+func requestsText(v any) string {
+	rq := jget(v, "requests")
+	if rq == nil {
+		return ""
+	}
+	var lines []string
+	open := jarr(jget(rq, "open"))
+	if len(open) == 0 {
+		lines = append(lines, "Open requests of this task: none.")
+	} else {
+		lines = append(lines, "Open requests of this task ("+strconv.Itoa(len(open))+"; to keep one, list its id in the next `requests`):")
+		for _, r := range open {
+			lines = append(lines, "- "+requestLine(r))
+		}
+	}
+	if wd := jarr(jget(rq, "withdrawn")); len(wd) > 0 {
+		ws := make([]string, len(wd))
+		for i, r := range wd {
+			ws[i] = jtext(jget(r, "id")) + " \"" + cut(squashAny(jget(r, "title")), 80) + "\""
+		}
+		lines = append(lines, "Withdrawn (open, but not in the set you sent; the person no longer sees them): "+strings.Join(ws, ", ")+".")
+	}
+	for _, n := range jarr(jget(rq, "notes")) {
+		lines = append(lines, "Note: "+jtext(n)+".")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// listRequestsText is list_requests' answer.
+func listRequestsText(v any) string {
+	rs := jarr(jget(v, "requests"))
+	if len(rs) == 0 {
+		return "No requests match."
+	}
+	lines := []string{}
+	for _, r := range rs {
+		line := "- " + requestLine(r)
+		if t := jstr(jget(r, "task_id")); t != "" {
+			line += " · task " + t
+		}
+		lines = append(lines, line)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// argRequests passes a tool call's `requests` on (nil when absent).
+func argRequests(v any) ([]any, bool) {
+	a, ok := v.([]any)
+	if !ok {
+		return nil, false
+	}
+	out := []any{}
+	for _, x := range a {
+		switch t := x.(type) {
+		case map[string]any:
+			out = append(out, t)
+		case string:
+			// A bare id keeps that request.
+			if strings.TrimSpace(t) != "" {
+				out = append(out, jobj{"id": strings.TrimSpace(t)})
+			}
+		}
+	}
+	return out, true
+}
+
+// requestsNote lists new requests' questions for notifications (their prompts are not in the body).
+func requestsNote(qs []question.Question) string {
+	if len(qs) == 0 {
+		return ""
+	}
+	lines := []string{"", "", "Asks (answer them in minbox):"}
+	for _, q := range qs {
+		lines = append(lines, "• "+cut(squash(q.Prompt), 300))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// carrierBody is the text of the message minbox writes for requests made without one (update_task).
+func carrierBody(p *requestPlan) string {
+	lines := []string{"Requests for the person:"}
+	for _, q := range p.newQs {
+		w := "Question"
+		if q.Kind == question.Action {
+			w = "To do"
+		}
+		lines = append(lines, "- "+w+": "+squash(q.Prompt))
+	}
+	for _, c := range p.cmds {
+		lines = append(lines, "- Run: `"+cut(squash(c.Command), 200)+"`")
+	}
+	return strings.Join(lines, "\n")
+}

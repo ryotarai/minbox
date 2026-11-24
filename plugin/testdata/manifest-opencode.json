@@ -1,10 +1,10 @@
 {
   "protocol": 1,
-  "version": "a2d7da0e29e9",
+  "version": "50027c216b3f",
   "tools": [
     {
       "name": "minbox_send_message",
-      "description": "Send a message to the person in minbox: your conversation with them (your stream) is how they hear from you; they may not be watching the terminal. Use it EVERY time you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at. Ask each decision as a `:::question` block (see `body`). It does not block: their reply arrives later as a new message in this conversation. Never wait or poll for it, and do not also ask the same thing in the chat. It reaches the person at once and cannot be taken back: never send placeholder, test or draft text, only the final message. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id): wait for that result, then send; never guess ids. Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message). Every message belongs to exactly one task; the person's messages it answers that are in no task yet go in the same one,. Without task_id it goes in the one task you created in this turn, else in the task of the person's message it answers. About two tasks: send one message per task. `task_ids` is the older name (one id). Pass `task_status` (required): that task's status once the person reads this message (as update_task sets it): needs_you when it asks them something and your work waits on it (the ask in the message, else `reason`); done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. A call without it is refused. attachments: files to show the person beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes. commands: shell commands you want run that you cannot or should not run yourself (denied to you, or needing the person's say-so), as [{command, cwd?, description?}]; the person sees each one with Allow and Deny buttons, so do not ask them to copy and run commands by hand.",
+      "description": "Send a message to the person in minbox: your conversation with them (your stream) is how they hear from you; they may not be watching the terminal. Use it EVERY time you need their opinion, a decision, an approval or an action from them, and when you finish work they should look at. Ask with `requests` (a question, a command to allow, a thing only they can do): they answer each one in minbox. It does not block: their reply arrives later as a new message here. Never wait or poll for it, and do not also ask the same thing in the chat. It reaches the person at once and cannot be taken back: never send placeholder, test or draft text. Do not call it in the same parallel batch as a call whose result it needs (e.g. create_task's task id); never guess ids. Pass `task_id`: the one task this message is about (from create_task, list_tasks or the person's message); the person's messages it answers that are in no task yet go in it too. Without it, it goes in the one task you created in this turn, else in the task of the message it answers. About two tasks: one message per task. `task_ids` is the older name (one id). Pass `task_status` (required): the task's status once the person reads it: needs_you when your work waits on their answer (its requests, else `reason`); done when it reports finished work; working when your work goes on; blocked when you wait on something outside them. An open blocking request keeps the task needs_you until it is answered or withdrawn. `requests` is the task's whole set of open asks: {id} keeps one you made before, an entry without id is new, and an open one of yours left out is withdrawn. Leave it out to change none. The result lists the open ones with ids. attachments: files to show beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -16,37 +16,93 @@
             "type": "array"
           },
           "body": {
-            "description": "The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.\nAsk each decision as a block:\n:::question\nThe question, on the first line.\nOne to three short lines of context.\n- [ ] Choice A — why\n- [ ] Choice B — why\nRecommended: Choice A\n:::\n`:::question` picks one, `:::question-multi` any number, `:::question-text` asks for free text.\nOptional context lines: `Stopped: \u003cwhat waits\u003e` when your work is stopped on the answer; `Holds up: a; b` for what it blocks; `Replaces: \u003cearlier question\u003e` when you re-ask.\nAsk the person to do things by hand with an `:::actions` block of `- [ ] item` lines; they mark each Done or Can't do it.\nFenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline \u003csvg\u003e) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.\nThe person can also answer Other, add a note, or skip (a skipped question: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.\nAnswers come back under \"## Answers to your questions\".\nA finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
+            "description": "The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.\nAsk decisions, approvals and things to do with `requests`, not in the body: the person answers each one in minbox (choices, Other, a note, or skip: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.\nFenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline \u003csvg\u003e) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.\nA finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
             "type": "string"
-          },
-          "commands": {
-            "description": "Shell commands for the person to approve, in order. Each runs only after the person presses Allow in minbox, at most once, with `sh -c` on your host (the machine you run on), in `cwd` (default: your working directory), with no input and a 10-minute limit. Allowed ones run one after another (a failure does not stop the rest). When the person has decided, the results (exit code and output of each, and which were denied) arrive as a new message in this conversation: do not wait or poll for them, and do not run the same commands yourself meanwhile. Say in the body why they are needed.",
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "command": {
-                  "description": "The command line, exactly as it should run (sh -c).",
-                  "type": "string"
-                },
-                "cwd": {
-                  "description": "Where it runs (absolute, or relative to your working directory). Default: your working directory.",
-                  "type": "string"
-                },
-                "description": {
-                  "description": "One short line on what it does, shown to the person.",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "command"
-              ],
-              "type": "object"
-            },
-            "type": "array"
           },
           "reason": {
             "description": "One line: with status needs_you (required to set it), what you need from the person (\"Pick the cache database\", \"Approve the staging dump\"); with blocked, what you wait on (\"CI run #8812\"). Shown on the task's card in the person's Inbox.",
             "type": "string"
+          },
+          "requests": {
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "items": {
+              "properties": {
+                "blocking": {
+                  "description": "Whether your work waits on it (default true: the task is needs_you while it is open).",
+                  "type": "boolean"
+                },
+                "body": {
+                  "description": "Context: what it affects and what you know (Markdown, short).",
+                  "type": "string"
+                },
+                "choices": {
+                  "description": "A question's choices (2 or more; none for style text).",
+                  "items": {
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "recommended": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "command": {
+                  "description": "A command: the command line, exactly as it should run (sh -c).",
+                  "type": "string"
+                },
+                "cwd": {
+                  "description": "A command: where it runs (absolute, or relative to your working directory). Default: your working directory.",
+                  "type": "string"
+                },
+                "description": {
+                  "description": "A command: one short line on what it does, shown to the person.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "An open request to keep (from an earlier result or list_requests). Leave out for a new one.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "What is asked (default question).",
+                  "enum": [
+                    "question",
+                    "command",
+                    "action",
+                    "approval"
+                  ],
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The label of the choice you recommend (or a suggested answer).",
+                  "type": "string"
+                },
+                "style": {
+                  "description": "A question: pick one (default), pick any, or free text.",
+                  "enum": [
+                    "single",
+                    "multi",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The question, or the thing to do: one line.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
           },
           "review": {
             "description": "A guided review of your changes: minbox snapshots each file's diff, in the git repository or worktree that holds the file. Lead with the section the person should look at most. Working in a worktree or on a branch whose changes are committed: set cwd to the worktree and base to the branch you started from (e.g. main), or the review shows only uncommitted changes.",
@@ -109,7 +165,7 @@
             "type": "array"
           },
           "task_status": {
-            "description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer (a question, actions or commands in it, else `reason`). done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session).",
+            "description": "Required: the status of this message's task once the person reads it. needs_you: the message asks them something and your work waits on the answer (its requests, else `reason`). done: it reports finished work. working: your work goes on. blocked: you wait on something outside them (CI, another session). An open blocking request keeps the task needs_you.",
             "enum": [
               "working",
               "needs_you",
@@ -207,7 +263,7 @@
             "type": "string"
           },
           "status": {
-            "description": "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take), also while a question you asked waits on their answer (an open question alone does not put the task in NEEDS YOU); it requires `reason`. blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped.",
+            "description": "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take); it requires `reason`, unless the task has open blocking requests (then it is needs_you by itself, and back to working when they are answered or withdrawn). blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped.",
             "enum": [
               "working",
               "needs_you",
@@ -271,7 +327,7 @@
     },
     {
       "name": "minbox_update_task",
-      "description": "Update a task or goal of your project by its task_id (from minbox_create_task or minbox_list_tasks). Pass only what changed. Tick steps as you finish them (check_steps: their numbers from 1, in reading order), or replace the checklist with steps. A goal: tick its criteria with check_criteria; when all are met it is done. Each minbox_send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (with `reason`: what you need from them; better, ask them with minbox_send_message), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads with the task, as concrete. message_ids: earlier messages that are about this task (they move to it: a message belongs to exactly one task). title: rename it when the work's scope becomes clear or changes, not on every step. A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only. Parameters: task_id (required), title, summary, detail, report, status, reason, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids.",
+      "description": "Update a task or goal of your project by its task_id (from minbox_create_task or minbox_list_tasks). Pass only what changed. Tick steps as you finish them (check_steps: their numbers from 1, in reading order), or replace the checklist with steps. A goal: tick its criteria with check_criteria; when all are met it is done. Each minbox_send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (with `reason`: what you need from them; better, ask them with `requests`), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads with the task, as concrete. requests: the task's whole set of open asks, as in minbox_send_message: {id} keeps one, an entry without id is new, an open one of yours left out is withdrawn (e.g. requests: [] withdraws all of them when they are no longer needed). Use it to add or withdraw asks without a message. message_ids: earlier messages that are about this task (they move to it: a message belongs to exactly one task). title: rename it when the work's scope becomes clear or changes, not on every step. A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only. Parameters: task_id (required), title, summary, detail, report, status, reason, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids, requests.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {
@@ -331,8 +387,89 @@
             "description": "The latest report the person reads with the task: what is done and what is being done, concretely (not who does it or how).",
             "type": "string"
           },
+          "requests": {
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "items": {
+              "properties": {
+                "blocking": {
+                  "description": "Whether your work waits on it (default true: the task is needs_you while it is open).",
+                  "type": "boolean"
+                },
+                "body": {
+                  "description": "Context: what it affects and what you know (Markdown, short).",
+                  "type": "string"
+                },
+                "choices": {
+                  "description": "A question's choices (2 or more; none for style text).",
+                  "items": {
+                    "properties": {
+                      "description": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "recommended": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "command": {
+                  "description": "A command: the command line, exactly as it should run (sh -c).",
+                  "type": "string"
+                },
+                "cwd": {
+                  "description": "A command: where it runs (absolute, or relative to your working directory). Default: your working directory.",
+                  "type": "string"
+                },
+                "description": {
+                  "description": "A command: one short line on what it does, shown to the person.",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "An open request to keep (from an earlier result or list_requests). Leave out for a new one.",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "What is asked (default question).",
+                  "enum": [
+                    "question",
+                    "command",
+                    "action",
+                    "approval"
+                  ],
+                  "type": "string"
+                },
+                "recommended": {
+                  "description": "The label of the choice you recommend (or a suggested answer).",
+                  "type": "string"
+                },
+                "style": {
+                  "description": "A question: pick one (default), pick any, or free text.",
+                  "enum": [
+                    "single",
+                    "multi",
+                    "text"
+                  ],
+                  "type": "string"
+                },
+                "title": {
+                  "description": "The question, or the thing to do: one line.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
           "status": {
-            "description": "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take), also while a question you asked waits on their answer (an open question alone does not put the task in NEEDS YOU); it requires `reason`. blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped.",
+            "description": "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take); it requires `reason`, unless the task has open blocking requests (then it is needs_you by itself, and back to working when they are answered or withdrawn). blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped.",
             "enum": [
               "working",
               "needs_you",
@@ -425,6 +562,33 @@
           },
           "session_id": {
             "description": "Only the tasks this agent session works on (ids from list_sessions; \"self\" = this session), in any project unless project_id is set.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "deferred": false
+    },
+    {
+      "name": "minbox_list_requests",
+      "description": "List your requests (asks of the person made with minbox_send_message or minbox_update_task `requests`) with their ids, kind, whether they block, status (open, answered, skipped, withdrawn, expired) and the answer. Open ones by default; status \"all\" lists the answered and closed ones too. task_id: the requests of one task (every agent's). Use it before stating a task's set of requests, to keep the ones still needed by id.",
+      "input_schema": {
+        "additionalProperties": true,
+        "properties": {
+          "status": {
+            "description": "Which ones (default open).",
+            "enum": [
+              "open",
+              "answered",
+              "skipped",
+              "withdrawn",
+              "expired",
+              "all"
+            ],
+            "type": "string"
+          },
+          "task_id": {
+            "description": "Only this task's requests (any agent's).",
             "type": "string"
           }
         },
@@ -605,7 +769,7 @@
       "tools": [
         "question"
       ],
-      "deny": "minbox: the person follows this session in the minbox inbox and does not see questions in the terminal. Ask with minbox_send_message (a :::question block) instead.",
+      "deny": "minbox: the person follows this session in the minbox inbox and does not see questions in the terminal. Ask with minbox_send_message (a question in `requests`) instead.",
       "main_only": true
     }
   ]

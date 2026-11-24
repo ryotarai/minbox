@@ -37,6 +37,9 @@ type V3Message struct {
 	// AnswersTo (the person's answers): the agent message they answer and the questions answered,
 	// so the answer reads on its own where that message is not shown (another task, not loaded).
 	AnswersTo *AnswersTo `json:"answers_to,omitempty"`
+	// Requests (an agent message): the requests it made, in any state (the stream shows a short line
+	// for them; the tray and the Inbox answer the open ones).
+	Requests []store.Request `json:"requests,omitempty"`
 }
 
 // AnswersTo is the agent message a person's answers are to.
@@ -72,6 +75,9 @@ type BoardTask struct {
 	TaskIDs      []string `json:"task_ids,omitempty"`
 	// LastLine: the start of the newest agent message about it (what the agent said last).
 	LastLine string `json:"last_line"`
+	// Requests: its open requests; BlockingRequests: the ones that block (they make it needs_you).
+	Requests         int `json:"requests"`
+	BlockingRequests int `json:"blocking_requests"`
 	// The Inbox's cards (docs/v3/api.md):
 	// OpenMessages (a needs_you task): its agent messages whose questions, actions or commands still
 	// wait on the person, oldest first (the newest few).
@@ -150,6 +156,8 @@ type v3View struct {
 	threads map[string]*store.Thread
 	// byTask: the indexes in msgs of each task's messages, oldest first.
 	byTask map[string][]int
+	// openReqs: each task's open requests and how many of them block.
+	openReqs map[string][2]int
 }
 
 func (s *Server) loadView(ctx context.Context, ths []store.Thread) (*v3View, error) {
@@ -163,13 +171,36 @@ func (s *Server) loadView(ctx context.Context, ths []store.Thread) (*v3View, err
 		return nil, err
 	}
 	v := &v3View{byID: map[string]int{}, threads: byThread, byTask: map[string][]int{}}
+	reqsOf := map[string][]store.Request{}
+	if len(byThread) > 0 {
+		tids := make([]string, 0, len(byThread))
+		for id := range byThread {
+			tids = append(tids, id)
+		}
+		if rs, err := s.store.ListRequests(ctx, store.RequestQuery{ThreadIDs: tids}); err == nil {
+			for _, r := range rs {
+				reqsOf[r.MessageID] = append(reqsOf[r.MessageID], r)
+				if r.Status == store.RequestOpen && r.TaskID != "" {
+					if v.openReqs == nil {
+						v.openReqs = map[string][2]int{}
+					}
+					c := v.openReqs[r.TaskID]
+					c[0]++
+					if r.Blocking {
+						c[1]++
+					}
+					v.openReqs[r.TaskID] = c
+				}
+			}
+		}
+	}
 	for _, m := range all {
 		// minbox's older requests to place messages in tasks (no longer sent) are not shown.
 		if m.Kind == store.KindPlace {
 			continue
 		}
 		th := byThread[m.ThreadID]
-		vm := V3Message{Message: m, SessionID: th.SessionID, Tasks: tags[m.ID]}
+		vm := V3Message{Message: m, SessionID: th.SessionID, Tasks: tags[m.ID], Requests: reqsOf[m.ID]}
 		if vm.Tasks == nil {
 			vm.Tasks = []store.TaskRef{}
 		}
@@ -233,6 +264,7 @@ func flattenThreads(ths []store.Thread) ([]store.Message, map[string]*store.Thre
 // boardTask derives a task's Board fields from the view.
 func (v *v3View) boardTask(t store.Task, tasks []store.Task) BoardTask {
 	b := BoardTask{Task: t, LastActivity: t.UpdatedAt}
+	b.Requests, b.BlockingRequests = v.openReqs[t.ID][0], v.openReqs[t.ID][1]
 	var lastAgentAt, lastPersonAt time.Time
 	var open []int
 	lastAgentMsg := -1
@@ -358,6 +390,8 @@ func (s *Server) v3Board(w http.ResponseWriter, r *http.Request) {
 	type agentCount struct {
 		Unread   int `json:"unread"`
 		NeedsYou int `json:"needs_you"`
+		// Requests: the agent's open requests (the badge on the agent).
+		Requests int `json:"requests"`
 	}
 	agents := map[string]*agentCount{}
 	agent := func(id string) *agentCount {
@@ -382,7 +416,16 @@ func (s *Server) v3Board(w http.ResponseWriter, r *http.Request) {
 			a.Unread++
 		}
 	}
-	writeJSON(w, 200, map[string]any{"tasks": out, "agents": agents})
+	// The open requests (the Inbox's Requests section): of the project's live agents.
+	reqs, err := s.v3Requests(ctx, store.RequestQuery{ProjectID: project, Status: store.RequestOpen})
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	for _, r := range reqs {
+		agent(r.SessionID).Requests++
+	}
+	writeJSON(w, 200, map[string]any{"tasks": out, "agents": agents, "requests": reqs})
 }
 
 // GET /api/v3/tasks/{id}: a task (or goal) with its tagged messages from every stream (oldest first),
@@ -521,7 +564,13 @@ func (s *Server) v3Stream(w http.ResponseWriter, r *http.Request) {
 	}
 	stream, _ := s.store.StreamThread(ctx, sid)
 	evs := s.v3StreamTaskEvents(ctx, sid, v.msgs, start, end, q.Get("after") != "")
-	writeJSON(w, 200, map[string]any{"messages": msgs, "has_more": start > 0 && q.Get("after") == "", "tasks": tasks, "stream_thread_id": stream, "task_events": evs})
+	// The agent's open requests: the tray above the composer.
+	reqs, err := s.v3Requests(ctx, store.RequestQuery{SessionID: sid, Status: store.RequestOpen})
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"messages": msgs, "has_more": start > 0 && q.Get("after") == "", "tasks": tasks, "stream_thread_id": stream, "task_events": evs, "requests": reqs})
 }
 
 // POST /api/v3/sessions/{id}/messages: the person writes to the agent (in its stream). The body is
@@ -785,6 +834,7 @@ func (s *Server) v3SetTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(added) > 0 {
+		s.syncMessagesTasks(ctx, added, []string{from})
 		if from != "" {
 			_ = s.store.AddTaskEvent(ctx, from, "unlink", "A message moved by you to “"+to.Title+"”", "", mid)
 			_ = s.store.AddTaskEvent(ctx, to.ID, "link", "A message moved here by you", "", mid)
@@ -885,6 +935,7 @@ func (s *Server) v3Move(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = s.store.AddTaskEvent(ctx, to, "link", "Messages moved here by you", "", m.ID)
 	_ = s.store.SetDecision(ctx, m.ID, store.DecisionMoved, to, m.TurnOf)
+	s.syncMessagesTasks(ctx, ids, []string{from})
 	s.publishTasks()
 	s.publishMessage(ctx, m.ID)
 	writeJSON(w, 200, map[string]any{"ok": true, "task_id": to, "removed_task": removed})

@@ -45,13 +45,13 @@ func TestManifestPerAgent(t *testing.T) {
 		}
 		return out
 	}
-	if got := strings.Join(names("claude"), ","); got != "send_message,read_stream,set_session_title,open_url,create_task,update_task,list_tasks,list_projects,get_project,list_sessions,search" {
+	if got := strings.Join(names("claude"), ","); got != "send_message,read_stream,set_session_title,open_url,create_task,update_task,list_tasks,list_requests,list_projects,get_project,list_sessions,search" {
 		t.Fatal(got)
 	}
-	if got := strings.Join(names("pi"), ","); got != "minbox_send_message,minbox_read_stream,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_search,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_set_session_title,minbox_open_url" {
+	if got := strings.Join(names("pi"), ","); got != "minbox_send_message,minbox_read_stream,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_search,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_list_requests,minbox_set_session_title,minbox_open_url" {
 		t.Fatal(got)
 	}
-	if got := strings.Join(names("opencode"), ","); got != "minbox_send_message,minbox_read_stream,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_search,minbox_set_session_title,minbox_open_url" {
+	if got := strings.Join(names("opencode"), ","); got != "minbox_send_message,minbox_read_stream,minbox_create_task,minbox_update_task,minbox_list_tasks,minbox_list_requests,minbox_list_projects,minbox_get_project,minbox_list_sessions,minbox_search,minbox_set_session_title,minbox_open_url" {
 		t.Fatal(got)
 	}
 	for _, tl := range manifestFor("claude").Tools {
@@ -112,7 +112,7 @@ func newProto(t *testing.T) protoEnv {
 
 func TestToolCallsGoThroughTheAgentAPI(t *testing.T) {
 	p := newProto(t)
-	if code, o, _ := p.do("GET", "/api/agent/tools", nil, bearer(p.sess)); code != 200 || o["version"] != manifestFor("claude").Version || len(o["tools"].([]any)) != 11 {
+	if code, o, _ := p.do("GET", "/api/agent/tools", nil, bearer(p.sess)); code != 200 || o["version"] != manifestFor("claude").Version || len(o["tools"].([]any)) != 12 {
 		t.Fatalf("tools: %d %v", code, o)
 	}
 	if o := p.tool("mcp__minbox__send_message", map[string]any{"body": "  "}); o["ok"] != false || o["error"] != "body is required." {

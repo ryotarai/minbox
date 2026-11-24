@@ -353,8 +353,9 @@ func TestRunCommandsToolAndSlackText(t *testing.T) {
 	if !strings.Contains(note, "approve or deny them in minbox") || !strings.Contains(note, "• echo migrate — the migration") {
 		t.Fatalf("note = %q", note)
 	}
-	if d := sendSchema()["properties"].(jobj)["commands"]; d == nil {
-		t.Fatal("send_message has no commands parameter")
+	// Commands are asked as requests now (kind command); the older `commands` still works (above).
+	if d := sendSchema()["properties"].(jobj)["requests"]; d == nil {
+		t.Fatal("send_message has no requests parameter")
 	}
 }
 

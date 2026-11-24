@@ -170,6 +170,7 @@ func (s *Server) agentRoutes() []struct {
 		{"GET /api/agent/tasks", s.agentListTasks},
 		{"POST /api/agent/tasks", s.agentCreateTask},
 		{"PATCH /api/agent/tasks/{id}", s.agentUpdateTask},
+		{"GET /api/agent/requests", s.agentListRequests},
 		{"POST /api/agent/messages", s.agentSend},
 		{"GET /api/agent/stream", s.agentReadStream},
 		// The thread API of before v3 (integrations of before protocol 1).
@@ -311,7 +312,10 @@ func (s *Server) runTool(ctx context.Context, sess *store.Session, names toolNam
 			req["review"] = v
 		}
 		if v, ok := e["commands"].([]any); ok {
-			req["commands"] = v
+			req["commands"] = v // the older way to ask for commands: still taken, no longer advertised
+		}
+		if v, ok := argRequests(e["requests"]); ok {
+			req["requests"] = v
 		}
 		v, fail := call(apiCall{Method: "POST", Path: "/api/agent/messages", Body: req})
 		if fail != "" {

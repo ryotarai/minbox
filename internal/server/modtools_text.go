@@ -18,7 +18,7 @@ var navTools = []string{"list_projects", "get_project", "list_sessions", "search
 // list_sessions now (every agent's conversation is its stream); no manifest lists it.
 const toolListThreadsOld = "list_threads"
 
-var taskTools = []string{"create_task", "update_task", "list_tasks"}
+var taskTools = []string{"create_task", "update_task", "list_tasks", "list_requests"}
 
 var navDescription = map[string]string{
 	"list_projects": "List the person's minbox projects (a project is a folder on a host): id, name, folder, host, default agent, session count, open tasks and how many of them need the person (needs_you), unread messages, last activity. Read-only. Archived projects only with `archived`.",
@@ -308,7 +308,7 @@ func sessionLine(s any) string {
 
 var taskStatuses = []string{"working", "needs_you", "blocked", "done"}
 
-const taskStatusGuide = "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take), also while a question you asked waits on their answer (an open question alone does not put the task in NEEDS YOU); it requires `reason`. blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped."
+const taskStatusGuide = "working: you are on it (the default). needs_you: you are blocked on the person (a decision, an answer, an action only they can take); it requires `reason`, unless the task has open blocking requests (then it is needs_you by itself, and back to working when they are answered or withdrawn). blocked: you wait on something outside them (CI, another session); `reason` says what. done: finished, delivered, or dropped."
 
 // reasonGuide: what a needs_you task needs from the person, or what a blocked one waits on.
 const reasonGuide = "One line: with status needs_you (required to set it), what you need from the person (\"Pick the cache database\", \"Approve the staging dump\"); with blocked, what you wait on (\"CI run #8812\"). Shown on the task's card in the person's Inbox."
@@ -354,11 +354,16 @@ var taskDescription = map[string]string{
 	"update_task": strings.Join([]string{
 		"Update a task or goal of your project by its task_id (from create_task or list_tasks). Pass only what changed.",
 		"Tick steps as you finish them (check_steps: their numbers from 1, in reading order), or replace the checklist with steps. A goal: tick its criteria with check_criteria; when all are met it is done.",
-		"Each send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (with `reason`: what you need from them; better, ask them with send_message), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads with the task, as concrete.",
+		"Each send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (with `reason`: what you need from them; better, ask them with `requests`), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads with the task, as concrete.",
+		"requests: the task's whole set of open asks, as in send_message: {id} keeps one, an entry without id is new, an open one of yours left out is withdrawn (e.g. requests: [] withdraws all of them when they are no longer needed). Use it to add or withdraw asks without a message.",
 		"message_ids: earlier messages that are about this task (they move to it: a message belongs to exactly one task).",
 		"title: rename it when the work's scope becomes clear or changes, not on every step.",
 		"A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only.",
-		"Parameters: task_id (required), title, summary, detail, report, status, reason, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids.",
+		"Parameters: task_id (required), title, summary, detail, report, status, reason, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids, requests.",
+	}, " "),
+	"list_requests": strings.Join([]string{
+		"List your requests (asks of the person made with send_message or update_task `requests`) with their ids, kind, whether they block, status (open, answered, skipped, withdrawn, expired) and the answer.",
+		"Open ones by default; status \"all\" lists the answered and closed ones too. task_id: the requests of one task (every agent's). Use it before stating a task's set of requests, to keep the ones still needed by id.",
 	}, " "),
 	"list_tasks": strings.Join([]string{
 		"List your tasks and goals in the person's minbox Inbox (open ones and the ones done this week) with their ids, status, steps and criteria; all: true lists every open task of the project. Use it to find a task's id (e.g. after a compaction) before update_task or send_message task_id.",
@@ -398,7 +403,13 @@ func taskSchema(tool string) jobj {
 			"check_criteria": jobj{"type": "array", "items": jobj{"type": "number"}, "description": "Numbers (from 1) of a goal's criteria that are now met."},
 			"goal_id":        jobj{"type": "string", "description": "The goal this task serves."},
 			"message_ids":    jobj{"type": "array", "items": jobj{"type": "string"}, "description": "Ids of more messages that are about this task."},
+			"requests":       requestsSchema(),
 		}, "required": []string{"task_id"}, "additionalProperties": true}
+	case "list_requests":
+		return jobj{"type": "object", "properties": jobj{
+			"task_id": jobj{"type": "string", "description": "Only this task's requests (any agent's)."},
+			"status":  jobj{"type": "string", "enum": []string{"open", "answered", "skipped", "withdrawn", "expired", "all"}, "description": "Which ones (default open)."},
+		}, "additionalProperties": true}
 	case "list_tasks":
 		return jobj{"type": "object", "properties": jobj{
 			"all":          jobj{"type": "boolean", "description": "Every open task of the project, not only yours."},
@@ -497,6 +508,9 @@ func taskFields(e jobj) jobj {
 	if v := argStrs(e["message_ids"]); v != nil {
 		out["message_ids"] = v
 	}
+	if v, ok := argRequests(e["requests"]); ok {
+		out["requests"] = v
+	}
 	return out
 }
 
@@ -520,7 +534,7 @@ func taskCall(tool string, e jobj) (apiCall, string) {
 			}
 		}
 		if len(body) == 0 {
-			return apiCall{}, "nothing to update: pass status, report, steps, check_steps, check_criteria, … "
+			return apiCall{}, "nothing to update: pass status, report, steps, check_steps, check_criteria, requests, … "
 		}
 		return apiCall{Method: "PATCH", Path: "/api/agent/tasks/" + id, Body: body}, ""
 	case "list_tasks":
@@ -536,6 +550,14 @@ func taskCall(tool string, e jobj) (apiCall, string) {
 			}
 		}
 		return apiCall{Method: "GET", Path: "/api/agent/tasks", Query: q}, ""
+	case "list_requests":
+		q := url.Values{}
+		for _, k := range []string{"task_id", "status"} {
+			if v := argStr(e, k); v != "" {
+				q.Set(k, v)
+			}
+		}
+		return apiCall{Method: "GET", Path: "/api/agent/requests", Query: q}, ""
 	}
 	return apiCall{}, "unknown tool " + tool
 }
@@ -638,7 +660,13 @@ func taskText(tool string, v any) string {
 		if n := jstr(jget(v, "note")); n != "" {
 			head = append(head, squash(n))
 		}
-		return strings.Join(append(head, taskLines(t)...), "\n")
+		lines := append(head, taskLines(t)...)
+		if rt := requestsText(v); rt != "" {
+			lines = append(lines, rt)
+		}
+		return strings.Join(lines, "\n")
+	case "list_requests":
+		return listRequestsText(v)
 	case "list_tasks":
 		ts := jarr(jget(v, "tasks"))
 		if len(ts) == 0 {

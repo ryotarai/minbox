@@ -544,6 +544,14 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		msg.Attachments = atts
 	}
 	s.v3TagPersonMessage(ctx, th.SessionID, msg.ID, req.TaskIDs, m.AnswersFor)
+	if m.AnswersFor != "" {
+		// The answered questions' requests close; their tasks may need the person no more.
+		if rs, err := s.store.AnswerRequests(ctx, m.AnswersFor, answers, msg.ID); err != nil {
+			log.Printf("requests of %s: %v", m.AnswersFor, err)
+		} else {
+			s.syncRequestTasks(ctx, rs)
+		}
+	}
 	s.publishThread(th.SessionID, id)
 	s.wakePending(th.SessionID)
 	if req.Resume {
@@ -827,6 +835,9 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		// Reason: with task_status needs_you, what the agent needs from the person (else the message's
 		// question, action or command says it); with blocked, what it waits on.
 		Reason string `json:"reason"`
+		// Requests: the task's whole set of open requests (requests.go): {id} keeps one, an entry
+		// without an id is a new one, an open one left out is withdrawn. Absent: nothing withdrawn.
+		Requests *[]requestItem `json:"requests"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -875,6 +886,15 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		httpError(w, 400, err.Error())
 		return
 	}
+	plan, err := s.planRequests(ctx, sess, req.Requests, home)
+	if err != nil {
+		httpError(w, 400, err.Error())
+		return
+	}
+	if len(runSpecs)+len(plan.cmds) > runCmdMax {
+		httpError(w, 400, fmt.Sprintf("commands: at most %d in one message", runCmdMax))
+		return
+	}
 	// Snapshot first: a bad path refuses the whole message.
 	var snaps []*attachmentSnapshot
 	for i, p := range req.Attachments {
@@ -893,16 +913,19 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		}
 		snaps = append(snaps, snap)
 	}
-	questions := question.Parse(body)
+	// The body's :::question and :::actions blocks (the older way to ask) and the new requests'
+	// questions ride on the message alike.
+	questions := append(question.Parse(body), plan.newQs...)
+	allCmds := append(append([]store.RunCommandSpec{}, runSpecs...), plan.cmds...)
 	// needs_you says what the person is needed for: a reason, or an ask in the message itself (a
 	// question, an action, a command to approve). Without one nothing is stored, unless the named
 	// task already waits on the person for a reason.
 	reason := ""
 	switch taskStatus {
 	case store.TaskNeedsYou:
-		reason = replyReason(req.Reason, questions, runSpecs)
+		reason = replyReason(req.Reason, questions, allCmds)
 		if reason == "" {
-			ok := false
+			ok := len(plan.keep) > 0 // the kept requests say it
 			if len(taskIDs) == 1 {
 				if t, err := s.store.GetTask(ctx, taskIDs[0]); err == nil && t.Status == store.TaskNeedsYou && t.Reason != "" {
 					ok = true
@@ -917,13 +940,14 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		// What it waits on: only an explicit reason (never a question's prompt).
 		reason = truncRunes(strings.Join(strings.Fields(req.Reason), " "), reasonLen)
 	}
-	m := store.NewMessage{Author: store.AuthorAgent, Body: body, Questions: questions, RunCommands: runSpecs}
+	m := store.NewMessage{Author: store.AuthorAgent, Body: body, Questions: questions, RunCommands: allCmds}
 	title := cleanTitle(req.ThreadTitle)
 	if title == "" {
 		title = cleanTitle(req.Subject)
 	}
 	var threadID, messageID, subject string
 	var runCmds []store.RunCommand
+	var stored *store.Message
 	isNew := false
 	// v3: every message goes to the session's stream. The older contract's thread_id (a thread of
 	// before v3) says which task the message is about; its thread_title names an open task of the
@@ -959,6 +983,7 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		}
 		threadID, messageID, subject = th.ID, msg.ID, title
 		runCmds = msg.RunCommands
+		stored = msg
 	}
 	type attInfo struct {
 		ID   string `json:"id"`
@@ -996,6 +1021,27 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 	tagged, decision := s.v3AgentReply(ctx, sess, messageID, taskIDs)
 	note := ""
 	statusOut := ""
+	// The message's requests: its questions and commands; with `requests`, the task's other open ones of
+	// this agent are withdrawn. An older block blocks when the message says its task waits on the person.
+	reqTask := firstNonEmpty(tagged...)
+	reqOut, err := s.applyRequests(ctx, sess, reqTask, requestRows(stored, sess, reqTask, plan, taskStatus == store.TaskNeedsYou), plan)
+	if err != nil {
+		log.Printf("requests of %s: %v", messageID, err)
+		reqOut = nil
+	}
+	claim := false
+	if reqTask != "" {
+		// A task with an open blocking request waits on the person, whatever the message said.
+		if blocking, err := s.store.BlockingRequests(ctx, reqTask); err == nil && len(blocking) > 0 {
+			if taskStatus != store.TaskNeedsYou {
+				taskStatus, reason = store.TaskNeedsYou, requestsReason(blocking)
+				if reqOut != nil {
+					reqOut.Notes = append(reqOut.Notes, "the task is needs_you while it has open blocking requests; it goes back to working when they are answered or withdrawn")
+				}
+			}
+			claim = strings.TrimSpace(req.Reason) == ""
+		}
+	}
 	if len(tagged) == 0 {
 		// No task to set task_status on: the message is stored, and the note says where it and its
 		// status go (update_task / create_task).
@@ -1004,6 +1050,11 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		note = unplacedNote(unplaced) + " Its task_status (" + taskStatus + ") was not applied: set it on that task (status " + taskStatus + ")."
 	} else if t, err := s.setReplyTaskStatus(ctx, sess, tagged[0], taskStatus, reason); err == nil {
 		statusOut = t.Status
+		if s.syncNeedsYou(ctx, t.ID, sess.ID, claim) || claim {
+			if t, err := s.store.GetTask(ctx, t.ID); err == nil {
+				statusOut = t.Status
+			}
+		}
 		s.publishTasks()
 	}
 	s.publishThread(sess.ID, threadID)
@@ -1014,7 +1065,7 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 	if len(tagged) > 0 {
 		notifyTask = tagged[0]
 	}
-	s.notifyAgentMessage(ctx, sess, threadID, messageID, notifyTask, subject, body+runCommandsNote(runSpecs), len(questions) > 0 || len(runSpecs) > 0, s.artifactFiles(snaps, inline))
+	s.notifyAgentMessage(ctx, sess, threadID, messageID, notifyTask, subject, body+requestsNote(plan.newQs)+runCommandsNote(allCmds), len(questions) > 0 || len(allCmds) > 0, s.artifactFiles(snaps, inline))
 	type qInfo struct {
 		Key    string `json:"key"`
 		Kind   string `json:"kind"`
@@ -1035,7 +1086,7 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		cmdsOut = append(cmdsOut, cmdInfo{c.ID, c.Command, c.Cwd, c.State})
 	}
 	writeJSON(w, 201, map[string]any{"thread_id": threadID, "message_id": messageID, "new_thread": isNew, "questions": qs, "task_id": firstNonEmpty(tagged...), "task_ids": tagged, "decision": decision, "task_status": statusOut,
-		"attachments": attsOut, "images_not_shown": notShown, "note": note, "commands": cmdsOut})
+		"attachments": attsOut, "images_not_shown": notShown, "note": note, "commands": cmdsOut, "requests": reqOut})
 }
 
 func appendNew(ids []string, id string) []string {

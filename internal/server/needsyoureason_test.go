@@ -156,8 +156,9 @@ func TestInboxBoardFields(t *testing.T) {
 	if code != 201 && code != 200 {
 		t.Fatalf("answer: %d %v", code, obj)
 	}
+	// The answer closed the task's only blocking request: it is back to working by itself.
 	bt = boardTaskOf(t, e, id)
-	if bt["answered_at"] == nil || bt["open_messages"] != nil {
+	if bt["status"] != "working" || bt["open_messages"] != nil {
 		t.Fatalf("after the answer: %v", bt)
 	}
 	time.Sleep(5 * time.Millisecond)
