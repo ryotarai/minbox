@@ -311,23 +311,23 @@ func (l *Local) GitDiff(ctx context.Context, cwd, path, base string) (string, er
 		if strings.HasPrefix(base, "-") {
 			return "", fmt.Errorf("bad base %q", base)
 		}
-		mb, err := exec.CommandContext(ctx, "git", "-C", dir, "merge-base", base, "HEAD").Output()
+		mb, err := GitCommand(ctx, dir, "merge-base", base, "HEAD").Output()
 		if err != nil {
 			return "", fmt.Errorf("base %s: no common commit with HEAD in %s", base, dir)
 		}
 		from = strings.TrimSpace(string(mb))
 	}
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "diff", "--no-color", "--no-ext-diff", from, "--", path).Output()
+	out, err := GitCommand(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", from, "--", path).Output()
 	if err == nil && len(out) > 0 {
 		return string(out), nil
 	}
-	if err := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "--error-unmatch", "--", path).Run(); err == nil {
+	if err := GitCommand(ctx, dir, "ls-files", "--error-unmatch", "--", path).Run(); err == nil {
 		return "", nil // tracked and unchanged
 	}
 	if _, serr := os.Stat(path); serr != nil {
 		return "", serr
 	}
-	out, err = exec.CommandContext(ctx, "git", "-C", dir, "diff", "--no-color", "--no-ext-diff", "--no-index", "--", "/dev/null", path).Output()
+	out, err = GitCommand(ctx, dir, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-index", "--", "/dev/null", path).Output()
 	var exitErr *exec.ExitError
 	if err != nil && !(errors.As(err, &exitErr) && exitErr.ExitCode() == 1) {
 		return "", fmt.Errorf("git diff: %v", err)

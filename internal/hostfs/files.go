@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -159,7 +158,7 @@ func gitIgnored(ctx context.Context, dir string, names []string) map[string]bool
 	out := map[string]bool{}
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "check-ignore", "-z", "--stdin")
+	cmd := GitCommand(ctx, dir, "check-ignore", "-z", "--stdin")
 	cmd.Stdin = strings.NewReader(strings.Join(names, "\x00") + "\x00")
 	b, err := cmd.Output()
 	if err != nil && len(b) == 0 {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -68,7 +67,7 @@ func (l *Local) ListTree(ctx context.Context, root string, limit int) (Tree, err
 	if _, ok := gitPrefix(ctx, root); ok {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		b, err := exec.CommandContext(ctx, "git", "-C", root, "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate").Output()
+		b, err := GitCommand(ctx, root, "-c", "core.quotepath=off", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate").Output()
 		if err == nil {
 			out.Git = true
 			for _, p := range bytes.Split(b, []byte{0}) {
@@ -151,7 +150,7 @@ func dropImpliedDirs(paths []string) []string {
 func gitPrefix(ctx context.Context, root string) (string, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	b, err := exec.CommandContext(ctx, "git", "-C", root, "rev-parse", "--is-inside-work-tree", "--show-prefix").Output()
+	b, err := GitCommand(ctx, root, "rev-parse", "--is-inside-work-tree", "--show-prefix").Output()
 	if err != nil {
 		return "", false
 	}
@@ -176,7 +175,7 @@ func (l *Local) TreeGitStatus(ctx context.Context, root string) ([]GitStatusEntr
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	// Porcelain paths are relative to the repository's top, whatever the folder.
-	b, err := exec.CommandContext(ctx, "git", "-C", root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".").Output()
+	b, err := GitCommand(ctx, root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ".").Output()
 	if err != nil {
 		return nil, fmt.Errorf("git status: %v", err)
 	}

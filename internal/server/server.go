@@ -235,6 +235,9 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 		_, key, _ = ed25519.GenerateKey(nil)
 	}
 	s.signer = &hostauth.Signer{Key: key}
+	// Git never runs in Chief's folder, and the data directory is never a repository (hostfs/git.go).
+	hostfs.SetGitCeiling(cfg.DataDir)
+	hostfs.SetNoGitUnder(filepath.Join(cfg.DataDir, "chief"))
 	s.serverName, _ = os.Hostname()
 	if s.serverName == "" {
 		s.serverName = "minbox"
