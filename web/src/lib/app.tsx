@@ -72,8 +72,8 @@ function routeHash(r: Route): string {
   if (r.view === 'settings' && r.ss !== 'general') p.set('ss', r.ss)
   if (r.view === 'issues' && r.issue) p.set('issue', r.issue)
   if (r.view === 'slack' && r.slack) p.set('thread', r.slack)
-  // k on an agent: the task shown in its page (picked in its Tasks pane).
-  if ((r.view === 'task' || r.view === 'agent' || r.view === 'alltasks') && r.k) p.set('k', r.k)
+  // k on an agent: the task shown in its page (picked in its Tasks pane); on the Inbox: the task open in its drawer.
+  if ((r.view === 'task' || r.view === 'agent' || r.view === 'alltasks' || r.view === 'main') && r.k) p.set('k', r.k)
   if (r.m && (r.view === 'task' || r.view === 'agent' || r.view === 'alltasks')) p.set('m', r.m)
   const h = p.toString()
   return h ? `#${h}` : location.pathname
@@ -320,6 +320,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (patch.s !== undefined && patch.s !== routeRef.current.s && patch.f === undefined) next.f = null
       // To an agent: its stream, unless a task of its page is named (a task view's k does not carry over).
       if (patch.view === 'agent' && patch.k === undefined) next.k = null
+      // To the Inbox from elsewhere: no drawer open (another view's task does not carry over).
+      if (patch.view === 'main' && patch.k === undefined && routeRef.current.view !== 'main') next.k = null
       const h = routeHash(next)
       // Where we are now: a push to the same place makes no second entry.
       const here = location.hash || location.pathname

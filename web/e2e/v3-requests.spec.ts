@@ -153,7 +153,7 @@ test('the Inbox lists the open requests in its Requests section, one at a time p
   // The task's Needs you card counts its requests and says what it needs.
   const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
   await expect(card).toHaveAttribute('data-col', 'needs')
-  await expect(card.getByTestId('inbox-card-requests')).toHaveText('5 requests ↑')
+  await expect(card.getByTestId('inbox-card-requests')).toHaveText('? 5')
   // The recommended choice is picked already (a draft): the first unanswered one shows, Send sends it.
   await expect(sec.getByTestId('answer-bar')).toContainText('1 of 4 answered')
   await expect(sec.getByTestId('request')).toHaveCount(1)

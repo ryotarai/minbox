@@ -24,11 +24,10 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   expect(await noHScroll()).toBe(true)
 
-  // The task (WORKING, a folded section): unfold, tap its card, Open the task: its agent's page, its card
-  // (the checklist below the title), its messages, the reply at the bottom.
-  await page.getByTestId("inbox-col-work").getByTestId("inbox-sec-toggle").tap()
+  // The task (WORKING, a column to the side): tap its card, Open task in its drawer: its agent's page, its
+  // card (the checklist below the title), its messages, the reply at the bottom.
   await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).tap()
-  await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).getByTestId("inbox-open-task").tap()
+  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').tap()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t.id}`))
   const check = page.getByTestId('task-card').getByTestId('task-checklist')

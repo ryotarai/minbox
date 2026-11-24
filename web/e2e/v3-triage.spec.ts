@@ -22,14 +22,14 @@ test('triage on the Inbox: a working task with a question stays in Working; its 
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   const card = page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
   await expect(card).toBeVisible()
-  await expect(card.getByTestId('progress')).toBeVisible()
+  await expect(card.getByTestId('inbox-card-steps')).toBeVisible()
   await expect(card.locator('.v-dot').first()).not.toHaveClass(/d-wait/)
   await shot(page, 'uc1-inbox', 'dark')
   await shot(page, 'uc1-inbox', 'light')
 
   // The card unfolds; Open the task, where the question is answered.
   await card.click()
-  await card.getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
   await tray(page).getByTestId('question').getByText('Oregon', { exact: true }).click()
@@ -48,7 +48,7 @@ test('triage on the Inbox: a working task with a question stays in Working; its 
 
   // Mark done in the task: it leaves Working for Done.
   await card.click()
-  await card.getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
   // Shown in the task: its messages are read (a done task with an unread report would wait in To read).
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === gauge.id)?.unread).toBe(0)
   await page.getByTestId('task-status').selectOption('done')

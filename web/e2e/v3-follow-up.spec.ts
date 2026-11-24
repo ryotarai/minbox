@@ -16,7 +16,7 @@ test('task view: its messages, show context, reply to the last agent about the t
   await page.goto(minbox.url)
   const card = page.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
   await card.click()
-  await card.getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
   const view = page.getByTestId('agent-task-detail')
   await expect(view.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   // 4 messages about it (2 asks, 2 replies); the chat between them is folded into a gap.

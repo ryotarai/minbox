@@ -22,15 +22,17 @@ test('a task set to needs you without a question: a card that says what it needs
   const card = needs.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
   await expect(card).toHaveCount(1)
   await expect(card).toContainText('Fix the gauge reading')
-  await expect(card.getByTestId('inbox-reason')).toHaveText('Needs: Look at the gauge')
+  await expect(card.getByTestId('inbox-now')).toHaveText('Look at the gauge')
   // The header, the column and the sidebar badge count the one card shown.
   await expect(needs.getByTestId('inbox-card')).toHaveCount(1)
   await expect(page.getByTestId('needs-count')).toHaveText('1 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
   await expect(needs.getByTestId('inbox-col-count')).toHaveText('1')
 
-  // The card's title opens the task.
+  // The card opens its drawer (the reason in full); Open task opens the task.
   await card.getByTestId('inbox-card-title').click()
+  await expect(page.getByTestId('inbox-drawer').getByTestId('inbox-reason')).toHaveText('Needs: Look at the gauge')
+  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   await expect(page.getByTestId('task-title')).toBeVisible()
 

@@ -34,10 +34,10 @@ test('iPad: one tap unfolds an Inbox card, one tap opens its task; hover reveals
   await card.locator('.t').hover()
   expect(await look()).toEqual(rest)
 
-  // One tap unfolds it; one tap on its link opens the task.
+  // One tap opens its drawer; one tap on Open task opens the task.
   await card.locator('.t').tap()
-  await expect(card).toHaveAttribute('aria-expanded', 'true')
-  await card.getByTestId('inbox-open-task').tap()
+  await expect(page.getByTestId('inbox-drawer')).toHaveAttribute('data-task', t.id)
+  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').tap()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`k=${t.id}`))
 })

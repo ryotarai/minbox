@@ -29,23 +29,14 @@ async function setup(minbox: Parameters<typeof startAgent>[0]) {
 }
 
 async function openTask(page: Page, t: { id: string }, tap = false) {
-  // Its Inbox card opens the task (in its agent's page, selected there): a compact card unfolds to its
-  // Open the task link; on a phone its folded section opens first.
+  // Its Inbox card opens the task (in its agent's page, selected there): the card opens its drawer, and
+  // Open task there.
   const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
   const act = (l: Locator) => (tap ? l.tap() : l.click())
   await expect(page.getByTestId('inbox')).toBeVisible()
-  if ((await card.count()) === 0) {
-    for (const c of ['work', 'wait', 'done']) {
-      const sec = page.getByTestId('inbox-col-' + c)
-      if ((await sec.getAttribute('data-open')) === 'false') await act(sec.getByTestId('inbox-sec-toggle'))
-    }
-  }
   await expect(card).toBeVisible()
-  if ((await card.getByTestId('inbox-card-title').count()) > 0) await act(card.getByTestId('inbox-card-title'))
-  else {
-    await act(card)
-    await act(card.getByTestId('inbox-open-task'))
-  }
+  await act(card)
+  await act(page.getByTestId('inbox-drawer').getByTestId('inbox-open-task'))
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${t.id}`))
 }

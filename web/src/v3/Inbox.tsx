@@ -1,41 +1,59 @@
-// The Inbox (home): every task as one card in five columns, by its status (inbox.ts): NEEDS YOU (wide,
-// the open questions, actions and commands answerable on the card), TO READ (finished work whose
-// report is unread: Got it), WORKING, WAITING ON OTHERS and DONE (the last day). Nothing is dragged: a
-// card moves when its status or read state changes, and glows where it lands. A footer lists the
-// questions and reports that left on their own today, with why. On a phone the columns are stacked
-// sections (Needs you and To read open). The project chips narrow every column.
+// The Inbox (home): every task as one compact card in five fixed-width columns, by its status (inbox.ts):
+// NEEDS YOU, TO READ (finished work whose report is unread), WORKING, WAITING ON OTHERS and DONE (the last
+// day). The board scrolls sideways when it is wider than the window; each column scrolls on its own. A card
+// says only what the task is and where it stands (title, agent, the one-line summary, open requests, steps,
+// age); a click (or ↵) opens the task in a drawer from the right (#k=<task>), with its status, report,
+// steps, its open requests answerable in place and its latest messages. Nothing is dragged: a card moves
+// when its status or read state changes, and glows where it lands. A footer lists the questions and
+// reports that left on their own today, with why. On a phone the columns snap one by one and the drawer
+// is full screen. The project chips narrow every column.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Attachment, Project, Session } from '../api'
-import { useApp } from '../lib/app'
+import { backTarget, useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
 import { MessageBody } from '../components/MessageBody'
 import { ProjectIcon } from '../components/ProjectMenu'
-import { IconCheck, IconChevronRight, IconGoal, IconPlus } from '../components/icons'
+import { IconAgentKind, IconCheck, IconChevronRight, IconClose, IconGoal, IconMoreV, IconPencil, IconPlus } from '../components/icons'
+import type { MenuAt } from '../components/ui'
 import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
-import { ago, standing, v3, type Board, type BoardTask, type V3Message } from './data'
-import { Bar, ProjectChips, StatusDot, Steps, useNav, useSessionsById } from './parts'
-import { InboxRequests } from './Requests'
+import { STATUS_LABEL, ago, hhmm, leaves, standing, useLive, v3, type Board, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
+import { ProjectChips, StatusDot, Steps, toggled, useNav, useSessionsById } from './parts'
+import { InboxRequests, RequestList } from './Requests'
 import type { Request } from './requestData'
+import { renameTask } from './RenameTask'
+import { TaskMenu } from './TaskMenu'
 import { COLS, DAY, asksOf, clearedReasons, columnOf, columns, loadCleared, moveCard, saveCleared, undoMove, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
 
 type Ctx = {
   byId: Map<string, Session>
   projectOf: (id: string) => Project | undefined
+  /** The board shows more than one project: the cards name theirs. */
+  manyProjects: boolean
   glow: Set<string>
   reload: () => void
   onOpenAttachment: (a: Attachment, m: V3Message) => void
-  /** The person acted on the card here (answered, read): the cleared list leaves it out. */
+  /** The person acted on the task here (answered, read): the cleared list leaves it out. */
   acted: (id: string) => void
   phone: boolean
-  /** The open requests (the Requests section answers them; a Needs you card counts its own). */
+  /** The open requests (the Requests section and the drawer answer them; a card counts its own). */
   requests: Request[]
+  /** The task open in the drawer, and opening one. */
+  openId: string | null
+  open: (id: string) => void
 }
 
 const agentOf = (t: BoardTask, byId: Map<string, Session>): Session | undefined => byId.get(t.last_agent) ?? byId.get(t.agents[0]?.session_id ?? '')
 const since = (iso: string | null | undefined) => {
   const a = ago(iso)
   return !a ? '' : a === 'now' ? 'just now' : a + ' ago'
+}
+/** When the card last changed, as its column orders it. */
+const cardAt = (t: BoardTask) => (t.status === 'done' ? (t.done_at ?? t.updated_at) : t.status === 'needs_you' ? (t.status_at ?? t.last_activity) : t.last_activity)
+const progressOf = (t: BoardTask): [number, number] => {
+  const items = t.kind === 'goal' && (t.criteria?.length ?? 0) > 0 ? t.criteria : leaves(t.steps ?? [])
+  return [items.filter((s) => s.done).length, items.length]
 }
 
 export function InboxView({
@@ -52,7 +70,8 @@ export function InboxView({
   setProject: (id: string) => void
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
-  const { setOverlay, projects, isPhone } = useApp()
+  const app = useApp()
+  const { setOverlay, projects, isPhone, route, navigate } = app
   const byId = useSessionsById()
   useInboxOverrides()
   const scroll = useRef<HTMLDivElement>(null)
@@ -64,7 +83,39 @@ export function InboxView({
   const glow = useArrivals(cols)
   const { cleared, acted } = useCleared(all, byId)
   const projectOf = (id: string) => projects?.find((p) => p.id === id) ?? undefined
-  const ctx: Ctx = { byId, projectOf: (id) => (id ? projectOf(id) : undefined), glow, reload, onOpenAttachment, acted, phone: isPhone, requests: board?.requests ?? [] }
+  // The drawer: the task named in the URL (#k=…), opened by a card; j / k and the arrows step through the cards.
+  const openId = route.view === 'main' ? route.k : null
+  const order = COLS.flatMap((c) => cols[c.id])
+  const open = (id: string) => navigate({ view: 'main', k: id, m: null }, { push: !openId })
+  const close = () => {
+    const was = openId
+    // Opened from the board: back to it (so the browser's back and × agree); a link or a reload: just close.
+    const b = backTarget()
+    if (b && b.view === 'main' && !b.k) app.goBack()
+    else navigate({ k: null }, { push: false })
+    setTimeout(() => document.querySelector<HTMLElement>(`[data-testid="inbox-card"][data-task="${was}"]`)?.focus({ preventScroll: true }), 30)
+  }
+  const step = (d: number) => {
+    if (!order.length) return
+    const i = order.findIndex((t) => t.id === openId)
+    const next = order[i < 0 ? 0 : Math.min(order.length - 1, Math.max(0, i + d))]!
+    if (next.id === openId) return
+    navigate({ view: 'main', k: next.id, m: null }, { push: false })
+    setTimeout(() => document.querySelector(`[data-testid="inbox-card"][data-task="${next.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 30)
+  }
+  const ctx: Ctx = {
+    byId,
+    projectOf: (id) => (id ? projectOf(id) : undefined),
+    manyProjects: !live && (projects?.length ?? 0) > 1,
+    glow,
+    reload,
+    onOpenAttachment,
+    acted,
+    phone: isPhone,
+    requests: board?.requests ?? [],
+    openId,
+    open,
+  }
   const shownCleared = cleared.filter((c) => !live || c.project === project)
   // The open requests (of the shown project): answered in the Requests section above the columns.
   const reqs = (board?.requests ?? []).filter((r) => !live || r.project_id === project)
@@ -96,30 +147,47 @@ export function InboxView({
     </div>
   )
   const foot = <ClearedFold items={shownCleared} />
-  if (isPhone) return <PhoneInbox head={head} requests={reqSec} cols={cols} ctx={ctx} where={where} foot={foot} scroll={scroll} />
+  const kanban = (
+    <div className={'kb' + (isPhone ? ' ph-kb' : '')} data-testid="inbox-board">
+      {COLS.map((c) => (
+        <section key={c.id} className={'kcol c-' + c.id} data-testid={'inbox-col-' + c.id} aria-label={c.name}>
+          <div className="kcol-h">
+            <div className="r">
+              {c.name}
+              <span className="n" data-testid="inbox-col-count">{cols[c.id].length}</span>
+            </div>
+            <div className="d">{c.hint}</div>
+          </div>
+          <div className="kcol-b">
+            <ColumnCards col={c.id} tasks={cols[c.id]} ctx={ctx} where={where} />
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+  const openTask = openId ? (all?.find((t) => t.id === openId) ?? null) : null
+  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? columnOf(openTask) : null} ctx={ctx} onClose={close} onStep={step} />
+  if (isPhone)
+    return (
+      <div className="v-col ph" data-testid="inbox">
+        {head}
+        <div className="v-scroll" ref={scroll} data-scroll="inbox">
+          {reqSec}
+          {kanban}
+          <div className="ph-foot">{foot}</div>
+        </div>
+        {drawer}
+      </div>
+    )
   return (
     <div className="v-col" data-testid="inbox" ref={scroll}>
       {head}
       {reqSec}
       <div className="kb-wrap">
-        <div className="kb" data-testid="inbox-board">
-          {COLS.map((c) => (
-            <section key={c.id} className={'kcol c-' + c.id} data-testid={'inbox-col-' + c.id}>
-              <div className="kcol-h">
-                <div className="r">
-                  {c.name}
-                  <span className="n" data-testid="inbox-col-count">{cols[c.id].length}</span>
-                </div>
-                <div className="d">{c.hint}</div>
-              </div>
-              <div className="kcol-b">
-                <ColumnCards col={c.id} tasks={cols[c.id]} ctx={ctx} where={where} />
-              </div>
-            </section>
-          ))}
-        </div>
+        {kanban}
         <div className="kb-foot">{foot}</div>
       </div>
+      {drawer}
     </div>
   )
 }
@@ -127,27 +195,26 @@ export function InboxView({
 function ColumnCards({ col, tasks, ctx, where }: { col: Col; tasks: BoardTask[]; ctx: Ctx; where: string }) {
   const [older, setOlder] = useState(false)
   if (!tasks.length) return <Empty col={col} where={where} />
-  if (col === 'needs') return <>{tasks.map((t) => <NeedsCard key={t.id} t={t} ctx={ctx} />)}</>
   if (col === 'read') {
     // Reports of the last day first; older unread ones fold at the bottom.
     const recent = tasks.filter((t) => Date.now() - Date.parse(t.done_at ?? t.last_activity) < DAY)
     const old = tasks.filter((t) => !recent.includes(t))
     return (
       <>
-        {recent.map((t) => <ReportCard key={t.id} t={t} ctx={ctx} />)}
+        {recent.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}
         {old.length > 0 && (
           <div className={'ib-fold' + (older ? ' open' : '')}>
             <button type="button" data-testid="inbox-older" aria-expanded={older} onClick={() => setOlder(!older)}>
               <span className="chev"><IconChevronRight size={12} /></span>
               {old.length} older {old.length === 1 ? 'report' : 'reports'}
             </button>
-            {older && <div className="ib-older">{old.map((t) => <ReportCard key={t.id} t={t} ctx={ctx} />)}</div>}
+            {older && <div className="ib-older">{old.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}</div>}
           </div>
         )}
       </>
     )
   }
-  return <>{tasks.map((t) => <CompactCard key={t.id} t={t} col={col} ctx={ctx} />)}</>
+  return <>{tasks.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}</>
 }
 
 function Empty({ col, where }: { col: Col; where: string }) {
@@ -165,42 +232,85 @@ function Empty({ col, where }: { col: Col; where: string }) {
   return <div className="kcol-empty">{text}</div>
 }
 
-// ---- rich cards: Needs you, To read ----
+// ---- the card: a summary ----
 
-function Where({ t, ctx, label, cls }: { t: BoardTask; ctx: Ctx; label: string; cls: string }) {
-  const p = ctx.projectOf(t.project_id)
+/** The card's one line: what the task needs, waits on, or where it stands. */
+function lineOf(t: BoardTask, col: Col): { text: string; kind: string } {
+  const st = standing(t)
+  if (col === 'needs') return t.reason ? { text: t.reason, kind: 'needs' } : { text: st?.text || 'No reason given', kind: st ? 'now' : 'none' }
+  if (col === 'wait' && t.reason) return { text: 'Waiting on ' + t.reason, kind: 'wait' }
+  if (t.status === 'needs_you' && t.answered_at) return { text: 'Working on your answer' + (st && st.from === 'summary' ? ' · ' + st.text : ''), kind: 'now' }
+  return st ? { text: st.text, kind: 'now' } : { text: 'No summary yet', kind: 'none' }
+}
+
+function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
+  const p = ctx.manyProjects ? ctx.projectOf(t.project_id) : undefined
   const a = agentOf(t, ctx.byId)
-  const at = t.status === 'done' ? t.done_at : t.status === 'needs_you' ? (t.status_at ?? t.last_activity) : t.last_activity
+  const reqs = ctx.requests.filter((r) => r.task_id === t.id)
+  const blocking = reqs.some((r) => r.blocking)
+  const [done, total] = progressOf(t)
+  const line = lineOf(t, col)
+  const at = cardAt(t)
+  const sel = ctx.openId === t.id
   return (
-    <div className="ib-where">
-      {p && (
-        <>
-          <span className="proj">
-            {p.icon && <ProjectIcon icon={p.icon} size={14} />}
-            {p.name}
-          </span>
-          <span className="sep">›</span>
-        </>
-      )}
-      <span className="agent">
-        {a?.name ?? 'agent'}
-        <small>{agentKindLabel(a?.agent)}</small>
+    <div
+      role="button"
+      tabIndex={0}
+      className={'kc s-' + (t.kind === 'goal' && t.status === 'working' ? 'goal' : t.status) + (col === 'done' ? ' done-c' : '') + (sel ? ' sel' : '') + (ctx.glow.has(t.id) ? ' arrive' : '')}
+      data-testid="inbox-card"
+      data-task={t.id}
+      data-col={col}
+      aria-haspopup="dialog"
+      aria-current={sel || undefined}
+      onClick={() => ctx.open(t.id)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
+        e.preventDefault()
+        ctx.open(t.id)
+      }}
+    >
+      <span className="t" data-testid="inbox-card-title" title={t.title}>
+        {col === 'done' ? <span className="tagx ok">✓</span> : <StatusDot t={t} />}
+        {t.kind === 'goal' && <IconGoal size={12} className="v-goal" />}
+        <span className="tt">{t.title}</span>
       </span>
-      <span className={'ib-kind ' + cls}>{label}</span>
-      <span className="age">{since(at)}</span>
+      <span className="w">
+        <IconAgentKind kind={a?.agent} size={12} />
+        <span className="ag">{a?.name ?? 'agent'}</span>
+        {p && (
+          <>
+            <span className="sep">·</span>
+            {p.icon && <ProjectIcon icon={p.icon} size={12} />}
+            <span className="pj">{p.name}</span>
+          </>
+        )}
+      </span>
+      {col !== 'done' && (
+        <span className={'now k-' + line.kind} data-testid="inbox-now" title={line.text}>
+          {line.text}
+        </span>
+      )}
+      <span className="meta">
+        {reqs.length > 0 && (
+          <span className={'k-req' + (blocking ? ' b' : '')} data-testid="inbox-card-requests" title={reqs.length === 1 ? '1 open request' : `${reqs.length} open requests`}>
+            ? {reqs.length}
+          </span>
+        )}
+        {total > 0 && (
+          <span className="k-steps" data-testid="inbox-card-steps" title={`${done} of ${total} ${t.kind === 'goal' && t.criteria?.length ? 'criteria met' : 'steps done'}`}>
+            <IconCheck size={11} strokeWidth={2.5} />
+            {done}/{total}
+          </span>
+        )}
+        <span className="age" title={since(at)}>
+          {col === 'done' ? 'Done · ' + since(at) : since(at)}
+        </span>
+      </span>
     </div>
   )
 }
 
-function TaskTitle({ t }: { t: BoardTask }) {
-  const nav = useNav()
-  return (
-    <button type="button" className="ib-task" data-testid="inbox-card-title" onClick={() => nav.task(t.id)}>
-      <StatusDot t={t} />
-      <span>{t.title}</span>
-    </button>
-  )
-}
+// ---- the drawer: the task's details ----
 
 function kindOf(open: Request[]): [string, string] {
   if (open.some((r) => r.kind === 'question' || r.kind === 'approval')) return ['Decision', 'ans']
@@ -209,23 +319,142 @@ function kindOf(open: Request[]): [string, string] {
   return ['Needs you', 'ans']
 }
 
-function NeedsCard({ t, ctx }: { t: BoardTask; ctx: Ctx }) {
+const STATUSES: TaskStatus[] = ['working', 'needs_you', 'blocked', 'done']
+
+function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task: BoardTask | null; col: Col | null; ctx: Ctx; onClose: () => void; onStep: (d: number) => void }) {
+  const app = useApp()
   const nav = useNav()
-  const msgs = t.open_messages ?? []
-  // Its open requests: answered in the Requests section above (the card says how many).
-  const open = ctx.requests.filter((r) => r.task_id === t.id)
-  const [label, cls] = kindOf(open)
-  const meta = open.map((r) => r.meta).find((m) => m?.stopped || m?.holds_up?.length)
-  const agent = agentOf(t, ctx.byId)
-  const last = msgs[msgs.length - 1]
-  return (
-    <article className={'ib-item q' + (ctx.glow.has(t.id) ? ' arrive' : '')} data-testid="inbox-card" data-task={t.id} data-col="needs">
-      <Where t={t} ctx={ctx} label={label} cls={cls} />
-      <TaskTitle t={t} />
-      {(t.steps?.length ?? 0) > 0 && (
-        <div className="ib-prog">
-          <Bar t={t} />
+  const panel = useRef<HTMLDivElement>(null)
+  const [detail, reloadDetail] = useLive<TaskDetail>(id, () => v3.task(id))
+  const t = task ?? (detail?.task.id === id ? detail.task : null)
+  const [title, setTitle] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [menu, setMenu] = useState<MenuAt | null>(null)
+  useEffect(() => {
+    setTitle(null)
+    setEditing(false)
+  }, [id])
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true })
+  }, [])
+  // Esc closes; j / k and ↓ / ↑ step to the next and previous card (not while typing).
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
+    if (document.querySelector('[data-testid="attachment-viewer"], [role="dialog"][aria-modal="true"]:not([data-testid="inbox-drawer"])')) return
+    const el = e.target as HTMLElement
+    const typing = !!el.matches?.('input, textarea, select, [contenteditable=true]')
+    if (e.key === 'Escape') {
+      if (menu) return
+      e.preventDefault()
+      if (typing) el.blur()
+      onClose()
+      return
+    }
+    if (typing) return
+    if (e.key === 'j' || e.key === 'ArrowDown') {
+      e.preventDefault()
+      onStep(1)
+    } else if (e.key === 'k' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      onStep(-1)
+    }
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
+  const reload = () => {
+    ctx.reload()
+    reloadDetail()
+  }
+  const agent = t ? agentOf(t, ctx.byId) : undefined
+  const p = t ? ctx.projectOf(t.project_id) : undefined
+  const reqs = ctx.requests.filter((r) => r.task_id === id)
+  const meta = reqs.map((r) => r.meta).find((m) => m?.stopped || m?.holds_up?.length)
+  const rm = t?.report_message
+  const msgs = (detail?.messages ?? []).filter((m) => m.id !== rm?.id && !m.pending).slice(-3)
+  // Leaving for the task or the stream: the drawer's entry becomes the plain Inbox first, so back (and
+  // Esc) from there land on the board, not on the drawer again.
+  const go = (f: () => void) => {
+    app.navigate({ k: null }, { push: false })
+    f()
+  }
+  const setStatus = (s: TaskStatus) => {
+    if (!t || s === t.status) return
+    v3.patchTask(t.id, { status: s })
+      .then(() => {
+        app.toast(`Status: ${STATUS_LABEL[s]}`)
+        reload()
+      })
+      .catch(app.error)
+  }
+  const gotIt = () => {
+    if (!t || !rm) return
+    const ids = t.unread_ids ?? [rm.id]
+    ctx.acted(t.id)
+    moveCard(t, 'done')
+    v3.read(ids).then(ctx.reload).catch(app.error)
+    app.toast(`Report on “${t.title}” read — the card moves to Done`, {
+      action: 'Undo',
+      undo: true,
+      onAction: () => {
+        undoMove(t.id)
+        v3.unread(ids).then(ctx.reload).catch(app.error)
+      },
+    })
+  }
+  const shownTitle = title ?? t?.title ?? ''
+  const isGoal = t?.kind === 'goal' && (t.criteria?.length ?? 0) > 0
+  const body = !t ? (
+    <div className="ib-dr-b">
+      <div className="v-empty">{detail === null ? 'Loading…' : 'This task is gone.'}</div>
+    </div>
+  ) : (
+    <div className="ib-dr-b">
+      <div className="ib-where">
+        {p && (
+          <>
+            <span className="proj">
+              {p.icon && <ProjectIcon icon={p.icon} size={14} />}
+              {p.name}
+            </span>
+            <span className="sep">›</span>
+          </>
+        )}
+        <span className="agent">
+          <IconAgentKind kind={agent?.agent} size={13} />
+          {agent?.name ?? 'agent'}
+          <small>{agentKindLabel(agent?.agent)}</small>
+        </span>
+        {col === 'needs' && <span className={'ib-kind ' + kindOf(reqs)[1]}>{kindOf(reqs)[0]}</span>}
+        <span className="age">{since(cardAt(t))}</span>
+      </div>
+      <div className="ib-dr-status" role="group" aria-label="Status" data-testid="inbox-drawer-status">
+        {STATUSES.map((s) => (
+          <button key={s} type="button" className={'st-' + s} data-status={s} aria-pressed={t.status === s} onClick={() => setStatus(s)}>
+            {STATUS_LABEL[s]}
+          </button>
+        ))}
+      </div>
+      {col === 'read' && rm && (
+        <div className="ib-dr-read">
+          <span>Finished — its report is unread.</span>
+          <button type="button" className="v-btn pri" data-testid="inbox-got-it" onClick={gotIt}>
+            <IconCheck size={13} /> Got it
+          </button>
         </div>
+      )}
+      {t.status === 'needs_you' && !t.answered_at && (
+        <p className={'ib-ctx' + (t.reason ? '' : ' none')} data-testid="inbox-reason">
+          <b>Needs:</b> {t.reason || 'No reason given'}
+        </p>
+      )}
+      {t.status === 'blocked' && t.reason && (
+        <p className="ib-ctx" data-testid="inbox-waitfor">
+          <b>Waiting on</b> {t.reason}
+        </p>
       )}
       {meta && (
         <div className="ib-stop" data-testid="inbox-stopped">
@@ -243,187 +472,179 @@ function NeedsCard({ t, ctx }: { t: BoardTask; ctx: Ctx }) {
           )}
         </div>
       )}
-      <p className={'ib-ctx' + (t.reason ? '' : ' none')} data-testid="inbox-reason">
-        <b>Needs:</b> {t.reason || 'No reason given'}
-      </p>
-      <div className="ib-acts">
-        {open.length > 0 ? (
-          <button type="button" className="lnk" data-testid="inbox-card-requests" onClick={() => document.querySelector(`[data-testid="inbox-requests"] [data-request="${open[0]!.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}>
-            {open.length === 1 ? '1 request' : `${open.length} requests`} ↑
-          </button>
+      {t.summary && (
+        <Sec title="Summary">
+          <p className="ib-dr-sum" data-testid="inbox-drawer-summary">
+            {t.summary}
+          </p>
+        </Sec>
+      )}
+      {reqs.length > 0 && (
+        <Sec title={reqs.length === 1 ? '1 open request' : `${reqs.length} open requests`}>
+          <RequestList reqs={reqs} phone={ctx.phone} showTask={false} testid="inbox-drawer-requests" onSent={() => ctx.acted(id)} />
+        </Sec>
+      )}
+      {rm ? (
+        <Sec title="Report">
+          <div className="ib-report" data-testid="inbox-report">
+            <MessageBody text={rm.body} message={rm} baseDir={agent?.cwd ?? ''} onOpen={(a) => ctx.onOpenAttachment(a, rm)} author={agent?.name ?? 'agent'} className="text-[13px]" />
+          </div>
+        </Sec>
+      ) : (
+        t.report && (
+          <Sec title="Report">
+            <div className="ib-report md" data-testid="inbox-report">
+              <MessageBody text={t.report} message={{ id: 'report:' + t.id } as never} baseDir={agent?.cwd ?? ''} onOpen={() => {}} author={agent?.name ?? 'agent'} className="text-[13px]" />
+            </div>
+          </Sec>
+        )
+      )}
+      {t.detail && (
+        <Sec title="Detail">
+          <div className="ib-report" data-testid="inbox-detail">
+            <MessageBody text={t.detail} message={{ id: 'detail:' + t.id } as never} baseDir={agent?.cwd ?? ''} onOpen={() => {}} author={agent?.name ?? 'agent'} className="text-[13px]" />
+          </div>
+        </Sec>
+      )}
+      {(isGoal || (t.steps?.length ?? 0) > 0) && (
+        <Sec title={isGoal ? `Criteria ${progressOf(t).join('/')}` : `Steps ${progressOf(t).join('/')}`}>
+          <div data-testid="inbox-drawer-steps">
+            {isGoal ? <Steps t={t} criteria /> : <Steps t={t} onToggle={(path) => v3.patchTask(t.id, { steps: toggled(t.steps, path) }).then(reload).catch(app.error)} />}
+          </div>
+        </Sec>
+      )}
+      <Sec title="Latest messages">
+        {detail === null ? (
+          <div className="ib-dr-none">Loading…</div>
+        ) : msgs.length === 0 ? (
+          <div className="ib-dr-none">No other messages.</div>
         ) : (
-          <span className="ib-hint">Nothing to answer here: reply in the task.</span>
+          <div className="ib-dr-msgs" data-testid="inbox-drawer-messages">
+            {msgs.map((m) => {
+              const who = m.author === 'user' ? 'You' : (ctx.byId.get(m.session_id)?.name ?? agent?.name ?? 'agent')
+              return (
+                <button key={m.id} type="button" className="ib-dr-msg" data-testid="inbox-drawer-message" title="Open it in the task" onClick={() => go(() => nav.task(t.id, m.id))}>
+                  <span className="h">
+                    <b>{who}</b>
+                    <span>{hhmm(m.created_at)}</span>
+                  </span>
+                  <span className="x">{m.body}</span>
+                </button>
+              )
+            })}
+          </div>
         )}
-        <span className="sp" />
-        <button type="button" className="lnk" data-testid="inbox-open-task" onClick={() => nav.task(t.id)}>
-          Task ↗
-        </button>
-        {agent && (
-          <button type="button" className="lnk" data-testid="inbox-open-stream" onClick={() => nav.agent(agent.id, last?.id)}>
-            Stream ↗
+      </Sec>
+    </div>
+  )
+  return createPortal(
+    <div className={'ib-dr-wrap' + (ctx.phone ? ' ph' : '')} data-testid="inbox-drawer-wrap">
+      <div className="ib-dr-back" data-testid="inbox-drawer-backdrop" onClick={onClose} />
+      <div ref={panel} className="ib-dr" role="dialog" aria-modal="true" aria-label={shownTitle || 'Task'} tabIndex={-1} data-testid="inbox-drawer" data-task={id}>
+        <div className="ib-dr-h">
+          {t && <StatusDot t={t} />}
+          {t && editing ? (
+            <TitleInput
+              value={shownTitle}
+              onDone={(v) => {
+                setEditing(false)
+                if (v !== null && t) renameTask({ id: t.id, title: shownTitle }, v, setTitle, app.error, ctx.reload)
+              }}
+            />
+          ) : (
+            <h2 data-testid="inbox-drawer-title" title="Double-click to rename" onDoubleClick={() => t && setEditing(true)}>
+              {t?.kind === 'goal' && <IconGoal size={14} className="v-goal" />}
+              {shownTitle}
+            </h2>
+          )}
+          {t && !editing && (
+            <button type="button" className="v-btn sm ic" data-testid="inbox-drawer-rename" aria-label="Rename task" title="Rename" onClick={() => setEditing(true)}>
+              <IconPencil size={14} />
+            </button>
+          )}
+          {t && (
+            <button type="button" className="v-btn sm ic" data-testid="inbox-drawer-menu" aria-label="More" title="More" onClick={(e) => setMenu({ el: e.currentTarget })}>
+              <IconMoreV size={14} />
+            </button>
+          )}
+          <button type="button" className="v-btn sm ic" data-testid="inbox-drawer-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
+            <IconClose size={15} />
           </button>
+        </div>
+        {body}
+        {t && (
+          <div className="ib-dr-f">
+            <button type="button" className="v-btn pri" data-testid="inbox-open-task" onClick={() => go(() => nav.task(t.id))}>
+              Open task
+            </button>
+            {agent && (
+              <button type="button" className="v-btn" data-testid="inbox-open-stream" onClick={() => go(() => nav.agent(agent.id, rm?.id ?? t.open_messages?.at(-1)?.id))}>
+                Stream
+              </button>
+            )}
+            <span className="sp" />
+            {!ctx.phone && (
+              <span className="ib-dr-keys">
+                <kbd>j</kbd>
+                <kbd>k</kbd> next · <kbd>Esc</kbd> close
+              </span>
+            )}
+          </div>
         )}
+        {t && <TaskMenu t={{ ...t, title: shownTitle }} at={menu} onClose={() => setMenu(null)} onOpen={() => go(() => nav.task(t.id))} onRename={() => setEditing(true)} onChanged={reload} testid="inbox-drawer-task-menu" />}
       </div>
-    </article>
+    </div>,
+    document.body,
   )
 }
 
-function ReportCard({ t, ctx }: { t: BoardTask; ctx: Ctx }) {
-  const app = useApp()
-  const nav = useNav()
-  const rm = t.report_message!
-  const agent = agentOf(t, ctx.byId)
-  const gotIt = () => {
-    const ids = t.unread_ids ?? [rm.id]
-    ctx.acted(t.id)
-    moveCard(t, 'done')
-    v3.read(ids)
-      .then(ctx.reload)
-      .catch(app.error)
-    app.toast(`Report on “${t.title}” read — the card moves to Done`, {
-      action: 'Undo',
-      undo: true,
-      onAction: () => {
-        undoMove(t.id)
-        v3.unread(ids).then(ctx.reload).catch(app.error)
-      },
-    })
+function Sec({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="ib-dr-sec">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/** The drawer's title being renamed: ↵ saves, Esc cancels (null). */
+function TitleInput({ value, onDone }: { value: string; onDone: (v: string | null) => void }) {
+  const [val, setVal] = useState(value)
+  const input = useRef<HTMLInputElement>(null)
+  const done = useRef(false)
+  useEffect(() => {
+    input.current?.focus()
+    input.current?.select()
+  }, [])
+  const finish = (v: string | null) => {
+    if (done.current) return
+    done.current = true
+    onDone(v)
   }
   return (
-    <article className={'ib-item rep' + (ctx.glow.has(t.id) ? ' arrive' : '')} data-testid="inbox-card" data-task={t.id} data-col="read">
-      <Where t={t} ctx={ctx} label="Done" cls="done" />
-      <TaskTitle t={t} />
-      <div className="ib-report" data-testid="inbox-report">
-        <MessageBody text={rm.body} message={rm} baseDir={agent?.cwd ?? ''} onOpen={(a) => ctx.onOpenAttachment(a, rm)} author={agent?.name ?? 'agent'} className="text-[13px]" />
-      </div>
-      <div className="ib-acts">
-        <button type="button" className="v-btn" data-testid="inbox-got-it" onClick={gotIt}>
-          <IconCheck size={13} /> Got it
-        </button>
-        <span className="sp" />
-        <button type="button" className="lnk" data-testid="inbox-open-task" onClick={() => nav.task(t.id)}>
-          Task ↗
-        </button>
-        {agent && (
-          <button type="button" className="lnk" data-testid="inbox-open-stream" onClick={() => nav.agent(agent.id, rm.id)}>
-            Stream ↗
-          </button>
-        )}
-      </div>
-    </article>
+    <input
+      ref={input}
+      className="v-title-edit"
+      aria-label="Task title"
+      data-testid="inbox-drawer-title-input"
+      value={val}
+      maxLength={200}
+      onChange={(e) => setVal(e.target.value)}
+      onBlur={() => finish(val)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+          e.preventDefault()
+          finish(val)
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          finish(null)
+        }
+      }}
+    />
   )
 }
 
-// ---- compact cards: Working, Waiting on others, Done ----
-
-function CompactCard({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
-  const nav = useNav()
-  const [open, setOpen] = useState(false)
-  const p = ctx.projectOf(t.project_id)
-  const a = agentOf(t, ctx.byId)
-  const toggle = () => setOpen(!open)
-  const where = (
-    <span className="w">
-      {p && (
-        <>
-          {p.icon && <ProjectIcon icon={p.icon} size={13} />}
-          <span>{p.name}</span>
-          <span className="sep">›</span>
-        </>
-      )}
-      <span>{a?.name ?? 'agent'}</span>
-    </span>
-  )
-  const glow = ctx.glow.has(t.id) ? ' arrive' : ''
-  if (col === 'done')
-    return (
-      <div role="button" tabIndex={0} className={'kc done-c' + (open ? ' open' : '') + glow} data-testid="inbox-card" data-task={t.id} data-col="done" aria-expanded={open} onClick={toggle} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle())}>
-        <span className="t">
-          <span className="tagx ok">✓</span>
-          {t.title}
-        </span>
-        {where}
-        <span className="meta">Done · {since(t.done_at ?? t.updated_at)}</span>
-        {open && <More t={t} nav={nav} />}
-      </div>
-    )
-  const st = standing(t)
-  const now = t.status === 'needs_you' && t.answered_at ? 'Working on your answer' + (st && st.from === 'summary' ? ' · ' + st.text : '') : st?.text || 'No summary yet'
-  return (
-    <div role="button" tabIndex={0} className={'kc' + (open ? ' open' : '') + glow} data-testid="inbox-card" data-task={t.id} data-col={col} aria-expanded={open} onClick={toggle} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle())}>
-      <span className="t">
-        <StatusDot t={t} />
-        {t.title}
-      </span>
-      {where}
-      {col === 'wait' && t.reason && (
-        <span className="waitfor" data-testid="inbox-waitfor">
-          <b>Waiting on</b> {t.reason}
-        </span>
-      )}
-      <span className="now" data-testid="inbox-now" title={now}>
-        {now}
-      </span>
-      <span className="meta">
-        <Bar t={t} />
-        <span className="age">{since(t.last_activity)}</span>
-      </span>
-      {open && <More t={t} nav={nav} />}
-    </div>
-  )
-}
-
-function More({ t, nav }: { t: BoardTask; nav: ReturnType<typeof useNav> }) {
-  return (
-    <div className="more" data-testid="inbox-card-more" onClick={(e) => e.stopPropagation()}>
-      {(t.steps?.length ?? 0) > 0 && <Steps t={t} />}
-      <button type="button" className="lnk" data-testid="inbox-open-task" onClick={() => nav.task(t.id)}>
-        Open the task ↗
-      </button>
-    </div>
-  )
-}
-
-// ---- phone: stacked sections ----
-
-function PhoneInbox({ head, requests, cols, ctx, where, foot, scroll }: { head: React.ReactNode; requests: React.ReactNode; cols: Record<Col, BoardTask[]>; ctx: Ctx; where: string; foot: React.ReactNode; scroll: React.RefObject<HTMLDivElement | null> }) {
-  const [openSecs, setOpenSecs] = useState<Record<Col, boolean>>({ needs: true, read: true, work: false, wait: false, done: false })
-  return (
-    <div className="v-col ph" data-testid="inbox">
-      {head}
-      <div className="v-scroll" ref={scroll} data-scroll="inbox">
-        {requests}
-        {COLS.map((c) => {
-          const ts = cols[c.id]
-          const open = openSecs[c.id]
-          const names = [...new Set(ts.map((t) => agentOf(t, ctx.byId)?.name ?? 'agent'))]
-          return (
-            <section key={c.id} className={'ph-sec s-' + c.id + (open ? ' open' : '')} data-testid={'inbox-col-' + c.id} data-open={open}>
-              <button type="button" className="hd" data-testid="inbox-sec-toggle" aria-expanded={open} onClick={() => setOpenSecs({ ...openSecs, [c.id]: !open })}>
-                <span className="chev">
-                  <IconChevronRight size={12} />
-                </span>
-                {c.name}
-                <span className="n" data-testid="inbox-col-count">{ts.length}</span>
-              </button>
-              {!open && (
-                <div className="roll" data-testid="inbox-sec-roll">
-                  {names.length ? names.join(', ') : 'none'}
-                </div>
-              )}
-              {open && (
-                <div className="bd">
-                  <ColumnCards col={c.id} tasks={ts} ctx={ctx} where={where} />
-                </div>
-              )}
-            </section>
-          )
-        })}
-        <div className="ph-foot">{foot}</div>
-      </div>
-    </div>
-  )
-}
 
 // ---- moves and what cleared ----
 

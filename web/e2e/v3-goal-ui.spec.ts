@@ -80,7 +80,7 @@ test('New goal from the Inbox: criteria one per line; it shows as a card; criter
 
   // Ticking every criterion makes it done.
   await row.click()
-  await row.getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
   for (let i = 0; i < 3; i++) {
     await page.getByTestId('criterion').nth(i).click()
