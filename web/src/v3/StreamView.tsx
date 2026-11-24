@@ -11,7 +11,7 @@ import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Me
 import { SidebarButton } from './AgentNav'
 import { BackButton, MessageView, answersNearQuestions, useNav, useSessionsById } from './parts'
 import { Composer, type Outgoing } from './Composer'
-import { RequestTray } from './Requests'
+import { RequestSplit, RequestTray } from './Requests'
 import { CompactRow, NewPill, markUnreadFrom, useFirstNew, useFollow, useKeepPosition } from './conversation'
 import { QuoteBubble } from './quote'
 import { api } from '../api'
@@ -26,7 +26,7 @@ import { ArtifactsGrid } from '../components/AttachmentTiles'
 import { IconFold, IconGrid, IconMore, IconUnfold } from '../components/icons'
 import { AgentHeadline, AgentPaneToggles, AgentSidePanes } from './AgentPanes'
 import { AgentTaskList, agentTasks } from './AgentTasks'
-import { TaskView } from './TaskView'
+import { TaskChecklist, TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
 import { DayDivider, flatLayout, reactions } from './flatRows'
 import type { FloatKind, FloatMode, PaneKind, SidePane } from './layout'
@@ -276,7 +276,14 @@ export function StreamView({
             </div>
           </div>
         ) : (
-        <>
+        // The requests pane (when chosen) shows the steps of the task the current request is about.
+        <RequestSplit
+          reqs={s?.requests ?? []}
+          stepsFor={(k) => {
+            const t = tasks.find((x) => x.id === k)
+            return t ? <TaskChecklist t={t} reload={reload} pane /> : null
+          }}
+        >
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div
@@ -400,7 +407,7 @@ export function StreamView({
           helpThread={s?.stream_thread_id || undefined}
         />
         <QuoteBubble box={scroller} />
-        </>
+        </RequestSplit>
         )}
       </div>
       <AgentSidePanes

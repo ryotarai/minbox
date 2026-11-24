@@ -115,6 +115,28 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 .rq-tray.flash { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wait) 60%, transparent); }
 .rq-tray.closed .rq-tray-h { padding-bottom: 4px; }
 
+/* The pane on the right (RequestSplit): the column and a 360px pane, full height. */
+.rq-split { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.rq-split > .rq-split-main { flex: 1 1 auto; min-width: 0; }
+.rq-side { flex: none; width: 360px; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; border-left: 1px solid var(--mb-line); background: var(--mb-surface); }
+.rq-side-h { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 6px 4px 14px; font-size: 12.5px; color: var(--mb-fg2); background: var(--mb-surface); border-bottom: 1px solid var(--mb-line); white-space: nowrap; }
+.rq-side-meta { display: flex; padding: 8px 14px 0; min-width: 0; }
+.rq-side-meta .rq-meta::before { content: none; }
+.rq-side .rq-body { border-top: 0; overflow: visible; padding: 0 14px 10px; }
+.rq-side-all { list-style: none; margin: 0 8px 10px; padding: 6px 0 0; border-top: 1px solid var(--mb-line); display: flex; flex-direction: column; gap: 1px; }
+.rq-side-all .rq-rv-i .t { flex: 1 1 0; }
+.rq-side-all .rq-rv-i.cur { background: var(--mb-rowsel); color: var(--mb-fg); }
+.rq-side-empty { padding: 12px 14px; font-size: 12.5px; color: var(--mb-subtle); }
+.rq-side-steps { border-top: 1px solid var(--mb-line); padding: 8px 14px 14px; display: flex; flex-direction: column; gap: 4px; }
+.rq-side-sh { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mb-muted); }
+.rq-side-steps .v-taskcheck { width: auto; max-width: none; min-width: 0; margin: 0; flex: none; }
+.rq-side-steps .v-taskcheck-list { max-height: none; overflow: visible; }
+/* Collapsed (or nothing to show): a thin rail. */
+.rq-side.rail { width: 34px; align-items: center; padding: 6px 0; overflow: hidden; }
+.v-app .rq-rail, .rq-rail { display: flex; flex-direction: column; align-items: center; gap: 8px; border: 0; background: transparent; color: var(--mb-muted); padding: 6px 4px; border-radius: 6px; cursor: pointer; }
+.rq-rail:hover { background: var(--mb-raised); color: var(--mb-fg); }
+.rq-rail-t { writing-mode: vertical-rl; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
+
 /* The Inbox's Requests section: above the columns; each agent's requests one at a time, side by side. */
 .rq-inbox { margin: 0 18px 12px; border: 1px solid color-mix(in srgb, var(--mb-wait) 45%, var(--mb-line2)); border-radius: 12px; background: var(--mb-surface); }
 .rq-inbox-h { display: flex; align-items: center; gap: 7px; padding: 8px 14px; font-size: 13px; color: var(--mb-fg2); border-bottom: 1px solid var(--mb-line); }

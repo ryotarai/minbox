@@ -183,6 +183,68 @@ test("the history's Open shows the request in the tray", async ({ page, minbox }
   await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
 })
 
+test('the requests pane on the right: switched in the header, kept across a reload, answered there; the checklist moves into it', async ({ page, minbox }) => {
+  const { a, t } = await asked(minbox)
+  await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { steps: [{ text: 'Find the slow query', done: true }, { text: 'Warm the cache on boot', done: false }, { text: 'Ship it', done: false }] })
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  const tray = page.getByTestId('request-tray')
+  await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
+  await expect(page.getByTestId('request-side')).toHaveCount(0)
+  // The switch: the tray goes, the pane shows the same pager, and the steps of the current request's task.
+  await tray.getByTestId('requests-place').click()
+  await expect(page.getByTestId('request-tray')).toHaveCount(0)
+  const side = page.getByTestId('request-side')
+  await expect(side).toHaveAttribute('data-state', 'open')
+  await expect(side.getByTestId('request-pos')).toHaveText('1/5')
+  await expect(side.getByTestId('request-side-all').locator('li')).toHaveCount(5)
+  await expect(side.getByTestId('request-side-steps').getByTestId('task-checklist')).toContainText('Warm the cache on boot')
+  // Full height, on the right of the stream, beside the composer.
+  const sb = (await side.boundingBox())!
+  const cb = (await page.getByTestId('composer').boundingBox())!
+  expect(sb.x).toBeGreaterThanOrEqual(cb.x + cb.width - 1)
+  expect(sb.y + sb.height).toBeGreaterThan(cb.y + cb.height - 2)
+  // Kept across a reload.
+  await page.reload()
+  await expect(page.getByTestId('request-side')).toHaveAttribute('data-state', 'open')
+  await expect(page.getByTestId('request-tray')).toHaveCount(0)
+  // Answered there: a pick moves on.
+  await side.getByRole('radio', { name: 'Postgres' }).click()
+  await expect(side.getByTestId('request-pos')).toHaveText('2/5')
+  await shot(page, 'right-agent')
+  // The task's own page: the checklist is in the pane, not in the task's header.
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}&k=${t.id}`)
+  const card = page.getByTestId('task-card')
+  await expect(card).toBeVisible()
+  await expect(side.getByTestId('request-side-steps').getByTestId('task-checklist')).toBeVisible()
+  await expect(card.getByTestId('task-checklist')).toHaveCount(0)
+  await expect(side.getByTestId('request-pos')).toHaveText('2/5')
+  await shot(page, 'right-task')
+  // Collapse to a rail and back.
+  await side.getByTestId('request-side-close').click()
+  await expect(side).toHaveAttribute('data-state', 'rail')
+  await side.getByTestId('request-side-open').click()
+  await expect(side).toHaveAttribute('data-state', 'open')
+  // Back to the bottom: the tray again, and the checklist back in the header.
+  await side.getByTestId('requests-place').click()
+  await expect(page.getByTestId('request-side')).toHaveCount(0)
+  await expect(page.getByTestId('request-tray').getByTestId('request-pos')).toHaveText('2/5')
+  await expect(card.getByTestId('task-checklist')).toBeVisible()
+  await page.reload()
+  await expect(page.getByTestId('request-tray')).toBeVisible()
+  await expect(page.getByTestId('request-side')).toHaveCount(0)
+})
+
+test('the pane is not offered on a narrow window: the tray shows', async ({ page, minbox }) => {
+  const { a } = await asked(minbox)
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  await page.getByTestId('request-tray').getByTestId('requests-place').click()
+  await expect(page.getByTestId('request-side')).toBeVisible()
+  await page.setViewportSize({ width: 800, height: 800 })
+  await expect(page.getByTestId('request-side')).toHaveCount(0)
+  await expect(page.getByTestId('request-tray')).toBeVisible()
+  await expect(page.getByTestId('request-tray').getByTestId('requests-place')).toHaveCount(0)
+})
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
   test('the tray and the Inbox section on a phone', async ({ page, minbox }) => {

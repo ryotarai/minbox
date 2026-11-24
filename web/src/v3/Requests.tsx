@@ -7,11 +7,11 @@
 // question (or Accept recommended, Approve/Reject, Done/Can't on the last open action) moves on to the
 // next unanswered request; pick-any and free-text ones move on with Next (or Enter). After the last one
 // a short review says what goes, with Send.
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Answer, Message, Session } from '../api'
 import { answerIsEmpty } from '../components/QuestionCard'
 import { RunCommandsCard } from '../components/RunCommandsCard'
-import { IconBack, IconCheck, IconCheckSquare, IconChevronDown, IconChevronRight, IconSquare } from '../components/icons'
+import { IconBack, IconCheck, IconCheckSquare, IconChevronDown, IconChevronRight, IconPanelBottom, IconPanelRight, IconSquare } from '../components/icons'
 import { useApp } from '../lib/app'
 import { isMac } from '../lib/format'
 import { renderMarkdown } from '../lib/markdown'
@@ -646,6 +646,180 @@ function ActionPage({ g, p, onAnswered, foot }: { g: Request[]; p: Pager; onAnsw
 
 const trayKey = (id: string) => 'minbox:v3:tray:' + id
 
+// ---- where the requests show: the tray above the composer (bottom) or a pane on the right ----
+//
+// The person's choice, per browser. The right pane needs room: under 900px the tray shows whatever
+// was chosen, and the switch is not offered.
+
+const PLACE_KEY = 'minbox:v3:requests-place'
+const SIDE_KEY = 'minbox:v3:requests-side'
+const WIDE = '(min-width: 900px)'
+type Place = 'bottom' | 'right'
+const placeSubs = new Set<() => void>()
+
+function readPlace(): Place {
+  try {
+    return localStorage.getItem(PLACE_KEY) === 'right' ? 'right' : 'bottom'
+  } catch {
+    return 'bottom'
+  }
+}
+
+function setPlace(v: Place) {
+  try {
+    localStorage.setItem(PLACE_KEY, v)
+  } catch {
+    /* ignore */
+  }
+  placeSubs.forEach((f) => f())
+}
+
+const subscribePlace = (f: () => void) => {
+  placeSubs.add(f)
+  return () => void placeSubs.delete(f)
+}
+
+const subscribeWide = (f: () => void) => {
+  const m = window.matchMedia(WIDE)
+  m.addEventListener('change', f)
+  return () => m.removeEventListener('change', f)
+}
+
+/** Where the requests show: right is true when the pane is chosen and the window is wide enough. */
+export function useRequestsPlace() {
+  const place = useSyncExternalStore(subscribePlace, readPlace)
+  const wide = useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches)
+  return { place, wide, right: wide && place === 'right' }
+}
+
+/** The switch between the tray and the pane (in each one's header). */
+function PlaceToggle({ to }: { to: Place }) {
+  const label = to === 'right' ? 'Show on the right' : 'Show at the bottom'
+  return (
+    <button type="button" className="rq-pg rq-place" data-testid="requests-place" data-to={to} aria-label={label} title={label} onClick={() => setPlace(to)}>
+      {to === 'right' ? <IconPanelRight size={14} /> : <IconPanelBottom size={14} />}
+    </button>
+  )
+}
+
+/** Shows a request when the history's Open asks for it (the tray's or the pane's pager). */
+function useReveal(p: Pager, on: boolean, show: () => void) {
+  useEffect(() => {
+    if (!on) return
+    const h = (e: Event) => {
+      if (p.reveal((e as CustomEvent<string>).detail)) show()
+    }
+    window.addEventListener('minbox:reveal-request', h)
+    return () => window.removeEventListener('minbox:reveal-request', h)
+  })
+}
+
+/**
+ * The stream (or task) column with the requests pane on its right, when the person chose the pane and
+ * the window is wide; else just the column (and its tray). stepsFor gives the checklist shown under
+ * the requests: the task's own, or (an agent's page) the current request's task.
+ */
+export function RequestSplit({ reqs, stepsFor, children }: { reqs: Request[]; stepsFor?: (taskId: string) => ReactNode; children: ReactNode }) {
+  const pl = useRequestsPlace()
+  if (!pl.right) return <>{children}</>
+  return (
+    <div className="rq-split" data-testid="request-split">
+      <div className="v-col rq-split-main">{children}</div>
+      <RequestSide reqs={reqs} stepsFor={stepsFor} />
+    </div>
+  )
+}
+
+/** The pane: Requests (the pager, the current one, a short list of all), then Steps. Collapsible to a
+ *  thin rail; a rail too when there is nothing to show. */
+function RequestSide({ reqs, stepsFor }: { reqs: Request[]; stepsFor?: (taskId: string) => ReactNode }) {
+  const [closed, setClosed] = useState(() => {
+    try {
+      return localStorage.getItem(SIDE_KEY) === 'closed'
+    } catch {
+      return false
+    }
+  })
+  const close = (v: boolean) => {
+    setClosed(v)
+    try {
+      if (v) localStorage.setItem(SIDE_KEY, 'closed')
+      else localStorage.removeItem(SIDE_KEY)
+    } catch {
+      /* ignore */
+    }
+  }
+  const p = usePager(reqs)
+  useReveal(p, true, () => close(false))
+  const lastTask = useRef('')
+  const cur = p.review ? null : p.pages[p.idx]
+  if (cur?.[0]?.task_id) lastTask.current = cur[0].task_id
+  const steps = stepsFor?.(lastTask.current) ?? null
+  const open = reqs.filter((r) => r.status === 'open')
+  if (closed || (reqs.length === 0 && !steps)) {
+    return (
+      <aside className="rq-side rail" data-testid="request-side" data-state="rail">
+        <button type="button" className="rq-rail" data-testid="request-side-open" title={reqs.length || steps ? 'Show the requests pane' : 'No open requests'} aria-label="Show the requests pane" onClick={() => close(false)}>
+          <IconBack size={14} />
+          <span className="rq-rail-t">Requests</span>
+          {open.length > 0 && <span className="v-badge w">{open.length}</span>}
+        </button>
+        <span className="rq-sp" />
+        <PlaceToggle to="bottom" />
+      </aside>
+    )
+  }
+  return (
+    <aside className="rq-side" data-testid="request-side" data-state="open" onKeyDown={p.keys}>
+      <div className="rq-side-h">
+        <b>Requests</b>
+        {open.length > 0 && (
+          <span className="v-badge w" data-testid="request-tray-count">
+            {open.length}
+          </span>
+        )}
+        <PagerNav p={p} />
+        <span className="rq-sp" />
+        <PlaceToggle to="bottom" />
+        <button type="button" className="rq-pg" data-testid="request-side-close" aria-label="Collapse the pane" title="Collapse the pane" onClick={() => close(true)}>
+          <IconChevronRight size={14} />
+        </button>
+      </div>
+      {reqs.length > 0 ? (
+        <div className="rq-side-reqs">
+          <div className="rq-side-meta">
+            <PageMeta p={p} />
+          </div>
+          <RequestPage p={p} testid="request-side-list" />
+          {p.n > 1 && (
+            <ol className="rq-side-all" data-testid="request-side-all" aria-label="All open requests">
+              {p.pages.map((g, i) => (
+                <li key={pageKey(g)}>
+                  <button type="button" className={'rq-rv-i' + (i === p.idx ? ' cur' : '')} aria-current={i === p.idx ? 'step' : undefined} data-answered={p.answered[i] ? 'true' : 'false'} onClick={() => p.go(i)}>
+                    <span aria-hidden="true" className={'rq-dot' + (p.answered[i] ? ' on' : '')} />
+                    <span className={'rq-kind k-' + g[0]!.kind}>{KIND_LABEL[g[0]!.kind]}</span>
+                    <span className="t">{pageTitle(g)}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      ) : (
+        <div className="rq-side-empty" data-testid="request-side-empty">
+          No open requests
+        </div>
+      )}
+      {steps && (
+        <section className="rq-side-steps" data-testid="request-side-steps" aria-label="Steps">
+          <div className="rq-side-sh">Steps</div>
+          {steps}
+        </section>
+      )}
+    </aside>
+  )
+}
+
 /** The tray at the bottom of an agent's stream, above the composer: its open requests, one at a time. */
 export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; reqs: Request[]; phone?: boolean }) {
   const [closed, setClosed] = useState(() => {
@@ -657,6 +831,7 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
   })
   const [flash, setFlash] = useState(false)
   const p = usePager(reqs)
+  const pl = useRequestsPlace()
   const toggle = (v: boolean) => {
     setClosed(v)
     try {
@@ -666,17 +841,12 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
       /* ignore */
     }
   }
-  useEffect(() => {
-    const on = (e: Event) => {
-      if (!p.reveal((e as CustomEvent<string>).detail)) return
-      toggle(false)
-      setFlash(true)
-      setTimeout(() => setFlash(false), 1600)
-    }
-    window.addEventListener('minbox:reveal-request', on)
-    return () => window.removeEventListener('minbox:reveal-request', on)
-  }) // eslint-disable-line react-hooks/exhaustive-deps
-  if (reqs.length === 0) return null
+  useReveal(p, !pl.right, () => {
+    toggle(false)
+    setFlash(true)
+    setTimeout(() => setFlash(false), 1600)
+  })
+  if (reqs.length === 0 || pl.right) return null
   // Open ones count; commands still running stay (their Stop is here) without counting.
   const open = reqs.filter((r) => r.status === 'open')
   const running = reqs.length - open.length
@@ -703,6 +873,12 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
           <>
             <PagerNav p={p} />
             <PageMeta p={p} />
+          </>
+        )}
+        {pl.wide && (
+          <>
+            <span className="rq-sp" />
+            <PlaceToggle to="right" />
           </>
         )}
       </div>

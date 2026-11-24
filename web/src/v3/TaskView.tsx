@@ -14,7 +14,7 @@ import { leaves, short, standing, useLive, useMarkRead, v3, hhmm, STATUS_LABEL, 
 import { GoalRun } from './GoalRun'
 import { Bar, MessageView, StatusDot, Steps, TaskChip, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
 import { Composer, type Outgoing } from './Composer'
-import { RequestTray } from './Requests'
+import { RequestSplit, RequestTray, useRequestsPlace } from './Requests'
 import { isPhoneWidth } from '../lib/app'
 import { NewPill, markUnreadFrom, useFirstNew, useFollow } from './conversation'
 import { QuoteBubble } from './quote'
@@ -121,6 +121,7 @@ export function TaskView({
     }
   })
   const live = useMemo(() => (sessions ?? []).filter((s) => !s.archived_at && s.kind !== 'shell'), [sessions])
+  const rightPane = useRequestsPlace().right
   if (!d)
     return (
       <div className="v-col v-column" data-testid="task-column" data-task={id} data-detail>
@@ -280,7 +281,8 @@ export function TaskView({
           {sub}
         </div>
       </div>
-      <TaskChecklist t={t} reload={reload} />
+      {/* The requests pane on the right (RequestSplit) shows the checklist instead. */}
+      {!rightPane && <TaskChecklist t={t} reload={reload} />}
     </div>
   )
   return (
@@ -289,6 +291,7 @@ export function TaskView({
         {head}
         {/* All agents: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
+        <RequestSplit reqs={d?.requests ?? []} stepsFor={() => <TaskChecklist t={t} reload={reload} pane />}>
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div className="v-scroll" data-scroll={'task-' + id} ref={scroller} data-quote-box onScroll={follow.onScroll}>
@@ -402,6 +405,7 @@ export function TaskView({
           helpTask={t.id}
           untagged={plainTo ? { to: plainTo, onSend: sendPlain } : undefined}
         />
+        </RequestSplit>
       </div>
       <QuoteBubble box={scroller} />
     </>
@@ -441,11 +445,13 @@ function writeFold(folded: boolean) {
  * top right folds it again. The choice is kept for every task; with no choice yet a short list (up to
  * PHONE_OPEN_STEPS) shows open, a longer one folded, so the conversation keeps the screen.
  */
-function TaskChecklist({ t, reload }: { t: BoardTask; reload: () => void }) {
-  const { error, isPhone } = useApp()
+export function TaskChecklist({ t, reload, pane }: { t: BoardTask; reload: () => void; pane?: boolean }) {
+  const { error, isPhone: phone } = useApp()
+  // In the requests pane (pane): the whole list, never folded; the pane scrolls.
+  const isPhone = phone && !pane
   const goal = t.kind === 'goal'
   const n = goal ? t.criteria.length : leaves(t.steps).length
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useState(!!pane)
   const [choice, setChoice] = useState(readFold)
   const folded = isPhone && (choice ?? n > PHONE_OPEN_STEPS)
   const fold = (v: boolean) => {
@@ -453,7 +459,7 @@ function TaskChecklist({ t, reload }: { t: BoardTask; reload: () => void }) {
     setChoice(v)
   }
   const box = useRef<HTMLDivElement>(null)
-  const long = n > FOLDED_STEPS
+  const long = !pane && n > FOLDED_STEPS
   useLayoutEffect(() => {
     const el = box.current
     if (!el || all || !long) return
