@@ -27,6 +27,7 @@ import { RequestCard, cardOf, requestCards, type ReqCard } from './InboxRequestC
 import type { Request } from './requestData'
 import { renameTask } from './RenameTask'
 import { TaskMenu } from './TaskMenu'
+import { useDrawerSwipe } from './drawerSwipe'
 import { COLS, DAY, asksOf, clearedReasons, columnOf, columns, loadCleared, moveCard, saveCleared, undoMove, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
 
 type Ctx = {
@@ -129,11 +130,15 @@ export function InboxView({
     else navigate({ k: null, r: null }, { push: false })
     setTimeout(() => cardEl(was)?.focus({ preventScroll: true }), 30)
   }
-  const step = (d: number) => {
-    if (!order.length) return
+  const nextStop = (d: number) => {
+    if (!order.length) return null
     const i = order.findIndex((x) => x.key === openKey)
     const next = order[i < 0 ? 0 : Math.min(order.length - 1, Math.max(0, i + d))]!
-    if (next.key === openKey) return
+    return next.key === openKey ? null : next
+  }
+  const step = (d: number) => {
+    const next = nextStop(d)
+    if (!next) return
     navigate({ view: 'main', k: next.task, r: next.r, m: null }, { push: false })
     setTimeout(() => cardEl(next.key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 30)
   }
@@ -201,7 +206,7 @@ export function InboxView({
     </div>
   )
   const openTask = openId ? (all?.find((t) => t.id === openId) ?? null) : null
-  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? columnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} />
+  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? columnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} canStep={(d) => !!nextStop(d)} />
   if (isPhone)
     return (
       <div className="v-col ph" data-testid="inbox">
@@ -379,7 +384,7 @@ function kindOf(open: Request[]): [string, string] {
 
 const STATUSES: TaskStatus[] = ['working', 'needs_you', 'blocked', 'done']
 
-function InboxDrawer({ id, task, col, card, ctx, onClose, onStep }: { id: string; task: BoardTask | null; col: Col | null; card: ReqCard | null; ctx: Ctx; onClose: () => void; onStep: (d: number) => void }) {
+function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { id: string; task: BoardTask | null; col: Col | null; card: ReqCard | null; ctx: Ctx; onClose: () => void; onStep: (d: number) => void; canStep: (d: number) => boolean }) {
   const app = useApp()
   const nav = useNav()
   const panel = useRef<HTMLDivElement>(null)
@@ -395,6 +400,8 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep }: { id: string
   useEffect(() => {
     panel.current?.focus({ preventScroll: true })
   }, [])
+  // On a phone, a sideways swipe steps like j / k (drawerSwipe.ts).
+  useDrawerSwipe(panel, { enabled: ctx.phone, can: canStep, step: onStep })
   // Esc closes; j / k and ↓ / ↑ step to the next and previous card (not while typing).
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
