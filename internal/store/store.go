@@ -185,6 +185,8 @@ type Session struct {
 	// RunAgent: a salted hash of the custom agent's definition the agent's last start had
 	// (SetSessionRunAgent); "" for none or a start before the record. Compared for Stale ("custom_agent").
 	RunAgent string `json:"-"`
+	// Role: "" for an agent, RoleChief for minbox's one Chief (chief.go).
+	Role string `json:"role,omitempty"`
 	// Stale (filled by the server): the running agent loaded an older minbox plugin or older
 	// instructions, or other environment variables, than a restart would give it; StaleReasons says
 	// which ("plugin", "prompt", "env", "custom_agent", or
@@ -325,6 +327,8 @@ type Message struct {
 	// Ignored: on an agent message, the questions an older minbox let the person ignore (by key), with
 	// when: they read as skipped (ClosedSkipped). New skips are answers.
 	Ignored map[string]time.Time `json:"-"`
+	// Via: the person's message was written for them by Chief (ViaChief); "" when they wrote it.
+	Via string `json:"via,omitempty"`
 
 	claimOwner string
 }
@@ -528,6 +532,8 @@ var addedColumns = []struct{ table, column, def string }{
 	{"sessions", "custom_agent", "TEXT NOT NULL DEFAULT ''"},           // the custom agent it was started from (Session.CustomAgentID)
 	{"sessions", "custom_agent_frozen", "TEXT NOT NULL DEFAULT ''"},    // JSON: a deleted custom agent's definition (DeleteCustomAgent)
 	{"sessions", "run_agent", "TEXT NOT NULL DEFAULT ''"},              // the salted hash of the custom agent it was started with (Session.RunAgent)
+	{"sessions", "role", "TEXT NOT NULL DEFAULT ''"},                   // '' or RoleChief (chief.go)
+	{"messages", "via", "TEXT NOT NULL DEFAULT ''"},                    // who wrote the person's message for them: '' (the person) or ViaChief
 	{"projects", "main_session_id", "TEXT"},
 	{"projects", "default_agent", "TEXT NOT NULL DEFAULT ''"}, // '' = the settings' default agent
 	{"projects", "icon_kind", "TEXT NOT NULL DEFAULT ''"},     // '' | 'emoji' | 'image'
@@ -606,6 +612,9 @@ func migrate(db *sql.DB) error {
 	}
 	if _, err := db.Exec(customAgentSchema); err != nil {
 		return err
+	}
+	if _, err := db.Exec(chiefSchema); err != nil {
+		return fmt.Errorf("chief: %w", err)
 	}
 	if _, err := db.Exec(passkeySchema); err != nil {
 		return fmt.Errorf("passkeys: %w", err)
@@ -813,14 +822,14 @@ func (s *Store) CreateSessionAgent(ctx context.Context, projectID, kind, agentKi
 	return sess, nil
 }
 
-const sessionCols = `id, name, cwd, status, claude_session_id, token, exit_code, created_at, updated_at, archived_at, host_id, kind, title, COALESCE(project_id,''), relocate_to, prev_dir, prev_claude_session_id, prev_chain, agent, env, run_plugin, run_prompt, run_env, custom_agent, custom_agent_frozen, run_agent`
+const sessionCols = `id, name, cwd, status, claude_session_id, token, exit_code, created_at, updated_at, archived_at, host_id, kind, title, COALESCE(project_id,''), relocate_to, prev_dir, prev_claude_session_id, prev_chain, agent, env, run_plugin, run_prompt, run_env, custom_agent, custom_agent_frozen, run_agent, role`
 
 func scanSession(row interface{ Scan(...any) error }) (*Session, error) {
 	var sess Session
 	var exit, archived sql.NullInt64
 	var created, updated int64
 	var chain, env string
-	if err := row.Scan(&sess.ID, &sess.Name, &sess.Cwd, &sess.Status, &sess.ClaudeSessionID, &sess.Token, &exit, &created, &updated, &archived, &sess.HostID, &sess.Kind, &sess.Title, &sess.ProjectID, &sess.RelocateTo, &sess.PrevDir, &sess.PrevClaudeSessionID, &chain, &sess.Agent, &env, &sess.RunPlugin, &sess.RunPrompt, &sess.RunEnv, &sess.CustomAgentID, &sess.customAgentFrozen, &sess.RunAgent); err != nil {
+	if err := row.Scan(&sess.ID, &sess.Name, &sess.Cwd, &sess.Status, &sess.ClaudeSessionID, &sess.Token, &exit, &created, &updated, &archived, &sess.HostID, &sess.Kind, &sess.Title, &sess.ProjectID, &sess.RelocateTo, &sess.PrevDir, &sess.PrevClaudeSessionID, &chain, &sess.Agent, &env, &sess.RunPlugin, &sess.RunPrompt, &sess.RunEnv, &sess.CustomAgentID, &sess.customAgentFrozen, &sess.RunAgent, &sess.Role); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -1054,6 +1063,8 @@ type NewMessage struct {
 	Delivered bool
 	// RunCommands: commands the agent asks the person to run (stored pending with the message).
 	RunCommands []RunCommandSpec
+	// Via: who wrote it for the person ("" or ViaChief); empty takes the context's (WithVia).
+	Via string
 }
 
 // statusAfter is the thread's status after message m: the message's own
@@ -1115,14 +1126,17 @@ func insertMessage(ctx context.Context, tx *sql.Tx, threadID string, m NewMessag
 	if m.Kind == "" {
 		m.Kind = KindMessage
 	}
-	msg := &Message{ID: NewID("msg"), ThreadID: threadID, Author: m.Author, Body: m.Body, Words: m.Words,
+	if m.Via == "" {
+		m.Via = ViaOf(ctx)
+	}
+	msg := &Message{Via: m.Via, ID: NewID("msg"), ThreadID: threadID, Author: m.Author, Body: m.Body, Words: m.Words,
 		Questions: m.Questions, Answers: m.Answers, AnswersFor: m.AnswersFor, CreatedAt: now,
 		Kind: m.Kind, Urgent: m.Urgent, Annotations: m.Annotations, Attachments: []Attachment{}, InlineImages: []Attachment{}}
 	if msg.Annotations == nil {
 		msg.Annotations = []Annotation{}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id,thread_id,author,body,words,questions,answers,answers_for,created_at,kind,urgent,annotations) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		msg.ID, threadID, m.Author, m.Body, m.Words, jsonOf(m.Questions), jsonOf(m.Answers), m.AnswersFor, ms(now), m.Kind, m.Urgent, jsonOf(m.Annotations)); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO messages(id,thread_id,author,body,words,questions,answers,answers_for,created_at,kind,urgent,annotations,via) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		msg.ID, threadID, m.Author, m.Body, m.Words, jsonOf(m.Questions), jsonOf(m.Answers), m.AnswersFor, ms(now), m.Kind, m.Urgent, jsonOf(m.Annotations), m.Via); err != nil {
 		return nil, err
 	}
 	if m.Delivered {
@@ -1186,14 +1200,14 @@ func (s *Store) AddMessageWith(ctx context.Context, threadID string, m NewMessag
 	return msg, nil
 }
 
-const messageCols = `id, thread_id, author, body, words, questions, answers, answers_for, created_at, read_at, claimed_at, claim_owner, delivered_at, kind, urgent, annotations, decision, decision_task, turn_of, ignored`
+const messageCols = `id, thread_id, author, body, words, questions, answers, answers_for, created_at, read_at, claimed_at, claim_owner, delivered_at, kind, urgent, annotations, decision, decision_task, turn_of, ignored, via`
 
 func scanMessage(row interface{ Scan(...any) error }) (*Message, error) {
 	var m Message
 	var qs, as, ann, turnOf, ignored string
 	var created int64
 	var read, claimed, delivered sql.NullInt64
-	if err := row.Scan(&m.ID, &m.ThreadID, &m.Author, &m.Body, &m.Words, &qs, &as, &m.AnswersFor, &created, &read, &claimed, &m.claimOwner, &delivered, &m.Kind, &m.Urgent, &ann, &m.Decision, &m.DecisionTask, &turnOf, &ignored); err != nil {
+	if err := row.Scan(&m.ID, &m.ThreadID, &m.Author, &m.Body, &m.Words, &qs, &as, &m.AnswersFor, &created, &read, &claimed, &m.claimOwner, &delivered, &m.Kind, &m.Urgent, &ann, &m.Decision, &m.DecisionTask, &turnOf, &ignored, &m.Via); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
