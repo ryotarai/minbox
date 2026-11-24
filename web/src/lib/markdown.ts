@@ -2,6 +2,10 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
 marked.setOptions({ gfm: true, breaks: false })
+// GFM also strikes through `~one~`, which mangles "10~20分" and "~/work … ~/foo".
+// Only `~~two~~` strikes through: a single tilde stays plain text (returning
+// undefined skips strikethrough; false falls back to marked's own tokenizer).
+marked.use({ tokenizer: { del: (src) => (src.startsWith('~~') ? false : undefined) } })
 
 /**
  * Renders Markdown to sanitized HTML. With `breaks` a single newline becomes a
