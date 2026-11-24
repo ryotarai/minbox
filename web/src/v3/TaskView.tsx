@@ -51,7 +51,7 @@ export function TaskView({
   // Failed sends, by their stand-in's id: what Retry sends again (and with which button).
   const retries = useRef(new Map<string, { o: Outgoing; plain: boolean }>())
   // The person's messages sent from this view in this tab (both buttons; client-side only, a reload
-  // forgets them), as the server stored them: each stays on screen here as a dotted (provisional) bubble
+  // forgets them), as the server stored them: each stays on screen here as provisional ("waiting for <agent>")
   // until the agent has filed it. Sent without the task, it waits with "waiting for … to place it in a
   // task"; one the agent filed under another task (or moved there later) leaves a line naming that task,
   // so nothing the person wrote vanishes from where they wrote it.
@@ -328,7 +328,7 @@ export function TaskView({
                 }
                 const m = it.m
                 if (it.waiting) {
-                  // Sent without the task (or taken out of it): dotted, with its "waiting for … to place it".
+                  // Sent without the task (or taken out of it): provisional, with its "waiting for … to place it".
                   const { group, repeat } = lay.next(m)
                   out.push(
                     <div key={'w' + m.id} className="v-sent-wait" data-testid="sent-pending" data-message-id={m.id} style={{ display: 'contents' }}>

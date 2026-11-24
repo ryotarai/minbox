@@ -84,7 +84,7 @@ export function StreamView({
   const [olderMore, setOlderMore] = useState(true)
   const [olderEv, setOlderEv] = useState<StreamTaskEvent[]>([])
   const [pending, setPending] = useState<V3Message[]>([])
-  // The person's messages sent from this tab (client-side only): dotted bubbles until the agent files
+  // The person's messages sent from this tab (client-side only): provisional ("waiting for <agent>") until the agent files
   // them (in a task it chose, or, sent about a task, once it has written since).
   const [mine, setMine] = useState<Set<string>>(() => new Set())
   // Failed sends, by their stand-in's id: what Retry sends again.

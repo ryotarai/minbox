@@ -1,9 +1,11 @@
-// What the person sends stays where they sent it, provisional (a dotted bubble) until the agent files
-// it: in a task's view, a message sent about the task stays dotted until the agent has taken it (and,
+// What the person sends stays where they sent it, provisional (its header says so in words) until the
+// agent files it: in a task's view, a message sent about the task says "waiting for <agent>" until the
+// agent has taken it (and,
 // moved to another task by the agent, leaves a line naming it); one sent without the task waits there
-// dotted ("waiting for … to place it") until the agent links it, then it is in its task like any other.
-// In the stream, a message just sent in no task is dotted and says it waits until the agent links it.
-// (Client-side only: the dotted bubble is for what this tab sent; a reload forgets it.)
+// ("waiting for … to place it") until the agent links it, then it is in its task like any other.
+// In the stream, a message just sent in no task says it waits until the agent links it.
+// (Client-side only: the provisional state is for what this tab sent; a reload forgets it.)
+// No unexplained marks: no dotted line or border beside a provisional message, only words.
 // The agent here does not answer by itself (FAKE_AGENT=0): the test is the agent, through its API.
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
@@ -37,21 +39,26 @@ async function sentId(m: any, a: Agent, words: string): Promise<string> {
 
 const quiet = { env: { FAKE_AGENT: '0' } }
 
-/** A provisional message: marked, and dotted (a bubble's border; in the agent's flat stream, the line
- *  beside its text). */
+/** A provisional message: marked, and its state in words in the header ("Sending…", "not sent",
+ *  "waiting for <agent>", or the "waiting for … to place it in a task" badge). Never a dotted line or
+ *  border (once an unexplained mark beside the text). */
 async function expectTentative(msg: Locator, yes = true) {
   const dotted = () =>
-    msg.evaluate((el) => {
-      const flat = el.querySelector(':scope > .v-mc')
-      return flat ? getComputedStyle(flat).borderLeftStyle : getComputedStyle(el.querySelector('.v-bd')!).borderTopStyle
-    })
+    msg.evaluate((el) =>
+      [el, ...el.querySelectorAll('*')].some((x) => {
+        const s = getComputedStyle(x)
+        return [s.borderLeftStyle, s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle].includes('dotted')
+      }),
+    )
   if (!yes) {
     await expect(msg).not.toHaveAttribute('data-tentative', '')
-    await expect.poll(dotted).not.toBe('dotted')
+    await expect(msg.getByTestId('send-state')).toHaveCount(0)
+    expect(await dotted()).toBe(false)
     return
   }
   await expect(msg).toHaveAttribute('data-tentative', '')
-  await expect.poll(dotted).toBe('dotted')
+  await expect(msg.locator('[data-testid="send-state"]:visible, [data-testid="unplaced"]:visible').first()).toBeVisible()
+  expect(await dotted()).toBe(false)
 }
 
 test('a task view: what is sent stays; sent without the task it waits there until the agent files it', async ({ page, minbox }) => {
@@ -64,16 +71,18 @@ test('a task view: what is sent stays; sent without the task it waits there unti
   const box = col.getByTestId('task-composer')
   const text = box.getByTestId('composer-text')
 
-  // Send (about the task): it shows at once and stays, dotted until the agent has taken it.
+  // Send (about the task): it shows at once and stays, "waiting for api" until the agent has taken it.
   await text.fill('use the shorter wording')
   await box.getByTestId('composer-send').click()
   const said = col.getByTestId('v3-message').filter({ hasText: 'use the shorter wording' })
   await expect(said).toHaveCount(1)
   await page.waitForTimeout(2500)
   await expect(said).toHaveCount(1)
-  await expect(said).not.toContainText('sending…')
+  await expect(said).not.toContainText('Sending…')
   await expectTentative(said)
-  // The agent answers in the task: the bubble is an ordinary one.
+  await expect(said.getByTestId('send-state')).toHaveText('waiting for api')
+  await expect(said.getByTestId('send-state')).toHaveAttribute('data-state', 'sent')
+  // The agent answers in the task: an ordinary message, no label.
   await as(minbox, a, 'POST', '/api/agent/messages', { body: 'Shorter it is.', task_id: t.task_id, task_status: 'working' })
   await expectTentative(said, false)
 
@@ -113,7 +122,7 @@ test('a task view: what is sent stays; sent without the task it waits there unti
   await expect(page.getByTestId('task-card-title')).toContainText('Rotate the keys')
 })
 
-test('the stream: a message just sent in no task is dotted and says it waits until the agent files it', async ({ page, minbox }) => {
+test('the stream: a message just sent in no task says it waits until the agent files it', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api', 'proj', quiet)
   const t = await as(minbox, a, 'POST', '/api/agent/tasks', { title: 'Fix the gauge' })
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
@@ -146,7 +155,7 @@ test('a just-sent bubble says whether it reached minbox: sending, sent, or not s
   const sendPath = `**/api/v3/sessions/${a.id}/messages`
   const fail = (route: Route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'boom' }) })
 
-  // A slow send: a clock ("Sending…"), then a check ("Sent — waiting…"), dotted all along.
+  // A slow send: "Sending…" with the words dimmed, then sent (the "waiting for … to place it" badge says the rest).
   let release!: () => void
   const held = new Promise<void>((r) => (release = r))
   await page.route(sendPath, async (route) => {
@@ -158,6 +167,8 @@ test('a just-sent bubble says whether it reached minbox: sending, sent, or not s
   const slow = stream.getByTestId('v3-message').filter({ hasText: 'slow one' })
   await expect(slow.getByTestId('send-state')).toHaveAttribute('data-state', 'sending')
   await expect(slow.getByTestId('send-state')).toHaveAttribute('aria-label', 'Sending…')
+  await expect(slow.getByTestId('send-state')).toHaveText('Sending…')
+  expect(Number(await slow.locator('.v-bd').evaluate((el) => getComputedStyle(el).opacity))).toBeLessThan(1)
   await expectTentative(slow)
   release()
   await expect(slow.getByTestId('send-state')).toHaveAttribute('data-state', 'sent')

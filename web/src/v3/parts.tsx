@@ -587,7 +587,7 @@ export function MessageView({
   /** The agent stream and the task view: a flat row (avatar, name, time) instead of a bubble (see FlatRow). */
   flat?: FlatRow
   /** The person's message just sent from this tab that the agent has not filed yet (client-side only):
-   *  a dotted bubble. */
+   *  its header says "waiting for <agent>" (SendState). */
   provisional?: boolean
   /** A failed send (m.failed): sends it again. */
   onRetry?: () => void
@@ -717,7 +717,7 @@ export function MessageView({
   // message is that task, the box has no badge row and the ⋮ sits in the header.
   const tagRow = !m.pending && (about.length === 0 || shown.length > 0 || showDecision)
   // The person's message while its place is provisional (sending, or just sent from this tab and not
-  // filed by the agent yet): a dotted bubble.
+  // filed by the agent yet): its header says so in words (SendState).
   const tentative = me && (!!m.pending || !!provisional)
   const more = (
     <span className="v-slot">
@@ -914,7 +914,7 @@ export function MessageView({
                   )}
                 </span>
               )}
-              {tentative && <SendState m={m} onRetry={onRetry} />}
+              {tentative && <SendState m={m} onRetry={onRetry} waitFor={about.length > 0 ? name : null} />}
             </div>
           )}
           <div className="v-bd">{content(true)}</div>
@@ -993,7 +993,7 @@ export function MessageView({
           </button>
         )}
         <span>{hhmm(m.created_at)}</span>
-        {tentative && <SendState m={m} onRetry={onRetry} />}
+        {tentative && <SendState m={m} onRetry={onRetry} waitFor={about.length > 0 ? name : null} />}
         {/* Where the message is: sending → ✓ delivered. Longer states (waiting, not delivered) and their actions
             show in the delivery line under the bubble. */}
         {me && m.delivery && !m.pending && (m.delivery !== 'delivered' || latest) && (
@@ -1044,7 +1044,7 @@ export function MessageView({
 
 /** Whether the person's provisional message reached the server: sending (a clock), sent (a check: it
  *  waits for the agent to file it), or not sent (a warning and Retry). */
-function SendState({ m, onRetry }: { m: V3Message; onRetry?: () => void }) {
+function SendState({ m, onRetry, waitFor }: { m: V3Message; onRetry?: () => void; waitFor?: string | null }) {
   if (m.failed) {
     return (
       <>
@@ -1062,13 +1062,17 @@ function SendState({ m, onRetry }: { m: V3Message; onRetry?: () => void }) {
   if (m.pending && m.id.startsWith('tmp-')) {
     return (
       <span className="v-sendst" data-testid="send-state" data-state="sending" title="Sending…" aria-label="Sending…">
-        <IconClock size={12} />
+        Sending…
       </span>
     )
   }
+  // Sent, and the agent has not taken it up yet. Placed in a task (sent about one): a short label says
+  // whom it waits for. In no task yet, the "waiting for … to place it in a task" badge already says so.
+  const label = 'Sent — waiting for the agent to file it under a task'
+  if (!waitFor) return <span className="v-sendst sr-only" data-testid="send-state" data-state="sent" aria-label={label} />
   return (
-    <span className="v-sendst" data-testid="send-state" data-state="sent" title="Sent — waiting for the agent to file it under a task" aria-label="Sent — waiting for the agent to file it under a task">
-      <IconCheck size={12} />
+    <span className="v-sendst" data-testid="send-state" data-state="sent" title={`Sent — ${waitFor} has not taken it up yet`} aria-label={label}>
+      waiting for {waitFor}
     </span>
   )
 }

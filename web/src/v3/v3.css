@@ -172,8 +172,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-sendst.failed { color: var(--mb-danger); }
 .v-sendretry { font-size: 12px; }
 /* The person's message just sent from this tab whose place is not settled yet (sending, or not filed by
-   the agent): a dotted bubble until the agent files it. */
-.v-msg.me.tentative .v-bd { border: 1.5px dotted color-mix(in srgb, var(--mb-fg) 38%, transparent); }
+   the agent) says so in words in its header (.v-sendst): 'Sending…', 'waiting for <agent>'. */
 .v-sent-moved .v-task { vertical-align: middle; }
 .v-msg.cont { align-self: center; max-width: 560px; }
 .v-msg.cont .v-bd { background: transparent; border-style: dashed; color: var(--mb-subtle); font-size: 12px; }
@@ -630,7 +629,9 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-msg.flat:hover, .v-msg.flat:focus-within, .v-msg.flat:has(.v-tools.on) { background: var(--s-hover); }
 .v-msg.flat.hl { background: color-mix(in srgb, var(--mb-accent) 12%, transparent); box-shadow: inset 2px 0 0 var(--mb-accent); }
 .v-msg.flat.hl .v-bd { outline: 0; }
-.v-msg.flat.pending { opacity: .7; }
+.v-msg.flat.pending { opacity: 1; }
+/* Sending: the words dimmed, with 'Sending…' in the header, until minbox has them. */
+.v-msg.flat.pending .v-bd { opacity: .55; }
 .v-msg.flat .v-gut { min-width: 0; }
 .v-msg.flat .v-av { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px; margin-top: 2px; background: var(--s-av-claude); }
 .v-msg.flat .v-av.me { background: var(--s-av-me); }
@@ -651,8 +652,6 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-msg.flat .v-w .v-k { font-size: 11.5px; color: var(--mb-subtle); }
 .v-msg.flat .v-bd { background: none; border: 0; border-radius: 0; padding: 0; gap: 6px; box-shadow: none; }
 .v-msg.flat.me .v-bd { background: none; }
-.v-msg.flat.me.tentative .v-bd { border: 0; }
-.v-msg.flat.tentative .v-mc { border-left: 2px dotted color-mix(in srgb, var(--mb-fg) 38%, transparent); padding-left: 8px; margin-left: -10px; }
 .v-msg.flat .v-bd .md { font-size: 14.5px; line-height: 1.55; }
 .v-msg.flat .v-bd .md > * + * { margin-top: .45em; }
 .v-msg.flat .v-bd .md pre { max-width: 720px; border-color: var(--mb-line2); border-radius: 6px; }
@@ -661,7 +660,8 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-msg.flat .v-dlvline .v-dlv { display: inline-flex; align-items: center; gap: 3px; }
 .v-msg.flat .v-dlv.delivered { color: var(--mb-faint); }
 .v-msg.flat .v-dlv.undelivered { color: var(--mb-danger); }
-.v-msg.flat .v-w .v-sendst { align-self: center; }
+.v-msg.flat .v-w .v-sendst { align-self: center; font-size: 11.5px; color: var(--mb-faint); }
+.v-msg.flat .v-w .v-sendst.failed { color: var(--mb-danger); }
 /* The person's answers, quoting each question. */
 .v-msg.flat .v-sans { border-left: 3px solid var(--mb-line2); padding-left: 10px; gap: 4px; }
 .v-msg.flat .v-sans-p { font-size: 12px; color: var(--mb-subtle); }
