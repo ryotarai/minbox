@@ -1,0 +1,24 @@
+/* The Inbox's request cards (InboxRequestCards.tsx): a .kc card whose edge is amber when the agent waits
+   on it, blue when not; the kind's icon, the title on two lines, agent · task, then not blocking, the
+   one-tap recommended answer and the age. */
+.kc.rqc { --kc-c: var(--mb-wait); background: color-mix(in srgb, var(--mb-wait) 5%, var(--mb-surface)); }
+.kc.rqc.nb { --kc-c: var(--mb-work); background: var(--mb-surface); }
+.kc.rqc.sel { background: color-mix(in srgb, var(--mb-accent) 7%, var(--mb-surface)); }
+.rqc-t { display: flex; gap: 7px; align-items: flex-start; min-width: 0; color: var(--mb-fg); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.rqc-tt { min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.rqc-ic { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: var(--mb-wait); background: color-mix(in srgb, var(--mb-wait) 15%, transparent); }
+.rqc-ic.k-command { color: var(--mb-work); background: color-mix(in srgb, var(--mb-work) 14%, transparent); }
+.rqc-ic.k-action { color: var(--mb-ok); background: color-mix(in srgb, var(--mb-ok) 14%, transparent); }
+.rqc-ic.k-approval { color: var(--mb-purple); background: color-mix(in srgb, var(--mb-purple) 14%, transparent); }
+.kc.rqc .w .tk { overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--mb-muted); }
+.rqc-nb { font-size: 10.5px; font-weight: 600; color: var(--mb-work); }
+.kc .meta > .rqc-acc { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 60%; font: inherit; font-size: 11px; font-weight: 600; color: var(--mb-ok); background: color-mix(in srgb, var(--mb-ok) 12%, transparent); border: 1px solid color-mix(in srgb, var(--mb-ok) 35%, transparent); border-radius: 6px; padding: 0 6px; line-height: 18px; cursor: pointer; }
+.rqc-acc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (hover: hover) and (pointer: fine) { .kc .meta > .rqc-acc:hover { background: color-mix(in srgb, var(--mb-ok) 22%, transparent); } }
+.ph .kc.rqc .rqc-t { font-size: 14px; }
+
+/* The drawer opened on a request: the request first, its task underneath. */
+.ib-dr-req { border: 1px solid color-mix(in srgb, var(--mb-wait) 40%, var(--mb-line2)); border-radius: 10px; overflow: hidden; }
+.ib-dr-req .rq-group { border: 0; max-height: none; }
+.ib-dr-task-h small { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--mb-faint); font-size: 11.5px; }
+.ib-dr-task-h { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mb-subtle); border-top: 1px solid var(--mb-line); padding-top: 12px; margin: 0; }

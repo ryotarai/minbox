@@ -1,7 +1,8 @@
 // The Inbox (home, replacing the Board): one summary card per task in five fixed-width columns by status,
-// under the Requests section (the open asks, answered in place). The board scrolls sideways; a card opens
-// the task in a drawer from the right (#k=<task>) with its details, its requests answerable in place, and
-// Got it for an unread report. The badge and the tab title count Needs you and To read only; the project
+// and a card per open request in Needs you (no Requests section; a task there only for its requests has
+// no card of its own). The board scrolls sideways; a card opens the task in a drawer from the right
+// (#k=<task>) with its details, its requests answerable in place, and Got it for an unread report; a
+// request card opens the drawer on that request (#k=<task>&r=<request>), answerable there. The badge and the tab title count Needs you and To read only; the project
 // chips narrow every column; a phone snaps the columns and shows the drawer full screen; old Board links
 // land here. INBOX_SHOTS=<dir> also saves screenshots (board and drawer, desktop light and dark, phone).
 import { join } from 'node:path'
@@ -31,6 +32,8 @@ async function seed(m: Minbox) {
 }
 
 const card = (page: any, id: string) => page.locator(`[data-testid="inbox-card"][data-task="${id}"]`)
+/** A task's request cards (in Needs you). */
+const reqCard = (page: any, task: string) => page.locator(`[data-testid="inbox-request-card"][data-task="${task}"]`)
 const drawer = (page: any) => page.getByTestId('inbox-drawer')
 const shots = process.env.INBOX_SHOTS
 
@@ -38,27 +41,32 @@ test('tasks land in their columns; the badge and the title count Needs you and T
   const s = await seed(minbox)
   await page.goto(minbox.url)
   await expect(page.getByTestId('inbox')).toBeVisible()
-  for (const [col, id] of [['needs', s.needs], ['read', s.read], ['work', s.work], ['wait', s.wait], ['done', s.done]] as const) {
+  for (const [col, id] of [['read', s.read], ['work', s.work], ['wait', s.wait], ['done', s.done]] as const) {
     await expect(page.getByTestId('inbox-col-' + col).locator(`[data-testid="inbox-card"][data-task="${id}"]`)).toHaveCount(1)
     await expect(page.getByTestId('inbox-col-' + col).getByTestId('inbox-col-count')).toHaveText('1')
   }
+  // Needs you: the question is a card of its own; its task, there only for it, has none.
+  const needs = page.getByTestId('inbox-col-needs')
+  await expect(needs.getByTestId('inbox-request-card')).toHaveCount(1)
+  await expect(needs.getByTestId('inbox-card')).toHaveCount(0)
+  await expect(needs.getByTestId('inbox-col-count')).toHaveText('1')
+  await expect(page.getByTestId('inbox-requests')).toHaveCount(0)
   await expect(page.getByTestId('inbox-summary')).toHaveText('1 need you · 1 to read · 1 working · 1 waiting · 1 done today')
-  // The cards are summaries: title, agent, one line, the open requests, the steps, the age.
-  const q = card(page, s.needs)
-  await expect(q.getByTestId('inbox-card-title')).toHaveText('Store the audit log')
+  // The request card: kind, what is asked, agent and task, age; the recommendation one tap away.
+  const q = reqCard(page, s.needs)
+  await expect(q).toHaveAttribute('data-kind', 'question')
+  await expect(q).toHaveAttribute('data-blocking', 'true')
+  await expect(q.getByTestId('inbox-request-card-title')).toHaveText('Which store should the audit log use?')
   await expect(q).toContainText('api')
-  await expect(q.getByTestId('inbox-now')).toHaveText('Which store should the audit log use?')
-  await expect(q.getByTestId('inbox-card-requests')).toHaveText('? 1')
-  await expect(q.getByTestId('inbox-card-steps')).toHaveText('1/2')
+  await expect(q.getByTestId('inbox-request-card-task')).toHaveText('Store the audit log')
+  await expect(q.getByTestId('inbox-request-accept')).toHaveText('SQLite')
+  await expect(q.getByTestId('inbox-request-card-nb')).toHaveCount(0)
+  // The cards are summaries: title, agent, one line, the steps, the age.
   // Two projects on the board: each card names its own.
   await expect(card(page, s.read)).toContainText('proj2')
   // No details on a card: they are in the drawer.
   await expect(page.getByTestId('inbox-board').getByTestId('inbox-report')).toHaveCount(0)
   await expect(page.getByTestId('inbox-board').getByTestId('step')).toHaveCount(0)
-  // Its question is in the Requests section above the columns, its recommendation picked.
-  const reqs = page.getByTestId('inbox-requests')
-  await expect(reqs.getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
-  await expect(reqs.getByTestId('requests-send')).toBeVisible()
   // Compact cards: what is happening now, what a waiting one waits on.
   const work = card(page, s.work)
   await expect(work.getByTestId('inbox-now')).toHaveText('Comparing the v1 and v2 signature headers')
@@ -68,17 +76,26 @@ test('tasks land in their columns; the badge and the title count Needs you and T
   const h = async (id: string) => (await card(page, id).boundingBox())!.height
   expect(Math.abs((await h(s.work)) - (await h(s.wait)))).toBeLessThan(2)
 
-  // The drawer: where, Stopped / Holds up, the reason, the request answerable there.
+  // The drawer on the request: it first (its recommendation picked), Stopped / Holds up, then its task.
   await q.click()
   const d = drawer(page)
   await expect(d).toBeVisible()
+  await expect(d).toHaveAttribute('data-request', (await q.getAttribute('data-request'))!)
   await expect(d.getByTestId('inbox-drawer-title')).toHaveText('Store the audit log')
+  await expect(d.getByTestId('inbox-drawer-request').getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
+  await expect(d.getByTestId('inbox-drawer-request').getByTestId('requests-send')).toBeVisible()
   await expect(d.getByTestId('inbox-stopped')).toContainText('the migration')
   await expect(d.getByTestId('inbox-stopped')).toContainText('the retention job')
+  await expect(d.getByTestId('inbox-drawer-steps').getByTestId('step')).toHaveCount(2)
+  await expect(d.getByTestId('inbox-drawer-messages')).toBeVisible()
+  // The task's drawer (the URL without the request): the status, the reason, the request too.
+  await page.keyboard.press('Escape')
+  await page.goto(`${minbox.url}/#k=${s.needs}`)
   await expect(d.getByTestId('inbox-reason')).toHaveText('Needs: Which store should the audit log use?')
   await expect(d.getByTestId('inbox-drawer-requests').getByTestId('request')).toHaveCount(1)
-  await expect(d.getByTestId('inbox-drawer-steps').getByTestId('step')).toHaveCount(2)
   await expect(d.getByTestId('inbox-drawer-status').locator('[aria-pressed="true"]')).toHaveAttribute('data-status', 'needs_you')
+  await page.keyboard.press('Escape')
+  await q.click()
   // j: the next card (To read): its report.
   await page.keyboard.press('j')
   await expect(d).toHaveAttribute('data-task', s.read)
@@ -98,9 +115,11 @@ test('tasks land in their columns; the badge and the title count Needs you and T
   await expect(page.getByTestId('inbox-badge-read')).toHaveText('1')
   await expect(page).toHaveTitle('(2) minbox')
 
-  // A task set to needs you by hand, with no reason: it still shows, saying so.
+  // A task set to needs you by hand, with no reason: it still shows, saying so (under the request cards).
   await api(minbox, 'PATCH', `/api/v3/tasks/${s.work}`, { status: 'needs_you' })
   await expect(page.getByTestId('inbox-col-needs').locator(`[data-task="${s.work}"]`)).toHaveCount(1)
+  await expect(needs.locator('.kc').first()).toHaveAttribute('data-testid', 'inbox-request-card')
+  await expect(needs.getByTestId('inbox-col-count')).toHaveText('2')
   await expect(card(page, s.work).getByTestId('inbox-now')).toHaveText('Comparing the v1 and v2 signature headers')
   await card(page, s.work).click()
   await expect(drawer(page).getByTestId('inbox-reason')).toHaveText('Needs: No reason given')
@@ -109,13 +128,13 @@ test('tasks land in their columns; the badge and the title count Needs you and T
   await expect(page).toHaveTitle('(3) minbox')
 })
 
-test('answering inline moves the card to Working; Got it moves a report to Done (with Undo)', async ({ page, minbox }) => {
+test('a request card accepts its recommendation in one tap: it goes, its task moves to Working; Got it moves a report to Done (with Undo)', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
-  const reqs = page.getByTestId('inbox-requests')
-  await expect(reqs.getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
-  await reqs.getByTestId('requests-send').click()
+  await reqCard(page, s.needs).getByTestId('inbox-request-accept').click()
+  await expect(reqCard(page, s.needs)).toHaveCount(0)
   await expect(page.getByTestId('inbox-col-work').locator(`[data-task="${s.needs}"]`)).toHaveCount(1)
+  await expect(page.getByTestId('inbox-empty-needs')).toBeVisible()
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   // The agent got the recommended answer.
   await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/sessions/${s.a.id}/stream`)).messages.some((m: any) => m.author === 'user' && (m.answers ?? []).some((x: any) => x.selected?.includes('SQLite')))).toBe(true)
@@ -151,10 +170,11 @@ test('answering inline moves the card to Working; Got it moves a report to Done 
 test('the project chips narrow every column', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
-  await expect(card(page, s.needs)).toHaveCount(1)
+  await expect(reqCard(page, s.needs)).toHaveCount(1)
   const chips = page.getByTestId('inbox-project-chips')
   await chips.locator(`[data-project="${s.w.project_id}"]`).click()
   await expect(page.getByTestId('inbox-card')).toHaveCount(2)
+  await expect(page.getByTestId('inbox-request-card')).toHaveCount(0)
   await expect(card(page, s.read)).toHaveCount(1)
   await expect(card(page, s.wait)).toHaveCount(1)
   await expect(page.getByTestId('inbox-summary')).toHaveText('0 need you · 1 to read · 0 working · 1 waiting · 0 done today')
@@ -162,7 +182,8 @@ test('the project chips narrow every column', async ({ page, minbox }) => {
   // The badge still counts every project.
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
   await chips.locator('[data-project=""]').click()
-  await expect(page.getByTestId('inbox-card')).toHaveCount(5)
+  await expect(page.getByTestId('inbox-card')).toHaveCount(4)
+  await expect(page.getByTestId('inbox-request-card')).toHaveCount(1)
 })
 
 test('old Board links open the Inbox', async ({ page, minbox }) => {
@@ -209,10 +230,26 @@ test('the columns keep their width and the board scrolls sideways; the drawer op
   await page.keyboard.press('Escape')
   await expect(d).toHaveCount(0)
   // A click beside it closes it too.
-  await card(page, s.needs).click()
-  await expect(d).toHaveAttribute('data-task', s.needs)
+  await card(page, s.read).click()
+  await expect(d).toHaveAttribute('data-task', s.read)
   await page.mouse.click(40, 400)
   await expect(d).toHaveCount(0)
+  // A request card: the URL names the task and the request; a reload opens it there again; Esc gives the
+  // focus back to the card.
+  const rid = (await reqCard(page, s.needs).getAttribute('data-request'))!
+  await reqCard(page, s.needs).click()
+  await expect(d).toHaveAttribute('data-request', rid)
+  await expect(page).toHaveURL(new RegExp(`r=${rid}.*k=${s.needs}|k=${s.needs}.*r=${rid}`))
+  await page.reload()
+  await expect(drawer(page)).toHaveAttribute('data-request', rid)
+  await expect(drawer(page).getByTestId('inbox-drawer-request').getByTestId('request')).toHaveCount(1)
+  await page.keyboard.press('Escape')
+  await expect(drawer(page)).toHaveCount(0)
+  await expect(page).not.toHaveURL(/[#&](k|r)=/)
+  await reqCard(page, s.needs).click()
+  await expect(d).toHaveAttribute('data-request', rid)
+  await page.keyboard.press('Escape')
+  await expect(reqCard(page, s.needs)).toBeFocused()
   // The browser's back closes it; forward and a reload open it again.
   await card(page, s.wait).click()
   await expect(d).toHaveAttribute('data-task', s.wait)
@@ -248,9 +285,9 @@ test('the drawer answers a request in place, renames the task and changes its st
     await page.screenshot({ path: join(shots, 'board-desktop-dark.png') })
     await page.emulateMedia({ colorScheme: 'light' })
   }
-  await card(page, s.needs).click()
+  await reqCard(page, s.needs).click()
   const d = drawer(page)
-  const rq = d.getByTestId('inbox-drawer-requests')
+  const rq = d.getByTestId('inbox-drawer-request')
   await expect(rq.getByTestId('question-card')).toHaveAttribute('data-state', 'Draft')
   await expect(d.getByTestId('inbox-drawer-messages')).toBeVisible()
   if (shots) {
@@ -262,10 +299,14 @@ test('the drawer answers a request in place, renames the task and changes its st
   }
   await rq.getByText('Postgres', { exact: false }).first().click()
   await rq.getByTestId('requests-send').click()
-  // Answered: the card moves to Working, the drawer stays on it with nothing left to answer.
+  // Answered: the request card goes, the task's card shows in Working, the drawer stays on the task with
+  // nothing left to answer.
+  await expect(reqCard(page, s.needs)).toHaveCount(0)
   await expect(page.getByTestId('inbox-col-work').locator(`[data-task="${s.needs}"]`)).toHaveCount(1)
+  await expect(d).toHaveAttribute('data-task', s.needs)
+  await expect(d.getByTestId('inbox-drawer-request')).toHaveCount(0)
   await expect(d.getByTestId('inbox-drawer-requests')).toHaveCount(0)
-  await expect(page.getByTestId('inbox-requests')).toHaveCount(0)
+  await expect(d.getByTestId('inbox-drawer-status')).toBeVisible()
   await expect
     .poll(async () => (await api(minbox, 'GET', `/api/v3/sessions/${s.a.id}/stream`)).messages.some((m: any) => m.author === 'user' && (m.answers ?? []).some((x: any) => x.selected?.some((v: string) => v.startsWith('Postgres')))))
     .toBe(true)
@@ -296,7 +337,7 @@ test.describe('phone', () => {
     const kb = page.getByTestId('inbox-board')
     // Every column is there, side by side, each narrower than the screen; the board scrolls and snaps.
     for (const [col, id] of [['needs', s.needs], ['read', s.read], ['work', s.work], ['wait', s.wait], ['done', s.done]] as const) {
-      await expect(page.getByTestId('inbox-col-' + col).locator(`[data-testid="inbox-card"][data-task="${id}"]`)).toHaveCount(1)
+      await expect(page.getByTestId('inbox-col-' + col).locator(`[data-testid="${col === 'needs' ? 'inbox-request-card' : 'inbox-card'}"][data-task="${id}"]`)).toHaveCount(1)
       await expect(page.getByTestId('inbox-col-' + col).getByTestId('inbox-col-count')).toHaveText('1')
     }
     const w = (await page.getByTestId('inbox-col-needs').boundingBox())!.width
@@ -305,7 +346,7 @@ test.describe('phone', () => {
     expect(await kb.evaluate((el) => getComputedStyle(el).scrollSnapType)).toContain('x')
     expect(await kb.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
-    await expect(card(page, s.needs)).toBeInViewport()
+    await expect(reqCard(page, s.needs)).toBeInViewport()
     await expect(card(page, s.done)).not.toBeInViewport()
     if (shots) {
       await page.emulateMedia({ colorScheme: 'light' })
@@ -318,7 +359,7 @@ test.describe('phone', () => {
     await expect(page.getByTestId('tab-agents')).toBeVisible()
     await expect(page.getByTestId('tab-search')).toBeVisible()
     // A tap opens the task full screen; answer there: the card moves to Working.
-    await card(page, s.needs).tap()
+    await reqCard(page, s.needs).tap()
     const d = drawer(page)
     await expect(d).toBeVisible()
     await expect.poll(async () => Math.round((await d.boundingBox())!.x)).toBe(0)
@@ -330,7 +371,8 @@ test.describe('phone', () => {
       await page.screenshot({ path: join(shots, 'drawer-phone-dark.png') })
       await page.emulateMedia({ colorScheme: 'light' })
     }
-    await d.getByTestId('inbox-drawer-requests').getByTestId('requests-send').tap()
+    await d.getByTestId('inbox-drawer-request').getByTestId('requests-send').tap()
+    await expect(reqCard(page, s.needs)).toHaveCount(0)
     await expect(page.getByTestId('inbox-col-work').locator(`[data-task="${s.needs}"]`)).toHaveCount(1)
     await d.getByTestId('inbox-drawer-close').tap()
     await expect(d).toHaveCount(0)

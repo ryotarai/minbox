@@ -322,6 +322,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (patch.view === 'agent' && patch.k === undefined) next.k = null
       // To the Inbox from elsewhere: no drawer open (another view's task does not carry over).
       if (patch.view === 'main' && patch.k === undefined && routeRef.current.view !== 'main') next.k = null
+      // r is per view (a guided review's attachment, the Inbox drawer's request): it does not carry over.
+      if (patch.view !== undefined && patch.view !== routeRef.current.view && patch.r === undefined) next.r = null
       const h = routeHash(next)
       // Where we are now: a push to the same place makes no second entry.
       const here = location.hash || location.pathname

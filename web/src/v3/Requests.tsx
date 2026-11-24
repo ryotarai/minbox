@@ -1,14 +1,14 @@
-// The person's side of requests (requests.ts): the tray above an agent's composer, the Inbox's
-// Requests section, the short line a message keeps in the history, and the badges.
+// The person's side of requests (requests.ts): the tray above an agent's composer, the Inbox drawer's
+// pager (the Inbox shows each open request as a card: InboxRequestCards.tsx), the short line a message keeps in the history, and the badges.
 //
-// The tray (and each agent's group in the Inbox) shows one request at a time, with a pager ‹ 2/3 › in
+// The tray (and the Inbox drawer) shows one request at a time, with a pager ‹ 2/3 › in
 // its header line. Questions, actions and approvals are answered in place as drafts, and one Send sends
 // them; a command is allowed or denied at once; Skip closes a request at once. A pick on a pick-one
 // question (or Accept recommended, Approve/Reject, Done/Can't on the last open action) moves on to the
 // next unanswered request; pick-any and free-text ones move on with Next (or Enter). After the last one
 // a short review says what goes, with Send.
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import type { Answer, Message, Session } from '../api'
+import type { Answer, Message } from '../api'
 import { answerIsEmpty } from '../components/QuestionCard'
 import { RunCommandsCard } from '../components/RunCommandsCard'
 import { IconBack, IconCheck, IconCheckSquare, IconChevronDown, IconChevronRight, IconPanelBottom, IconPanelRight, IconSquare } from '../components/icons'
@@ -20,7 +20,7 @@ import { useNav } from './parts'
 import { outcomeOf, preselect, requestCounts, requestQuestion, revealRequest, sendDrafts, skipRequests, useRequestDrafts, type Request } from './requestData'
 import './requests.css'
 
-const KIND_LABEL: Record<Request['kind'], string> = { question: 'Question', command: 'Command', action: 'To do', approval: 'Approval' }
+export const KIND_LABEL: Record<Request['kind'], string> = { question: 'Question', command: 'Command', action: 'To do', approval: 'Approval' }
 
 /** Command requests of one message as the message their card decides on (the card names the commands
  *  by id: Allow all and Stop act on them together, as they run one after another). */
@@ -31,7 +31,7 @@ function commandMessage(rs: Request[]): Message {
 
 /** The requests in order, a message's commands together (one page), and a message's actions of one
  *  checklist together (one list, one Skip). */
-function groupRequests(reqs: Request[]): Request[][] {
+export function groupRequests(reqs: Request[]): Request[][] {
   const out: Request[][] = []
   const byKey = new Map<string, Request[]>()
   for (const r of reqs) {
@@ -72,7 +72,7 @@ function pageAnswer(g: Request[], d: Drafts): string {
     .join(' · ')
 }
 
-function pageTitle(g: Request[]): string {
+export function pageTitle(g: Request[]): string {
   const r = g[0]!
   if (r.kind === 'command') return g.map((x) => x.command || x.title).join(' · ')
   if (r.kind === 'action') return g.map((x) => x.title).join(' · ')
@@ -943,55 +943,6 @@ function PagerBody({ reqs, phone, testid, onSent }: { reqs: Request[]; phone?: b
       </div>
       <RequestPage p={p} phone={phone} testid={testid + '-page'} />
     </div>
-  )
-}
-
-/** One agent's requests in the Inbox: its name and the pager on one line, then the current one. */
-function InboxGroup({ reqs, name, phone }: { reqs: Request[]; name: string; phone?: boolean }) {
-  const p = usePager(reqs)
-  return (
-    <div className="rq-group" data-testid="inbox-requests-agent" data-session={reqs[0]?.session_id} onKeyDown={p.keys}>
-      <div className="rq-group-h">
-        <b className="rq-agent">{name}</b>
-        <PagerNav p={p} />
-        <PageMeta p={p} />
-      </div>
-      <RequestPage p={p} phone={phone} testid="inbox-request-list" />
-    </div>
-  )
-}
-
-/** The Inbox's Requests section: every open request (of the shown projects), by agent, one at a time each. */
-export function InboxRequests({ reqs, byId, phone }: { reqs: Request[]; byId: Map<string, Session>; phone?: boolean }) {
-  const ids = reqs.map((r) => r.id).join(' ')
-  // The groups show once the recommendations are picked, so each opens at its first unanswered one.
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    preselect(reqs)
-    setReady(true)
-  }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (reqs.length === 0) return null
-  const groups: { session: string; reqs: Request[] }[] = []
-  for (const r of reqs) {
-    const g = groups.find((x) => x.session === r.session_id)
-    if (g) g.reqs.push(r)
-    else groups.push({ session: r.session_id, reqs: [r] })
-  }
-  return (
-    <section className="rq-inbox" data-testid="inbox-requests" data-count={reqs.length}>
-      <div className="rq-inbox-h">
-        <b>Requests</b>
-        <span className="v-badge w" data-testid="inbox-requests-count">
-          {reqs.length}
-        </span>
-        <span className="rq-tray-sum">{requestCounts(reqs)} from your agents</span>
-      </div>
-      <div className="rq-inbox-b">
-        {ready && groups.map((g) => (
-          <InboxGroup key={g.session} reqs={g.reqs} name={byId.get(g.session)?.name ?? 'agent'} phone={phone} />
-        ))}
-      </div>
-    </section>
   )
 }
 

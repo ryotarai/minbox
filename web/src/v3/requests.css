@@ -30,7 +30,6 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 .rq-kind.k-action { color: var(--mb-ok); }
 .rq-kind.k-approval { color: var(--mb-purple); }
 .rq-mtxt { overflow: hidden; text-overflow: ellipsis; }
-.rq-agent { font-weight: 700; color: var(--mb-fg2); flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 .rq-task { border: 0; background: transparent; padding: 0; color: var(--mb-subtle); font-size: 12px; cursor: pointer; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rq-task:hover { color: var(--mb-fg); text-decoration: underline; }
 .rq-nb { font-size: 10.5px; border-radius: 9px; padding: 0 6px; line-height: 16px; background: var(--mb-chip); color: var(--mb-muted); flex: none; }
@@ -141,9 +140,6 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 .rq-rail-t { writing-mode: vertical-rl; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
 
 /* The Inbox's Requests section: above the columns; each agent's requests one at a time, side by side. */
-.rq-inbox { margin: 0 18px 12px; border: 1px solid color-mix(in srgb, var(--mb-wait) 45%, var(--mb-line2)); border-radius: 12px; background: var(--mb-surface); }
-.rq-inbox-h { display: flex; align-items: center; gap: 7px; padding: 8px 14px; font-size: 13px; color: var(--mb-fg2); border-bottom: 1px solid var(--mb-line); }
-.rq-inbox-b { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); align-items: start; gap: 8px; padding: 8px; }
 .rq-group { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--mb-line); border-radius: 9px; max-height: 40vh; overflow: hidden; }
 .rq-group-h { padding: 4px 8px 4px 12px; min-height: 32px; }
 .rq-group .rq-body { padding-left: 12px; }
@@ -177,7 +173,5 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
   .v-app .rq-ab, .rq-ab { height: 32px; }
   .rq-bar .rq-send { height: 32px; }
   .rq-other { min-height: 36px; }
-  .rq-inbox { margin: 0 10px 10px; }
-  .rq-inbox-b { grid-template-columns: 1fr; padding: 6px; }
   .rq-group { max-height: none; }
 }

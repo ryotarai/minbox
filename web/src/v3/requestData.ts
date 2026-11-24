@@ -1,6 +1,6 @@
 // Requests (internal/store/requests.go): what an agent asks the person — a question, a command to
 // allow, an action only they can do, an approval. Open ones show in the agent's tray (above the
-// composer) and in the Inbox's Requests section; the history keeps a short line per asking message.
+// composer) and as cards in the Inbox's Needs you column; the history keeps a short line per asking message.
 // The person's picks are drafts kept per question (in this browser) until sent.
 import { call, type Answer, type Choice, type Question, type RunCommand } from '../api'
 import { answerIsEmpty } from '../components/QuestionCard'

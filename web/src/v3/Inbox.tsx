@@ -1,9 +1,11 @@
 // The Inbox (home): every task as one compact card in five fixed-width columns, by its status (inbox.ts):
-// NEEDS YOU, TO READ (finished work whose report is unread), WORKING, WAITING ON OTHERS and DONE (the last
+// NEEDS YOU, TO READ (finished work whose report is unread; each open request is a card of its own in
+// one of the two: InboxRequestCards.tsx), WORKING, WAITING ON OTHERS and DONE (the last
 // day). The board scrolls sideways when it is wider than the window; each column scrolls on its own. A card
 // says only what the task is and where it stands (title, agent, the one-line summary, open requests, steps,
 // age); a click (or ↵) opens the task in a drawer from the right (#k=<task>), with its status, report,
-// steps, its open requests answerable in place and its latest messages. Nothing is dragged: a card moves
+// steps, its open requests answerable in place and its latest messages; a request card opens it on that
+// request (#k=<task>&r=<request>), answerable there, with its task underneath. Nothing is dragged: a card moves
 // when its status or read state changes, and glows where it lands. A footer lists the questions and
 // reports that left on their own today, with why. On a phone the columns snap one by one and the drawer
 // is full screen. The project chips narrow every column.
@@ -20,7 +22,8 @@ import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
 import { STATUS_LABEL, ago, isTaskRead, hhmm, leaves, standing, useLive, v3, type Board, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
 import { ProjectChips, StatusDot, Steps, toggled, useNav, useSessionsById } from './parts'
-import { InboxRequests, RequestPager } from './Requests'
+import { RequestPager } from './Requests'
+import { RequestCard, cardOf, requestCards, type ReqCard } from './InboxRequestCards'
 import type { Request } from './requestData'
 import { renameTask } from './RenameTask'
 import { TaskMenu } from './TaskMenu'
@@ -37,12 +40,20 @@ type Ctx = {
   /** The person acted on the task here (answered, read): the cleared list leaves it out. */
   acted: (id: string) => void
   phone: boolean
-  /** The open requests (the Requests section and the drawer answer them; a card counts its own). */
+  /** The open requests of the shown projects (a card each in Needs you; a task card counts its own). */
   requests: Request[]
   /** The task open in the drawer, and opening one. */
   openId: string | null
   open: (id: string) => void
+  /** The request card open in the drawer (its key), and opening one. */
+  openCard: string | null
+  openReq: (c: ReqCard) => void
+  /** Finds a task by id (a request card names its task). */
+  taskOf: (id: string) => BoardTask | undefined
 }
+
+/** One stop of j / k: a request card or a task card. */
+type Stop = { key: string; task: string; r: string | null }
 
 const agentOf = (t: BoardTask, byId: Map<string, Session>): Session | undefined => byId.get(t.last_agent) ?? byId.get(t.agents[0]?.session_id ?? '')
 const since = (iso: string | null | undefined) => {
@@ -79,29 +90,52 @@ export function InboxView({
   const live = !!project && !!projects?.some((p) => p.id === project)
   const all = board?.tasks ?? null
   const shown = useMemo(() => (all && live ? all.filter((t) => t.project_id === project) : all), [all, live, project])
-  const cols = columns(shown ?? [])
-  const glow = useArrivals(cols)
+  const byCol = columns(shown ?? [])
+  const glow = useArrivals(byCol)
   const { cleared, acted } = useCleared(all, byId)
   const projectOf = (id: string) => projects?.find((p) => p.id === id) ?? undefined
-  // The drawer: the task named in the URL (#k=…), opened by a card; j / k and the arrows step through the cards.
+  // The open requests (of the shown project) are cards: the blocking ones at the top of Needs you, the
+  // others at the top of To read (Needs you stays what stops an agent). A task in Needs you only for its
+  // blocking requests has no card of its own there (its requests are).
+  const reqs = useMemo(() => (board?.requests ?? []).filter((r) => r.status === 'open' && (!live || r.project_id === project)), [board, live, project])
+  const rc = useMemo(() => requestCards(reqs), [reqs])
+  const cardsOf = [...rc.needs, ...rc.read]
+  const asked = new Set(rc.needs.map((c) => c.task))
+  const cols: Record<Col, BoardTask[]> = { ...byCol, needs: byCol.needs.filter((t) => !asked.has(t.id)) }
+  // The drawer: the task named in the URL (#k=…), opened by a card, or a request of it (&r=…), opened by a
+  // request card; j / k and the arrows step through the cards (request cards included).
   const openId = route.view === 'main' ? route.k : null
-  const order = COLS.flatMap((c) => cols[c.id])
-  const open = (id: string) => navigate({ view: 'main', k: id, m: null }, { push: !openId })
+  const openCard = openId ? cardOf(cardsOf, route.r) : undefined
+  const openKey = openCard ? openCard.key : openId ? 'k:' + openId : null
+  const reqsIn = (c: Col) => (c === 'needs' ? rc.needs : c === 'read' ? rc.read : [])
+  const order: Stop[] = COLS.flatMap((c) => [
+    ...reqsIn(c.id).map((x) => ({ key: x.key, task: x.task, r: x.reqs[0]!.id })),
+    ...cols[c.id].map((t) => ({ key: 'k:' + t.id, task: t.id, r: null })),
+  ])
+  const cardEl = (key: string | null) =>
+    !key ? null : key.startsWith('r:') ? document.querySelector<HTMLElement>(`[data-testid="inbox-request-card"][data-request="${key.slice(2)}"]`) : document.querySelector<HTMLElement>(`[data-testid="inbox-card"][data-task="${key.slice(2)}"]`)
+  const open = (id: string) => navigate({ view: 'main', k: id, r: null, m: null }, { push: !openId })
+  const openReq = (c: ReqCard) => navigate({ view: 'main', k: c.task, r: c.reqs[0]!.id, m: null }, { push: !openId })
+  // A request answered (here or elsewhere) while the drawer shows it: the drawer stays on its task.
+  const goneReq = !!board && !!openId && !!route.r && !openCard
+  useEffect(() => {
+    if (goneReq) navigate({ r: null }, { push: false })
+  }, [goneReq]) // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => {
-    const was = openId
+    const was = openKey
     // Opened from the board: back to it (so the browser's back and × agree); a link or a reload: just close.
     const b = backTarget()
     if (b && b.view === 'main' && !b.k) app.goBack()
-    else navigate({ k: null }, { push: false })
-    setTimeout(() => document.querySelector<HTMLElement>(`[data-testid="inbox-card"][data-task="${was}"]`)?.focus({ preventScroll: true }), 30)
+    else navigate({ k: null, r: null }, { push: false })
+    setTimeout(() => cardEl(was)?.focus({ preventScroll: true }), 30)
   }
   const step = (d: number) => {
     if (!order.length) return
-    const i = order.findIndex((t) => t.id === openId)
+    const i = order.findIndex((x) => x.key === openKey)
     const next = order[i < 0 ? 0 : Math.min(order.length - 1, Math.max(0, i + d))]!
-    if (next.id === openId) return
-    navigate({ view: 'main', k: next.id, m: null }, { push: false })
-    setTimeout(() => document.querySelector(`[data-testid="inbox-card"][data-task="${next.id}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 30)
+    if (next.key === openKey) return
+    navigate({ view: 'main', k: next.task, r: next.r, m: null }, { push: false })
+    setTimeout(() => cardEl(next.key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 30)
   }
   const ctx: Ctx = {
     byId,
@@ -112,16 +146,17 @@ export function InboxView({
     onOpenAttachment,
     acted,
     phone: isPhone,
-    requests: board?.requests ?? [],
+    requests: reqs,
     openId,
     open,
+    openCard: openCard?.key ?? null,
+    openReq,
+    taskOf: (id) => all?.find((t) => t.id === id),
   }
   const shownCleared = cleared.filter((c) => !live || c.project === project)
-  // The open requests (of the shown project): answered in the Requests section above the columns.
-  const reqs = (board?.requests ?? []).filter((r) => !live || r.project_id === project)
-  const reqSec = <InboxRequests reqs={reqs} byId={byId} phone={isPhone} />
   if (!board) return <div className="v-col"><div className="v-empty">Loading…</div></div>
-  const n = (c: Col) => cols[c].length
+  // A column counts its request cards too.
+  const n = (c: Col) => cols[c].length + reqsIn(c).length
   const where = live ? ' in ' + (projectOf(project)?.name ?? 'this project') : ''
   const head = (
     <div className="v-head">
@@ -154,25 +189,24 @@ export function InboxView({
           <div className="kcol-h">
             <div className="r">
               {c.name}
-              <span className="n" data-testid="inbox-col-count">{cols[c.id].length}</span>
+              <span className="n" data-testid="inbox-col-count">{n(c.id)}</span>
             </div>
             <div className="d">{c.hint}</div>
           </div>
           <div className="kcol-b">
-            <ColumnCards col={c.id} tasks={cols[c.id]} ctx={ctx} where={where} />
+            <ColumnCards col={c.id} tasks={cols[c.id]} reqCards={reqsIn(c.id)} ctx={ctx} where={where} />
           </div>
         </section>
       ))}
     </div>
   )
   const openTask = openId ? (all?.find((t) => t.id === openId) ?? null) : null
-  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? columnOf(openTask) : null} ctx={ctx} onClose={close} onStep={step} />
+  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? columnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} />
   if (isPhone)
     return (
       <div className="v-col ph" data-testid="inbox">
         {head}
         <div className="v-scroll" ref={scroll} data-scroll="inbox">
-          {reqSec}
           {kanban}
           <div className="ph-foot">{foot}</div>
         </div>
@@ -182,7 +216,6 @@ export function InboxView({
   return (
     <div className="v-col" data-testid="inbox" ref={scroll}>
       {head}
-      {reqSec}
       <div className="kb-wrap">
         {kanban}
         <div className="kb-foot">{foot}</div>
@@ -192,15 +225,35 @@ export function InboxView({
   )
 }
 
-function ColumnCards({ col, tasks, ctx, where }: { col: Col; tasks: BoardTask[]; ctx: Ctx; where: string }) {
+function ColumnCards({ col, tasks, reqCards, ctx, where }: { col: Col; tasks: BoardTask[]; reqCards: ReqCard[]; ctx: Ctx; where: string }) {
   const [older, setOlder] = useState(false)
-  if (!tasks.length) return <Empty col={col} where={where} />
+  if (!tasks.length && !reqCards.length) return <Empty col={col} where={where} />
+  // The column's request cards come first (the newest on top).
+  const rqs = reqCards.map((c) => {
+    const r = c.reqs[0]!
+    return (
+      <RequestCard
+        key={c.key}
+        c={c}
+        agent={ctx.byId.get(r.session_id)}
+        project={ctx.manyProjects ? ctx.projectOf(r.project_id) : undefined}
+        taskTitle={ctx.taskOf(c.task)?.title ?? r.task_title ?? ''}
+        sel={ctx.openCard === c.key}
+        onOpen={() => ctx.openReq(c)}
+        onSent={() => {
+          ctx.acted(c.task)
+          ctx.reload()
+        }}
+      />
+    )
+  })
   if (col === 'read') {
     // Reports of the last day first; older unread ones fold at the bottom.
     const recent = tasks.filter((t) => Date.now() - Date.parse(t.done_at ?? t.last_activity) < DAY)
     const old = tasks.filter((t) => !recent.includes(t))
     return (
       <>
+        {rqs}
         {recent.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}
         {old.length > 0 && (
           <div className={'ib-fold' + (older ? ' open' : '')}>
@@ -214,7 +267,12 @@ function ColumnCards({ col, tasks, ctx, where }: { col: Col; tasks: BoardTask[];
       </>
     )
   }
-  return <>{tasks.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}</>
+  return (
+    <>
+      {rqs}
+      {tasks.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}
+    </>
+  )
 }
 
 function Empty({ col, where }: { col: Col; where: string }) {
@@ -251,7 +309,7 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
   const [done, total] = progressOf(t)
   const line = lineOf(t, col)
   const at = cardAt(t)
-  const sel = ctx.openId === t.id
+  const sel = ctx.openId === t.id && !ctx.openCard
   return (
     <div
       role="button"
@@ -321,7 +379,7 @@ function kindOf(open: Request[]): [string, string] {
 
 const STATUSES: TaskStatus[] = ['working', 'needs_you', 'blocked', 'done']
 
-function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task: BoardTask | null; col: Col | null; ctx: Ctx; onClose: () => void; onStep: (d: number) => void }) {
+function InboxDrawer({ id, task, col, card, ctx, onClose, onStep }: { id: string; task: BoardTask | null; col: Col | null; card: ReqCard | null; ctx: Ctx; onClose: () => void; onStep: (d: number) => void }) {
   const app = useApp()
   const nav = useNav()
   const panel = useRef<HTMLDivElement>(null)
@@ -372,13 +430,15 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
   const agent = t ? agentOf(t, ctx.byId) : undefined
   const p = t ? ctx.projectOf(t.project_id) : undefined
   const reqs = ctx.requests.filter((r) => r.task_id === id)
-  const meta = reqs.map((r) => r.meta).find((m) => m?.stopped || m?.holds_up?.length)
+  // Opened on a request card: that request first, answerable; the task underneath (no status, report).
+  const meta = (card ? card.reqs : reqs).map((r) => r.meta).find((m) => m?.stopped || m?.holds_up?.length)
+  const others = card ? reqs.filter((r) => !card.reqs.includes(r)).length : 0
   const rm = t?.report_message
   const msgs = (detail?.messages ?? []).filter((m) => m.id !== rm?.id && !m.pending).slice(-3)
   // Leaving for the task or the stream: the drawer's entry becomes the plain Inbox first, so back (and
   // Esc) from there land on the board, not on the drawer again.
   const go = (f: () => void) => {
-    app.navigate({ k: null }, { push: false })
+    app.navigate({ k: null, r: null }, { push: false })
     f()
   }
   const setStatus = (s: TaskStatus) => {
@@ -428,9 +488,36 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
           {agent?.name ?? 'agent'}
           <small>{agentKindLabel(agent?.agent)}</small>
         </span>
-        {col === 'needs' && <span className={'ib-kind ' + kindOf(reqs)[1]}>{kindOf(reqs)[0]}</span>}
-        <span className="age">{since(cardAt(t))}</span>
+        {card ? (
+          <span className={'ib-kind ' + kindOf(card.reqs)[1]}>{kindOf(card.reqs)[0]}</span>
+        ) : (
+          col === 'needs' && <span className={'ib-kind ' + kindOf(reqs)[1]}>{kindOf(reqs)[0]}</span>
+        )}
+        <span className="age">{since(card ? card.at : cardAt(t))}</span>
       </div>
+      {card && (
+        <>
+          <section className="ib-dr-sec" data-testid="inbox-drawer-request-sec">
+            <div className="ib-dr-req">
+              <RequestPager
+                key={card.key}
+                reqs={card.reqs}
+                phone={ctx.phone}
+                testid="inbox-drawer-request"
+                onSent={() => {
+                  ctx.acted(id)
+                  ctx.reload()
+                }}
+              />
+            </div>
+          </section>
+          {meta && <Stopped meta={meta} />}
+          <h3 className="ib-dr-task-h" data-testid="inbox-drawer-task-h">
+            Task{others > 0 && <small> · {others === 1 ? '1 more open request' : `${others} more open requests`}</small>}
+          </h3>
+        </>
+      )}
+      {!card && (
       <div className="ib-dr-status" role="group" aria-label="Status" data-testid="inbox-drawer-status">
         {STATUSES.map((s) => (
           <button key={s} type="button" className={'st-' + s} data-status={s} aria-pressed={t.status === s} onClick={() => setStatus(s)}>
@@ -438,7 +525,8 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
           </button>
         ))}
       </div>
-      {col === 'read' && rm && (
+      )}
+      {!card && col === 'read' && rm && (
         <div className="ib-dr-read">
           <span>Finished — its report is unread.</span>
           <button type="button" className="v-btn pri" data-testid="inbox-got-it" onClick={gotIt}>
@@ -446,7 +534,7 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
           </button>
         </div>
       )}
-      {t.status === 'needs_you' && !t.answered_at && (
+      {!card && t.status === 'needs_you' && !t.answered_at && (
         <p className={'ib-ctx' + (t.reason ? '' : ' none')} data-testid="inbox-reason">
           <b>Needs:</b> {t.reason || 'No reason given'}
         </p>
@@ -456,22 +544,7 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
           <b>Waiting on</b> {t.reason}
         </p>
       )}
-      {meta && (
-        <div className="ib-stop" data-testid="inbox-stopped">
-          {meta.stopped && (
-            <>
-              <span className="ib-tag stop">Stopped</span>
-              <span>{meta.stopped}</span>
-            </>
-          )}
-          {(meta.holds_up?.length ?? 0) > 0 && (
-            <>
-              <span className="ib-tag holds">Holds up</span>
-              <span>{meta.holds_up!.join('; ')}</span>
-            </>
-          )}
-        </div>
-      )}
+      {!card && meta && <Stopped meta={meta} />}
       {t.summary && (
         <Sec title="Summary">
           <p className="ib-dr-sum" data-testid="inbox-drawer-summary">
@@ -479,12 +552,12 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
           </p>
         </Sec>
       )}
-      {reqs.length > 0 && (
+      {!card && reqs.length > 0 && (
         <Sec title={reqs.length === 1 ? '1 open request' : `${reqs.length} open requests`}>
           <RequestPager reqs={reqs} phone={ctx.phone} testid="inbox-drawer-requests" onSent={() => ctx.acted(id)} />
         </Sec>
       )}
-      {rm ? (
+      {card ? null : rm ? (
         <Sec title="Report">
           <div className="ib-report" data-testid="inbox-report">
             <MessageBody text={rm.body} message={rm} baseDir={agent?.cwd ?? ''} onOpen={(a) => ctx.onOpenAttachment(a, rm)} author={agent?.name ?? 'agent'} className="text-[13px]" />
@@ -499,7 +572,7 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
           </Sec>
         )
       )}
-      {t.detail && (
+      {!card && t.detail && (
         <Sec title="Detail">
           <div className="ib-report" data-testid="inbox-detail">
             <MessageBody text={t.detail} message={{ id: 'detail:' + t.id } as never} baseDir={agent?.cwd ?? ''} onOpen={() => {}} author={agent?.name ?? 'agent'} className="text-[13px]" />
@@ -540,7 +613,7 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
   return createPortal(
     <div className={'ib-dr-wrap' + (ctx.phone ? ' ph' : '')} data-testid="inbox-drawer-wrap">
       <div className="ib-dr-back" data-testid="inbox-drawer-backdrop" onClick={onClose} />
-      <div ref={panel} className="ib-dr" role="dialog" aria-modal="true" aria-label={shownTitle || 'Task'} tabIndex={-1} data-testid="inbox-drawer" data-task={id}>
+      <div ref={panel} className="ib-dr" role="dialog" aria-modal="true" aria-label={card ? card.reqs[0]!.title : shownTitle || 'Task'} tabIndex={-1} data-testid="inbox-drawer" data-task={id} data-request={card?.reqs[0]!.id}>
         <div className="ib-dr-h">
           {t && <StatusDot t={t} />}
           {t && editing ? (
@@ -595,6 +668,25 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
       </div>
     </div>,
     document.body,
+  )
+}
+
+function Stopped({ meta }: { meta: Request['meta'] }) {
+  return (
+    <div className="ib-stop" data-testid="inbox-stopped">
+      {meta.stopped && (
+        <>
+          <span className="ib-tag stop">Stopped</span>
+          <span>{meta.stopped}</span>
+        </>
+      )}
+      {(meta.holds_up?.length ?? 0) > 0 && (
+        <>
+          <span className="ib-tag holds">Holds up</span>
+          <span>{meta.holds_up!.join('; ')}</span>
+        </>
+      )}
+    </div>
   )
 }
 

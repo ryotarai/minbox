@@ -65,7 +65,10 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   await expect(page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)).toHaveCount(1)
   await expect(needs.getByTestId('inbox-card')).toHaveCount(0)
   await expect(needs.getByTestId('question-card')).toHaveCount(0)
+  await expect(needs.getByTestId('inbox-request-card')).toHaveCount(0)
   await expect(needs).toContainText('Nothing needs you')
+  // The question itself (not blocking) is a card in To read.
+  await expect(page.getByTestId('inbox-col-read').locator(`[data-testid="inbox-request-card"][data-task="${gauge.id}"]`)).toHaveAttribute('data-blocking', 'false')
   await expect(page.getByTestId('needs-count')).toHaveText('0 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   await expect(page).toHaveTitle('minbox')
