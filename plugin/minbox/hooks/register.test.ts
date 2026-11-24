@@ -622,3 +622,31 @@ for (const restart of [false, true]) {
     expect(server.submitted.length).toBe(1)
   })
 }
+
+test("Chief's tool set: its chief_* tools go to the server like any other, and its guard refuses every Bash call", async ($, on) => {
+  mock.clock(on)
+  mock.env(on, { MINBOX_TOKEN: 'tok', MINBOX_SERVER_FILE: SERVER_FILE })
+  // As the server serves it to the Chief's session (the real one: plugin/testdata/manifest-chief-claude.json).
+  const chief = {
+    protocol: 1,
+    version: 'c1',
+    tools: [{ name: 'chief_send', description: 'CHIEF-SEND', input_schema: { type: 'object' }, deferred: false }],
+    guards: [{ tools: ['Bash', 'WebFetch', 'Agent'], deny: 'NO SHELL FOR CHIEF' }],
+  }
+  const server = fakeServer(on, [], { manifest: chief, tool: (b) => ({ ok: true, text: `Sent to ${b.args.to} via Chief.` }) })
+  let ran = ''
+  on('tool.call', { tool: 'Bash' }, (_: any, e: any) => {
+    ran = e.command
+    return { result: 'ok' }
+  })
+  await start($)
+  expect(server.registered.chief_send.description).toBe('CHIEF-SEND')
+  const res: any = await $.tool.call({ tool: 'mcp__minbox__chief_send', to: 'ses_1', body: 'rebase', tool_use_id: 'tu1' } as any)
+  expect(res.result).toBe('Sent to ses_1 via Chief.')
+  expect(server.calls.find((c) => c.path === '/api/agent/tool')?.body).toEqual({ tool: 'chief_send', args: { to: 'ses_1', body: 'rebase' } })
+  for (const command of ['ls', 'git push', 'cat ~/.minbox/devices.json']) {
+    const denied: any = await $.tool.call({ tool: 'Bash', command } as any)
+    expect(denied.deny).toBe('NO SHELL FOR CHIEF')
+  }
+  expect(ran).toBe('')
+})
