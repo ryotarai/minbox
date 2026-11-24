@@ -875,6 +875,30 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
   )
 }
 
+/** A task's open requests one at a time (the Inbox drawer): the pager, then the current one. */
+export function RequestPager({ reqs, phone, testid, onSent }: { reqs: Request[]; phone?: boolean; testid: string; onSent?: (n: number) => void }) {
+  const ids = reqs.map((r) => r.id).join(' ')
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    preselect(reqs)
+    setReady(true)
+  }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
+  return ready ? <PagerBody reqs={reqs} phone={phone} testid={testid} onSent={onSent} /> : null
+}
+
+function PagerBody({ reqs, phone, testid, onSent }: { reqs: Request[]; phone?: boolean; testid: string; onSent?: (n: number) => void }) {
+  const p = usePager(reqs, onSent)
+  return (
+    <div className="rq-group" data-testid={testid} onKeyDown={p.keys}>
+      <div className="rq-group-h">
+        <PagerNav p={p} />
+        <PageMeta p={p} showTask={false} />
+      </div>
+      <RequestPage p={p} phone={phone} testid={testid + '-page'} />
+    </div>
+  )
+}
+
 /** One agent's requests in the Inbox: its name and the pager on one line, then the current one. */
 function InboxGroup({ reqs, name, phone }: { reqs: Request[]; name: string; phone?: boolean }) {
   const p = usePager(reqs)

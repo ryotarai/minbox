@@ -18,9 +18,9 @@ import { IconAgentKind, IconCheck, IconChevronRight, IconClose, IconGoal, IconMo
 import type { MenuAt } from '../components/ui'
 import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
-import { STATUS_LABEL, ago, hhmm, leaves, standing, useLive, v3, type Board, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
+import { STATUS_LABEL, ago, isTaskRead, hhmm, leaves, standing, useLive, v3, type Board, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
 import { ProjectChips, StatusDot, Steps, toggled, useNav, useSessionsById } from './parts'
-import { InboxRequests, RequestList } from './Requests'
+import { InboxRequests, RequestPager } from './Requests'
 import type { Request } from './requestData'
 import { renameTask } from './RenameTask'
 import { TaskMenu } from './TaskMenu'
@@ -272,7 +272,7 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
       <span className="t" data-testid="inbox-card-title" title={t.title}>
         {col === 'done' ? <span className="tagx ok">✓</span> : <StatusDot t={t} />}
         {t.kind === 'goal' && <IconGoal size={12} className="v-goal" />}
-        <span className="tt">{t.title}</span>
+        <span className={'tt' + (isTaskRead(t) ? ' is-read' : '')}>{t.title}</span>
       </span>
       <span className="w">
         <IconAgentKind kind={a?.agent} size={12} />
@@ -481,7 +481,7 @@ function InboxDrawer({ id, task, col, ctx, onClose, onStep }: { id: string; task
       )}
       {reqs.length > 0 && (
         <Sec title={reqs.length === 1 ? '1 open request' : `${reqs.length} open requests`}>
-          <RequestList reqs={reqs} phone={ctx.phone} showTask={false} testid="inbox-drawer-requests" onSent={() => ctx.acted(id)} />
+          <RequestPager reqs={reqs} phone={ctx.phone} testid="inbox-drawer-requests" onSent={() => ctx.acted(id)} />
         </Sec>
       )}
       {rm ? (

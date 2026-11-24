@@ -531,6 +531,8 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .kc.sel { border-color: var(--mb-accent); background: color-mix(in srgb, var(--mb-accent) 7%, var(--mb-surface)); }
 .kc .t { color: var(--mb-fg); font-size: 13px; font-weight: 600; line-height: 1.35; display: flex; gap: 6px; align-items: center; min-width: 0; }
 .kc .t .tt { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.kc .t .tt.is-read { color: var(--mb-fg2); }
+.kc.sel .t .tt.is-read, .kc:hover .t .tt.is-read { color: var(--mb-fg); }
 .kc .t .v-dot, .kc .t svg { flex: none; }
 .kc .t .v-goal { margin: 0; color: var(--mb-purple); }
 .kc .w { font-size: 11.5px; color: var(--mb-subtle); display: flex; gap: 4px; align-items: center; min-width: 0; white-space: nowrap; overflow: hidden; }

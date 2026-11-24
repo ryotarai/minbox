@@ -61,6 +61,12 @@ test('a task with unread agent messages is bold in the Tasks pane until opened',
     return c
   }, n)
   await expect(title(gauge.id)).toHaveClass(/is-read/)
+  // The Inbox card of a read task dims its title the same way; an unread one stays bright.
+  await page.goto(minbox.url + '/')
+  await expect(page.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"] .tt`)).toHaveClass(/is-read/)
+  await expect(page.locator(`[data-testid="inbox-card"][data-task="${billing.id}"] .tt`)).not.toHaveClass(/is-read/)
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${gauge.id}`)
+  await pane.locator('.v-sec').first().hover()
   await expect(pane.locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`)).toHaveAttribute('aria-current', 'true')
   expect(await color(billing.id)).toBe(await cssVar('--mb-fg'))
 
