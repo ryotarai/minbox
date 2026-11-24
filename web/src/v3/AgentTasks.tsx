@@ -15,6 +15,99 @@ import { IconCheck, IconFoldLeft, IconGoal, IconTasks } from '../components/icon
 import { useListContextMenu } from '../components/ContextMenu'
 import { TaskMenu } from './TaskMenu'
 import { keyHint } from '../lib/shortcuts'
+import { inTerminal, isTyping } from '../lib/hotkeys'
+
+/** All agents opened by its key (or the palette): its list puts the keyboard on its first task. */
+let cursorFirst = false
+const CURSOR_FIRST_EVENT = 'minbox:tasks-cursor-first'
+export function cursorOnFirstTask() {
+  cursorFirst = true
+  window.dispatchEvent(new Event(CURSOR_FIRST_EVENT))
+}
+
+/**
+ * The keyboard in a task list (All agents): j / k move a cursor to the next / previous row shown, h / l
+ * to the first row of the previous / next section (OPEN, BLOCKED, RECENTLY DONE, DONE THIS WEEK, the
+ * ones unfolded), Enter opens the row (as its click), Esc drops the cursor. Bare keys, like the Inbox
+ * drawer's j / k: not while typing (the reply box) or in a terminal, nor with ⌘, ⌃ or ⌥, nor while
+ * composing (IME), nor under a dialog, the palette, a file or a menu. The list shown acts (one at a
+ * time: a phone's page or sheet, a desktop's pane).
+ */
+function useListKeys(on: boolean, root: React.RefObject<HTMLDivElement | null>, open: (id: string) => void, blocked: boolean) {
+  const { overlay, route } = useApp()
+  const [cursor, setCursor] = useState<string | null>(null)
+  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>('[data-testid="agent-task"]') ?? [])].filter((r) => r.getClientRects().length > 0)
+  const shown = () => !!root.current && root.current.getClientRects().length > 0
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (!on || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || (e as KeyboardEvent & { mbList?: boolean }).mbList) return
+    if (overlay || route.f || blocked || !shown()) return
+    const target = e.composedPath?.()[0] ?? e.target
+    if (isTyping(target) || inTerminal(e.target as Element)) return
+    // Keys in the agent's panes (the files' tree has type-ahead) stay there.
+    const el = target instanceof Element ? target : null
+    if (el && !root.current!.contains(el) && el.closest('[data-side-pane], [data-float-keep]')) return
+    if (document.querySelector('[data-testid="attachment-viewer"], [role="dialog"][aria-modal="true"], [role="menu"]')) return
+    const k = e.key
+    if (k === 'Escape' || k === 'Enter') {
+      if (!cursor || e.shiftKey) return
+      const row = rows().find((r) => r.dataset.task === cursor)
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      if (k === 'Escape' || !row) return setCursor(null)
+      open(cursor)
+      return
+    }
+    if (e.shiftKey || !['h', 'j', 'k', 'l'].includes(k)) return
+    const all = rows()
+    if (!all.length) return
+    ;(e as KeyboardEvent & { mbList?: boolean }).mbList = true
+    e.preventDefault()
+    const i = all.findIndex((r) => r.dataset.task === cursor)
+    let next: HTMLElement | undefined
+    if (i < 0) next = all[0]
+    else if (k === 'j') next = all[Math.min(all.length - 1, i + 1)]
+    else if (k === 'k') next = all[Math.max(0, i - 1)]
+    else {
+      // The sections: rows next to each other under the same parent.
+      const groups: HTMLElement[][] = []
+      for (const r of all) {
+        const g = groups[groups.length - 1]
+        if (g && g[0].parentElement === r.parentElement) g.push(r)
+        else groups.push([r])
+      }
+      const gi = groups.findIndex((g) => g.includes(all[i]))
+      next = (groups[Math.max(0, Math.min(groups.length - 1, gi + (k === 'l' ? 1 : -1)))] ?? groups[gi])[0]
+    }
+    setCursor(next?.dataset.task ?? null)
+  }
+  useEffect(() => {
+    if (!on) return
+    const h = (e: KeyboardEvent) => keys.current(e)
+    // Before the page's Esc (back) and the hotkeys: Esc and Enter are the list's only while it has a cursor.
+    window.addEventListener('keydown', h, true)
+    return () => window.removeEventListener('keydown', h, true)
+  }, [on])
+  // Opened by the All agents key: the first row (once the list shows and has rows; checked each render).
+  useEffect(() => {
+    if (!on) return
+    const first = () => {
+      if (!cursorFirst || !shown()) return
+      const r = rows()[0]
+      if (!r) return
+      cursorFirst = false
+      setCursor(r.dataset.task ?? null)
+    }
+    first()
+    window.addEventListener(CURSOR_FIRST_EVENT, first)
+    return () => window.removeEventListener(CURSOR_FIRST_EVENT, first)
+  }) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!cursor) return
+    root.current?.querySelector(`[data-testid="agent-task"][data-task="${CSS.escape(cursor)}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [cursor, root])
+  return [on ? cursor : null, setCursor] as const
+}
 
 /** The tasks an agent works on (or any of several agents: the All agents view): open first, then done. */
 export function agentTasks(tasks: BoardTask[], sessionId: string | string[]) {
@@ -110,7 +203,7 @@ function useMinute() {
 /** The list itself (OPEN TASKS, then BLOCKED TASKS foldable, then RECENTLY DONE muted, then DONE THIS WEEK folded). onOpen runs before the task opens.
  *  onSelect: a task opens there (in the
  *  agent's page, selected: the one shown; clicking it again closes it) instead of the task view. */
-export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, owner }: { tasks: BoardTask[]; sessionId: string | string[]; onOpen?: () => void; onSelect?: (id: string) => void; selected?: string | null; owner?: (t: BoardTask) => string | null }) {
+export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, owner, keyboard = false }: { tasks: BoardTask[]; sessionId: string | string[]; onOpen?: () => void; onSelect?: (id: string) => void; selected?: string | null; owner?: (t: BoardTask) => string | null; /** j / k, h / l, Enter and Esc move in the list and open its tasks (All agents: see useListKeys). */ keyboard?: boolean }) {
   const nav = useNav()
   const { open: notDone, done: doneAll } = agentTasks(tasks, sessionId)
   const sticky = useStickyDone(doneAll, selected, typeof sessionId === 'string' ? sessionId : '*all')
@@ -126,9 +219,13 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
   const { recent, older: done } = splitDone(allDone, now)
   const go = (id: string) => {
     onOpen?.()
+    if (cursor) setCursor(id)
     if (onSelect) onSelect(id)
     else nav.task(id)
   }
+  const root = useRef<HTMLDivElement>(null)
+  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
+  const [cursor, setCursor] = useListKeys(keyboard, root, (id) => go(id), !!menu.item)
   // The All agents view: each row names its agent (the one whose page the task opens in).
   const badge = (t: BoardTask) => {
     const name = owner?.(t)
@@ -138,9 +235,14 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
       </span>
     ) : null
   }
-  // Right-click / long press / Shift+F10 on a row: the task's menu (the row is not selected by it).
-  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
-  const sel = (t: BoardTask) => ({ ...menu.props(t), ...(selected === t.id ? { 'aria-current': true as const, className: 'v-mt sel' } : { className: 'v-mt' }) })
+  // Right-click / long press / Shift+F10 on a row: the task's menu (the row is not selected by it; see menu above).
+  // The keyboard's row (All agents) is selected too, with a ring.
+  const sel = (t: BoardTask) => ({
+    ...menu.props(t),
+    ...(selected === t.id ? { 'aria-current': true as const } : {}),
+    className: 'v-mt' + (selected === t.id || cursor === t.id ? ' sel' : '') + (cursor === t.id ? ' kb' : ''),
+    'data-cursor': cursor === t.id || undefined,
+  })
   const openRow = (t: BoardTask) => (
     <button type="button" key={t.id} {...sel(t)} data-testid="agent-task" data-task={t.id} data-status={t.status} onClick={() => go(t.id)}>
       <div className={'v-a' + unreadCls(t)} data-unread={(t.unread ?? 0) > 0 || undefined}>
@@ -160,7 +262,7 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
     </button>
   )
   return (
-    <div className="v-agtasks" data-testid="agent-tasks">
+    <div ref={root} className="v-agtasks" data-testid="agent-tasks">
       <div className="v-sec">
         OPEN TASKS <span className="v-x">{open.length}</span>
       </div>
@@ -372,7 +474,7 @@ export function AllTasksPane({ tasks, agents, shown, overlay, onToggle }: PanePr
   const { detail, select } = useAllTasksSelect(tasks)
   return (
     <TasksPaneFrame shown={shown} overlay={overlay} onToggle={onToggle} open={open.length} unread={unread} label="Tasks of every agent" stripTitle="every agent's tasks">
-      <AgentTaskList tasks={tasks} sessionId={ids} owner={owner} onSelect={select} selected={detail} onOpen={overlay ? () => onToggle(false) : undefined} />
+      <AgentTaskList tasks={tasks} sessionId={ids} owner={owner} onSelect={select} selected={detail} onOpen={overlay ? () => onToggle(false) : undefined} keyboard />
     </TasksPaneFrame>
   )
 }

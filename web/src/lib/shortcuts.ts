@@ -30,6 +30,8 @@ export type ShortcutId =
   | 'task-switcher'
   | 'decide'
   | 'mark-read'
+  | 'all-agents'
+  | 'inbox'
 
 export type Shortcut = {
   id: ShortcutId
@@ -62,6 +64,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
   { id: 'decide', label: 'Decision mode (when on)', def: none },
   { id: 'mark-read', label: "Mark the agent's stream read (back to the Inbox)", def: none },
+  { id: 'all-agents', label: 'Open All agents (then j / k, h / l pick a task, Enter opens it)', def: () => ({ code: 'KeyA', alt: true }) },
+  { id: 'inbox', label: 'Open the Inbox', def: () => ({ code: 'KeyI', alt: true }) },
 ]
 
 export const SHORTCUT_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))

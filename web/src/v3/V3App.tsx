@@ -20,7 +20,7 @@ import { InboxView } from './Inbox'
 import { attentionCounts, useInboxOverrides } from './inboxState'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
-import { AllTasksPane, TasksPane } from './AgentTasks'
+import { AllTasksPane, TasksPane, cursorOnFirstTask } from './AgentTasks'
 import { AgentsList, SidebarNav, setSidebarOpener, useAgentLists } from './AgentNav'
 import { AllAgentsView, useAllAgentsOwner } from './AllAgents'
 import { useOpenOnboarding } from './Onboarding'
@@ -92,7 +92,12 @@ export function V3App() {
   // The docked panes (the floating ones are none of them).
   const sideOpen = side.open.filter((p) => !floating(p))
   useEffect(() => setSbOpen(false), [view, route.s, route.k])
-  useEffect(() => setTasksOver(false), [view, route.s])
+  // All agents opened by its key with no room for the Tasks pane beside: it unfolds over the content on arrival.
+  const tasksOnArrival = useRef(false)
+  useEffect(() => {
+    setTasksOver(tasksOnArrival.current && view === 'alltasks')
+    tasksOnArrival.current = false
+  }, [view, route.s])
   // Task columns are gone: an old #v=columns link lands on the Inbox, and the tasks once checked into
   // an agent's columns (kept in this browser) are forgotten.
   useEffect(() => {
@@ -212,7 +217,17 @@ export function V3App() {
   const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: current?.project_id || undefined }), [setOverlay, current?.project_id])
   // The ＋ on a project's header in the agent list: the New agent dialog in that project.
   const newAgentIn = useCallback((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid || undefined }), [setOverlay])
-  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming }
+  // All agents with the keyboard on its first task (its key, the palette): the Tasks pane unfolds if it was folded.
+  const openAllAgents = useCallback(() => {
+    if (!isPhone && !tasksCompact && layout.v3TasksHidden) setLayout({ v3TasksHidden: false })
+    if (!isPhone && tasksCompact) {
+      if (view === 'alltasks') setTasksOver(true)
+      else tasksOnArrival.current = true
+    }
+    app.navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: route.view !== 'alltasks' || !!route.k })
+    cursorOnFirstTask()
+  }, [isPhone, tasksCompact, layout.v3TasksHidden, setLayout, app.navigate, route.view, route.k, view]) // eslint-disable-line react-hooks/exhaustive-deps
+  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAllAgents }
 
   // ---- keys ----
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -289,6 +304,15 @@ export function V3App() {
       return
     }
     if (agentPanes && hit('terminal')) return togglePane('terminal')
+    // All agents (the keyboard on its first task: j / k, h / l, Enter; see AgentTaskList), the Inbox.
+    if (hit('all-agents')) {
+      e.preventDefault()
+      return openAllAgents()
+    }
+    if (hit('inbox')) {
+      e.preventDefault()
+      return nav.inbox()
+    }
     if (hit('next-unread')) {
       // The first agent with unread messages (most recently active first).
       const counts = board?.agents ?? {}
@@ -649,6 +673,11 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('palette'), 'Quick actions: go to a task, an agent or a project (its heading in the agent list), or run an action (> actions · @ agents · # tasks · ! projects)'],
       [k('new-message'), 'New message (minbox picks the agent by default)'],
       [k('search'), 'Search'],
+      [k('inbox'), 'Inbox'],
+      [k('all-agents'), 'All agents, on its first task'],
+      ['J / K', 'All agents: next / previous task'],
+      ['H / L', 'All agents: previous / next section (open, blocked, recently done, done this week)'],
+      ['Enter', 'All agents: open the task (Esc leaves the list)'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],
       [both(k('rename'), 'F2'), 'Rename the open task'],
       [k('undo'), 'Undo the last action (done, archive)'],
@@ -693,7 +722,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           >
             Change the keys
           </button>{' '}
-          in Settings › Keyboard. Apart from R on selected text, there are no single-key shortcuts: the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
+          in Settings › Keyboard. Apart from R on selected text and the moves in a list (J / K, H / L in All agents, J / K in an Inbox card), there are no single-key shortcuts: the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
         </p>
         <p className="v-help-note">
           New to minbox?{' '}

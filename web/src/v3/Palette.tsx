@@ -20,6 +20,7 @@ import type { PaneKind } from './layout'
 import { taskOwner } from './parts'
 import { useOpenOnboarding } from './Onboarding'
 import { reloadApp } from '../lib/reload'
+import { cursorOnFirstTask } from './AgentTasks'
 
 type Kind = 'action' | 'agent' | 'task' | 'project'
 type Item = {
@@ -106,6 +107,8 @@ export type PaletteCtx = {
   openNewAgent: () => void
   openHelp: () => void
   rename: (s: Session) => void
+  /** All agents with the keyboard on its first task (V3App; elsewhere plain navigation). */
+  openAllAgents?: () => void
 }
 
 export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteCtx }) {
@@ -144,7 +147,17 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: shortcutLabel('new-message') })
     act('new-goal', 'New goal', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined, 'goal'), { keywords: 'goal outcome criteria done when autonomous run keep going objective' })
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })
-    act('inbox', 'Open Inbox', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home board tasks questions needs you reports' })
+    act('inbox', 'Open Inbox', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home board tasks questions needs you reports', shortcut: shortcutLabel('inbox') })
+    act(
+      'all-agents',
+      'Open All agents',
+      () => {
+        if (ctx.openAllAgents) return ctx.openAllAgents()
+        go({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' })
+        cursorOnFirstTask()
+      },
+      { keywords: 'every agent tasks list all sessions', shortcut: shortcutLabel('all-agents') },
+    )
     act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })
     if (isPhone) act('agents', 'Open Agents', () => go({ view: 'agents' }), { keywords: 'sessions list' })
     if (linear.available) act('my-issues', 'Open My issues', () => go({ view: 'issues' }), { keywords: 'linear issues assigned' })
@@ -182,7 +195,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     if (size !== 13) act('text-reset', 'Reset text size', () => saveSettings({ text_size: 13 }), { keywords: 'text font zoom default' })
     return list.map((a) => ({ ...a, shortcut: a.shortcut?.replace(/⌘/g, mod) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cur, ctx.panes.join(' '), ctx.togglePane, ctx.tasksPane?.shown, ctx.tasksPane?.show, isPhone, linear.available, slack.available, settings.decision_mode, settings.text_size, mod])
+  }, [cur, ctx.panes.join(' '), ctx.togglePane, ctx.openAllAgents, ctx.tasksPane?.shown, ctx.tasksPane?.show, isPhone, linear.available, slack.available, settings.decision_mode, settings.text_size, mod])
 
   const projectName = (id?: string) => projects?.find((p) => p.id === id)?.name ?? ''
 

@@ -124,7 +124,7 @@ export function AllAgentsView({
         ) : isPhone ? (
           // A phone has no Tasks pane beside: the list is the page (the sheet's rows, full width).
           <div className="v-tasks-body" data-testid="all-agents-list">
-            <AgentTaskList tasks={tasks} sessionId={ids} owner={owner} onSelect={select} />
+            <AgentTaskList tasks={tasks} sessionId={ids} owner={owner} keyboard onSelect={select} />
           </div>
         ) : (
           <div className="v-empty" data-testid="all-agents-empty">
@@ -143,7 +143,7 @@ export function AllAgentsView({
         closeTitle="Back"
         threadId={stream?.stream_thread_id}
         draftKey={detail ? 'v3:task:' + detail : ''}
-        tasksList={<AgentTaskList tasks={tasks} sessionId={ids} owner={owner} selected={detail} onSelect={(k) => (side.only('tasks'), select(k === detail ? null : k))} />}
+        tasksList={<AgentTaskList tasks={tasks} sessionId={ids} owner={owner} keyboard selected={detail} onSelect={(k) => (side.only('tasks'), select(k === detail ? null : k))} />}
       />
     </>
   )
