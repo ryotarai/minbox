@@ -36,7 +36,7 @@ export type ShortcutId =
 export type Shortcut = {
   id: ShortcutId
   label: string
-  /** Also while typing in a text box (and, for the palette and the shell, inside a terminal). */
+  /** Also while typing in a text box (and, for the palette, the shell and the switcher, inside a terminal). */
   anywhere?: boolean
   /** Held to switch (the recent-tasks switcher): needs ⌥, ⌃ or ⌘, and no ⇧ (⇧ steps back). */
   hold?: boolean
@@ -64,8 +64,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
   { id: 'decide', label: 'Decision mode (when on)', def: none },
   { id: 'mark-read', label: "Mark the agent's stream read (back to the Inbox)", def: none },
-  { id: 'all-agents', label: 'Open All agents (then j / k, h / l pick a task, Enter opens it)', def: () => ({ code: 'KeyA', alt: true }) },
-  { id: 'inbox', label: 'Open the Inbox', def: () => ({ code: 'KeyI', alt: true }) },
+  { id: 'all-agents', label: 'Open All agents (then j / k, h / l pick a task, Enter opens it)', anywhere: true, def: () => ({ code: 'KeyA', alt: true }) },
+  { id: 'inbox', label: 'Open the Inbox', anywhere: true, def: () => ({ code: 'KeyI', alt: true }) },
 ]
 
 export const SHORTCUT_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))

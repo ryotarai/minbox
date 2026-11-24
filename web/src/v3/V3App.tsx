@@ -27,6 +27,7 @@ import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
+import { isTyping } from '../lib/hotkeys'
 import { AgentOptions, NewGoalDialog, NewModeToggle, ProjectPicker, type NewMode } from './NewGoal'
 import { useBoard, v3, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
@@ -304,15 +305,6 @@ export function V3App() {
       return
     }
     if (agentPanes && hit('terminal')) return togglePane('terminal')
-    // All agents (the keyboard on its first task: j / k, h / l, Enter; see AgentTaskList), the Inbox.
-    if (hit('all-agents')) {
-      e.preventDefault()
-      return openAllAgents()
-    }
-    if (hit('inbox')) {
-      e.preventDefault()
-      return nav.inbox()
-    }
     if (hit('next-unread')) {
       // The first agent with unread messages (most recently active first).
       const counts = board?.agents ?? {}
@@ -326,6 +318,29 @@ export function V3App() {
     const on = (e: KeyboardEvent) => keysRef.current(e)
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
+  }, [])
+  // All agents (the keyboard on its first task: j / k, h / l, Enter; see AgentTaskList) and the Inbox:
+  // also from a text box (the reply box, a search field), caught before it sees the key, so ⌥A types no
+  // "å" and ⌥I starts no dead accent. Not in a terminal: there ⌥ is Meta (ESC a) for the program in it.
+  const navKeysRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  navKeysRef.current = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229 || overlay) return
+    const id = matches('all-agents', e) ? 'all-agents' : matches('inbox', e) ? 'inbox' : null
+    if (!id) return
+    const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement
+    if (t?.closest?.('.xterm, [data-testid="terminal"]')) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.repeat) return
+    // Out of the text box, so the list's j / k (off while typing) take the next keys.
+    if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    if (id === 'all-agents') openAllAgents()
+    else nav.inbox()
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => navKeysRef.current(e)
+    window.addEventListener('keydown', on, true)
+    return () => window.removeEventListener('keydown', on, true)
   }, [])
   // Ctrl+` (Settings › Keyboard) shows and hides the agent's shell, also from inside a terminal (caught before it sees the key).
   const shellRef = useRef(() => {})
