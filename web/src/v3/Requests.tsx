@@ -716,23 +716,21 @@ function useReveal(p: Pager, on: boolean, show: () => void) {
 
 /**
  * The stream (or task) column with the requests pane on its right, when the person chose the pane and
- * the window is wide; else just the column (and its tray). stepsFor gives the checklist shown under
- * the requests: the task's own, or (an agent's page) the current request's task.
- */
-export function RequestSplit({ reqs, stepsFor, children }: { reqs: Request[]; stepsFor?: (taskId: string) => ReactNode; children: ReactNode }) {
+ * the window is wide; else just the column (and its tray). */
+export function RequestSplit({ reqs, children }: { reqs: Request[]; children: ReactNode }) {
   const pl = useRequestsPlace()
   if (!pl.right) return <>{children}</>
   return (
     <div className="rq-split" data-testid="request-split">
       <div className="v-col rq-split-main">{children}</div>
-      <RequestSide reqs={reqs} stepsFor={stepsFor} />
+      <RequestSide reqs={reqs} />
     </div>
   )
 }
 
-/** The pane: Requests (the pager, the current one, a short list of all), then Steps. Collapsible to a
- *  thin rail; a rail too when there is nothing to show. */
-function RequestSide({ reqs, stepsFor }: { reqs: Request[]; stepsFor?: (taskId: string) => ReactNode }) {
+/** The pane: the pager, the current request, a short list of all. Collapsible to a thin rail; a rail
+ *  too when there are no open requests. */
+function RequestSide({ reqs }: { reqs: Request[] }) {
   const [closed, setClosed] = useState(() => {
     try {
       return localStorage.getItem(SIDE_KEY) === 'closed'
@@ -751,15 +749,11 @@ function RequestSide({ reqs, stepsFor }: { reqs: Request[]; stepsFor?: (taskId: 
   }
   const p = usePager(reqs)
   useReveal(p, true, () => close(false))
-  const lastTask = useRef('')
-  const cur = p.review ? null : p.pages[p.idx]
-  if (cur?.[0]?.task_id) lastTask.current = cur[0].task_id
-  const steps = stepsFor?.(lastTask.current) ?? null
   const open = reqs.filter((r) => r.status === 'open')
-  if (closed || (reqs.length === 0 && !steps)) {
+  if (closed || reqs.length === 0) {
     return (
       <aside className="rq-side rail" data-testid="request-side" data-state="rail">
-        <button type="button" className="rq-rail" data-testid="request-side-open" title={reqs.length || steps ? 'Show the requests pane' : 'No open requests'} aria-label="Show the requests pane" onClick={() => close(false)}>
+        <button type="button" className="rq-rail" data-testid="request-side-open" title={reqs.length ? 'Show the requests pane' : 'No open requests'} aria-label="Show the requests pane" onClick={() => close(false)}>
           <IconBack size={14} />
           <span className="rq-rail-t">Requests</span>
           {open.length > 0 && <span className="v-badge w">{open.length}</span>}
@@ -809,12 +803,6 @@ function RequestSide({ reqs, stepsFor }: { reqs: Request[]; stepsFor?: (taskId: 
         <div className="rq-side-empty" data-testid="request-side-empty">
           No open requests
         </div>
-      )}
-      {steps && (
-        <section className="rq-side-steps" data-testid="request-side-steps" aria-label="Steps">
-          <div className="rq-side-sh">Steps</div>
-          {steps}
-        </section>
       )}
     </aside>
   )

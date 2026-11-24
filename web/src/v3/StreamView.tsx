@@ -26,7 +26,7 @@ import { ArtifactsGrid } from '../components/AttachmentTiles'
 import { IconFold, IconGrid, IconMore, IconUnfold } from '../components/icons'
 import { AgentHeadline, AgentPaneToggles, AgentSidePanes } from './AgentPanes'
 import { AgentTaskList, agentTasks } from './AgentTasks'
-import { TaskChecklist, TaskView } from './TaskView'
+import { TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
 import { DayDivider, flatLayout, reactions } from './flatRows'
 import type { FloatKind, FloatMode, PaneKind, SidePane } from './layout'
@@ -276,14 +276,7 @@ export function StreamView({
             </div>
           </div>
         ) : (
-        // The requests pane (when chosen) shows the steps of the task the current request is about.
-        <RequestSplit
-          reqs={s?.requests ?? []}
-          stepsFor={(k) => {
-            const t = tasks.find((x) => x.id === k)
-            return t ? <TaskChecklist t={t} reload={reload} pane /> : null
-          }}
-        >
+        <RequestSplit reqs={s?.requests ?? []}>
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div
