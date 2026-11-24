@@ -176,3 +176,5 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
   .rq-group { max-height: none; }
 }
 .rq-chief { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 6px; background: var(--mb-accent); color: var(--mb-onaccent); margin-left: 6px; }
+/* Request text (Chief's confirmations above all): a long line wraps, nothing hides off to the side. */
+.rq-q-p pre, .rq-q-p pre code { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; overflow-x: visible; }
