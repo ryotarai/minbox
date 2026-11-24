@@ -45,7 +45,8 @@ type Project struct {
 	LiveSessions int       `json:"live_sessions"` // not ended, not archived
 	LastActivity time.Time `json:"last_activity"` // newest session or thread update
 	// NeedsYou: the project's tasks and goals whose status is needs_you (the rail's badge). An open
-	// question alone never counts.
+	// question alone never counts; nor does a task the person set aside to Later, or one whose
+	// blocking requests are all in Later (store/later.go).
 	NeedsYou int `json:"needs_you"`
 }
 
@@ -268,7 +269,7 @@ func (s *Store) listProjects(ctx context.Context, where string, args ...any) ([]
 	  (SELECT COUNT(*) FROM sessions s WHERE s.project_id=p.id AND s.archived_at IS NULL AND s.status!=?),
 	  (SELECT COALESCE(MAX(s.updated_at),0) FROM sessions s WHERE s.project_id=p.id),
 	  (SELECT COALESCE(MAX(t.updated_at),0) FROM threads t JOIN sessions s ON s.id=t.session_id WHERE s.project_id=p.id),
-	  (SELECT COUNT(*) FROM tasks k WHERE k.project_id=p.id AND k.status=?)
+	  (SELECT COUNT(*) FROM tasks k WHERE k.project_id=p.id AND k.status=? AND NOT EXISTS (SELECT 1 FROM inbox_later l WHERE l.item_id=k.id) AND NOT (EXISTS (SELECT 1 FROM inbox_later l JOIN requests r ON r.id=l.item_id WHERE l.kind='request' AND l.task_id=k.id AND r.status='open' AND r.blocking=1) AND NOT EXISTS (SELECT 1 FROM requests r WHERE r.task_id=k.id AND r.status='open' AND r.blocking=1 AND r.id NOT IN (SELECT item_id FROM inbox_later))))
 	  FROM projects p `+where, append([]any{StatusEnded, TaskNeedsYou}, args...)...)
 	if err != nil {
 		return nil, err

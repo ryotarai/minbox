@@ -4,12 +4,13 @@
 import { useSyncExternalStore } from 'react'
 import type { Board, BoardTask } from './data'
 
-export type Col = 'needs' | 'read' | 'work' | 'wait' | 'done'
+export type Col = 'needs' | 'read' | 'work' | 'wait' | 'later' | 'done'
 export const COLS: { id: Col; name: string; hint: string }[] = [
   { id: 'needs', name: 'NEEDS YOU', hint: 'Stopped until you answer' },
   { id: 'read', name: 'TO READ', hint: 'Finished · report not read yet' },
   { id: 'work', name: 'WORKING', hint: 'Agents on the task now' },
   { id: 'wait', name: 'WAITING ON OTHERS', hint: 'CI, another agent — not you' },
+  { id: 'later', name: 'LATER', hint: 'Set aside · back when anything new happens' },
   { id: 'done', name: 'DONE', hint: 'Last 24 hours' },
 ]
 
@@ -52,8 +53,47 @@ export function useInboxOverrides(): number {
   )
 }
 
-/** The task's column, or null when the Inbox does not show it (done and read more than a day ago). */
+// ---- Later ----
+//
+// The person sets a card aside (the server keeps it: POST /api/v3/later); it comes back by itself when
+// something new happens on its task, or when the time it was set aside until passes. Here a card moves
+// at once (an optimistic copy of what was sent), until the server's copy says the same or changes.
+
+/** What the server says about an item: when it was set aside and until when (absent: not in Later). */
+export type LaterOf = { later_at?: string | null; later_until?: string | null }
+type LaterOverride = { at: string | null; until: string | null; snap: string }
+const laterOverrides = new Map<string, LaterOverride>()
+const laterSnap = (x: LaterOf) => (x.later_at ?? '') + '|' + (x.later_until ?? '')
+
+/** When the item was set aside, or null when it is not in Later (its time passed: not either). */
+export function laterOf(id: string, x: LaterOf, now = Date.now()): { at: string; until: string | null } | null {
+  let at = x.later_at ?? null
+  let until = x.later_until ?? null
+  const o = laterOverrides.get(id)
+  if (o) {
+    if (o.snap === laterSnap(x)) {
+      at = o.at
+      until = o.until
+    } else laterOverrides.delete(id)
+  }
+  if (!at || (until && Date.parse(until) <= now)) return null
+  return { at, until }
+}
+
+/** Shows the item in Later (at: now) or back in its column (null) until the server's copy changes. */
+export function setLaterLocal(id: string, x: LaterOf, at: string | null, until: string | null = null) {
+  laterOverrides.set(id, { at, until, snap: laterSnap(x) })
+  bump()
+}
+
+/** The column the task has outside Later. */
 export function columnOf(t: BoardTask, now = Date.now()): Col | null {
+  const c = baseColumnOf(t, now)
+  return c && c !== 'done' && laterOf(t.id, t, now) ? 'later' : c
+}
+
+/** The task's column ignoring Later, or null when the Inbox does not show it (done and read more than a day ago). */
+export function baseColumnOf(t: BoardTask, now = Date.now()): Col | null {
   const o = overrides.get(t.id)
   if (o) {
     if (o.snap === snapOf(t)) return o.col
@@ -72,7 +112,7 @@ export function columnOf(t: BoardTask, now = Date.now()): Col | null {
 
 /** The tasks of each column, newest first (what just happened on top); Done by when it was done. */
 export function columns(tasks: BoardTask[], now = Date.now()): Record<Col, BoardTask[]> {
-  const out: Record<Col, BoardTask[]> = { needs: [], read: [], work: [], wait: [], done: [] }
+  const out: Record<Col, BoardTask[]> = { needs: [], read: [], work: [], wait: [], later: [], done: [] }
   for (const t of tasks) {
     const c = columnOf(t, now)
     if (c) out[c].push(t)
@@ -82,21 +122,31 @@ export function columns(tasks: BoardTask[], now = Date.now()): Record<Col, Board
   out.read.sort(by((t) => t.done_at ?? t.last_activity))
   out.work.sort(by((t) => t.last_activity))
   out.wait.sort(by((t) => t.last_activity))
+  out.later.sort(by((t) => laterOf(t.id, t, now)?.at))
   out.done.sort(by((t) => t.done_at ?? t.updated_at))
   return out
 }
 
-/** What the badge, the phone's tab and the tab title count: Needs you plus unread To read (every project). */
-export function attentionCounts(board: Board | null): { needs: number; read: number } {
-  if (!board) return { needs: 0, read: 0 }
+/** What the badge, the phone's tab and the tab title count: Needs you plus unread To read (every project);
+ *  requests: the open requests not in Later (the sidebar's request badge). Later counts nowhere. */
+export function attentionCounts(board: Board | null): { needs: number; read: number; requests: number } {
+  if (!board) return { needs: 0, read: 0, requests: 0 }
+  const requests = (board.requests ?? []).filter((r) => !laterOf(r.id, r)).length
   let needs = 0
   let read = 0
+  // A task in Needs you for its blocking requests only, all of them in Later, is in Later too.
+  const asking = new Map<string, boolean>()
+  for (const r of board.requests ?? []) {
+    if (r.status !== 'open' || !r.blocking) continue
+    asking.set(r.task_id, (asking.get(r.task_id) ?? false) || !laterOf(r.id, r))
+  }
   for (const t of board.tasks) {
     const c = columnOf(t)
+    if (c === 'needs' && asking.get(t.id) === false) continue
     if (c === 'needs') needs++
     else if (c === 'read') read++
   }
-  return { needs, read }
+  return { needs, read, requests }
 }
 
 // ---- cleared today ----

@@ -34,6 +34,9 @@ export type Request = {
   note?: string
   source: string
   created_at: string
+  /** The Inbox's Later (the board only): when the person set it aside, and until when. */
+  later_at?: string | null
+  later_until?: string | null
   answered_at?: string
   closed_at?: string
   /** A command: its run (state, exit code, output). */

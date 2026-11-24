@@ -10,25 +10,30 @@ import { useApp } from '../lib/app'
 import { ProjectIcon } from '../components/ProjectMenu'
 import { IconAgentKind, IconCheck, IconCheckSquare, IconComment, IconTerminal, IconThumb } from '../components/icons'
 import { ago } from './data'
+import { laterOf } from './inboxState'
 import { KIND_LABEL, groupRequests, pageTitle } from './Requests'
 import { requestsApi, useRequestDrafts, type Request } from './requestData'
 import './inboxreq.css'
 
 /** One card: a request, or a message's commands / a checklist's actions (answered together). */
-export type ReqCard = { key: string; reqs: Request[]; task: string; blocking: boolean; at: string }
+export type ReqCard = { key: string; reqs: Request[]; task: string; blocking: boolean; at: string; later: { at: string; until: string | null } | null }
 
-/** The open requests as cards, newest first: blocking ones (Needs you) and the others (To read). */
-export function requestCards(reqs: Request[]): { needs: ReqCard[]; read: ReqCard[] } {
+/** The open requests as cards, newest first: blocking ones (Needs you), the others (To read), and the
+ *  ones the person set aside (Later, the newest set aside first). */
+export function requestCards(reqs: Request[], now = Date.now()): { needs: ReqCard[]; read: ReqCard[]; later: ReqCard[] } {
   const cards: ReqCard[] = groupRequests(reqs.filter((r) => r.status === 'open')).map((g) => ({
     key: 'r:' + g[0]!.id,
     reqs: g,
     task: g[0]!.task_id,
     blocking: g.some((r) => r.blocking),
     at: g.reduce((m, r) => (r.created_at > m ? r.created_at : m), g[0]!.created_at),
+    later: laterOf(g[0]!.id, g[0]!, now),
   }))
   // Newest first; asked together: in the order asked.
   cards.sort((a, z) => (a.at === z.at ? 0 : a.at < z.at ? 1 : -1))
-  return { needs: cards.filter((c) => c.blocking), read: cards.filter((c) => !c.blocking) }
+  const shown = cards.filter((c) => !c.later)
+  const later = cards.filter((c) => c.later).sort((a, z) => (a.later!.at < z.later!.at ? 1 : -1))
+  return { needs: shown.filter((c) => c.blocking), read: shown.filter((c) => !c.blocking), later }
 }
 
 /** The card holding this request id. */
@@ -56,6 +61,21 @@ const since = (iso: string) => {
   return !a ? '' : a === 'now' ? 'just now' : a + ' ago'
 }
 
+/** A Later card's age: when it was set aside, and when it comes back if a time was picked. */
+export function laterText(l: { at: string; until: string | null }): string {
+  return 'Later · ' + since(l.at) + (l.until ? ' · until ' + untilText(l.until) : '')
+}
+
+/** "14:00" today, "Tue 09:00" within a week, else "Dec 3". */
+export function untilText(iso: string): string {
+  const d = new Date(iso)
+  const now = new Date()
+  const hm = d.toTimeString().slice(0, 5)
+  if (d.toDateString() === now.toDateString()) return hm
+  if (d.getTime() - now.getTime() < 6 * 86400_000) return d.toLocaleDateString(undefined, { weekday: 'short' }) + ' ' + hm
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 export function RequestCard({
   c,
   agent,
@@ -64,6 +84,8 @@ export function RequestCard({
   sel,
   onOpen,
   onSent,
+  laterButton,
+  onLaterKey,
 }: {
   c: ReqCard
   agent: Session | undefined
@@ -72,6 +94,10 @@ export function RequestCard({
   sel: boolean
   onOpen: () => void
   onSent: () => void
+  /** The card's Later (or Move back) button. */
+  laterButton?: React.ReactNode
+  /** ⇧L on the focused card. */
+  onLaterKey?: () => void
 }) {
   const app = useApp()
   const drafts = useRequestDrafts()
@@ -93,18 +119,23 @@ export function RequestCard({
     <div
       role="button"
       tabIndex={0}
-      className={'kc rqc' + (c.blocking ? ' b' : ' nb') + (sel ? ' sel' : '')}
+      className={'kc rqc' + (c.blocking ? ' b' : ' nb') + (c.later ? ' later-c' : '') + (sel ? ' sel' : '')}
       data-testid="inbox-request-card"
       data-request={r.id}
       data-requests={c.reqs.map((x) => x.id).join(' ')}
       data-task={c.task}
       data-kind={r.kind}
       data-blocking={c.blocking ? 'true' : 'false'}
-      data-col={c.blocking ? 'needs' : 'read'}
+      data-col={c.later ? 'later' : c.blocking ? 'needs' : 'read'}
       aria-haspopup="dialog"
       aria-current={sel || undefined}
       onClick={onOpen}
       onKeyDown={(e) => {
+        if (e.target === e.currentTarget && e.key === 'L' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && onLaterKey) {
+          e.preventDefault()
+          onLaterKey()
+          return
+        }
         if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
         e.preventDefault()
         onOpen()
@@ -137,15 +168,22 @@ export function RequestCard({
             not blocking
           </span>
         )}
-        {rec && (
+        {rec && !c.later && (
           <button type="button" className="rqc-acc" data-testid="inbox-request-accept" title={`Send the recommended answer: ${rec}`} onClick={accept}>
             <IconCheck size={11} strokeWidth={2.75} />
             <span>{rec}</span>
           </button>
         )}
-        <span className="age" title={new Date(c.at).toLocaleString()}>
-          {since(c.at)}
-        </span>
+        {laterButton}
+        {c.later ? (
+          <span className="age" data-testid="inbox-later-since" title={'Set aside ' + new Date(c.later.at).toLocaleString() + (c.later.until ? ' · back at ' + new Date(c.later.until).toLocaleString() : '')}>
+            {laterText(c.later)}
+          </span>
+        ) : (
+          <span className="age" title={new Date(c.at).toLocaleString()}>
+            {since(c.at)}
+          </span>
+        )}
       </span>
     </div>
   )

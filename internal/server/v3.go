@@ -89,6 +89,12 @@ type BoardTask struct {
 	// AnsweredAt: when the person last answered (a message, an answer, a command allowed or denied)
 	// if the agent has said nothing and the status has not changed since: the ball is with the agent.
 	AnsweredAt *time.Time `json:"answered_at,omitempty"`
+	// LaterAt (the Inbox's Later column, the person's own): when the person deferred the card, and
+	// until when (nil: until something new happens on it). Never in the agents' API.
+	LaterAt    *time.Time `json:"later_at,omitempty"`
+	LaterUntil *time.Time `json:"later_until,omitempty"`
+	// activity: its newest message or status change (what brings it back from Later).
+	activity time.Time
 }
 
 // inboxOpenMax caps a needs_you task's open messages on its card.
@@ -300,6 +306,12 @@ func (v *v3View) boardTask(t store.Task, tasks []store.Task) BoardTask {
 		if m.CreatedAt.After(b.LastActivity) {
 			b.LastActivity = m.CreatedAt
 		}
+		if m.CreatedAt.After(b.activity) {
+			b.activity = m.CreatedAt
+		}
+	}
+	if t.StatusAt != nil && t.StatusAt.After(b.activity) {
+		b.activity = *t.StatusAt
 	}
 	if !lastPersonAt.IsZero() && lastPersonAt.After(lastAgentAt) && (t.StatusAt == nil || lastPersonAt.After(*t.StatusAt)) {
 		at := lastPersonAt
@@ -404,11 +416,39 @@ func (s *Server) v3Board(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]BoardTask, 0, len(tasks))
 	for _, t := range tasks {
-		b := v.boardTask(t, tasks)
+		out = append(out, v.boardTask(t, tasks))
+	}
+	// The open requests (the Inbox's request cards): of the project's live agents.
+	reqs, err := s.v3Requests(ctx, store.RequestQuery{ProjectID: project, Status: store.RequestOpen})
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	later, err := s.inboxLater(ctx, out, reqs)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	// A task in needs you for its blocking requests, all of them in Later, is not counted either.
+	asking := map[string]bool{}
+	for _, r := range reqs {
+		if r.Blocking {
+			_, aside := later[r.ID]
+			asking[r.TaskID] = asking[r.TaskID] || !aside
+		}
+	}
+	for i := range out {
+		b := &out[i]
+		if l, ok := later[b.ID]; ok && l.Kind == store.LaterTask {
+			b.LaterAt, b.LaterUntil = &l.At, l.Until
+			continue // Later: not counted on its agent
+		}
+		if ask, ok := asking[b.ID]; ok && !ask {
+			continue
+		}
 		if b.Status == store.TaskNeedsYou && b.LastAgent != "" {
 			agent(b.LastAgent).NeedsYou++
 		}
-		out = append(out, b)
 	}
 	for _, m := range v.msgs {
 		a := agent(m.SessionID)
@@ -416,13 +456,12 @@ func (s *Server) v3Board(w http.ResponseWriter, r *http.Request) {
 			a.Unread++
 		}
 	}
-	// The open requests (the Inbox's Requests section): of the project's live agents.
-	reqs, err := s.v3Requests(ctx, store.RequestQuery{ProjectID: project, Status: store.RequestOpen})
-	if err != nil {
-		storeError(w, err)
-		return
-	}
-	for _, r := range reqs {
+	for i := range reqs {
+		r := &reqs[i]
+		if l, ok := later[r.ID]; ok && l.Kind == store.LaterRequest {
+			r.LaterAt, r.LaterUntil = &l.At, l.Until
+			continue
+		}
 		agent(r.SessionID).Requests++
 	}
 	writeJSON(w, 200, map[string]any{"tasks": out, "agents": agents, "requests": reqs})

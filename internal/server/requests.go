@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ryotarai/minbox/internal/question"
 	"github.com/ryotarai/minbox/internal/store"
@@ -516,6 +517,9 @@ func (s *Server) agentListRequests(w http.ResponseWriter, r *http.Request, sess 
 type V3Request struct {
 	store.Request
 	TaskTitle string `json:"task_title,omitempty"`
+	// LaterAt, LaterUntil: the person deferred it to the Inbox's Later column (the board only).
+	LaterAt    *time.Time `json:"later_at,omitempty"`
+	LaterUntil *time.Time `json:"later_until,omitempty"`
 }
 
 func (s *Server) v3Requests(ctx context.Context, q store.RequestQuery) ([]V3Request, error) {

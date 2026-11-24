@@ -413,6 +413,8 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v3/messages/{id}/commands/{cmd}/stop", s.stopRunCommand)
 	mux.HandleFunc("POST /api/v3/read", s.v3Read)
 	mux.HandleFunc("POST /api/v3/unread", s.v3Unread)
+	mux.HandleFunc("POST /api/v3/later", s.v3SetLater)
+	mux.HandleFunc("DELETE /api/v3/later/{id}", s.v3ClearLater)
 	mux.HandleFunc("GET /api/v3/search", s.v3Search)
 	mux.HandleFunc("GET /api/v3/usage", s.v3Usage)
 	mux.HandleFunc("GET /api/settings", s.getSettings)

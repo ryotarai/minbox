@@ -637,6 +637,9 @@ func migrate(db *sql.DB) error {
 	if err := addColumns(db, taskAddedColumns); err != nil {
 		return fmt.Errorf("tasks: %w", err)
 	}
+	if _, err := db.Exec(laterSchema); err != nil {
+		return fmt.Errorf("inbox_later: %w", err)
+	}
 	if err := migrateV3(context.Background(), db); err != nil {
 		return fmt.Errorf("v3: %w", err)
 	}

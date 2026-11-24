@@ -65,6 +65,9 @@ export type BoardTask = Task & {
   /** Its open requests, and how many of them block (they make it needs you). */
   requests?: number
   blocking_requests?: number
+  /** The Inbox's Later: when the person set it aside, and until when (absent: not in Later). */
+  later_at?: string | null
+  later_until?: string | null
 }
 
 export type V3Message = Message & {
@@ -128,6 +131,9 @@ export const v3 = {
   move: (msg: string, body: { to?: string; title?: string }) => call<{ ok: boolean; task_id: string; removed_task: string }>('POST', `/api/v3/messages/${msg}/move`, body),
   read: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/read', { message_ids: ids }),
   unread: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/unread', { message_ids: ids }),
+  /** The Inbox's Later: set a task or a request aside (until: when it comes back by itself), or bring it back. */
+  later: (kind: 'task' | 'request', id: string, until?: string) => call<unknown>('POST', '/api/v3/later', { kind, id, until }),
+  unlater: (id: string) => call<{ cleared: boolean }>('DELETE', `/api/v3/later/${encodeURIComponent(id)}`),
   /** Allow or deny commands an agent message asks to run, by id (a paired browser only). */
   decideCommands: (msg: string, body: { allow?: string[]; deny?: string[] }) => call<{ run_commands: RunCommand[] }>('POST', `/api/v3/messages/${msg}/commands`, body),
   stopCommand: (msg: string, cmd: string) =>

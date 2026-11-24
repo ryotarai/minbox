@@ -9,6 +9,10 @@
 // when its status or read state changes, and glows where it lands. A footer lists the questions and
 // reports that left on their own today, with why. On a phone the columns snap one by one and the drawer
 // is full screen. The project chips narrow every column.
+// Later (as in a mail app): the person sets a card aside (its button, or ⇧L on the card or in the drawer;
+// optionally until a time); it waits in the LATER column, out of the counts, and comes back by itself
+// when something new happens on its task (the server's rule, store/later.go) or at the time picked, or
+// at once with Move back.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Attachment, Project, Session } from '../api'
@@ -16,19 +20,19 @@ import { backTarget, useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
 import { MessageBody } from '../components/MessageBody'
 import { ProjectIcon } from '../components/ProjectMenu'
-import { IconAgentKind, IconCheck, IconChevronRight, IconClose, IconGoal, IconMoreV, IconPencil, IconPlus } from '../components/icons'
-import type { MenuAt } from '../components/ui'
+import { IconAgentKind, IconCheck, IconChevronDown, IconChevronRight, IconClock, IconClose, IconGoal, IconMoreV, IconPencil, IconPlus, IconUndo } from '../components/icons'
+import { MenuItem, MenuLabel, Popover, type MenuAt } from '../components/ui'
 import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
 import { STATUS_LABEL, ago, isTaskRead, hhmm, leaves, standing, useLive, v3, type Board, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
 import { ProjectChips, StatusDot, Steps, toggled, useNav, useSessionsById } from './parts'
 import { RequestPager } from './Requests'
-import { RequestCard, cardOf, requestCards, type ReqCard } from './InboxRequestCards'
+import { RequestCard, cardOf, laterText, requestCards, untilText, type ReqCard } from './InboxRequestCards'
 import type { Request } from './requestData'
 import { renameTask } from './RenameTask'
 import { TaskMenu } from './TaskMenu'
 import { useDrawerSwipe } from './drawerSwipe'
-import { COLS, DAY, asksOf, clearedReasons, columnOf, columns, loadCleared, moveCard, saveCleared, undoMove, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
+import { COLS, DAY, asksOf, baseColumnOf, clearedReasons, columns, laterOf, loadCleared, moveCard, saveCleared, setLaterLocal, undoMove, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
 
 type Ctx = {
   byId: Map<string, Session>
@@ -51,7 +55,40 @@ type Ctx = {
   openReq: (c: ReqCard) => void
   /** Finds a task by id (a request card names its task). */
   taskOf: (id: string) => BoardTask | undefined
+  /** Sets a card aside (until: when it comes back by itself), or brings it back when it is in Later. */
+  later: (it: LaterItem, until?: Date) => void
 }
+
+/** What Later acts on: a task card or a request card. */
+type LaterItem = { t: BoardTask } | { c: ReqCard }
+
+/** The "Later until…" choices: in an hour, tomorrow at 9:00, next Monday at 9:00. */
+const UNTIL: { id: string; label: string; at: () => Date }[] = [
+  { id: 'hour', label: 'In 1 hour', at: () => new Date(Date.now() + 3600_000) },
+  {
+    id: 'tomorrow',
+    label: 'Tomorrow morning',
+    at: () => {
+      const d = new Date()
+      d.setDate(d.getDate() + 1)
+      d.setHours(9, 0, 0, 0)
+      return d
+    },
+  },
+  {
+    id: 'week',
+    label: 'Next week',
+    at: () => {
+      const d = new Date()
+      d.setDate(d.getDate() + ((8 - d.getDay()) % 7 || 7))
+      d.setHours(9, 0, 0, 0)
+      return d
+    },
+  },
+]
+
+/** The item's Later state (null: in its column). */
+const laterState = (it: LaterItem) => ('t' in it ? laterOf(it.t.id, it.t) : it.c.later)
 
 /** One stop of j / k: a request card or a task card. */
 type Stop = { key: string; task: string; r: string | null }
@@ -99,16 +136,17 @@ export function InboxView({
   // others at the top of To read (Needs you stays what stops an agent). A task in Needs you only for its
   // blocking requests has no card of its own there (its requests are).
   const reqs = useMemo(() => (board?.requests ?? []).filter((r) => r.status === 'open' && (!live || r.project_id === project)), [board, live, project])
-  const rc = useMemo(() => requestCards(reqs), [reqs])
-  const cardsOf = [...rc.needs, ...rc.read]
-  const asked = new Set(rc.needs.map((c) => c.task))
+  const rc = requestCards(reqs)
+  const cardsOf = [...rc.needs, ...rc.read, ...rc.later]
+  // A task in Needs you for its blocking requests has no card of its own, also while they are in Later.
+  const asked = new Set([...rc.needs, ...rc.later.filter((c) => c.blocking)].map((c) => c.task))
   const cols: Record<Col, BoardTask[]> = { ...byCol, needs: byCol.needs.filter((t) => !asked.has(t.id)) }
   // The drawer: the task named in the URL (#k=…), opened by a card, or a request of it (&r=…), opened by a
   // request card; j / k and the arrows step through the cards (request cards included).
   const openId = route.view === 'main' ? route.k : null
   const openCard = openId ? cardOf(cardsOf, route.r) : undefined
   const openKey = openCard ? openCard.key : openId ? 'k:' + openId : null
-  const reqsIn = (c: Col) => (c === 'needs' ? rc.needs : c === 'read' ? rc.read : [])
+  const reqsIn = (c: Col) => (c === 'needs' ? rc.needs : c === 'read' ? rc.read : c === 'later' ? rc.later : [])
   const order: Stop[] = COLS.flatMap((c) => [
     ...reqsIn(c.id).map((x) => ({ key: x.key, task: x.task, r: x.reqs[0]!.id })),
     ...cols[c.id].map((t) => ({ key: 'k:' + t.id, task: t.id, r: null })),
@@ -142,6 +180,44 @@ export function InboxView({
     navigate({ view: 'main', k: next.task, r: next.r, m: null }, { push: false })
     setTimeout(() => cardEl(next.key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 30)
   }
+  // Later: the card moves at once; Undo (or Move back) brings it back.
+  const later = (it: LaterItem, until?: Date) => {
+    const task = 't' in it ? it.t.id : it.c.task
+    const items = 't' in it ? [{ kind: 'task' as const, id: it.t.id, x: it.t }] : it.c.reqs.map((r) => ({ kind: 'request' as const, id: r.id, x: r }))
+    const what = 't' in it ? `“${it.t.title}”` : 'The request'
+    acted(task)
+    const back = () => {
+      items.forEach((i) => setLaterLocal(i.id, i.x, null))
+      Promise.all(items.map((i) => v3.unlater(i.id)))
+        .then(reload)
+        .catch(app.error)
+    }
+    if (laterState(it)) {
+      back()
+      app.toast(`${what} is back in its column`)
+      return
+    }
+    const at = new Date().toISOString()
+    const u = until?.toISOString() ?? null
+    items.forEach((i) => setLaterLocal(i.id, i.x, at, u))
+    Promise.all(items.map((i) => v3.later(i.kind, i.id, u ?? undefined)))
+      .then(reload)
+      .catch((e) => {
+        items.forEach((i) => setLaterLocal(i.id, i.x, null))
+        app.error(e)
+      })
+    app.toast(`${what} moved to Later${u ? ' until ' + untilText(u) : ''} — back when anything new happens`, { action: 'Undo', undo: true, onAction: back })
+  }
+  // A card set aside until a time comes back then: reload the board when the first such time passes.
+  const nextUntil = Math.min(
+    Infinity,
+    ...[...cols.later.map((t) => laterOf(t.id, t)?.until), ...rc.later.map((c) => c.later?.until)].map((u) => (u ? Date.parse(u) : Infinity)),
+  )
+  useEffect(() => {
+    if (!Number.isFinite(nextUntil)) return
+    const id = setTimeout(reload, Math.min(2 ** 31 - 1, Math.max(0, nextUntil - Date.now()) + 500))
+    return () => clearTimeout(id)
+  }, [nextUntil]) // eslint-disable-line react-hooks/exhaustive-deps
   const ctx: Ctx = {
     byId,
     projectOf: (id) => (id ? projectOf(id) : undefined),
@@ -157,6 +233,7 @@ export function InboxView({
     openCard: openCard?.key ?? null,
     openReq,
     taskOf: (id) => all?.find((t) => t.id === id),
+    later,
   }
   const shownCleared = cleared.filter((c) => !live || c.project === project)
   if (!board) return <div className="v-col"><div className="v-empty">Loading…</div></div>
@@ -179,7 +256,8 @@ export function InboxView({
       {!isPhone && (
         <div className="v-r2 v-sum" data-testid="inbox-summary">
           <span>
-            <b className="ib-sum-needs" data-testid="needs-count">{n('needs')} need you</b> · <b className="ib-sum-read">{n('read')} to read</b> · {n('work')} working · {n('wait')} waiting · {n('done')} done today
+            <b className="ib-sum-needs" data-testid="needs-count">{n('needs')} need you</b> · <b className="ib-sum-read">{n('read')} to read</b> · {n('work')} working · {n('wait')} waiting ·{' '}
+            <span data-testid="later-count">{n('later')} later</span> · {n('done')} done today
           </span>
         </div>
       )}
@@ -206,7 +284,7 @@ export function InboxView({
     </div>
   )
   const openTask = openId ? (all?.find((t) => t.id === openId) ?? null) : null
-  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? columnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} canStep={(d) => !!nextStop(d)} />
+  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? baseColumnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} canStep={(d) => !!nextStop(d)} />
   if (isPhone)
     return (
       <div className="v-col ph" data-testid="inbox">
@@ -245,6 +323,8 @@ function ColumnCards({ col, tasks, reqCards, ctx, where }: { col: Col; tasks: Bo
         taskTitle={ctx.taskOf(c.task)?.title ?? r.task_title ?? ''}
         sel={ctx.openCard === c.key}
         onOpen={() => ctx.openReq(c)}
+        laterButton={<LaterButton it={{ c }} ctx={ctx} />}
+        onLaterKey={() => ctx.later({ c })}
         onSent={() => {
           ctx.acted(c.task)
           ctx.reload()
@@ -291,7 +371,13 @@ function Empty({ col, where }: { col: Col; where: string }) {
         <span>No task is stopped on your answer.</span>
       </div>
     )
-  const text = { read: `Every report${where} is read.`, work: `No agent is working${where}.`, wait: `Nothing waits on CI or another agent${where}.`, done: `Nothing finished in the last 24 hours${where}.` }[col]
+  const text = {
+    read: `Every report${where} is read.`,
+    work: `No agent is working${where}.`,
+    wait: `Nothing waits on CI or another agent${where}.`,
+    later: `Nothing set aside${where}. Later (⇧L) on a card puts it here until something new happens.`,
+    done: `Nothing finished in the last 24 hours${where}.`,
+  }[col]
   return <div className="kcol-empty">{text}</div>
 }
 
@@ -312,14 +398,15 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
   const reqs = ctx.requests.filter((r) => r.task_id === t.id)
   const blocking = reqs.some((r) => r.blocking)
   const [done, total] = progressOf(t)
-  const line = lineOf(t, col)
+  const line = lineOf(t, col === 'later' ? (baseColumnOf(t) ?? 'work') : col)
   const at = cardAt(t)
   const sel = ctx.openId === t.id && !ctx.openCard
+  const lt = col === 'later' ? laterOf(t.id, t) : null
   return (
     <div
       role="button"
       tabIndex={0}
-      className={'kc s-' + (t.kind === 'goal' && t.status === 'working' ? 'goal' : t.status) + (col === 'done' ? ' done-c' : '') + (sel ? ' sel' : '') + (ctx.glow.has(t.id) ? ' arrive' : '')}
+      className={'kc s-' + (t.kind === 'goal' && t.status === 'working' ? 'goal' : t.status) + (col === 'done' ? ' done-c' : '') + (lt ? ' later-c' : '') + (sel ? ' sel' : '') + (ctx.glow.has(t.id) ? ' arrive' : '')}
       data-testid="inbox-card"
       data-task={t.id}
       data-col={col}
@@ -327,6 +414,11 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
       aria-current={sel || undefined}
       onClick={() => ctx.open(t.id)}
       onKeyDown={(e) => {
+        if (e.target === e.currentTarget && e.key === 'L' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && col !== 'done') {
+          e.preventDefault()
+          ctx.later({ t })
+          return
+        }
         if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
         e.preventDefault()
         ctx.open(t.id)
@@ -365,11 +457,83 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
             {done}/{total}
           </span>
         )}
-        <span className="age" title={since(at)}>
-          {col === 'done' ? 'Done · ' + since(at) : since(at)}
-        </span>
+        {col !== 'done' && <LaterButton it={{ t }} ctx={ctx} />}
+        {lt ? (
+          <span className="age" data-testid="inbox-later-since" title={'Set aside ' + new Date(lt.at).toLocaleString() + (lt.until ? ' · back at ' + new Date(lt.until).toLocaleString() : '')}>
+            {laterText(lt)}
+          </span>
+        ) : (
+          <span className="age" title={since(at)}>
+            {col === 'done' ? 'Done · ' + since(at) : since(at)}
+          </span>
+        )}
       </span>
     </div>
+  )
+}
+
+/** A card's Later button (an icon; on a Later card: Move back). */
+function LaterButton({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
+  const inLater = !!laterState(it)
+  return (
+    <button
+      type="button"
+      className={'k-later' + (inLater ? ' back' : '')}
+      data-testid={inLater ? 'inbox-move-back' : 'inbox-later'}
+      aria-label={inLater ? 'Move back' : 'Later'}
+      title={inLater ? 'Move back to its column now' : 'Later (⇧L): set it aside until something new happens'}
+      onClick={(e) => {
+        e.stopPropagation()
+        ctx.later(it)
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {inLater ? (
+        <>
+          <IconUndo size={11} /> Move back
+        </>
+      ) : (
+        <IconClock size={12} />
+      )}
+    </button>
+  )
+}
+
+/** The drawer's Later: the button (⇧L), a menu of times to come back, or Move back when in Later. */
+function DrawerLater({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
+  const [menu, setMenu] = useState<HTMLElement | null>(null)
+  const lt = laterState(it)
+  if (lt)
+    return (
+      <button type="button" className="v-btn" data-testid="inbox-drawer-move-back" title="Move back to its column now (⇧L)" onClick={() => ctx.later(it)}>
+        <IconUndo size={13} /> Move back
+      </button>
+    )
+  return (
+    <span className="ib-dr-later-btns">
+      <button type="button" className="v-btn" data-testid="inbox-drawer-later" title="Set it aside until something new happens on it (⇧L)" onClick={() => ctx.later(it)}>
+        <IconClock size={13} /> Later
+      </button>
+      <button type="button" className="v-btn ic" data-testid="inbox-drawer-later-menu" aria-label="Later until…" title="Later until…" aria-haspopup="menu" onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
+        <IconChevronDown size={13} />
+      </button>
+      <Popover anchor={menu} open={!!menu} onClose={() => setMenu(null)} side="top" align="start" testid="inbox-drawer-later-until" className="w-[230px]">
+        <MenuLabel>Later until…</MenuLabel>
+        {UNTIL.map((u) => (
+          <MenuItem
+            key={u.id}
+            testid={'inbox-later-until-' + u.id}
+            hint={untilText(u.at().toISOString())}
+            onClick={() => {
+              setMenu(null)
+              ctx.later(it, u.at())
+            }}
+          >
+            {u.label}
+          </MenuItem>
+        ))}
+      </Popover>
+    </span>
   )
 }
 
@@ -417,6 +581,12 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
       return
     }
     if (typing) return
+    if (e.key === 'L' && e.shiftKey) {
+      if (!laterIt) return
+      e.preventDefault()
+      ctx.later(laterIt)
+      return
+    }
     if (e.key === 'j' || e.key === 'ArrowDown') {
       e.preventDefault()
       onStep(1)
@@ -434,6 +604,9 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
     ctx.reload()
     reloadDetail()
   }
+  // What Later acts on here: the request card it was opened on, else the task (not a done one in Done).
+  const laterIt: LaterItem | null = card ? { c: card } : task && col && col !== 'done' ? { t: task } : null
+  const lt = laterIt ? laterState(laterIt) : null
   const agent = t ? agentOf(t, ctx.byId) : undefined
   const p = t ? ctx.projectOf(t.project_id) : undefined
   const reqs = ctx.requests.filter((r) => r.task_id === id)
@@ -502,6 +675,14 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
         )}
         <span className="age">{since(card ? card.at : cardAt(t))}</span>
       </div>
+      {lt && (
+        <div className="ib-dr-later" data-testid="inbox-drawer-later-note">
+          <IconClock size={13} />
+          <span>
+            In Later since {hhmm(lt.at)} — back {lt.until ? `at ${untilText(lt.until)} or ` : ''}when anything new happens.
+          </span>
+        </div>
+      )}
       {card && (
         <>
           <section className="ib-dr-sec" data-testid="inbox-drawer-request-sec">
@@ -662,11 +843,12 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
                 Stream
               </button>
             )}
+            {laterIt && <DrawerLater it={laterIt} ctx={ctx} />}
             <span className="sp" />
             {!ctx.phone && (
               <span className="ib-dr-keys">
                 <kbd>j</kbd>
-                <kbd>k</kbd> next · <kbd>Esc</kbd> close
+                <kbd>k</kbd> next · <kbd>⇧L</kbd> later · <kbd>Esc</kbd> close
               </span>
             )}
           </div>
@@ -786,7 +968,7 @@ function useCleared(tasks: BoardTask[] | null, byId: Map<string, Session>): { cl
     const next = new Map<string, Seen>()
     const byTask = new Map(tasks.map((t) => [t.id, t]))
     for (const t of tasks) {
-      const c = columnOf(t, now)
+      const c = baseColumnOf(t, now)
       if (c === 'needs' || c === 'read') next.set(t.id, { col: c, title: t.title, project: t.project_id, agent: agentOf(t, byId)?.name ?? 'the agent', asks: asksOf(t) })
     }
     const p = prev.current
@@ -797,7 +979,7 @@ function useCleared(tasks: BoardTask[] | null, byId: Map<string, Session>): { cl
       const at = actedAt.current.get(id)
       if (at && now - at < 120_000) continue
       const t = byTask.get(id)
-      for (const r of clearedReasons(s, t, t ? columnOf(t, now) : null)) add.push({ id: `${id}:${now}:${add.length}`, task: id, ...r, project: s.project, at: new Date(now).toISOString() })
+      for (const r of clearedReasons(s, t, t ? baseColumnOf(t, now) : null)) add.push({ id: `${id}:${now}:${add.length}`, task: id, ...r, project: s.project, at: new Date(now).toISOString() })
     }
     if (!add.length) return
     setItems((cur) => {

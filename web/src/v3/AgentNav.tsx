@@ -129,7 +129,7 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
               {att.read}
             </span>
           )}
-          <RequestsBadge n={board?.requests?.length ?? 0} testid="inbox-badge-requests" />
+          <RequestsBadge n={att.requests} testid="inbox-badge-requests" />
         </span>
       </button>
       <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>

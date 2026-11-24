@@ -51,7 +51,7 @@ test('tasks land in their columns; the badge and the title count Needs you and T
   await expect(needs.getByTestId('inbox-card')).toHaveCount(0)
   await expect(needs.getByTestId('inbox-col-count')).toHaveText('1')
   await expect(page.getByTestId('inbox-requests')).toHaveCount(0)
-  await expect(page.getByTestId('inbox-summary')).toHaveText('1 need you · 1 to read · 1 working · 1 waiting · 1 done today')
+  await expect(page.getByTestId('inbox-summary')).toHaveText('1 need you · 1 to read · 1 working · 1 waiting · 0 later · 1 done today')
   // The request card: kind, what is asked, agent and task, age; the recommendation one tap away.
   const q = reqCard(page, s.needs)
   await expect(q).toHaveAttribute('data-kind', 'question')
@@ -177,7 +177,7 @@ test('the project chips narrow every column', async ({ page, minbox }) => {
   await expect(page.getByTestId('inbox-request-card')).toHaveCount(0)
   await expect(card(page, s.read)).toHaveCount(1)
   await expect(card(page, s.wait)).toHaveCount(1)
-  await expect(page.getByTestId('inbox-summary')).toHaveText('0 need you · 1 to read · 0 working · 1 waiting · 0 done today')
+  await expect(page.getByTestId('inbox-summary')).toHaveText('0 need you · 1 to read · 0 working · 1 waiting · 0 later · 0 done today')
   await expect(page.getByTestId('inbox-empty-needs')).toContainText('Nothing needs you in')
   // The badge still counts every project.
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
