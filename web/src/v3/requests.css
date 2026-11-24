@@ -175,3 +175,4 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
   .rq-other { min-height: 36px; }
   .rq-group { max-height: none; }
 }
+.rq-chief { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 6px; background: var(--mb-accent); color: var(--mb-onaccent); margin-left: 6px; }

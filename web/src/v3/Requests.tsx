@@ -254,6 +254,11 @@ function PageMeta({ p, showTask = true }: { p: Pager; showTask?: boolean }) {
   return (
     <span className="rq-meta" data-testid="request-meta">
       <span className={'rq-kind k-' + r.kind}>{KIND_LABEL[r.kind]}</span>
+      {r.source === 'chief' && (
+        <span className="rq-chief" data-testid="request-chief-confirm" title="minbox asks you to confirm an action of Chief's; it runs only if you approve">
+          Chief wants to…
+        </span>
+      )}
       {!g.some((x) => x.blocking) && (
         <span className="rq-nb" title="The agent's work does not wait on it">
           not blocking

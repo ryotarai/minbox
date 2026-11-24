@@ -62,6 +62,8 @@ test("Chief's message shows via Chief in the agent's stream, and its calls are i
   expect(reqs.requests[0].kind).toBe('approval')
 
   await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
+  // The confirmation is marked as Chief's, unlike an agent's approval.
+  await expect(page.getByTestId('request-chief-confirm').first()).toBeVisible()
   await page.getByTestId('chief-audit-open').click()
   const audit = page.getByTestId('chief-audit')
   await expect(audit.locator('[data-testid="chief-audit-row"][data-tool="chief_send"][data-outcome="done"]')).toHaveCount(1)

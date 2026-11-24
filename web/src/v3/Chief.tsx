@@ -96,7 +96,7 @@ export function ChiefBar() {
     <div className="v-chief-bar" data-testid="chief-bar" data-state={state}>
       <IconSparkle size={14} />
       <span className="v-chief-what">
-        <b>Chief</b> operates minbox for you: agents, tasks, requests, projects. Deleting, restarting the host, approvals and commands wait on your OK.
+        <b>Chief</b> operates minbox for you: agents, tasks, requests, projects. New agents, projects, deleting, restarting the host and answers to approvals, actions and commands wait on your OK.
       </span>
       <span className="v-chief-state" data-testid="chief-state">
         {STATE_LABEL[state]}
@@ -138,7 +138,7 @@ export function ChiefDialog({ onClose }: { onClose: () => void }) {
         Chief is an agent that operates minbox for you: it reads every project’s agents, tasks and requests, writes to agents, starts and stops them, and keeps tasks in order. Talk to it in its stream like any agent.
       </p>
       <p className="mb-3 text-[13px] opacity-80">
-        It runs one Claude Code with no shell, in its own folder ({st?.dir ?? '…'}). Deleting, restarting the terminal host, approving an agent’s request and allowing a command wait on your confirmation. Every action is in its audit log.
+        It runs one Claude Code with no shell, in its own folder ({st?.dir ?? '…'}). Starting agents, creating or deleting projects and agents, restarting the terminal host, and answering an agent’s approval, action or command wait on your confirmation. Every action is in its audit log.
       </p>
       <div className="flex justify-end gap-2">
         <button type="button" className="v-btn" onClick={onClose}>
