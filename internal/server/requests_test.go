@@ -353,3 +353,31 @@ func TestRequestsMigration(t *testing.T) {
 }
 
 func strPtr(s string) *string { return &s }
+
+// A task set to done asks nothing any more: its open requests expire, and it stays done.
+func TestRequestsExpireWhenDone(t *testing.T) {
+	e := newEnv(t)
+	sess := e.createSession()
+	task := e.newTask(sess, "Wrap up")
+	e.agentSays(sess, map[string]any{"task_id": task, "body": "Before I finish.", "requests": []any{map[string]any{"kind": "approval", "title": "Close the ticket?"}}})
+	if tk := taskStatus(t, e, task); tk.Status != store.TaskNeedsYou {
+		t.Fatalf("before: %+v", tk)
+	}
+	if code, _, _ := e.do("PATCH", "/api/agent/tasks/"+task, map[string]any{"status": "done"}, bearer(sess)); code != 200 {
+		t.Fatal("done")
+	}
+	if tk := taskStatus(t, e, task); tk.Status != store.TaskDone {
+		t.Fatalf("after: %+v", tk)
+	}
+	all, _ := e.st.ListRequests(context.Background(), store.RequestQuery{TaskID: task})
+	if len(all) != 1 || all[0].Status != store.RequestExpired {
+		t.Fatalf("requests: %+v", all)
+	}
+	// A final report (task_status done) expires what is still open too.
+	other := e.newTask(sess, "Report")
+	e.agentSays(sess, map[string]any{"task_id": other, "body": "One more.", "requests": []any{map[string]any{"kind": "action", "title": "Restart it"}}})
+	o := e.agentSays(sess, map[string]any{"task_id": other, "task_status": "done", "body": "**Changed** it\n**Where** main\n**Check** look"})
+	if o["task_status"] != "done" || len(openOfTask(t, e, other)) != 0 {
+		t.Fatalf("report: %v %+v", o["task_status"], openOfTask(t, e, other))
+	}
+}

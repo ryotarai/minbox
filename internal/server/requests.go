@@ -375,6 +375,11 @@ func (s *Server) syncNeedsYou(ctx context.Context, taskID, by string, claim bool
 	if err != nil {
 		return false
 	}
+	if t.Status == store.TaskDone {
+		// A finished task asks nothing any more: its open requests expire.
+		s.closeTaskRequests(ctx, taskID)
+		return false
+	}
 	auto, _ := s.store.TaskStatusAuto(ctx, taskID)
 	if by == "" {
 		by = "minbox"
@@ -404,6 +409,31 @@ func (s *Server) syncNeedsYou(ctx context.Context, taskID, by string, claim bool
 		return true
 	}
 	return false
+}
+
+// closeTaskRequests expires a task's open requests (the task is done); it answers how many.
+func (s *Server) closeTaskRequests(ctx context.Context, taskID string) int {
+	open, err := s.store.ListRequests(ctx, store.RequestQuery{TaskID: taskID, Status: store.RequestOpen})
+	if err != nil || len(open) == 0 {
+		return 0
+	}
+	ids := make([]string, len(open))
+	for i, r := range open {
+		ids[i] = r.ID
+	}
+	closed, err := s.store.CloseRequests(ctx, ids, store.RequestExpired)
+	if err != nil {
+		log.Printf("task %s: expiring its requests: %v", taskID, err)
+		return 0
+	}
+	seen := map[string]bool{}
+	for _, r := range closed {
+		if !seen[r.SessionID] {
+			seen[r.SessionID] = true
+			s.publishThread(r.SessionID, r.ThreadID)
+		}
+	}
+	return len(closed)
 }
 
 // syncRequestTasks re-derives the status of the tasks of changed requests.
@@ -507,11 +537,12 @@ func (s *Server) v3Requests(ctx context.Context, q store.RequestQuery) ([]V3Requ
 	return out, nil
 }
 
-// GET /api/v3/requests?session=&project=&task=&status=open: requests for the tray (an agent's) and the
-// Inbox (a project's); open ones by default (status=all: every one).
+// GET /api/v3/requests?session=&project=&task=&status=open&running=1: requests for the tray (an agent's)
+// and the Inbox (a project's); open ones by default (status=all: every one; running=1: and the commands
+// still running).
 func (s *Server) v3ListRequests(w http.ResponseWriter, r *http.Request) {
 	qs := r.URL.Query()
-	q := store.RequestQuery{SessionID: qs.Get("session"), ProjectID: qs.Get("project"), TaskID: qs.Get("task"), Status: store.RequestOpen}
+	q := store.RequestQuery{SessionID: qs.Get("session"), ProjectID: qs.Get("project"), TaskID: qs.Get("task"), Status: store.RequestOpen, Running: qs.Get("running") == "1"}
 	if st := qs.Get("status"); st == "all" {
 		q.Status = ""
 	} else if st != "" {

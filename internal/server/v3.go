@@ -510,7 +510,13 @@ func (s *Server) v3Task(w http.ResponseWriter, r *http.Request) {
 	if t.ParentID != "" {
 		parent, _ = s.store.GetTask(ctx, t.ParentID)
 	}
-	writeJSON(w, 200, map[string]any{"task": bt, "messages": items, "events": evs, "tasks": children, "goal": parent})
+	// The task's open requests: the tray above its composer.
+	reqs, err := s.v3Requests(ctx, store.RequestQuery{TaskID: t.ID, Status: store.RequestOpen, Running: true})
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"task": bt, "messages": items, "events": evs, "tasks": children, "goal": parent, "requests": reqs})
 }
 
 // GET /api/v3/sessions/{id}/stream?limit=&before=<msg>&after=<msg>: the agent's stream, oldest first:
@@ -564,8 +570,8 @@ func (s *Server) v3Stream(w http.ResponseWriter, r *http.Request) {
 	}
 	stream, _ := s.store.StreamThread(ctx, sid)
 	evs := s.v3StreamTaskEvents(ctx, sid, v.msgs, start, end, q.Get("after") != "")
-	// The agent's open requests: the tray above the composer.
-	reqs, err := s.v3Requests(ctx, store.RequestQuery{SessionID: sid, Status: store.RequestOpen})
+	// The agent's open requests (and its commands still running): the tray above the composer.
+	reqs, err := s.v3Requests(ctx, store.RequestQuery{SessionID: sid, Status: store.RequestOpen, Running: true})
 	if err != nil {
 		storeError(w, err)
 		return
@@ -706,6 +712,10 @@ func (s *Server) v3PatchTask(w http.ResponseWriter, r *http.Request) {
 		if nt, err := s.store.UpdateTask(ctx, t.ID, "", store.TaskFields{Status: &d}); err == nil {
 			t = nt
 		}
+	}
+	if t.Status == store.TaskDone && cur.Status != store.TaskDone {
+		// Done by the person: what it still asked expires.
+		s.closeTaskRequests(ctx, t.ID)
 	}
 	if t.Kind == store.KindGoal && t.Status == store.TaskDone && t.Auto.State == store.AutoRunning {
 		why := "done"

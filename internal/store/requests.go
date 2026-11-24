@@ -260,6 +260,9 @@ type RequestQuery struct {
 	Status string
 	// LiveOnly: leave out the requests of archived sessions.
 	LiveOnly bool
+	// Running: with Status open, also the command requests whose command is allowed or running (the
+	// tray keeps them until they finish: their Stop is there).
+	Running bool
 }
 
 // ListRequests lists requests, oldest first, commands with their run.
@@ -281,7 +284,13 @@ func (s *Store) ListRequests(ctx context.Context, q RequestQuery) ([]Request, er
 	if q.MessageIDs != nil {
 		in("r.message_id", q.MessageIDs)
 	}
-	for _, f := range []struct{ col, v string }{{requestTask, q.TaskID}, {"r.session_id", q.SessionID}, {"r.project_id", q.ProjectID}, {"r.status", q.Status}} {
+	status := q.Status
+	if q.Running && status == RequestOpen {
+		where = append(where, `(r.status=? OR (r.command_id!='' AND EXISTS (SELECT 1 FROM message_commands c WHERE c.id=r.command_id AND c.state IN (?,?))))`)
+		args = append(args, RequestOpen, RunAllowed, RunRunning)
+		status = ""
+	}
+	for _, f := range []struct{ col, v string }{{requestTask, q.TaskID}, {"r.session_id", q.SessionID}, {"r.project_id", q.ProjectID}, {"r.status", status}} {
 		if f.v != "" {
 			where = append(where, f.col+`=?`)
 			args = append(args, f.v)

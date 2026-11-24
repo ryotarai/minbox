@@ -1030,7 +1030,17 @@ func (s *Server) agentSend(w http.ResponseWriter, r *http.Request, sess *store.S
 		reqOut = nil
 	}
 	claim := false
-	if reqTask != "" {
+	newBlocking := false
+	if reqOut != nil {
+		for _, id := range reqOut.Created {
+			for _, r := range reqOut.Open {
+				newBlocking = newBlocking || (r.ID == id && r.Blocking)
+			}
+		}
+	}
+	if reqTask != "" && taskStatus == store.TaskDone && !newBlocking {
+		// Done: what the task still asked expires (syncNeedsYou does it once the status is set).
+	} else if reqTask != "" {
 		// A task with an open blocking request waits on the person, whatever the message said.
 		if blocking, err := s.store.BlockingRequests(ctx, reqTask); err == nil && len(blocking) > 0 {
 			if taskStatus != store.TaskNeedsYou {
