@@ -1,13 +1,20 @@
 // The person's side of requests (requests.ts): the tray above an agent's composer, the Inbox's
-// Requests section, the short line a message keeps in the history, and the badges. Questions, actions
-// and approvals are answered in place (drafts, then one Send); a command is allowed or denied at once.
-import { useEffect, useRef, useState } from 'react'
-import type { Message, Session } from '../api'
-import { ActionItems, QuestionCard } from '../components/QuestionCard'
+// Requests section, the short line a message keeps in the history, and the badges.
+//
+// The tray (and each agent's group in the Inbox) shows one request at a time, with a pager ‹ 2/3 › in
+// its header line. Questions, actions and approvals are answered in place as drafts, and one Send sends
+// them; a command is allowed or denied at once; Skip closes a request at once. A pick on a pick-one
+// question (or Accept recommended, Approve/Reject, Done/Can't on the last open action) moves on to the
+// next unanswered request; pick-any and free-text ones move on with Next (or Enter). After the last one
+// a short review says what goes, with Send.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import type { Answer, Message, Session } from '../api'
+import { answerIsEmpty } from '../components/QuestionCard'
 import { RunCommandsCard } from '../components/RunCommandsCard'
-import { IconChevronDown, IconChevronRight } from '../components/icons'
+import { IconBack, IconCheck, IconCheckSquare, IconChevronDown, IconChevronRight, IconSquare } from '../components/icons'
 import { useApp } from '../lib/app'
 import { isMac } from '../lib/format'
+import { renderMarkdown } from '../lib/markdown'
 import { short, type V3Message } from './data'
 import { useNav } from './parts'
 import { outcomeOf, preselect, requestCounts, requestQuestion, revealRequest, sendDrafts, skipRequests, useRequestDrafts, type Request } from './requestData'
@@ -22,7 +29,7 @@ function commandMessage(rs: Request[]): Message {
   return { id: first.message_id, thread_id: first.thread_id, run_commands: rs.flatMap((r) => (r.run ? [r.run] : [])) } as unknown as Message
 }
 
-/** The requests in order, a message's commands together (one card), and a message's actions of one
+/** The requests in order, a message's commands together (one page), and a message's actions of one
  *  checklist together (one list, one Skip). */
 function groupRequests(reqs: Request[]): Request[][] {
   const out: Request[][] = []
@@ -44,107 +51,602 @@ function groupRequests(reqs: Request[]): Request[][] {
   return out
 }
 
-/** Open requests, answerable in place: each card, then one Send for the drafted answers. */
-export function RequestList({ reqs, phone, showTask = true, showAgent, onSent, testid = 'request-list' }: { reqs: Request[]; phone?: boolean; showTask?: boolean; showAgent?: (r: Request) => string | undefined; onSent?: (n: number) => void; testid?: string }) {
+type Drafts = ReturnType<typeof useRequestDrafts>
+
+/** A page is answered when its commands are decided, or every request on it has a draft. */
+function pageAnswered(g: Request[], d: Drafts): boolean {
+  if (g[0]!.kind === 'command') return g.every((r) => r.status !== 'open')
+  return g.every((r) => !!d.get(r))
+}
+
+/** What a page's draft (or a command's decision) says, in a few words, for the review. */
+function pageAnswer(g: Request[], d: Drafts): string {
+  if (g[0]!.kind === 'command') return g.every((r) => r.status !== 'open') ? g.map(outcomeOf).join(' · ') : ''
+  return g
+    .map((r) => {
+      const a = d.get(r)
+      if (!a) return ''
+      return [...(a.selected ?? []), a.other, a.text].filter((v) => v && String(v).trim()).join(', ') || (a.note?.trim() ? 'note' : '')
+    })
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function pageTitle(g: Request[]): string {
+  const r = g[0]!
+  if (r.kind === 'command') return g.map((x) => x.command || x.title).join(' · ')
+  if (r.kind === 'action') return g.map((x) => x.title).join(' · ')
+  return r.title
+}
+
+const inField = (t: EventTarget | null) => t instanceof HTMLElement && !!t.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')
+
+const SUMMARY = '\u0000review'
+const pageKey = (g: Request[]) => g[0]!.id
+
+/** One-at-a-time paging over a set of requests: which page shows, what is answered, Send. The page
+ *  is kept by its first request's id, so it stays put while requests come and go; when it goes (sent,
+ *  skipped, withdrawn) the next unanswered one at its place shows, or the review once all are answered. */
+function usePager(reqs: Request[], onSent?: (n: number) => void) {
   const app = useApp()
-  const nav = useNav()
   const drafts = useRequestDrafts()
-  const [busy, setBusy] = useState(false)
+  const pages = groupRequests(reqs)
+  const n = pages.length
+  const answered = pages.map((g) => pageAnswered(g, drafts))
   const answerable = reqs.filter((r) => r.kind !== 'command' && r.status === 'open')
   const drafted = answerable.filter((r) => drafts.get(r))
-  const questions = reqs.filter((r) => r.kind === 'question' || r.kind === 'approval')
+  const canReview = n > 1 && drafted.length > 0
+  const [cur, setCur] = useState<string | null>(null)
+  const last = useRef(0)
+  const [busy, setBusy] = useState(false)
+  /** The current question's pick by number (the 1–9 keys). */
+  const pick = useRef<((i: number) => void) | null>(null)
+
+  /** The first unanswered page from `from` on (wrapping), other than `not`; -1 when none. */
+  const openFrom = (from: number, not = -1) => {
+    for (let k = 0; k < n; k++) {
+      const i = (from + k) % n
+      if (i !== not && !answered[i]) return i
+    }
+    return -1
+  }
+  let idx: number
+  if (cur === SUMMARY && canReview) idx = n
+  else {
+    idx = cur && cur !== SUMMARY ? pages.findIndex((g) => pageKey(g) === cur) : -1
+    if (idx < 0) {
+      const from = Math.max(0, Math.min(last.current, n - 1))
+      const o = n ? openFrom(from) : -1
+      idx = o >= 0 ? o : cur !== null && canReview ? n : from
+    }
+  }
+  const review = idx >= n && n > 0
+  const key = review ? SUMMARY : n ? pageKey(pages[idx]!) : null
+  useEffect(() => {
+    last.current = idx
+    if (key !== null && key !== cur) setCur(key)
+  })
+
+  const go = (i: number) => {
+    if (i >= n) {
+      if (canReview || n > 1) setCur(SUMMARY)
+    } else if (i >= 0) setCur(pageKey(pages[i]!))
+  }
+  const hasNext = idx < n - 1 || (idx === n - 1 && canReview)
   const send = () => {
     if (busy) return
     setBusy(true)
     sendDrafts(answerable)
-      .then((n) => {
-        app.toast(n > 1 ? `${n} answers sent` : 'Answer sent')
-        onSent?.(n)
+      .then((k) => {
+        app.toast(k > 1 ? `${k} answers sent` : 'Answer sent')
+        onSent?.(k)
       })
       .catch(app.error)
       .finally(() => setBusy(false))
   }
-  const skip = (rs: Request[]) =>
-    void skipRequests(rs)
-      .then(() => app.toast(rs.length > 1 ? `Skipped ${rs.length}; the agent is told` : 'Skipped; the agent is told'))
-      .catch(app.error)
+  const p = {
+    pages,
+    pick,
+    n,
+    idx,
+    review,
+    answered,
+    answerable,
+    drafted,
+    drafts,
+    busy,
+    hasNext,
+    go,
+    prev: () => go(Math.max(0, idx - 1)),
+    next: () => (hasNext ? go(idx + 1) : undefined),
+    /** On to the next unanswered page (after this one, wrapping); the review when none is left. */
+    advance: () => {
+      if (n <= 1) return
+      const o = openFrom((idx + 1) % n, idx)
+      if (o >= 0) go(o)
+      else setCur(SUMMARY)
+    },
+    reveal: (id: string) => {
+      const i = pages.findIndex((g) => g.some((r) => r.id === id))
+      if (i >= 0) go(i)
+      return i >= 0
+    },
+    send,
+    /** The keys, on the whole tray (or Inbox group): ←/→ page, 1–9 pick, ⌘↵ send; not while typing. */
+    keys: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && drafted.length) {
+        e.preventDefault()
+        send()
+        return
+      }
+      if (inField(e.target) || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (e.key === 'ArrowLeft') go(Math.max(0, idx - 1))
+        else if (hasNext) go(idx + 1)
+      } else if (/^[1-9]$/.test(e.key) && pick.current) {
+        e.preventDefault()
+        e.stopPropagation()
+        pick.current(Number(e.key) - 1)
+      }
+    },
+    clear: () => drafted.forEach((r) => drafts.clear(r)),
+    skip: (rs: Request[]) =>
+      void skipRequests(rs)
+        .then(() => app.toast(rs.length > 1 ? `Skipped ${rs.length}; the agent is told` : 'Skipped; the agent is told'))
+        .catch(app.error),
+  }
+  return p
+}
+type Pager = ReturnType<typeof usePager>
+
+/** ‹ 2/3 › and a dot per page (filled once answered). The arrows are aria-disabled at the ends, not
+ *  disabled: a disabled button drops the focus, and the ←/→ keys with it. */
+function PagerNav({ p }: { p: Pager }) {
+  if (p.n <= 1) return null
+  return (
+    <span className="rq-pager" data-testid="request-pager">
+      <button type="button" className="rq-pg" data-testid="request-prev" aria-label="Previous request" title="Previous (←)" aria-disabled={p.idx === 0 || p.n === 0} onClick={p.prev}>
+        <IconBack size={14} />
+      </button>
+      <span className="rq-pos" data-testid="request-pos" aria-live="polite">
+        {p.review ? 'Review' : `${p.idx + 1}/${p.n}`}
+      </span>
+      <button type="button" className="rq-pg" data-testid="request-next" aria-label="Next request" title="Next (→)" aria-disabled={!p.hasNext} onClick={p.next}>
+        <IconChevronRight size={14} />
+      </button>
+      {p.n <= 12 && (
+        <span className="rq-dots" data-testid="request-dots">
+          {p.pages.map((g, i) => (
+            <button
+              type="button"
+              key={pageKey(g)}
+              className={'rq-dot' + (p.answered[i] ? ' on' : '') + (i === p.idx ? ' cur' : '')}
+              data-testid="request-dot"
+              data-answered={p.answered[i] ? 'true' : 'false'}
+              aria-label={`Request ${i + 1}${p.answered[i] ? ', answered' : ''}`}
+              aria-current={i === p.idx ? 'step' : undefined}
+              onClick={() => p.go(i)}
+            />
+          ))}
+        </span>
+      )}
+    </span>
+  )
+}
+
+/** The current page's kind, whether it blocks, and its task (in the header line). */
+function PageMeta({ p, showTask = true }: { p: Pager; showTask?: boolean }) {
+  const nav = useNav()
+  if (p.review) {
+    const left = p.answered.filter((x) => !x).length
+    return (
+      <span className="rq-meta" data-testid="request-meta">
+        <span className="rq-kind">Review</span>
+        <span className="rq-mtxt">{left ? `${left} not answered` : 'all answered'}</span>
+      </span>
+    )
+  }
+  const g = p.pages[p.idx]
+  if (!g) return null
+  const r = g[0]!
+  return (
+    <span className="rq-meta" data-testid="request-meta">
+      <span className={'rq-kind k-' + r.kind}>{KIND_LABEL[r.kind]}</span>
+      {!g.some((x) => x.blocking) && (
+        <span className="rq-nb" title="The agent's work does not wait on it">
+          not blocking
+        </span>
+      )}
+      {showTask && r.task_id && (
+        <button type="button" className="rq-task" title={'Open the task: ' + (r.task_title || r.task_id)} onClick={() => nav.task(r.task_id, r.message_id)}>
+          {short(r.task_title || r.task_id, 80)}
+        </button>
+      )}
+    </span>
+  )
+}
+
+/** "1 of 3 answered" and Send (on every page while something is drafted). */
+function SendBar({ p, big }: { p: Pager; big?: boolean }) {
+  const d = p.drafted.length
+  if (!d) return null
+  return (
+    <span className={'rq-bar' + (big ? ' big' : '')} data-testid="answer-bar">
+      <span className="rq-bar-n">
+        {d} of {p.answerable.length} answered
+      </span>
+      {big && (
+        <button type="button" className="rq-a" onClick={p.clear}>
+          Clear
+        </button>
+      )}
+      <button type="button" className="v-btn pri rq-send" data-testid="requests-send" disabled={p.busy} autoFocus={big} onClick={p.send} title={`Send the picked answers (${isMac() ? '⌘↵' : 'Ctrl+Enter'})`}>
+        Send {d > 1 ? `${d} answers` : 'answer'}
+      </button>
+    </span>
+  )
+}
+
+
+/** The current page (or the review); it keeps the focus when a page change takes it away. */
+function RequestPage({ p, phone, testid }: { p: Pager; phone?: boolean; testid: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const pick = p.pick
+  const g = p.review ? null : p.pages[p.idx]
+  const key = g ? pageKey(g) : SUMMARY
+  const first = useRef(true)
+  // A page change unmounts what had focus: keep it in the pager so the keys go on working.
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    const a = document.activeElement
+    if (!a || a === document.body) box.current?.focus({ preventScroll: true })
+  }, [key])
+  // A pick shows for a moment before the next page comes.
+  const timer = useRef<number | undefined>(undefined)
+  const advance = useRef(p.advance)
+  advance.current = p.advance
+  const shown = useRef(key)
+  shown.current = key
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Only from the page that was answered: if it went meanwhile (a command that ran, a request sent from
+  // elsewhere), the pager has moved on already.
+  const soon = () => {
+    window.clearTimeout(timer.current)
+    const from = key
+    timer.current = window.setTimeout(() => {
+      if (shown.current === from) advance.current()
+    }, 160)
+  }
+  pick.current = null
+  const foot = (
+    <>
+      {p.n > 1 && g && <NextBtn p={p} />}
+      <SendBar p={p} />
+    </>
+  )
   return (
     <div
-      className="rq-list"
+      ref={box}
+      tabIndex={-1}
+      className="rq-body"
       data-testid={testid}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && drafted.length) {
-          e.preventDefault()
-          send()
-        }
-      }}
     >
-      {groupRequests(reqs).map((g) => {
-        const r = g[0]!
-        const agent = showAgent?.(r)
-        return (
-          <div key={r.id} className="rq-item" data-testid="request" data-request={r.id} data-requests={g.map((x) => x.id).join(' ')} data-kind={r.kind} data-blocking={g.some((x) => x.blocking) ? 'true' : 'false'}>
-            <div className="rq-meta">
-              <span className={'rq-kind k-' + r.kind}>{KIND_LABEL[r.kind]}</span>
-              {agent && <span className="rq-agent">{agent}</span>}
-              {showTask && r.task_id && (
-                <button type="button" className="rq-task" title="Open the task" onClick={() => nav.task(r.task_id, r.message_id)}>
-                  {short(r.task_title || r.task_id, 60)}
+      {p.review ? (
+        <Review p={p} />
+      ) : g ? (
+        <div
+          key={key}
+          className="rq-item"
+          data-testid="request"
+          data-request={g[0]!.id}
+          data-requests={g.map((x) => x.id).join(' ')}
+          data-kind={g[0]!.kind}
+          data-blocking={g.some((x) => x.blocking) ? 'true' : 'false'}
+        >
+          {g[0]!.kind === 'command' ? (
+            <>
+              <RunCommandsCard
+                m={commandMessage(g)}
+                phone={phone}
+                inline
+                onDecided={(b) => {
+                  const ids = new Set([...(b.allow ?? []), ...(b.deny ?? [])])
+                  if (g.every((x) => !x.run || x.run.state !== 'pending' || ids.has(x.run.id))) soon()
+                }}
+              />
+              {p.drafted.length > 0 && (
+                <div className="rq-foot">
+                  <span className="rq-sp" />
+                  {foot}
+                </div>
+              )}
+            </>
+          ) : g[0]!.kind === 'action' ? (
+            <ActionPage g={g} p={p} onAnswered={soon} foot={foot} />
+          ) : (
+            <QuestionPage r={g[0]!} p={p} phone={phone} onPicked={soon} pickRef={pick} foot={foot} />
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function NextBtn({ p }: { p: Pager }) {
+  if (!p.hasNext) return null
+  return (
+    <button type="button" className="rq-a rq-next" data-testid="request-next-page" onClick={p.next}>
+      Next ›
+    </button>
+  )
+}
+
+/** After the last page: what goes with Send, each line back to its page. */
+function Review({ p }: { p: Pager }) {
+  return (
+    <div className="rq-review" data-testid="request-review">
+      <ol className="rq-rv-list">
+        {p.pages.map((g, i) => {
+          const a = pageAnswer(g, p.drafts)
+          return (
+            <li key={pageKey(g)}>
+              <button type="button" className="rq-rv-i" data-testid="request-review-item" data-answered={p.answered[i] ? 'true' : 'false'} onClick={() => p.go(i)}>
+                <span aria-hidden="true" className={'rq-dot' + (p.answered[i] ? ' on' : '')} />
+                <span className="t">{pageTitle(g)}</span>
+                <span className="o">{a ? '→ ' + a : 'not answered'}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      <div className="rq-foot">
+        <span className="rq-sp" />
+        <SendBar p={p} big />
+      </div>
+    </div>
+  )
+}
+
+function contextParts(ctx: string | undefined): { prose: string; meta: string[] } {
+  const prose: string[] = []
+  const meta: string[] = []
+  for (const l of (ctx ?? '').split('\n')) {
+    if (/^\s*(Stopped|Holds up|Replaces)\s*:/i.test(l)) meta.push(l.trim())
+    else prose.push(l)
+  }
+  return { prose: prose.join('\n').trim(), meta }
+}
+
+const enterOnly = (e: React.KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.nativeEvent.isComposing
+
+/** A question (or an approval) as a compact page: the prompt, the choices as rows (a description on
+ *  the same line, cut, whole in the tooltip), one row of actions. */
+function QuestionPage({ r, p, phone, onPicked, pickRef, foot }: { r: Request; p: Pager; phone?: boolean; onPicked: () => void; pickRef: React.MutableRefObject<((i: number) => void) | null>; foot: ReactNode }) {
+  const q = requestQuestion(r)
+  const draft = p.drafts.get(r)
+  const [noteOpen, setNoteOpen] = useState(!!draft?.note)
+  const [otherOpen, setOtherOpen] = useState(!!draft?.other)
+  const a: Answer = draft ?? { key: q.key }
+  const choices = q.choices ?? []
+  const multi = q.kind === 'multi'
+  const picked = a.selected ?? []
+  const recommended = choices.filter((c) => c.recommended).map((c) => c.label)
+  const recommendedPick = multi ? recommended : recommended.slice(0, 1)
+  const hasPick = picked.length > 0 || !!a.other?.trim()
+  const isRecommendedPick = !a.other?.trim() && picked.length === recommendedPick.length && recommendedPick.every((l) => picked.includes(l))
+  const showRecommended = recommended.length > 0 && !isRecommendedPick
+  const update = (patch: Partial<Answer>) => p.drafts.set(r, { ...a, skipped: false, ...patch, key: q.key })
+  const toggle = (label: string) => {
+    if (multi) {
+      const sel = new Set(picked)
+      if (sel.has(label)) sel.delete(label)
+      else sel.add(label)
+      update({ selected: [...sel] })
+      return
+    }
+    const on = picked.includes(label)
+    update({ selected: on ? [] : [label], other: '' })
+    if (!on) {
+      setOtherOpen(false)
+      onPicked()
+    }
+  }
+  if (q.kind !== 'text') pickRef.current = (i) => choices[i] && toggle(choices[i]!.label)
+  const { prose, meta } = contextParts(q.context)
+  const confirm = () => {
+    if (!answerIsEmpty(p.drafts.get(r))) onPicked()
+  }
+  return (
+    <div className="rq-q" data-testid="question" data-open="true">
+      <div className="rq-card" data-testid="question-card" data-question-key={q.key} data-state={answerIsEmpty(draft) ? 'Open' : 'Draft'}>
+        <div className="rq-q-t" data-testid="question-text">
+          {q.prompt}
+          {q.kind !== 'single' && <span className="rq-q-k">{multi ? 'pick any' : 'free text'}</span>}
+        </div>
+        {prose && <div className="md rq-q-p" dangerouslySetInnerHTML={{ __html: renderMarkdown(prose) }} />}
+        {meta.map((m) => (
+          <div key={m} className="rq-q-p rq-q-m" title={m}>
+            {m}
+          </div>
+        ))}
+        {(q.kind === 'single' || multi) && (
+          <div role={multi ? 'group' : 'radiogroup'} aria-label={q.prompt} className="rq-chs">
+            {choices.map((c, i) => {
+              const on = picked.includes(c.label)
+              return (
+                <button
+                  type="button"
+                  key={c.label}
+                  role={multi ? 'checkbox' : 'radio'}
+                  aria-checked={on}
+                  aria-label={c.label}
+                  title={c.description ? `${c.label} — ${c.description}` : undefined}
+                  data-testid="choice"
+                  className={'rq-ch' + (on ? ' on' : '')}
+                  onClick={() => toggle(c.label)}
+                >
+                  <span aria-hidden="true" className={'rq-ch-ic' + (multi ? ' sq' : '')}>
+                    {multi ? on ? <IconCheckSquare size={15} /> : <IconSquare size={15} /> : on ? <IconCheck size={11} strokeWidth={3.25} /> : null}
+                  </span>
+                  <span className="rq-ch-t">
+                    <span className="rq-ch-l">{c.label}</span>
+                    {c.recommended && <small className="rq-rec">Recommended</small>}
+                    {c.settled && <small className="rq-set">decided</small>}
+                    {c.description && <span className="rq-ch-d">{c.description}</span>}
+                  </span>
+                  {!phone && i < 9 && (
+                    <kbd className="rq-key" aria-hidden="true">
+                      {i + 1}
+                    </kbd>
+                  )}
                 </button>
-              )}
-              {!g.some((x) => x.blocking) && (
-                <span className="rq-nb" title="The agent's work does not wait on it">
-                  not blocking
-                </span>
-              )}
-            </div>
-            {r.kind === 'command' ? (
-              <RunCommandsCard m={commandMessage(g)} phone={phone} />
-            ) : r.kind === 'action' ? (
-              <div>
-                <ActionItems
-                  items={g.map(requestQuestion)}
-                  answers={{}}
-                  drafts={Object.fromEntries(g.map((x) => [requestQuestion(x).key, drafts.get(x)]))}
-                  onDraft={(a) => {
-                    const x = g.find((y) => requestQuestion(y).key === a.key)
-                    if (x) drafts.set(x, a)
+              )
+            })}
+            {(otherOpen || !!a.other) && (
+              <label className="rq-other" data-testid="choice-other">
+                <span aria-hidden="true" className="rq-ch-ic dash" />
+                <input
+                  aria-label="Other answer"
+                  autoFocus={otherOpen && !a.other}
+                  placeholder={multi ? 'Other…' : 'Other… (Enter to confirm)'}
+                  value={a.other ?? ''}
+                  onChange={(e) => update({ other: e.target.value, selected: e.target.value && !multi ? [] : a.selected })}
+                  onKeyDown={(e) => {
+                    if (!enterOnly(e)) return
+                    e.preventDefault()
+                    confirm()
                   }}
-                  readOnly={false}
                 />
-                <button type="button" className="v-link rq-skip" data-testid="skip-actions" title="Not doing them: they close now, and the agent is told they were skipped" onClick={() => skip(g)}>
-                  Skip
-                </button>
-              </div>
-            ) : (
-              <div data-testid="question" data-open="true">
-                <QuestionCard index={questions.indexOf(r)} total={questions.length} q={requestQuestion(r)} draft={drafts.get(r)} onDraft={(a) => drafts.set(r, a)} phone={phone} onSkip={() => skip([r])} />
-              </div>
+              </label>
             )}
+          </div>
+        )}
+        {q.kind === 'text' && (
+          <textarea
+            value={a.text ?? ''}
+            onChange={(e) => update({ text: e.target.value })}
+            onKeyDown={(e) => {
+              if (!enterOnly(e)) return
+              e.preventDefault()
+              confirm()
+            }}
+            placeholder={(q.recommended_text ? `Suggested: ${q.recommended_text}` : 'Your answer…') + ' (Enter for next, Shift+Enter for a new line)'}
+            rows={2}
+            data-testid="question-text-input"
+            className="rq-text"
+          />
+        )}
+        {q.kind !== 'text' && q.recommended_text && <div className="rq-q-p rq-sug">Suggested: {q.recommended_text}</div>}
+        {noteOpen && (
+          <input value={a.note ?? ''} autoFocus={!a.note} onChange={(e) => update({ note: e.target.value })} placeholder="Note for the agent…" data-testid="question-note" className="rq-note" />
+        )}
+        <div className="rq-foot">
+          {(q.kind === 'single' || multi) && !otherOpen && !a.other && (
+            <button type="button" className="rq-a" data-testid="choice-other-open" onClick={() => setOtherOpen(true)}>
+              Other…
+            </button>
+          )}
+          {!noteOpen && (
+            <button type="button" className="rq-a" data-testid="add-note" onClick={() => setNoteOpen(true)}>
+              Add note
+            </button>
+          )}
+          {showRecommended && (
+            <button
+              type="button"
+              className="rq-a"
+              data-testid="accept-recommended"
+              onClick={() => {
+                update({ selected: recommendedPick, other: '' })
+                setOtherOpen(false)
+                if (!multi) onPicked()
+              }}
+            >
+              {hasPick ? 'Switch to recommended' : 'Accept recommended'}
+            </button>
+          )}
+          <button type="button" className="rq-a" data-testid="skip-question" title="Don't answer this one: it closes now, and the agent is told it was skipped (it goes on with its own judgment)" onClick={() => p.skip([r])}>
+            Skip
+          </button>
+          <span className="rq-sp" />
+          {foot}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** A checklist of actions: each Done or Can't do it (drafts), a note, one Skip for them all. */
+function ActionPage({ g, p, onAnswered, foot }: { g: Request[]; p: Pager; onAnswered: () => void; foot: ReactNode }) {
+  const last = g[g.length - 1]!
+  const [noteOpen, setNoteOpen] = useState(!!p.drafts.get(last)?.note)
+  const title = g[0]!.body?.trim()
+  const set = (x: Request, v: string) => {
+    const a = p.drafts.get(x)
+    const on = a?.selected?.[0] === v
+    p.drafts.set(x, { key: requestQuestion(x).key, selected: on ? [] : [v], note: a?.note })
+    if (!on && g.every((y) => y === x || p.drafts.get(y)?.selected?.length)) onAnswered()
+  }
+  return (
+    <div className="rq-card" data-testid="action-items">
+      {title && <div className="rq-q-p">{title}</div>}
+      {g.map((x) => {
+        const v = p.drafts.get(x)?.selected?.[0]
+        const done = v === 'Done'
+        const cant = v === "Can't do it"
+        return (
+          <div key={x.id} className="rq-act" data-testid="action-item" data-state={v ?? 'open'}>
+            <span aria-hidden="true" className={'rq-act-box' + (done ? ' done' : cant ? ' cant' : '')}>
+              {done && <IconCheck size={11} strokeWidth={3.25} />}
+            </span>
+            <span className={'rq-act-t' + (done ? ' done' : '')}>{x.title}</span>
+            <button type="button" data-testid="action-done" aria-pressed={done} className={'rq-ab' + (done ? ' ok' : '')} onClick={() => set(x, 'Done')}>
+              Done
+            </button>
+            <button type="button" data-testid="action-cant" aria-pressed={cant} className={'rq-ab' + (cant ? ' bad' : '')} onClick={() => set(x, "Can't do it")}>
+              Can't do it
+            </button>
           </div>
         )
       })}
-      {drafted.length > 0 && (
-        <div className="v-ansbar rq-bar" data-testid="answer-bar" onClick={(e) => e.stopPropagation()}>
-          <span>
-            {drafted.length} of {answerable.length} answered
-          </span>
-          <span className="v-sp" />
-          <button type="button" className="v-link" onClick={() => drafted.forEach((r) => drafts.clear(r))}>
-            Clear
-          </button>
-          <button type="button" className="v-btn pri" data-testid="requests-send" disabled={busy} onClick={send} title={`Send the picked answers (${isMac() ? '⌘↵' : 'Ctrl+Enter'})`}>
-            Send {drafted.length > 1 ? `${drafted.length} answers` : 'answer'}
-          </button>
-        </div>
+      {noteOpen && (
+        <input
+          aria-label="Note"
+          autoFocus
+          placeholder="Note for the agent…"
+          defaultValue={p.drafts.get(last)?.note ?? ''}
+          onBlur={(e) => {
+            const note = e.target.value.trim()
+            const a = p.drafts.get(last)
+            if (note || a?.note) p.drafts.set(last, { key: requestQuestion(last).key, selected: a?.selected ?? [], note })
+          }}
+          className="rq-note"
+        />
       )}
+      <div className="rq-foot">
+        {!noteOpen && (
+          <button type="button" className="rq-a" onClick={() => setNoteOpen(true)}>
+            Add note
+          </button>
+        )}
+        <button type="button" className="rq-a" data-testid="skip-actions" title="Not doing them: they close now, and the agent is told they were skipped" onClick={() => p.skip(g)}>
+          Skip
+        </button>
+        <span className="rq-sp" />
+        {foot}
+      </div>
     </div>
   )
 }
 
 const trayKey = (id: string) => 'minbox:v3:tray:' + id
 
-/** The tray at the bottom of an agent's stream, above the composer: its open requests. */
+/** The tray at the bottom of an agent's stream, above the composer: its open requests, one at a time. */
 export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; reqs: Request[]; phone?: boolean }) {
   const [closed, setClosed] = useState(() => {
     try {
@@ -153,8 +655,8 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
       return false
     }
   })
-  const box = useRef<HTMLDivElement>(null)
-  const [flash, setFlash] = useState<string | null>(null)
+  const [flash, setFlash] = useState(false)
+  const p = usePager(reqs)
   const toggle = (v: boolean) => {
     setClosed(v)
     try {
@@ -166,14 +668,10 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
   }
   useEffect(() => {
     const on = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail
-      if (!reqs.some((r) => r.id === id)) return
+      if (!p.reveal((e as CustomEvent<string>).detail)) return
       toggle(false)
-      setFlash(id)
-      setTimeout(() => {
-        box.current?.querySelector(`[data-requests~="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-      }, 30)
-      setTimeout(() => setFlash(null), 1600)
+      setFlash(true)
+      setTimeout(() => setFlash(false), 1600)
     }
     window.addEventListener('minbox:reveal-request', on)
     return () => window.removeEventListener('minbox:reveal-request', on)
@@ -184,35 +682,58 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
   const running = reqs.length - open.length
   const blocking = open.filter((r) => r.blocking).length
   return (
-    <div className={'rq-tray' + (closed ? ' closed' : '')} data-testid="request-tray" data-count={open.length} ref={box}>
-      <button type="button" className="rq-tray-h" data-testid="request-tray-toggle" aria-expanded={!closed} onClick={() => toggle(!closed)}>
-        <span className="chev">{closed ? <IconChevronRight size={12} /> : <IconChevronDown size={12} />}</span>
-        <b>Requests</b>
-        {open.length > 0 && (
-          <span className="v-badge w" data-testid="request-tray-count">
-            {open.length}
+    <div className={'rq-tray' + (closed ? ' closed' : '') + (flash ? ' flash' : '')} data-testid="request-tray" data-count={open.length} onKeyDown={p.keys}>
+      <div className="rq-tray-h">
+        <button type="button" className="rq-tg" data-testid="request-tray-toggle" aria-expanded={!closed} title={closed ? 'Show the requests' : 'Hide the requests'} onClick={() => toggle(!closed)}>
+          <span className="chev">{closed ? <IconChevronRight size={12} /> : <IconChevronDown size={12} />}</span>
+          <b>Requests</b>
+          {open.length > 0 && (
+            <span className="v-badge w" data-testid="request-tray-count">
+              {open.length}
+            </span>
+          )}
+        </button>
+        {closed ? (
+          <span className="rq-tray-sum">
+            {requestCounts(open)}
+            {blocking > 0 && blocking < open.length ? ` · ${blocking} blocking` : ''}
+            {running > 0 ? `${open.length ? ' · ' : ''}${running} running` : ''}
           </span>
+        ) : (
+          <>
+            <PagerNav p={p} />
+            <PageMeta p={p} />
+          </>
         )}
-        <span className="rq-tray-sum">
-          {requestCounts(open)}
-          {blocking > 0 && blocking < open.length ? ` · ${blocking} blocking` : ''}
-          {running > 0 ? `${open.length ? ' · ' : ''}${running} running` : ''}
-        </span>
-      </button>
-      {!closed && (
-        <div className="rq-tray-b" data-flash={flash ?? undefined}>
-          <RequestList reqs={reqs} phone={phone} testid="request-tray-list" />
-        </div>
-      )}
+      </div>
+      {!closed && <RequestPage p={p} phone={phone} testid="request-tray-list" />}
     </div>
   )
 }
 
-/** The Inbox's Requests section: every open request (of the shown projects), by agent. */
+/** One agent's requests in the Inbox: its name and the pager on one line, then the current one. */
+function InboxGroup({ reqs, name, phone }: { reqs: Request[]; name: string; phone?: boolean }) {
+  const p = usePager(reqs)
+  return (
+    <div className="rq-group" data-testid="inbox-requests-agent" data-session={reqs[0]?.session_id} onKeyDown={p.keys}>
+      <div className="rq-group-h">
+        <b className="rq-agent">{name}</b>
+        <PagerNav p={p} />
+        <PageMeta p={p} />
+      </div>
+      <RequestPage p={p} phone={phone} testid="inbox-request-list" />
+    </div>
+  )
+}
+
+/** The Inbox's Requests section: every open request (of the shown projects), by agent, one at a time each. */
 export function InboxRequests({ reqs, byId, phone }: { reqs: Request[]; byId: Map<string, Session>; phone?: boolean }) {
   const ids = reqs.map((r) => r.id).join(' ')
+  // The groups show once the recommendations are picked, so each opens at its first unanswered one.
+  const [ready, setReady] = useState(false)
   useEffect(() => {
     preselect(reqs)
+    setReady(true)
   }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
   if (reqs.length === 0) return null
   const groups: { session: string; reqs: Request[] }[] = []
@@ -231,11 +752,8 @@ export function InboxRequests({ reqs, byId, phone }: { reqs: Request[]; byId: Ma
         <span className="rq-tray-sum">{requestCounts(reqs)} from your agents</span>
       </div>
       <div className="rq-inbox-b">
-        {groups.map((g) => (
-          <div key={g.session} className="rq-group" data-testid="inbox-requests-agent" data-session={g.session}>
-            <div className="rq-group-h">{byId.get(g.session)?.name ?? 'agent'}</div>
-            <RequestList reqs={g.reqs} phone={phone} testid="inbox-request-list" />
-          </div>
+        {ready && groups.map((g) => (
+          <InboxGroup key={g.session} reqs={g.reqs} name={byId.get(g.session)?.name ?? 'agent'} phone={phone} />
         ))}
       </div>
     </section>

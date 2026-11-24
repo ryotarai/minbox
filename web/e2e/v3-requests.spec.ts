@@ -1,13 +1,26 @@
 // Requests: what an agent asks the person (a question, an approval, an action, a command) shows in a
-// tray above the agent's composer and in the Inbox's Requests section, answerable in place; the
-// history keeps one short line per asking message. A task is needs you while a blocking request is
-// open, and back to working once they are answered or withdrawn.
+// tray above the agent's composer and in the Inbox's Requests section, answerable in place, one at a
+// time (a pager ‹ 2/3 ›); the history keeps one short line per asking message. A task is needs you
+// while a blocking request is open, and back to working once they are answered or withdrawn.
 // REQUESTS_SHOTS=<dir> also saves screenshots (desktop light and dark, phone).
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { agentReply, api, board, say, startAgent, taskNamed } from './v3'
+import type { Page } from '@playwright/test'
 
 const shots = process.env.REQUESTS_SHOTS
+
+/** Saves the page (REQUESTS_SHOTS): light and dark on a desktop, light on a phone. */
+async function shot(page: Page, name: string) {
+  if (!shots) return
+  const phone = page.viewportSize()!.width < 600
+  for (const theme of phone ? (['light', 'dark'] as const) : (['light', 'dark'] as const)) {
+    await page.evaluate((th) => (document.documentElement.dataset.theme = th), theme)
+    await page.waitForTimeout(100)
+    await page.screenshot({ path: join(shots, `${name}-${phone ? 'phone' : 'desktop'}-${theme}.png`) })
+  }
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'light'))
+}
 
 async function asked(minbox: any) {
   const a = await startAgent(minbox, 'api')
@@ -20,65 +33,114 @@ async function asked(minbox: any) {
   return { a, t, m }
 }
 
-test('the tray answers requests in place; the history keeps a short line; the task leaves needs you', async ({ page, minbox }) => {
+test('the tray shows one request at a time; a pick moves on, ‹ goes back, the review sends', async ({ page, minbox }) => {
   const { a, t, m } = await asked(minbox)
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   const tray = page.getByTestId('request-tray')
   await expect(tray).toBeVisible()
   await expect(tray.getByTestId('request-tray-count')).toHaveText('5')
-  await expect(tray.getByTestId('request')).toHaveCount(5)
-  // The tray sits just above the composer.
+  // One request at a time: the pager says which, a dot per request.
+  await expect(tray.getByTestId('request')).toHaveCount(1)
+  await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
+  await expect(tray.getByTestId('request-dot')).toHaveCount(5)
+  await expect(tray.getByTestId('request-meta')).toContainText('Question')
+  await expect(tray.getByTestId('request-meta')).toContainText('Fix the cache warmup')
+  // The tray sits just above the composer, compact, never more than 40% of the screen.
   const tb = (await tray.boundingBox())!
   const cb = (await page.getByTestId('composer').boundingBox())!
   expect(tb.y + tb.height).toBeLessThanOrEqual(cb.y + 1)
+  expect(tb.height).toBeLessThanOrEqual(page.viewportSize()!.height * 0.4 + 1)
   // The message itself has no cards: one short line says what it asked.
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${m.id}"]`)
   await expect(msg.getByTestId('question')).toHaveCount(0)
   await expect(msg.getByTestId('run-commands')).toHaveCount(0)
   await expect(msg.getByTestId('request-ref')).toContainText('Asked 2 questions, 1 command, 1 action, 1 approval')
   await expect(msg.getByTestId('request-ref-open')).toBeVisible()
-  // A non-blocking one says so.
-  await expect(tray.locator('[data-testid="request"][data-blocking="false"]')).toContainText('not blocking')
-  if (shots) {
-    await page.screenshot({ path: join(shots, 'tray-desktop-light.png') })
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await page.screenshot({ path: join(shots, 'tray-desktop-dark.png') })
-    await page.emulateMedia({ colorScheme: 'light' })
-  }
+  await shot(page, 'tray-1of5')
 
-  // Pick answers (drafts), then one Send.
-  const db = tray.locator('[data-testid="request"]', { hasText: 'Which database should the cache use?' })
-  await db.getByText('Postgres', { exact: true }).click()
-  const ship = tray.locator('[data-testid="request"][data-kind="approval"]')
-  await ship.getByText('Approve', { exact: true }).click()
-  const act = tray.locator('[data-testid="request"][data-kind="action"]')
-  await act.getByTestId('action-done').click()
-  await expect(tray.getByTestId('answer-bar')).toContainText('3 of 4 answered')
+  // A pick on a pick-one question moves on to the next request.
+  await tray.getByTestId('choice').filter({ hasText: 'Postgres' }).click()
+  await expect(tray.getByTestId('request-pos')).toHaveText('2/5')
+  await expect(tray.getByTestId('request')).toHaveAttribute('data-kind', 'approval')
+  await expect(tray.locator('[data-testid="request-dot"][data-answered="true"]')).toHaveCount(1)
+  await expect(tray.getByTestId('answer-bar')).toContainText('1 of 4 answered')
+  await shot(page, 'tray-2of5')
+  // Approve moves on; Done on the last open action moves on (to the free-text one, then the command).
+  await tray.getByText('Approve', { exact: true }).click()
+  await expect(tray.getByTestId('request')).toHaveAttribute('data-kind', 'action')
+  await tray.getByTestId('action-done').click()
+  await expect(tray.getByTestId('request-pos')).toHaveText('4/5')
+  await expect(tray.getByTestId('question-text-input')).toBeVisible()
+  await expect(tray.getByTestId('request-meta')).toContainText('not blocking')
+  await expect(tray.getByTestId('request')).toHaveAttribute('data-blocking', 'false')
+  // ‹ goes back: the picks are kept; ←/→ page too.
+  for (let i = 0; i < 3; i++) await tray.getByTestId('request-prev').click()
+  await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
+  await expect(tray.getByRole('radio', { name: 'Postgres' })).toHaveAttribute('aria-checked', 'true')
+  await page.keyboard.press('ArrowRight')
+  await expect(tray.getByTestId('request-pos')).toHaveText('2/5')
+  await page.keyboard.press('ArrowLeft')
+  await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
+  // Changing an answer (the key 1 picks the first choice) moves on to the next unanswered one.
+  await page.keyboard.press('1')
+  await expect(tray.getByTestId('request-pos')).toHaveText('4/5')
+  // A free-text one moves on with Enter.
+  await tray.getByTestId('question-text-input').fill('mention the cache')
+  await tray.getByTestId('question-text-input').press('Enter')
+  await expect(tray.getByTestId('request-pos')).toHaveText('5/5')
+  await expect(tray.getByTestId('request')).toHaveAttribute('data-kind', 'command')
+  // The command: Allow runs it at once, and moves on: nothing is left, the review, its Send focused.
+  await tray.getByTestId('run-command-allow').click()
+  await expect(tray.getByTestId('request-review')).toBeVisible()
+  await expect(tray.getByTestId('request-pos')).toHaveText('Review')
+  await expect(tray.getByTestId('request-review-item').first()).toContainText('SQLite')
+  await expect(tray.getByTestId('request-review-item').nth(3)).toContainText('mention the cache')
+  await expect(tray.getByTestId('answer-bar')).toContainText('4 of 4 answered')
+  await expect(tray.getByTestId('requests-send')).toBeFocused()
+  await shot(page, 'tray-review')
+  // A review line goes back to its request; Send there sends them all.
+  await tray.getByTestId('request-review-item').nth(1).click()
+  await expect(tray.getByTestId('request-pos')).toHaveText(/^2\/[45]$/)
   await tray.getByTestId('requests-send').click()
-  await expect(tray.getByTestId('request')).toHaveCount(2)
+  await expect(page.getByTestId('request-tray')).toHaveCount(0, { timeout: 15_000 })
   await agentReply(minbox, a, /carrying on/)
   const s = await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)
   const ans = s.messages.find((x: any) => x.author === 'user' && x.answers_for === m.id)
   expect(ans.body).toContain('## Answers to your questions')
-  expect(ans.body).toContain('Postgres')
+  expect(ans.body).toContain('SQLite')
+  expect(ans.body).toContain('mention the cache')
   expect(ans.body).toContain('- Done: Rotate the staging API key')
-  // The command: Allow runs it, and its request closes.
-  const cmd = tray.locator('[data-testid="request"][data-kind="command"]')
-  await cmd.getByTestId('run-command-allow').click()
-  await expect(tray.getByTestId('request')).toHaveCount(1)
-  // Only the non-blocking one is left: the task is back to working.
   await expect.poll(async () => (await board(minbox)).tasks.find((x: any) => x.id === t.id)?.status).toBe('working')
-  // Skip the last one: the tray goes, the history's line says how they ended.
-  await tray.getByTestId('skip-question').click()
-  await expect(page.getByTestId('request-tray')).toHaveCount(0)
   await expect(msg.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
   await expect(msg.getByTestId('request-ref-state')).toHaveText('all answered')
   await msg.getByTestId('request-ref-more').click()
   await expect(msg.getByTestId('request-ref-item')).toHaveCount(5)
+})
+
+test('Skip closes a request at once and the next one shows; withdrawn ones leave the tray', async ({ page, minbox }) => {
+  const { a, t, m } = await asked(minbox)
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  const tray = page.getByTestId('request-tray')
+  // Go to the free-text one (a dot) and skip it: the next one shows in its place, of 4.
+  await tray.getByTestId('request-dot').nth(3).click()
+  await expect(tray.getByTestId('request-pos')).toHaveText('4/5')
+  await tray.getByTestId('skip-question').click()
+  await expect(tray.getByTestId('request-dot')).toHaveCount(4)
+  await expect(tray.getByTestId('request-pos')).toHaveText('4/4')
+  await expect(tray.getByTestId('request')).toHaveAttribute('data-kind', 'command')
+  for (let i = 0; i < 3; i++) await tray.getByTestId('request-prev').click()
+  await expect(tray.getByTestId('request-pos')).toHaveText('1/4')
+  // Accept recommended moves on; the agent withdraws the rest meanwhile: the tray goes.
+  await tray.getByTestId('accept-recommended').click()
+  await expect(tray.getByTestId('request-pos')).toHaveText('2/4')
+  await say(minbox, a, 'WITHDRAW the cache warmup asks', [t.id])
+  await expect(page.getByTestId('request-tray')).toHaveCount(0)
+  const msg = page.locator(`[data-testid="v3-message"][data-message-id="${m.id}"]`)
+  await msg.getByTestId('request-ref-more').click()
   await expect(msg.locator('[data-testid="request-ref-item"][data-status="skipped"]')).toContainText('release notes')
 })
 
-test('the Inbox lists the open requests in its Requests section, with badges; Send answers there', async ({ page, minbox }) => {
+test('the Inbox lists the open requests in its Requests section, one at a time per agent, with badges; Send answers there', async ({ page, minbox }) => {
   const { a, t } = await asked(minbox)
   await page.goto(`${minbox.url}/`)
   const sec = page.getByTestId('inbox-requests')
@@ -92,14 +154,12 @@ test('the Inbox lists the open requests in its Requests section, with badges; Se
   const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
   await expect(card).toHaveAttribute('data-col', 'needs')
   await expect(card.getByTestId('inbox-card-requests')).toHaveText('5 requests ↑')
-  // The recommended choice is picked already (a draft): Send sends it.
+  // The recommended choice is picked already (a draft): the first unanswered one shows, Send sends it.
   await expect(sec.getByTestId('answer-bar')).toContainText('1 of 4 answered')
-  if (shots) {
-    await page.screenshot({ path: join(shots, 'inbox-desktop-light.png') })
-    await page.emulateMedia({ colorScheme: 'dark' })
-    await page.screenshot({ path: join(shots, 'inbox-desktop-dark.png') })
-    await page.emulateMedia({ colorScheme: 'light' })
-  }
+  await expect(sec.getByTestId('request')).toHaveCount(1)
+  await expect(sec.getByTestId('request-pos')).toHaveText('2/5')
+  await expect(sec.locator('[data-testid="request-dot"][data-answered="true"]')).toHaveCount(1)
+  await shot(page, 'inbox')
   await sec.getByTestId('requests-send').click()
   await expect(sec.getByTestId('inbox-requests-count')).toHaveText('4')
   await expect(page.getByTestId('inbox-badge-requests')).toHaveText('4')
@@ -119,23 +179,51 @@ test("the history's Open shows the request in the tray", async ({ page, minbox }
   await tray.getByTestId('request-tray-toggle').click()
   await expect(tray.getByTestId('request')).toHaveCount(0)
   await page.locator(`[data-testid="v3-message"][data-message-id="${m.id}"]`).getByTestId('request-ref-open').click()
-  await expect(tray.getByTestId('request')).toHaveCount(5)
+  await expect(tray.getByTestId('request')).toHaveCount(1)
+  await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
 })
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
   test('the tray and the Inbox section on a phone', async ({ page, minbox }) => {
     const { a } = await asked(minbox)
+    const noSideways = async (box: any) => {
+      const s = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }))
+      expect(s.s, 'no horizontal page scroll').toBeLessThanOrEqual(s.c)
+      const b = (await box.boundingBox())!
+      expect(b.x + b.width).toBeLessThanOrEqual(390)
+    }
+    // The Inbox: one at a time too.
+    await page.goto(`${minbox.url}/`)
+    const sec = page.getByTestId('inbox-requests')
+    await expect(sec.getByTestId('inbox-requests-count')).toHaveText('5')
+    await expect(sec.getByTestId('request')).toHaveCount(1)
+    await noSideways(sec)
+    await shot(page, 'inbox')
     await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
     const tray = page.getByTestId('request-tray')
-    await expect(tray.getByTestId('request')).toHaveCount(5)
-    if (shots) await page.screenshot({ path: join(shots, 'tray-phone.png') })
-    await tray.locator('[data-testid="request"][data-kind="approval"]').getByText('Reject', { exact: true }).tap()
+    await expect(tray.getByTestId('request-pos')).toHaveText('2/5')
+    await tray.getByTestId('request-prev').tap()
+    await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
+    await noSideways(tray)
+    expect((await tray.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.4 + 1)
+    await shot(page, 'tray-1of5')
+    await tray.getByRole('radio', { name: 'Postgres' }).tap()
+    await expect(tray.getByTestId('request-pos')).toHaveText('2/5')
+    await noSideways(tray)
+    await shot(page, 'tray-2of5')
+    await tray.getByText('Reject', { exact: true }).tap()
+    await expect(tray.getByTestId('request-pos')).toHaveText('3/5')
+    await tray.getByTestId('action-done').tap()
+    await expect(tray.getByTestId('request-pos')).toHaveText('4/5')
+    await tray.getByTestId('question-text-input').fill('nothing')
+    await tray.getByTestId('request-next-page').tap()
+    await expect(tray.getByTestId('request-pos')).toHaveText('5/5')
+    await tray.getByTestId('run-command-deny').tap()
+    await expect(tray.getByTestId('request-review')).toBeVisible()
+    await noSideways(tray)
+    await shot(page, 'tray-review')
     await tray.getByTestId('requests-send').tap()
-    await expect(tray.getByTestId('request')).toHaveCount(4)
-    await page.goto(`${minbox.url}/`)
-    await expect(page.getByTestId('inbox-requests')).toBeVisible()
-    await expect(page.getByTestId('inbox-requests-count')).toHaveText('4')
-    if (shots) await page.screenshot({ path: join(shots, 'inbox-phone.png') })
+    await expect(page.getByTestId('request-tray')).toHaveCount(0)
   })
 })

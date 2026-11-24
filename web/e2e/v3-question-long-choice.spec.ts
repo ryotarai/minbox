@@ -91,18 +91,20 @@ for (const width of [390, 1280]) {
     test(`a long choice wraps inside its box at ${width}px`, async ({ page, minbox }) => {
       const { a, ans } = await cards(minbox)
       await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-      // The answered questions are history (the message's short line); the open ones are in the tray.
+      // The answered questions are history (the message's short line); the open ones are in the tray, one at a time.
       const openCards = tray(page)
-      await expect(openCards.getByTestId('question-card')).toHaveCount(2)
+      await expect(openCards.getByTestId('request-pos')).toHaveText('1/2')
+      await expect(openCards.getByTestId('question-card')).toHaveCount(1)
       await expect(openCards.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Open')
       // Pick the long choice in the open pick-any card: a selected, unsent choice.
       await openCards.getByTestId('question-card').first().getByRole('checkbox', { name: LONG }).click()
       for (const theme of ['light', 'dark'] as const) {
         await page.evaluate((th) => (document.documentElement.dataset.theme = th), theme)
         for (const [name, msg] of [['open', openCards]] as const) {
-          const cs = msg.getByTestId('question-card')
           for (let i = 0; i < 2; i++) {
-            const card = cs.nth(i)
+            if ((await msg.getByTestId('request-pos').textContent()) !== `${i + 1}/2`) await msg.getByTestId(i ? 'request-next' : 'request-prev').click()
+            await expect(msg.getByTestId('request-pos')).toHaveText(`${i + 1}/2`)
+            const card = msg.getByTestId('question-card')
             await card.scrollIntoViewIfNeeded()
             if (SHOTS) await card.screenshot({ path: `${SHOTS}/long-choice-${width}-${theme}-${name}-${i ? 'single' : 'multi'}.png` })
             await expectFits(page, card, `${name} ${i ? 'single' : 'multi'} (${theme})`)
