@@ -47,7 +47,7 @@
  *   Pi has no permission prompts: this isolation (and the tool filter) is the only guard; a child
  *   with bash can still run any command as the user.
  * - Limits: 8 tasks per call, 4 at a time per call (max_concurrency lowers it), 8 children at once in
- *   all, 30 minutes per run (MINBOX_SUBAGENT_TIMEOUT_MS), 40 KB of output per run. Cancel, timeout and
+ *   all, no time limit per run unless MINBOX_SUBAGENT_TIMEOUT_MS sets one, 40 KB of output per run. Cancel, timeout and
  *   Pi shutting down send SIGTERM, then SIGKILL after 5 s; the parent's exit kills any child left.
  * - While children run, busy.ts carries their count, which minbox.ts reports in its heartbeat
  *   (`background`): minbox counts it as activity, so an idle main agent waiting on them is not nudged.
@@ -69,7 +69,10 @@ export const MAX_CONCURRENCY = 4
 /** Children running at once, over all calls. */
 export const MAX_RUNNING = 8
 export const OUTPUT_CAP = 40 * 1024
-export const DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
+/** No time limit per run by default (0): a long task runs until it ends, is cancelled or Pi exits. */
+export const DEFAULT_TIMEOUT_MS = 0
+/** The longest delay setTimeout takes; a longer one would fire at once. */
+export const MAX_TIMER_MS = 2 ** 31 - 1
 export const KILL_GRACE_MS = 5000
 const HEARTBEAT_MS = 15_000
 /** action "wait": default and longest wait. */
@@ -184,6 +187,13 @@ export type Deps = {
   /** Whether a process lives (for records left running by an earlier Pi). */
   pidAlive: (pid: number) => boolean
   pid: number
+  /** Arms a run's time limit; returns its cancel (tests replace it to stand in for the clock). */
+  runTimer?: (ms: number, fire: () => void) => () => void
+}
+
+const realRunTimer = (ms: number, fire: () => void) => {
+  const t = setTimeout(fire, ms)
+  return () => clearTimeout(t)
 }
 
 // ---- private storage ----
@@ -520,9 +530,10 @@ export function truncateOutput(text: string, cap = OUTPUT_CAP): { text: string; 
   return { text: `${cut}\n\n[Output truncated: ${omitted} bytes omitted.]`, truncated: true }
 }
 
+/** The time limit per run in ms from MINBOX_SUBAGENT_TIMEOUT_MS; 0: none. */
 export function timeoutOf(env: Record<string, string | undefined>): number {
   const n = Number(env.MINBOX_SUBAGENT_TIMEOUT_MS)
-  return Number.isFinite(n) && n > 0 ? n : DEFAULT_TIMEOUT_MS
+  return Number.isFinite(n) && n > 0 ? Math.min(Math.ceil(n), MAX_TIMER_MS) : DEFAULT_TIMEOUT_MS
 }
 
 export const emptyUsage = (): Usage => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0, turns: 0 })
@@ -992,7 +1003,7 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
       const untrack = ctx.track(() => {
         if (!exited) proc.kill('SIGKILL')
       })
-      const timer = setTimeout(() => stop('timeout'), ctx.timeoutMs)
+      const clearLimit = ctx.timeoutMs > 0 ? (ctx.deps.runTimer ?? realRunTimer)(ctx.timeoutMs, () => stop('timeout')) : () => {}
       const onAbort = () => stop(o.stop.why() ?? 'shutdown')
       if (o.stop.signal.aborted) onAbort()
       else o.stop.signal.addEventListener('abort', onAbort, { once: true })
@@ -1044,7 +1055,7 @@ export async function runChild(ctx: RunCtx, rec: SubRecord, o: { prompt: string;
         if (buf.trim()) line(buf)
         exited = true
         shut()
-        clearTimeout(timer)
+        clearLimit()
         if (killTimer) clearTimeout(killTimer)
         if (exitTimer) clearTimeout(exitTimer)
         o.stop.signal.removeEventListener('abort', onAbort)

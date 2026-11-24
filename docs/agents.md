@@ -247,7 +247,7 @@ there (`git worktree list`, `git worktree prune`).
   `CLAUDE.md`; `context: true` loads them), `--offline` (startup network operations only; the helper runs already use it
   with inference working), and an environment without `MINBOX_*` (token, server file, …) and `PI_SESSION_*`.
 * **Limits**: 8 tasks per call, 4 at a time per call (`max_concurrency` lowers it), 8 children at once over all calls (more
-  wait, `queued`), 30 minutes per run (`MINBOX_SUBAGENT_TIMEOUT_MS`; a timed-out subagent can be resumed), 40 KB of output per run (cut on
+  wait, `queued`), no time limit per run unless `MINBOX_SUBAGENT_TIMEOUT_MS` sets one (a timed-out subagent can be resumed; cancel stops one at any time), 40 KB of output per run (cut on
   a character boundary, with a note).
 
 **Writing children and worktrees.** Without `write: true` a child gets `read,grep,find,ls`; `edit`, `write` and `bash` are

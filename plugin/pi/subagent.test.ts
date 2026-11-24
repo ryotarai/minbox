@@ -138,7 +138,7 @@ process.stdin.on('end', () => exit(0))
 
 type Setup = ReturnType<typeof setup>
 
-function setup(opts: { env?: Record<string, string>; killGraceMs?: number; heartbeatMs?: number; root?: string; pid?: number; pidAlive?: (pid: number) => boolean; conversation?: string } = {}) {
+function setup(opts: { env?: Record<string, string>; killGraceMs?: number; heartbeatMs?: number; root?: string; pid?: number; pidAlive?: (pid: number) => boolean; conversation?: string; runTimer?: Deps['runTimer'] } = {}) {
   const root = opts.root ?? tmp('sub-root-')
   const fake = join(root, 'fake-pi.js')
   writeFileSync(fake, FAKE)
@@ -158,6 +158,7 @@ function setup(opts: { env?: Record<string, string>; killGraceMs?: number; heart
     retryMs: 20,
     pid: opts.pid ?? process.pid,
     pidAlive: opts.pidAlive ?? (() => false),
+    ...(opts.runTimer ? { runTimer: opts.runTimer } : {}),
   }
   const tools = new Map<string, any>()
   const handlers = new Map<string, Function>()
@@ -278,9 +279,13 @@ test('truncation cuts on a character boundary and says what was omitted', () => 
 })
 
 test('timeout from the environment; parameter validation', () => {
-  assert.equal(timeoutOf({}), 1_800_000)
+  // No limit by default (it was 30 minutes, which cut long subagent runs).
+  assert.equal(timeoutOf({}), 0)
   assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: '1500' }), 1500)
-  assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: 'junk' }), 1_800_000)
+  assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: 'junk' }), 0)
+  assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: '0' }), 0)
+  // Past setTimeout's range it would fire at once: clamped.
+  assert.equal(timeoutOf({ MINBOX_SUBAGENT_TIMEOUT_MS: String(30 * 24 * 3600 * 1000) }), 2 ** 31 - 1)
   const roles = new Map([['scout', {} as any]])
   assert.match(validateParams({}, roles)!, /tasks is required/)
   assert.match(validateParams({ tasks: Array(9).fill({ task: 'x' }) }, roles)!, /At most 8/)
@@ -597,6 +602,32 @@ withSetup('a child over MINBOX_SUBAGENT_TIMEOUT_MS is stopped and reported as ti
   assert.deepEqual(recs.map((x) => x.status), ['timeout', 'ok'])
   assert.match(recs[0].output, /timed out after/)
 }, { env: { MINBOX_SUBAGENT_TIMEOUT_MS: '300' }, killGraceMs: 100 })
+
+// The clock stand-in: a run's limit fires as soon as it is armed, as if that much time had passed.
+const armed: number[] = []
+const instantLimit = (ms: number, fire: () => void) => {
+  armed.push(ms)
+  const t = setTimeout(fire, 50)
+  return () => clearTimeout(t)
+}
+
+withSetup('a long run is not cut by default: no time limit is armed, and cancel still stops it', async (t) => {
+  armed.length = 0
+  const res = await t.call({ tasks: [{ task: 'HANG' }] })
+  await sleep(300)
+  assert.deepEqual(armed, [])
+  assert.equal(t.ext.records().find((x) => x.id === res.details.ids[0])!.status, 'running')
+  const c = await t.call({ action: 'cancel', ids: res.details.ids })
+  assert.deepEqual(c.details.subagents.map((x: SubRecord) => x.status), ['cancelled'])
+}, { killGraceMs: 100, runTimer: instantLimit })
+
+withSetup('a limit set by MINBOX_SUBAGENT_TIMEOUT_MS still stops a run when it passes', async (t) => {
+  armed.length = 0
+  const { recs } = await t.run({ tasks: [{ task: 'HANG' }] })
+  assert.deepEqual(armed, [1_800_000])
+  assert.equal(recs[0].status, 'timeout')
+  assert.match(recs[0].output, /timed out after 1800 s/)
+}, { env: { MINBOX_SUBAGENT_TIMEOUT_MS: '1800000' }, killGraceMs: 100, runTimer: instantLimit })
 
 withSetup('Pi shutting down stops the children; the next Pi of the conversation reports them, and one left running by a dead Pi as lost', async (t, made) => {
   const res = await t.call({ tasks: [{ task: 'HANG STUBBORN' }] })
