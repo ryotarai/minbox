@@ -128,9 +128,9 @@ test('a message shows its task as a chip beside its name when the task changes (
   // A chip opens its task.
   await taskOn(msgs.nth(2)).locator('button').click()
   await expect(page.getByTestId('task-title')).toHaveText('Is the staging server up')
-  // In the task view every message is of that task: no badges, the ⋮ in the header.
+  // In the task view every message is of that task: no badges, the ⋮ in the row's toolbar.
   const view = page.getByTestId('v3-message')
   await expect(view).toHaveCount(2)
   await expect(view.getByTestId('task-badge')).toHaveCount(0)
-  await expect(view.first().locator('.v-w').getByTestId('msg-menu')).toHaveCount(1)
+  await expect(view.first().getByRole('toolbar').getByTestId('msg-menu')).toHaveCount(1)
 })

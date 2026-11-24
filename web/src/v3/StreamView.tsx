@@ -9,7 +9,7 @@ import { useApp } from '../lib/app'
 import { IconChevronRight } from '../components/icons'
 import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Message } from './data'
 import { SidebarButton } from './AgentNav'
-import { BackButton, MessageView, answersNearQuestions, msgTask, useNav, useSessionsById } from './parts'
+import { BackButton, MessageView, answersNearQuestions, useNav, useSessionsById } from './parts'
 import { Composer, type Outgoing } from './Composer'
 import { RequestTray } from './Requests'
 import { CompactRow, NewPill, markUnreadFrom, useFirstNew, useFollow, useKeepPosition } from './conversation'
@@ -28,22 +28,11 @@ import { AgentHeadline, AgentPaneToggles, AgentSidePanes } from './AgentPanes'
 import { AgentTaskList, agentTasks } from './AgentTasks'
 import { TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
+import { DayDivider, flatLayout, reactions } from './flatRows'
 import type { FloatKind, FloatMode, PaneKind, SidePane } from './layout'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { keyHint } from '../lib/shortcuts'
-
-/** Messages of one sender in one task this close together read as one run (no avatar or name). */
-const GROUP_MS = 10 * 60_000
-
-/** A date divider's label: Today, Yesterday, else the weekday and date (with the year when not this one). */
-function dayLabel(iso: string): string {
-  const d = new Date(iso)
-  const now = new Date()
-  if (d.toDateString() === now.toDateString()) return 'Today'
-  if (d.toDateString() === new Date(now.getTime() - 86_400_000).toDateString()) return 'Yesterday'
-  return d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? { year: 'numeric' } : {}) })
-}
 
 /** The agent's side panes as V3App fits them: the ones showing (in order) and their widths, and the
  *  actions on them (see useSidePanes). */
@@ -257,27 +246,10 @@ export function StreamView({
     const r = m.tasks[0]
     return !r || (r.source === 'person' && !shown.slice(i + 1).some((x) => x.author === 'agent'))
   }
-  let day = ''
   let seg = ''
-  let run = '' // the task of the run of messages so far: a message repeating it shows no task chip
-  // The row before (flat rows): the same sender in the same task soon after continues it (no avatar or name).
-  let prev: { author: string; task: string; at: number } | null = null
-  // The agent's last message of each task (by id): a task now done shows "Task done" under it.
-  const lastOfTask = new Map<string, string>()
-  for (const m of shown) {
-    const t = m.author === 'agent' ? msgTask(m)?.task_id : undefined
-    if (t) lastOfTask.set(t, m.id)
-  }
-  const doneTask = (m: V3Message) => {
-    const t = msgTask(m)?.task_id
-    return !!t && lastOfTask.get(t) === m.id && tasks.find((x) => x.id === t)?.status === 'done'
-  }
-  // The person's "👍 Looks good" right after an agent message (before the agent writes again): a 👍 under it.
-  const thumbsAfter = (i: number) => {
-    let n = 0
-    for (let j = i + 1; j < shown.length && shown[j]!.author === 'user'; j++) if ((shown[j]!.words ?? shown[j]!.body).trim() === '👍 Looks good') n++
-    return n
-  }
+  // Runs of one sender, the task chip and the date dividers (flatRows); the pills under agent messages.
+  const lay = flatLayout()
+  const rx = reactions(shown, (t) => tasks.find((x) => x.id === t)?.status)
   return (
     <>
       <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid="stream-view" data-session={id} data-detail={detail ?? undefined}>
@@ -360,28 +332,17 @@ export function StreamView({
               {s && msgs.length === 0 && <div className="v-empty">No messages yet. Say something below: the agent decides whether it is a task.</div>}
               {!showArtifacts &&
                 shown.map((m, i) => {
-                  const d = new Date(m.created_at).toDateString()
                   const out = []
-                  if (d !== day) {
-                    day = d
-                    run = ''
-                    prev = null
-                    out.push(
-                      <div key={'d' + m.id} className="v-divider v-daydiv" data-testid="day-divider">
-                        <span>{dayLabel(m.created_at)}</span>
-                      </div>,
-                    )
-                  }
+                  if (lay.day(m.created_at)) out.push(<DayDivider key={'d' + m.id} at={m.created_at} />)
                   // The task lines and Linear events since the message before (after the date: they are of that day).
                   const evs = out.length
                   for (const ev of linearEv.before.get(m.id) ?? []) out.push(<LinearEventItem key={'l' + ev.id} ev={ev} identifier={thread?.linear?.identifier ?? ''} />)
                   for (const ev of taskEv.before.get(m.id) ?? []) out.push(<StreamTaskEventLine key={'te' + ev.id} ev={ev} />)
-                  if (out.length > evs) prev = null
+                  if (out.length > evs) lay.cut()
                   const sg = m.segment?.id ?? ''
                   if (sg !== seg) {
                     seg = sg
-                    run = ''
-                    prev = null
+                    lay.reset()
                     if (m.segment) {
                       out.push(
                         <div key={'s' + m.id} className="v-divider" data-testid="segment-divider">
@@ -391,29 +352,23 @@ export function StreamView({
                     }
                   }
                   if (m.id === firstNew && !foldAll) {
-                    prev = null
+                    lay.cut()
                     out.push(
                       <div key={'n' + m.id} className="v-new" data-new-divider data-testid="new-divider">
                         New
                       </div>,
                     )
                   }
-                  // A message in the same task as the one before dims its badge; a message in no task ends the
-                  // run (commands and minbox's own notes, such as a goal's continue or an idle nudge, do not).
-                  const note = m.kind === 'command' || m.kind === 'run_result' || m.kind === 'idle_nudge' || m.kind === ('continue' as string)
-                  const mt = note ? undefined : msgTask(m)
-                  const repeat = !!mt && mt.task_id === run
-                  if (!note) run = mt?.task_id ?? ''
-                  const at = new Date(m.created_at).getTime()
-                  const group = !note && !!prev && !!mt && prev.author === m.author && prev.task === mt.task_id && at - prev.at < GROUP_MS && !m.pending && !m.failed
-                  prev = note || !mt ? null : { author: m.author, task: mt.task_id, at }
+                  // A message in the same task as the one before shows no task chip; a message in no task ends
+                  // the run (commands and minbox's own notes, such as a goal's continue or an idle nudge, do not).
+                  const { group, repeat } = lay.next(m)
                   if (foldAll && i < shown.length - 1) out.push(<CompactRow key={m.id} m={m} name={sess.name} onClick={() => setFoldAll(false)} />)
                   else {
-                    const flat = { group, chip: !repeat, thumbs: m.author === 'agent' ? thumbsAfter(i) : 0, done: m.author === 'agent' && doneTask(m) }
+                    const flat = { group, chip: !repeat, thumbs: rx.thumbs(i), done: rx.done(m) }
                     out.push(<MessageView key={m.id} m={m} tasks={tasks} provisional={provisional(m, i)} onRetry={m.failed ? () => retry(m) : undefined} repeat={repeat} latest={m === lastUser} showAgent={false} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} flat={flat} />)
                   }
                   if (m === lastUser && !m.pending) {
-                    prev = null
+                    lay.cut()
                     out.push(
                       <div key={'dl' + m.id} className="v-delivery">
                         <DeliveryLine m={m} session={sess} draftKey={draftKey} compact />
@@ -421,7 +376,7 @@ export function StreamView({
                     )
                   }
                   for (const f of (thread?.forks ?? []).filter((f) => f.from_message_id === m.id)) {
-                    prev = null
+                    lay.cut()
                     out.push(<ForkMarker key={'f' + f.thread_id} f={f} />)
                   }
                   return <Fragment key={m.id}>{out}</Fragment>

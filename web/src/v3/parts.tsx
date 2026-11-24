@@ -532,9 +532,10 @@ export function AnswerBar({ m, onSent, testid = 'answers-send' }: { m: V3Message
 type Menu = null | { mode: 'move' }
 
 /**
- * How the agent stream lays out a message as a flat row (Slack-like): `group` continues the run of the
- * same sender in the same task (no avatar or name; its time in the gutter on hover); `chip` shows the
- * task beside the name (the task changed since the message before); `thumbs` counts the person's
+ * How the agent stream and the task view lay out a message as a flat row (Slack-like; see flatRows):
+ * `group` continues the run of the same sender in the same task (no avatar or name; its time in the
+ * gutter on hover); `chip` shows the task beside the name (the task changed since the message before;
+ * never the task of `inTask`'s view); `thumbs` counts the person's
  * "👍 Looks good" sent right after it; `done` marks the agent's last message of a task now done.
  */
 export type FlatRow = { group: boolean; chip: boolean; thumbs: number; done: boolean }
@@ -583,7 +584,7 @@ export function MessageView({
   flat,
 }: {
   m: V3Message
-  /** The agent stream: a flat row (avatar, name, time) instead of a bubble (see FlatRow). */
+  /** The agent stream and the task view: a flat row (avatar, name, time) instead of a bubble (see FlatRow). */
   flat?: FlatRow
   /** The person's message just sent from this tab that the agent has not filed yet (client-side only):
    *  a dotted bubble. */
@@ -854,7 +855,7 @@ export function MessageView({
     return (
       <div
         ref={ref}
-        className={'v-msg flat' + (me ? ' me' : '') + (group ? ' grp' : '') + (repeat ? ' rep' : '') + (unread ? ' unr' : '') + (highlight ? ' hl' : '') + (m.pending ? ' pending' : '') + (tentative ? ' tentative' : '')}
+        className={'v-msg flat' + (me ? ' me' : '') + (ctx ? ' ctx' : '') + (group ? ' grp' : '') + (repeat ? ' rep' : '') + (unread ? ' unr' : '') + (highlight ? ' hl' : '') + (m.pending ? ' pending' : '') + (tentative ? ' tentative' : '')}
         data-testid="v3-message"
         data-author={me ? 'user' : 'agent'}
         data-message-id={m.id}
@@ -879,7 +880,15 @@ export function MessageView({
           {!group && (
             <div className="v-w">
               {me ? (
-                <span className="v-nm">You</span>
+                <>
+                  <span className="v-nm">You</span>
+                  {/* The task view mixes agents' streams: to whom the person wrote. */}
+                  {showAgent !== false && (
+                    <button type="button" className="v-src" onClick={() => nav.agent(m.session_id)}>
+                      → {name}
+                    </button>
+                  )}
+                </>
               ) : (
                 <button type="button" className="v-nm" onClick={() => nav.agent(m.session_id)}>
                   {name}

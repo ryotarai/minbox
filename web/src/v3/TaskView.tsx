@@ -6,7 +6,7 @@
 // It is the one task picked in the agent's page (#v=agent&s=…&k=…) or in All agents: a card with its
 // title, status, agents and checklist above the conversation.
 // (There is no task page of its own any more: every link to a task opens its agent's page with it.)
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Attachment } from '../api'
 import { useApp } from '../lib/app'
 import { updateReplyDraft } from '../lib/drafts'
@@ -24,7 +24,8 @@ import { TaskMenu } from './TaskMenu'
 import { useContextMenu } from '../components/ContextMenu'
 import { StuckAgentBanners } from './StuckAgent'
 import { DeliveryLine } from '../components/ThreadView'
-import { IconAskStatus, IconCheck, IconChevronDown } from '../components/icons'
+import { IconArrowRight, IconAskStatus, IconCheck, IconChevronDown, IconPencil } from '../components/icons'
+import { DayDivider, flatLayout, reactions } from './flatRows'
 
 export function TaskView({
   id,
@@ -169,6 +170,12 @@ export function TaskView({
     setSent((s) => [...s, { m: { ...msg, session_id: sid, tasks: plain ? [] : [{ task_id: t.id, title: t.title, status: t.status, source: 'person' }], open: 0 }, plain }])
   }
   const lastBy: Record<string, V3Message> = {}
+  // Flat rows as in the agent stream (flatRows): runs, date dividers, and the pills under agent messages.
+  const lay = flatLayout()
+  const mainMsgs = items.flatMap((it) => ('m' in it && !it.waiting ? [it.m] : []))
+  const rx = reactions(mainMsgs, (tid) => (tid === t.id ? t.status : tasks.find((x) => x.id === tid)?.status))
+  // Messages to more than one agent: the person's say to whom (one agent: no need).
+  const mixed = new Set(items.flatMap((it) => ('m' in it ? [it.m.session_id] : []))).size > 1
   const typing = t.agents.map((a) => byId.get(a.session_id)).filter((s) => s?.status === 'working')
   const assigned = t.agents.find((a) => a.role === 'assigned') ?? t.agents[0]
   const markUnread = (m: V3Message) =>
@@ -281,68 +288,98 @@ export function TaskView({
         {head}
         {/* All agents: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
-        <div className="v-convwrap">
-          <NewPill n={follow.unseen} onClick={follow.toBottom} />
+        <div className="v-convwrap v-flatwrap">
+          <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div className="v-scroll" data-scroll={'task-' + id} ref={scroller} data-quote-box onScroll={follow.onScroll}>
-            <div className="v-conv">
+            <div className="v-conv v-flatconv">
               {items.length === 0 && <div className="v-empty">No messages about this task yet. Write to an agent below: your message is about this task.</div>}
               {items.map((it) => {
+                const out = []
+                if (lay.day(it.at)) out.push(<DayDivider key={'d' + it.at} at={it.at} />)
                 if ('e' in it) {
-                  return (
-                    <div key={it.e.id} className="v-ev" data-testid="event">
-                      <span className="v-tm">{hhmm(it.e.at)}</span>
-                      <span className="v-m" />
-                      <span>{it.e.text}</span>
-                    </div>
+                  // A task event: a thin row, its icon where a message's avatar is.
+                  lay.cut()
+                  out.push(
+                    <div key={it.e.id} className="v-ev v-sev" data-testid="event" data-kind={it.e.kind}>
+                      <span className="v-sev-ic" aria-hidden="true">
+                        {it.e.kind === 'title' ? <IconPencil size={11} /> : <span className="v-m" style={{ background: 'var(--mb-faint)' }} />}
+                      </span>
+                      <span className="v-sev-b">
+                        {it.e.text} <span className="v-tm">· {hhmm(it.e.at)}</span>
+                      </span>
+                    </div>,
                   )
+                  return <Fragment key={'e' + it.e.id}>{out}</Fragment>
                 }
                 if ('moved' in it) {
                   const { m, to } = it.moved
-                  return (
-                    <div key={'mv' + m.id} className="v-ev v-sent-moved" data-testid="sent-moved" data-message-id={m.id} data-task={to.task_id}>
-                      <span className="v-tm">{hhmm(m.created_at)}</span>
-                      <span className="v-m" />
-                      <span title={m.words ?? m.body}>
-                        Your message “{short((m.words ?? m.body).split('\n')[0]!, 48)}” moved to task: <TaskChip task={to} />
+                  lay.cut()
+                  out.push(
+                    <div key={'mv' + m.id} className="v-ev v-sev v-sent-moved" data-testid="sent-moved" data-message-id={m.id} data-task={to.task_id}>
+                      <span className="v-sev-ic" aria-hidden="true">
+                        <IconArrowRight size={12} />
                       </span>
-                    </div>
+                      <span className="v-sev-b" title={m.words ?? m.body}>
+                        Your message “{short((m.words ?? m.body).split('\n')[0]!, 48)}” moved to task: <TaskChip task={to} /> <span className="v-tm">· {hhmm(m.created_at)}</span>
+                      </span>
+                    </div>,
                   )
+                  return <Fragment key={'mv' + m.id}>{out}</Fragment>
                 }
                 const m = it.m
                 if (it.waiting) {
                   // Sent without the task (or taken out of it): dotted, with its "waiting for … to place it".
-                  return (
+                  const { group, repeat } = lay.next(m)
+                  out.push(
                     <div key={'w' + m.id} className="v-sent-wait" data-testid="sent-pending" data-message-id={m.id} style={{ display: 'contents' }}>
-                      <MessageView m={m} tasks={tasks} provisional onOpenAttachment={onOpenAttachment} onChanged={reload} />
-                    </div>
+                      <MessageView m={m} tasks={tasks} provisional showAgent={mixed} onOpenAttachment={onOpenAttachment} onChanged={reload} flat={{ group, chip: !repeat, thumbs: 0, done: false }} />
+                    </div>,
                   )
+                  return <Fragment key={'w' + m.id}>{out}</Fragment>
                 }
                 const prev = lastBy[m.session_id]
                 lastBy[m.session_id] = m
                 const c = ctx[m.id]
-                return (
-                  <div key={m.id} style={{ display: 'contents' }}>
-                    {!!m.gap && prev && (
-                      <button type="button" className="v-gap" data-testid="show-context" onClick={() => showCtx(m, prev)}>
-                        <span>
-                          {agentName(byId, m.session_id)} · {m.gap} other message{m.gap > 1 ? 's' : ''} · <b>{c ? 'hide' : 'show'} context</b>
-                        </span>
-                      </button>
-                    )}
-                    {Array.isArray(c) && c.map((x) => <MessageView key={x.id} m={x} tasks={tasks} ctx onOpenAttachment={onOpenAttachment} onChanged={reload} />)}
-                    {m.id === firstNew && (
-                      <div className="v-new" data-new-divider data-testid="new-divider">
-                        New
-                      </div>
-                    )}
-                    <MessageView m={m} tasks={tasks} inTask={t.id} provisional={provisional.has(m.id)} onRetry={m.failed ? () => retry(m) : undefined} latest={m === lastUser} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} />
-                    {m === lastUser && byId.get(m.session_id) && (
-                      <div className="v-delivery">
-                        <DeliveryLine m={m} session={byId.get(m.session_id)!} draftKey={'v3:task:' + t.id} compact />
-                      </div>
-                    )}
-                  </div>
+                if (!!m.gap && prev) {
+                  lay.cut()
+                  out.push(
+                    <button key="gap" type="button" className="v-gap" data-testid="show-context" onClick={() => showCtx(m, prev)}>
+                      <span>
+                        {agentName(byId, m.session_id)} · {m.gap} other message{m.gap > 1 ? 's' : ''} · <b>{c ? 'hide' : 'show'} context</b>
+                      </span>
+                    </button>,
+                  )
+                }
+                // The context opened around it: the agent's other messages (in other tasks, or none), dimmed,
+                // each with its task chip (this view mixes tasks only there).
+                if (Array.isArray(c))
+                  for (const x of c) {
+                    const { group, repeat } = lay.next(x)
+                    out.push(<MessageView key={x.id} m={x} tasks={tasks} ctx showAgent={mixed} onOpenAttachment={onOpenAttachment} onChanged={reload} flat={{ group, chip: !repeat, thumbs: 0, done: false }} />)
+                  }
+                if (Array.isArray(c) && c.length) lay.cut()
+                if (m.id === firstNew) {
+                  lay.cut()
+                  out.push(
+                    <div key="new" className="v-new" data-new-divider data-testid="new-divider">
+                      New
+                    </div>,
+                  )
+                }
+                const { group, repeat } = lay.next(m)
+                const i = mainMsgs.indexOf(m)
+                out.push(
+                  <MessageView key={m.id} m={m} tasks={tasks} inTask={t.id} showAgent={mixed} provisional={provisional.has(m.id)} onRetry={m.failed ? () => retry(m) : undefined} latest={m === lastUser} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} flat={{ group, chip: !repeat, thumbs: rx.thumbs(i), done: rx.done(m) }} />,
                 )
+                if (m === lastUser && byId.get(m.session_id)) {
+                  lay.cut()
+                  out.push(
+                    <div key="dl" className="v-delivery">
+                      <DeliveryLine m={m} session={byId.get(m.session_id)!} draftKey={'v3:task:' + t.id} compact />
+                    </div>,
+                  )
+                }
+                return <Fragment key={m.id}>{out}</Fragment>
               })}
               {t.status === 'working' && <WorkingLine after={askTo && <AskStatus key={t.id} onAsk={() => send({ words: ASK_STATUS, to: askTo, tasks: [t.id], uploads: [] })} />} />}
             </div>
