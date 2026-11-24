@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { call } from '../api'
 import { hhmm, lineOf, type V3Message } from './data'
-import { IconArrowDown } from '../components/icons'
+import { IconArrowDown, IconClose } from '../components/icons'
 
 /** The first agent message not yet read when the conversation opened (fixed while it stays open). */
 export function useFirstNew(key: string, messages: V3Message[] | null | undefined): string | null {
@@ -82,15 +82,30 @@ export function useFollow(box: RefObject<HTMLElement | null>, key: string, messa
     box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' })
     setUnseen(0)
   }
-  return { unseen, onScroll, toBottom, atBottom }
+  // The pill's ×: put it away without scrolling (it comes back with the next new message).
+  const dismiss = () => setUnseen(0)
+  return { unseen, onScroll, toBottom, dismiss, atBottom }
 }
 
-/** The pill over the bottom of the messages. */
-export function NewPill({ n, onClick }: { n: number; onClick: () => void }) {
+/** The pill over the bottom of the messages; `onDismiss` (the stream): at the top centre instead,
+ *  with × to put it away without scrolling. */
+export function NewPill({ n, onClick, onDismiss }: { n: number; onClick: () => void; onDismiss?: () => void }) {
   if (n <= 0) return null
+  const label = n === 1 ? 'New message' : `${n} new messages`
+  if (onDismiss)
+    return (
+      <div className="v-newpill" role="status">
+        <button type="button" className="v-newpill-go" data-testid="new-message-pill" onClick={onClick} title="Jump to the newest message">
+          <IconArrowDown size={14} /> {label}
+        </button>
+        <button type="button" className="v-newpill-x" data-testid="new-message-pill-dismiss" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
+          <IconClose size={13} />
+        </button>
+      </div>
+    )
   return (
     <button type="button" className="v-convpill" data-testid="new-message-pill" onClick={onClick}>
-      <IconArrowDown size={14} /> {n === 1 ? 'New message' : `${n} new messages`}
+      <IconArrowDown size={14} /> {label}
     </button>
   )
 }

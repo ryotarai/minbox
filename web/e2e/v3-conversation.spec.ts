@@ -126,7 +126,7 @@ test('delivery: a busy agent gets messages in its running turn, in order; a queu
   await expect(page.getByTestId('send-now')).toHaveCount(0)
   await expect(page.getByText(/Queued|turn ends/)).toHaveCount(0)
   // The integration does not take it (not polling): the header says sending; after a moment a small line under
-  // the bubble, right-aligned with it, says it is waiting and offers Cancel; its words come back.
+  // the message, under its text, says it is waiting and offers Cancel; its words come back.
   await typeInTerminal(page, 'deaf')
   await expectTerminal(page, 'status deaf')
   await box(page).fill('first try')
@@ -136,8 +136,9 @@ test('delivery: a busy agent gets messages in its running turn, in order; a queu
   await expect(line).toContainText('Waiting for Claude Code…')
   await expect(line).not.toContainText('Sending')
   const bubble = await userMsgs(page).last().boundingBox()
+  const text = await userMsgs(page).last().locator('.v-bd').first().boundingBox()
   const lineBox = await line.boundingBox()
-  expect(Math.abs(bubble!.x + bubble!.width - (lineBox!.x + lineBox!.width))).toBeLessThan(2) // its right edge is the bubble's
+  expect(Math.abs(text!.x - lineBox!.x)).toBeLessThan(2) // it starts where the message's text does
   expect(lineBox!.y).toBeGreaterThanOrEqual(bubble!.y + bubble!.height - 1) // under it
   expect(lineBox!.y).toBeLessThan(bubble!.y + bubble!.height + 12) // right under it
   await expect(line.getByTestId('send-now')).toHaveCount(0)

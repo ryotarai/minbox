@@ -3,7 +3,7 @@ import type { Answer, ClosedReason, Question } from '../api'
 import { hm } from '../lib/format'
 import { renderMarkdown } from '../lib/markdown'
 import { cx } from './ui'
-import { IconCheckSquare, IconSquare } from './icons'
+import { IconAskStatus, IconCheck, IconCheckSquare, IconSquare } from './icons'
 
 export function answerIsEmpty(a?: Answer): boolean {
   if (!a) return true
@@ -44,6 +44,10 @@ type Props = {
   phone?: boolean
   /** Skip the question (decline to answer it): it closes now and the agent is told it was skipped. */
   onSkip?: () => void
+  /** The agent stream's flat look: a plain card, the choices as a row of buttons (a choice's description
+   *  in its tooltip, under its label on a narrow screen), Other… behind a button; once answered it folds
+   *  to the answer with ✓ and a line naming the other options. */
+  inline?: boolean
 }
 
 /** Splits context into prose and the Stopped:/Holds up:/Replaces: lines shown on their own. */
@@ -57,8 +61,9 @@ function contextParts(ctx: string | undefined): { prose: string; meta: string[] 
   return { prose: prose.join('\n').trim(), meta }
 }
 
-export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, closed, earlier, phone, onSkip }: Props) {
+export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, closed, earlier, phone, onSkip, inline }: Props) {
   const [noteOpen, setNoteOpen] = useState(!!draft?.note)
+  const [otherOpen, setOtherOpen] = useState(false)
   const readOnly = !!sent || !!closed
   const a: Answer = sent ?? draft ?? { key: q.key }
   const choices = q.choices ?? []
@@ -105,6 +110,7 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
   const dim = state === 'Skipped' || state === 'Closed'
   const kindLabel = q.kind === 'multi' ? 'pick any' : q.kind === 'text' ? 'free text' : 'pick one'
   const answeredView = readOnly && !!sent && !sent.skipped
+  if (inline) return <InlineCard {...{ index, total, q, a, state, chip, dim, kindLabel, prose, meta, readOnly, answeredView, toggle, update, noteOpen, setNoteOpen, otherOpen, setOtherOpen, showRecommended, recommendedLabel, useRecommended, onSkip, closed, earlier, sent, pickedAt }} />
 
   return (
     <div className={cx('flex flex-col gap-2.5 rounded-xl border p-3.5', frame, phone && 'rounded-[14px]')} data-testid="question-card" data-question-key={q.key} data-state={state}>
@@ -306,7 +312,7 @@ export function RecommendedTag() {
   return <span className="rounded bg-wait/14 px-1.5 text-[10.5px] font-bold leading-[18px] text-wait">Recommended</span>
 }
 
-function OtherInput({ value, onChange, readOnly, phone }: { value: string; onChange: (v: string) => void; readOnly: boolean; phone?: boolean }) {
+function OtherInput({ value, onChange, readOnly, phone, autoFocus }: { value: string; onChange: (v: string) => void; readOnly: boolean; phone?: boolean; autoFocus?: boolean }) {
   return (
     <label
       data-testid="choice-other"
@@ -315,6 +321,7 @@ function OtherInput({ value, onChange, readOnly, phone }: { value: string; onCha
       <span aria-hidden="true" className={cx('box-border shrink-0 rounded-full border-[1.5px] border-dashed border-faint', phone ? 'h-5 w-5' : 'h-4 w-4')} />
       <input
         aria-label="Other answer"
+        autoFocus={autoFocus}
         placeholder="Other…"
         value={value}
         disabled={readOnly}
@@ -401,6 +408,216 @@ export function ActionItems({
           }}
           className="h-[34px] rounded-md border border-line2 bg-sunken px-2.5 text-[13px] text-fg outline-none focus:border-accent"
         />
+      )}
+    </div>
+  )
+}
+
+/** QuestionCard in the agent stream (inline): see Props.inline. */
+function InlineCard({
+  index,
+  total,
+  q,
+  a,
+  state,
+  chip,
+  dim,
+  kindLabel,
+  prose,
+  meta,
+  readOnly,
+  answeredView,
+  toggle,
+  update,
+  noteOpen,
+  setNoteOpen,
+  otherOpen,
+  setOtherOpen,
+  showRecommended,
+  recommendedLabel,
+  useRecommended,
+  onSkip,
+  closed,
+  earlier,
+  sent,
+  pickedAt,
+}: {
+  index: number
+  total: number
+  q: Question
+  a: Answer
+  state: CardState
+  chip: string
+  dim: boolean
+  kindLabel: string
+  prose: string
+  meta: string[]
+  readOnly: boolean
+  answeredView: boolean
+  toggle: (label: string) => void
+  update: (patch: Partial<Answer>) => void
+  noteOpen: boolean
+  setNoteOpen: (v: boolean) => void
+  otherOpen: boolean
+  setOtherOpen: (v: boolean) => void
+  showRecommended: boolean
+  recommendedLabel: string
+  useRecommended: () => void
+  onSkip?: () => void
+  closed?: ClosedReason | null
+  earlier?: ClosedReason | null
+  sent?: Answer
+  pickedAt?: number
+}) {
+  const choices = q.choices ?? []
+  const multi = q.kind === 'multi'
+  const picked = a.selected ?? []
+  const answer = [...picked, ...(a.other?.trim() ? [a.other.trim()] : [])]
+  const others = choices.filter((c) => !picked.includes(c.label)).map((c) => c.label)
+  return (
+    <div className="v-blk v-qcard" data-testid="question-card" data-question-key={q.key} data-state={state} data-inline="">
+      <div className="v-blk-h">
+        <IconAskStatus size={14} className="v-qic" />
+        <span>
+          {total > 1 ? `Question ${index + 1} of ${total}` : `Q${index + 1}`}
+          {q.kind !== 'single' || total <= 1 ? ` · ${kindLabel}` : ''}
+        </span>
+        <span className="flex-1" />
+        <span data-testid="question-state" className={cx('box-border flex h-5 items-center rounded-full px-2 text-[11px] font-semibold tracking-normal', chip)}>
+          {state}
+        </span>
+      </div>
+      <div data-testid="question-text" className={cx('v-qt', dim && 'dim')}>
+        {q.prompt}
+      </div>
+      {!answeredView && prose && <div className="md v-qp" dangerouslySetInnerHTML={{ __html: renderMarkdown(prose) }} />}
+      {!answeredView &&
+        meta.map((m) => (
+          <div key={m} className="v-qp">
+            {m}
+          </div>
+        ))}
+
+      {answeredView && q.kind !== 'text' && (
+        <>
+          <div className="v-picked-list" role={multi ? 'group' : 'radiogroup'}>
+            {answer.map((l) => (
+              <button type="button" key={l} role={multi ? 'checkbox' : 'radio'} aria-checked="true" aria-label={l} disabled data-testid="choice" className="v-picked">
+                <span aria-hidden="true" className="v-ck">
+                  <IconCheck size={11} strokeWidth={3} />
+                </span>
+                <span className="v-picked-l">{picked.includes(l) ? l : `Other: ${l}`}</span>
+              </button>
+            ))}
+          </div>
+          {others.length > 0 && (
+            <div className="v-others" data-testid="other-options">
+              Other options: {others.join(' / ')}
+            </div>
+          )}
+        </>
+      )}
+
+      {!answeredView && (q.kind === 'single' || multi) && (
+        <div role={multi ? 'group' : 'radiogroup'} className="v-kb">
+          {choices.map((c) => {
+            const on = picked.includes(c.label)
+            return (
+              <button
+                type="button"
+                key={c.label}
+                role={multi ? 'checkbox' : 'radio'}
+                aria-checked={on}
+                aria-label={c.label}
+                title={c.description || undefined}
+                disabled={readOnly}
+                onClick={() => toggle(c.label)}
+                data-testid="choice"
+                className={cx('v-kbtn', on && 'on', state === 'Answered' && 'ok')}
+              >
+                <span aria-hidden="true" className="v-kbtn-ic">
+                  {multi ? on ? <IconCheckSquare size={14} /> : <IconSquare size={14} /> : on ? <IconCheck size={14} strokeWidth={2.75} /> : null}
+                </span>
+                <span className="v-kbtn-t">
+                  <span className="v-kbtn-l">{c.label}</span>
+                  {c.recommended && <small className="v-kbtn-rec">Recommended</small>}
+                  {c.settled && <small className="v-kbtn-set">decided</small>}
+                  {c.description && <span className="v-kbtn-d">{c.description}</span>}
+                </span>
+              </button>
+            )
+          })}
+          {!readOnly && !otherOpen && !a.other && (
+            <button type="button" className="v-kbtn ghost" data-testid="choice-other-open" onClick={() => setOtherOpen(true)}>
+              Other…
+            </button>
+          )}
+        </div>
+      )}
+      {!answeredView && (q.kind === 'single' || multi) && (otherOpen || !!a.other) && (
+        <OtherInput value={a.other ?? ''} readOnly={readOnly} autoFocus={otherOpen && !a.other} onChange={(v) => update({ other: v, selected: v && !multi ? [] : a.selected })} />
+      )}
+
+      {q.kind === 'text' && (
+        <textarea
+          value={a.text ?? ''}
+          disabled={readOnly}
+          onChange={(e) => update({ text: e.target.value })}
+          placeholder={q.recommended_text ? `Suggested: ${q.recommended_text}` : 'Your answer…'}
+          rows={answeredView ? 2 : 3}
+          data-testid="question-text-input"
+          className="w-full resize-y rounded-md border border-linestrong bg-sunken px-3 py-2 text-[13.5px] text-fg outline-none placeholder:text-faint focus:border-accent disabled:opacity-75"
+        />
+      )}
+      {!answeredView && q.kind !== 'text' && q.recommended_text && <div className="text-[12px] text-work">Suggested: {q.recommended_text}</div>}
+
+      {answeredView && a.note?.trim() && (
+        <div className="v-others" data-testid="question-note-sent">
+          Note: {a.note.trim()}
+        </div>
+      )}
+      {!answeredView && (noteOpen || a.note) && (
+        <input
+          value={a.note ?? ''}
+          disabled={readOnly}
+          onChange={(e) => update({ note: e.target.value })}
+          placeholder="Note for Claude Code…"
+          data-testid="question-note"
+          className="h-9 w-full rounded-md border border-line2 bg-sunken px-2.5 text-[12.5px] text-fg2 outline-none placeholder:text-faint focus:border-accent disabled:opacity-75"
+        />
+      )}
+
+      {!readOnly && (
+        <div className="v-blk-foot">
+          {!noteOpen && (
+            <CardLink onClick={() => setNoteOpen(true)} testid="add-note">
+              Add note
+            </CardLink>
+          )}
+          {showRecommended && (
+            <CardLink testid="accept-recommended" onClick={useRecommended}>
+              {recommendedLabel}
+            </CardLink>
+          )}
+          {onSkip && (
+            <CardLink testid="skip-question" title="Don't answer this one: it closes now, and the agent is told it was skipped (it goes on with its own judgment)" onClick={onSkip}>
+              Skip
+            </CardLink>
+          )}
+          <span className="flex-1" />
+          {state === 'Draft' && pickedAt && <span className="text-[12px] text-subtle">Picked {hm(new Date(pickedAt))}, not sent</span>}
+        </div>
+      )}
+      {a.skipped && !sent && !closed && <div className="text-[12px] text-subtle">Will be sent as skipped.</div>}
+      {!sent && closed && (state === 'Closed' || state === 'Skipped') && (
+        <div className="text-[12px] leading-normal text-subtle" data-testid="question-closed">
+          {CLOSED_NOTE[closed]}
+        </div>
+      )}
+      {!readOnly && earlier && EARLIER_NOTE[earlier] && (
+        <div data-testid="question-earlier" className="text-[12px] leading-normal text-subtle">
+          {EARLIER_NOTE[earlier]}
+        </div>
       )}
     </div>
   )

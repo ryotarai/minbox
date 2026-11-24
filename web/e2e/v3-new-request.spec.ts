@@ -28,11 +28,14 @@ test('New message to the default agent: new work becomes a task, a follow-up is 
   const mine = stream.locator('[data-testid="v3-message"][data-author="user"]').first()
   await expect(taskOn(mine)).toHaveAttribute('title', 'Add a dark mode toggle to settings')
 
-  // A follow-up about it: the same task badge on the reply, no decision note (nothing new happened).
+  // A follow-up about it: the reply is in the same task (no chip: the task did not change), no decision
+  // note (nothing new happened).
+  const darkTask = (await taskOn(mine).getAttribute('data-task'))!
   await page.getByTestId('composer-text').fill('the dark toggle should remember the choice')
   await page.getByTestId('composer-send').click()
   const follow = stream.locator('[data-testid="v3-message"][data-author="agent"]').nth(1)
-  await expect(taskOn(follow)).toHaveAttribute('title', 'Add a dark mode toggle to settings', { timeout: 15_000 })
+  await expect(follow).toHaveAttribute('data-task', darkTask, { timeout: 15_000 })
+  await expect(follow.getByTestId('task-badge')).toHaveCount(0)
   await expect(follow.getByTestId('decision')).toHaveCount(0)
 
   // Chit-chat: a small task of its own, done at once (off the open lists).

@@ -81,7 +81,7 @@ test('older threads are segments of the stream, with a divider', async ({ page, 
   await expect(stream.getByTestId('v3-message')).toHaveCount(3)
 })
 
-test('every message shows its task as a badge in its box, quieter (no fill) when the one before is in the same task', async ({ page, minbox }) => {
+test('a message shows its task as a chip beside its name when the task changes (or the agent made a new one)', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -95,31 +95,37 @@ test('every message shows its task as a badge in its box, quieter (no fill) when
   const stream = page.getByTestId('stream-view')
   const msgs = stream.getByTestId('v3-message')
   await expect(msgs).toHaveCount(6)
-  // gauge (ask + reply), staging (ask + reply), gauge again (ask + reply): a badge in every box, the
-  // second of each pair (same task as the one before) without the pill's fill; its text never fades.
+  // gauge (ask + reply), staging (ask + reply), gauge again (ask + reply): the first of each pair names
+  // its task beside the name; the second (same task as the one before) does not, unless the agent made
+  // the task then (its "→ new task" goes with the chip). Every row still says its task (data-task).
   const titles = [gauge.title, gauge.title, 'Is the staging server up', 'Is the staging server up', gauge.title, gauge.title]
   for (let i = 0; i < 6; i++) {
     const m = msgs.nth(i)
-    await expect(m.locator('.v-bd').getByTestId('task-badge')).toHaveCount(1)
-    await expect(taskOn(m)).toHaveAttribute('title', titles[i]!)
-    await expect(m.getByTestId('task-badge')).toHaveAttribute('data-task', (await m.getAttribute('data-task'))!)
+    const made = (await m.getByTestId('decision').count()) > 0
     if (i % 2) await expect(m).toHaveClass(/\brep\b/)
     else await expect(m).not.toHaveClass(/\brep\b/)
+    if (i % 2 && !made) {
+      await expect(m.getByTestId('task-badge')).toHaveCount(0)
+      await expect(m).toHaveAttribute('data-task', (await msgs.nth(i - 1).getAttribute('data-task'))!)
+      continue
+    }
+    await expect(m.locator('.v-w').getByTestId('task-badge')).toHaveCount(1)
+    await expect(taskOn(m)).toHaveAttribute('title', titles[i]!)
+    await expect(m.getByTestId('task-badge')).toHaveAttribute('data-task', (await m.getAttribute('data-task'))!)
     await expect(m.getByTestId('task-badge')).toHaveCSS('opacity', '1')
   }
-  // The repeated badge has no fill; the first of a run has one.
-  await expect(msgs.nth(1).getByTestId('task-badge')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect(msgs.nth(0).getByTestId('task-badge')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // The reply about the gauge again (an existing task, same as the message before): no chip.
+  await expect(msgs.nth(5).getByTestId('task-badge')).toHaveCount(0)
   await expect(stream.getByTestId('task-topic')).toHaveCount(0)
-  // The new task the agent made: a small suffix beside the badge.
+  // The new task the agent made: a small suffix beside the chip.
   await expect(msgs.nth(1).getByTestId('decision')).toHaveText('→ new task')
-  // ⋮ sits beside the badge.
+  // ⋮ sits in the message's toolbar (shown on hover).
   await msgs.nth(2).hover()
-  await msgs.nth(2).getByTestId('about').getByTestId('msg-menu').click()
+  await msgs.nth(2).getByRole('toolbar').getByTestId('msg-menu').click()
   await expect(page.getByTestId('menu-move')).toHaveText('Move to another task…')
   await msgs.nth(2).getByTestId('msg-menu').click()
   await expect(page.getByTestId('menu-move')).toHaveCount(0)
-  // A badge opens its task.
+  // A chip opens its task.
   await taskOn(msgs.nth(2)).locator('button').click()
   await expect(page.getByTestId('task-title')).toHaveText('Is the staging server up')
   // In the task view every message is of that task: no badges, the ⋮ in the header.

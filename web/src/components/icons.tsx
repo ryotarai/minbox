@@ -57,6 +57,8 @@ import LExternalLink from 'lucide-react/icons/external-link'
 import LSquareCheck from 'lucide-react/icons/square-check'
 import LSquare from 'lucide-react/icons/square'
 import LCircleDot from 'lucide-react/icons/circle-dot'
+import LMailDot from 'lucide-react/icons/mail-dot'
+import LSmilePlus from 'lucide-react/icons/smile-plus'
 import LCircle from 'lucide-react/icons/circle'
 import LArrowDown from 'lucide-react/icons/arrow-down'
 import LArrowLeft from 'lucide-react/icons/arrow-left'
@@ -174,6 +176,8 @@ export const IconKey = /*#__PURE__*/ lucide(LKey)
 export const IconPackage = /*#__PURE__*/ lucide(LPackage)
 export const IconClock = /*#__PURE__*/ lucide(LClock)
 export const IconReply = /*#__PURE__*/ lucide(LCornerUpLeft)
+export const IconMarkUnread = /*#__PURE__*/ lucide(LMailDot)
+export const IconReact = /*#__PURE__*/ lucide(LSmilePlus)
 export const IconLine = /*#__PURE__*/ lucide(LSlash)
 export const IconRect = /*#__PURE__*/ lucide(LRectangleHorizontal)
 export const IconEllipse = /*#__PURE__*/ lucide(LCircle)

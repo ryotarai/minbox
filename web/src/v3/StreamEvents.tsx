@@ -4,7 +4,7 @@
 // checklist has them, and a line for each would bury the conversation.
 import { hhmm, short, tagColor, type TaskStatus } from './data'
 import { useNav } from './parts'
-import { IconGoal, IconPlus } from '../components/icons'
+import { IconCheck, IconGoal, IconPencil, IconPlus } from '../components/icons'
 import { useContextMenu } from '../components/ContextMenu'
 import { TaskMenu } from './TaskMenu'
 
@@ -57,19 +57,22 @@ export function StreamTaskEventLine({ ev }: { ev: StreamTaskEvent }) {
       </button>
     </span>
   )
-  const who = ev.by_you ? <span style={{ color: 'var(--mb-faint)' }}>· by you</span> : null
-  let dot = 'var(--mb-faint)'
+  const who = ev.by_you ? <span className="v-sev-by">· by you</span> : null
+  // The icon in the gutter (where a message's avatar is): + for a new task, ✓ for done, else the
+  // status's dot.
+  let icon = <span className="v-m" style={{ background: 'var(--mb-faint)' }} />
+  let tone = ''
   let body
   if (ev.kind === 'created') {
-    dot = 'var(--mb-work)'
+    icon = <IconPlus size={12} strokeWidth={2.5} />
+    tone = 'work'
     body = (
       <>
-        <span className="v-ev-ic">
-          <IconPlus size={12} /> New {goal ? 'goal' : 'task'}:
-        </span> {title} {who}
+        <b>New {goal ? 'goal' : 'task'}:</b> {title} {who}
       </>
     )
   } else if (ev.kind === 'title') {
+    icon = <IconPencil size={11} />
     body = (
       <>
         <span>Renamed{ev.old_title ? <> “{short(ev.old_title, 50)}” →</> : ' to'}</span> {title} {who}
@@ -77,7 +80,10 @@ export function StreamTaskEventLine({ ev }: { ev: StreamTaskEvent }) {
     )
   } else {
     const st = ev.status ?? 'working'
-    dot = DOT[st]
+    if (st === 'done' && !ev.reopened) {
+      icon = <IconCheck size={12} strokeWidth={2.75} />
+      tone = 'ok'
+    } else icon = <span className="v-m" style={{ background: DOT[st] }} />
     body = (
       <>
         {title} <span>{ev.reopened ? (st === 'working' ? 'reopened' : `reopened → ${WORD[st]}`) : `→ ${WORD[st]}`}</span> {who}
@@ -85,10 +91,13 @@ export function StreamTaskEventLine({ ev }: { ev: StreamTaskEvent }) {
     )
   }
   return (
-    <div className="v-ev" data-testid="stream-event" data-kind={ev.kind} data-task={ev.task_id} data-status={ev.status} style={{ flexWrap: 'wrap', minWidth: 0 }}>
-      <span className="v-tm">{hhmm(ev.at)}</span>
-      <span className="v-m" style={{ background: dot }} />
-      {body}
+    <div className="v-ev v-sev" data-testid="stream-event" data-kind={ev.kind} data-task={ev.task_id} data-status={ev.status}>
+      <span className={'v-sev-ic ' + tone} aria-hidden="true">
+        {icon}
+      </span>
+      <span className="v-sev-b">
+        {body} <span className="v-tm">· {hhmm(ev.at)}</span>
+      </span>
     </div>
   )
 }

@@ -49,7 +49,8 @@ function statusOf(c: RunCommand): { text: string; bad: boolean } {
   return { text: `Exit ${c.exit_code} · ${duration(c.duration_ms)}`, bad: c.exit_code !== 0 }
 }
 
-export function RunCommandsCard({ m, phone, onDecided }: { m: Message; phone?: boolean; onDecided?: (body: { allow?: string[]; deny?: string[] }) => void }) {
+/** inline: the agent stream's flat look (a plain card; Allow as the solid button, Deny in red). */
+export function RunCommandsCard({ m, phone, onDecided, inline }: { m: Message; phone?: boolean; onDecided?: (body: { allow?: string[]; deny?: string[] }) => void; inline?: boolean }) {
   const app = useApp()
   const [local, setLocal] = useState<{ from: RunCommand[]; cmds: RunCommand[] } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -103,18 +104,18 @@ export function RunCommandsCard({ m, phone, onDecided }: { m: Message; phone?: b
 
   return (
     <div
-      className={cx('mt-2 flex flex-col gap-2.5 rounded-xl border p-3.5', frame, phone && 'rounded-[14px]')}
+      className={inline ? 'v-blk v-cmdcard' : cx('mt-2 flex flex-col gap-2.5 rounded-xl border p-3.5', frame, phone && 'rounded-[14px]')}
       data-testid="run-commands"
       data-state={state}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="flex items-center gap-2">
+      <div className={inline ? 'v-blk-h' : 'flex items-center gap-2'}>
         <IconTerminal size={14} />
-        <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-muted">
+        <span className={inline ? undefined : 'text-[11px] font-bold uppercase tracking-[0.06em] text-muted'}>
           {cmds.length === 1 ? 'Command to run' : `${cmds.length} commands to run`}
         </span>
         <span className="flex-1" />
-        <span data-testid="run-commands-state" className={cx('box-border flex h-5 items-center rounded-full px-2 text-[11px] font-semibold', chip)}>
+        <span data-testid="run-commands-state" className={cx('box-border flex h-5 items-center rounded-full px-2 text-[11px] font-semibold tracking-normal', chip)}>
           {state}
         </span>
       </div>
@@ -125,6 +126,7 @@ export function RunCommandsCard({ m, phone, onDecided }: { m: Message; phone?: b
             key={c.id}
             c={c}
             phone={phone}
+            inline={inline}
             busy={busy}
             stopping={stopping.has(c.id)}
             queuedAfter={c.state === 'running' ? cmds.filter((x) => x.state === 'allowed').length : 0}
@@ -135,7 +137,7 @@ export function RunCommandsCard({ m, phone, onDecided }: { m: Message; phone?: b
         ))}
       </ol>
       {pending.length > 0 && (
-        <div className={cx('flex flex-wrap items-center gap-2', !phone && 'border-t border-sel pt-2')}>
+        <div className={cx('flex flex-wrap items-center gap-2', !phone && !inline && 'border-t border-sel pt-2')}>
           {pending.length > 1 && (
             <button
               type="button"
@@ -186,6 +188,7 @@ function useNow(on: boolean): number {
 function CommandRow({
   c,
   phone,
+  inline,
   busy,
   stopping,
   queuedAfter,
@@ -195,6 +198,7 @@ function CommandRow({
 }: {
   c: RunCommand
   phone?: boolean
+  inline?: boolean
   busy: boolean
   stopping: boolean
   queuedAfter: number
@@ -212,7 +216,7 @@ function CommandRow({
   const lines = c.output ? c.output.replace(/\n$/, '').split('\n').length : 0
   const btn = phone ? 'min-h-11 px-4 text-[14px] flex-1' : 'h-[28px] px-2.5 text-[12.5px]'
   return (
-    <li className="flex min-w-0 flex-col gap-1.5 rounded-lg border border-line2 bg-sunken px-3 py-2" data-testid="run-command" data-state={c.state} data-stop={c.stop ?? ''} data-command-id={c.id}>
+    <li className={inline ? 'v-cmdrow' : 'flex min-w-0 flex-col gap-1.5 rounded-lg border border-line2 bg-sunken px-3 py-2'} data-testid="run-command" data-state={c.state} data-stop={c.stop ?? ''} data-command-id={c.id}>
       {c.description && <div className={cx('font-[600] text-fg', phone ? 'text-[15px]' : 'text-[13.5px]')}>{c.description}</div>}
       <pre
         data-testid="run-command-line"
@@ -286,7 +290,7 @@ function CommandRow({
               data-testid="run-command-allow"
               disabled={busy}
               onClick={onAllow}
-              className={cx('inline-flex items-center justify-center gap-1 rounded-[6px] border border-ok/50 bg-ok/10 font-semibold text-ok hover:bg-ok/20', btn)}
+              className={inline ? 'v-kbtn go' : cx('inline-flex items-center justify-center gap-1 rounded-[6px] border border-ok/50 bg-ok/10 font-semibold text-ok hover:bg-ok/20', btn)}
             >
               <IconCheck size={13} /> Allow
             </button>
@@ -295,7 +299,7 @@ function CommandRow({
               data-testid="run-command-deny"
               disabled={busy}
               onClick={onDeny}
-              className={cx('inline-flex items-center justify-center gap-1 rounded-[6px] border border-linestrong bg-transparent text-fg2 hover:bg-raised', btn)}
+              className={inline ? 'v-kbtn deny' : cx('inline-flex items-center justify-center gap-1 rounded-[6px] border border-linestrong bg-transparent text-fg2 hover:bg-raised', btn)}
             >
               <IconClose size={13} /> Deny
             </button>

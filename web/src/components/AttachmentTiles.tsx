@@ -37,13 +37,22 @@ export function useDetails(items: Attachment[]): Record<string, AttachmentDetail
  * Copy path. (Tiles that only download are links and keep the browser's own menu.)
  */
 function TileButton({ a, onOpen, style, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { a: Attachment; onOpen: (a: Attachment) => void }) {
-  const { toast } = useApp()
   const menu = useContextMenu()
   return (
     <>
       <button type="button" {...rest} {...menu.props} style={{ ...style, ...menu.props.style }} onClick={() => onOpen(a)}>
         {children}
       </button>
+      <AttachmentMenu a={a} menu={menu} onOpen={onOpen} />
+    </>
+  )
+}
+
+/** An attachment's right-click / long-press menu: Open, Download, Copy path. */
+function AttachmentMenu({ a, menu, onOpen }: { a: Attachment; menu: ReturnType<typeof useContextMenu>; onOpen: (a: Attachment) => void }) {
+  const { toast } = useApp()
+  return (
+    <>
       <ContextMenu at={menu.at} onClose={menu.close} testid="attachment-context-menu">
         <MenuItem testid="attachment-open" onClick={() => (menu.close(), onOpen(a))}>
           {a.kind === 'review' ? 'Open guided review' : typeOf(a) === 'video' ? 'Play' : 'Open'}
@@ -87,12 +96,16 @@ export function AttachmentTiles({
   openId,
   newestId,
   onOpen,
+  unfurl,
 }: {
   items: Attachment[]
   annotations: Annotation[]
   openId: string | null
   newestId: string | null
   onOpen: (a: Attachment) => void
+  /** The agent stream's flat look: each file as a card (kind and size, a title, two lines of it, Open
+   *  and Download, a thumbnail on the right) instead of a tile. */
+  unfurl?: boolean
 }) {
   const details = useDetails(items)
   const files = items.filter((a) => a.kind === 'review' || typeOf(a) !== 'image')
@@ -101,7 +114,7 @@ export function AttachmentTiles({
   const comments = (a: Attachment) => annotations.filter((x) => x.attachment_id === a.id).length
   return (
     <div className="flex flex-col gap-1.5" data-testid="attachments">
-      <span className="text-[12px] text-muted">
+      <span className={cx('text-[12px] text-muted', unfurl && !images.length && !changed && 'sr-only')}>
         <IconPaperclip size={12} /> {plural(items.length, 'attachment')}
         {changed > 0 && <span className="text-wait"> · {changed} changed</span>}
       </span>
@@ -132,7 +145,14 @@ export function AttachmentTiles({
           })}
         </div>
       )}
-      {files.length > 0 && (
+      {files.length > 0 && unfurl && (
+        <div className="flex flex-col gap-2">
+          {files.map((a) => (
+            <Unfurl key={a.id} a={a} detail={details[a.id]} comments={comments(a)} open={a.id === openId} onOpen={onOpen} />
+          ))}
+        </div>
+      )}
+      {files.length > 0 && !unfurl && (
         <div className="flex flex-wrap gap-2">
           {files.map((a) => {
             const ch = changeState(details[a.id])
@@ -252,7 +272,7 @@ export function ArtifactsGrid({
 }
 
 /** A tile's preview, loaded when it comes near the viewport. */
-function Preview({ a }: { a: Attachment }) {
+function Preview({ a, className }: { a: Attachment; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [text, setText] = useState<string | null>(null)
@@ -274,7 +294,7 @@ function Preview({ a }: { a: Attachment }) {
         .then((d) => setText((d.text_sent ?? '').slice(0, 256 * 1024)))
         .catch(() => {})
   }, [near, a.id, a.kind, t])
-  const box = 'h-[120px] w-full shrink-0 overflow-hidden border-b border-line bg-sunken'
+  const box = className ?? 'h-[120px] w-full shrink-0 overflow-hidden border-b border-line bg-sunken'
   if (a.kind === 'review') return <div ref={ref} className={cx(box, 'flex items-center justify-center text-muted')}>
         <IconReview size={32} />
       </div>
@@ -306,6 +326,97 @@ function Preview({ a }: { a: Attachment }) {
           <span className="mono text-[18px] font-bold">{(/\.([^.]+)$/.exec(a.name)?.[1] ?? 'FILE').toUpperCase().slice(0, 5)}</span>
         </div>
       )}
+    </div>
+  )
+}
+
+/** A markdown file's title (its first heading) and what follows it, or a text file's first lines: the
+ *  words of an unfurled attachment card. */
+function excerpt(a: Attachment, text: string | undefined): { title: string; desc: string } {
+  const t = typeOf(a)
+  if (!text) return { title: a.name, desc: '' }
+  if (t === 'markdown') {
+    const lines = text.split('\n')
+    const h = lines.findIndex((l) => /^#{1,3}\s+\S/.test(l))
+    const title = h >= 0 ? lines[h]!.replace(/^#+\s+/, '').trim() : a.name
+    const rest = (h >= 0 ? lines.slice(h + 1) : lines)
+      .filter((l) => !/^```/.test(l))
+      .map((l) => l.replace(/^#+\s+/, '').replace(/^\s*[-*+]\s+/, '').replace(/[*`>]/g, '').trim())
+      .filter(Boolean)
+      .join(' ')
+    return { title, desc: rest.slice(0, 300) }
+  }
+  if (t === 'text' || t === 'code' || viewsAsCode(a)) return { title: a.name, desc: text.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 4).join(' ').slice(0, 300) }
+  return { title: a.name, desc: '' }
+}
+
+/** An attachment as a link preview (the flat stream): see AttachmentTiles' unfurl. */
+function Unfurl({ a, detail, comments, open, onOpen }: { a: Attachment; detail?: AttachmentDetail; comments: number; open: boolean; onOpen: (a: Attachment) => void }) {
+  const menu = useContextMenu()
+  const review = a.kind === 'review'
+  const download = !review && !opensBeside(a)
+  const ch = changeState(detail)
+  const t = typeOf(a)
+  const { title, desc } = review ? { title: 'Guided review', desc: a.name } : excerpt(a, detail?.text_sent)
+  const verb = t === 'video' ? 'Play' : 'Open'
+  const dl = api.attachmentDownloadUrl(a.id)
+  return (
+    <div
+      className={cx('v-unf', open && 'open')}
+      data-testid="attachment-card"
+      data-attachment={a.id}
+      {...menu.props}
+      onClick={(e) => {
+        // A click on the card opens it (as its title does); its buttons and links do their own thing.
+        if ((e.target as HTMLElement).closest('a,button')) return
+        if (!download) onOpen(a)
+      }}
+    >
+      <div className="v-unf-tx">
+        <div className="v-unf-src">
+          <Icon a={a} />
+          <span className="truncate" title={a.path || a.name}>
+            {review ? 'Guided review' : `${a.name} · ${sizeLine(a).replace(', ', ' · ')}`}
+          </span>
+        </div>
+        {download ? (
+          <a className="v-unf-tt" href={dl} download={a.name} tabIndex={-1}>
+            {title}
+          </a>
+        ) : (
+          <button type="button" className="v-unf-tt" tabIndex={-1} onClick={() => onOpen(a)}>
+            {title}
+          </button>
+        )}
+        {desc && <div className="v-unf-ds">{desc}</div>}
+        {(ch || comments > 0) && (
+          <div className={cx('v-unf-meta', ch && 'changed')} title={ch?.long}>
+            {[ch?.short, comments > 0 ? plural(comments, t === 'video' ? 'comment' : 'annotation') : ''].filter(Boolean).join(' · ')}
+          </div>
+        )}
+        <div className="v-unf-bn">
+          {!download && (
+            <button type="button" className="v-kbtn sm" aria-current={open ? 'true' : undefined} aria-label={open ? `${a.name}, open beside the thread` : `${verb} ${a.name}`} onClick={() => onOpen(a)}>
+              {open ? 'Open beside' : verb}
+            </button>
+          )}
+          {!review && (
+            <a className={cx('v-kbtn sm', !download && 'ghost')} href={dl} download={a.name} aria-label={`Download ${a.name}`}>
+              Download
+            </a>
+          )}
+        </div>
+      </div>
+      {review ? (
+        <div className="v-unf-th flex items-center justify-center text-muted" aria-hidden="true">
+          <IconReview size={28} />
+        </div>
+      ) : (
+        <div className="v-unf-th" aria-hidden="true">
+          <Preview a={a} className="h-full w-full overflow-hidden" />
+        </div>
+      )}
+      <AttachmentMenu a={a} menu={menu} onOpen={onOpen} />
     </div>
   )
 }

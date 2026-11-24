@@ -37,15 +37,21 @@ async function sentId(m: any, a: Agent, words: string): Promise<string> {
 
 const quiet = { env: { FAKE_AGENT: '0' } }
 
-/** A provisional bubble: marked, and its box's border dotted. */
+/** A provisional message: marked, and dotted (a bubble's border; in the agent's flat stream, the line
+ *  beside its text). */
 async function expectTentative(msg: Locator, yes = true) {
+  const dotted = () =>
+    msg.evaluate((el) => {
+      const flat = el.querySelector(':scope > .v-mc')
+      return flat ? getComputedStyle(flat).borderLeftStyle : getComputedStyle(el.querySelector('.v-bd')!).borderTopStyle
+    })
   if (!yes) {
     await expect(msg).not.toHaveAttribute('data-tentative', '')
-    await expect.poll(() => msg.locator('.v-bd').first().evaluate((el) => getComputedStyle(el).borderTopStyle)).not.toBe('dotted')
+    await expect.poll(dotted).not.toBe('dotted')
     return
   }
   await expect(msg).toHaveAttribute('data-tentative', '')
-  await expect.poll(() => msg.locator('.v-bd').first().evaluate((el) => getComputedStyle(el).borderTopStyle)).toBe('dotted')
+  await expect.poll(dotted).toBe('dotted')
 }
 
 test('a task view: what is sent stays; sent without the task it waits there until the agent files it', async ({ page, minbox }) => {

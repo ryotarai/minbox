@@ -1,7 +1,7 @@
 // The pieces the v3 views share: task links, status dots, progress bars, checklists, the task picker,
 // a message with the tasks it is about (and the agent's decision when it made one),
 // its questions and actions (reply, copy, 👍, start a new thread from it, mark unread from it).
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, type Answer, type Attachment, type Question, type Session, type Thread } from '../api'
 import { HOME, backTarget, isPhoneWidth, useApp, type Route } from '../lib/app'
 import { ContextMenu, copyText, useContextMenu } from '../components/ContextMenu'
@@ -13,7 +13,7 @@ import { AttachmentTiles } from '../components/AttachmentTiles'
 import { ActionItems, QuestionCard, answerIsEmpty } from '../components/QuestionCard'
 import { CommandMessage } from '../components/CommandMessage'
 import { RunCommandsCard } from '../components/RunCommandsCard'
-import { IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconMoreV, IconPlus, IconRefresh, IconTerminal, IconThumb, IconWarning } from '../components/icons'
+import { IconAgentKind, IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconLink, IconMarkUnread, IconMoreV, IconPlus, IconReact, IconRefresh, IconReply, IconTerminal, IconThumb, IconWarning } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -531,6 +531,39 @@ export function AnswerBar({ m, onSent, testid = 'answers-send' }: { m: V3Message
 
 type Menu = null | { mode: 'move' }
 
+/**
+ * How the agent stream lays out a message as a flat row (Slack-like): `group` continues the run of the
+ * same sender in the same task (no avatar or name; its time in the gutter on hover); `chip` shows the
+ * task beside the name (the task changed since the message before); `thumbs` counts the person's
+ * "👍 Looks good" sent right after it; `done` marks the agent's last message of a task now done.
+ */
+export type FlatRow = { group: boolean; chip: boolean; thumbs: number; done: boolean }
+
+/** A message's avatar in the flat stream: the agent's mark, or the person's initial. */
+function Avatar({ me, agent }: { me: boolean; agent?: string }) {
+  if (me)
+    return (
+      <span className="v-av me" aria-hidden="true">
+        Y
+      </span>
+    )
+  return (
+    <span className={'v-av ' + (agent || 'claude')} aria-hidden="true">
+      <IconAgentKind kind={agent} size={18} />
+    </span>
+  )
+}
+
+/** A finished-work report in an agent's markdown: from its **Changed** line on (with **Where** or
+ *  **Check** after it), shown as a card; the text before it stays as it is. */
+function splitReport(text: string): { before: string; report: string } | null {
+  const at = text.search(/^\*\*Changed\*\*/m)
+  if (at < 0) return null
+  const report = text.slice(at)
+  if (!/^\*\*(Where|Check)\*\*/m.test(report)) return null
+  return { before: text.slice(0, at), report }
+}
+
 export function MessageView({
   m,
   tasks,
@@ -547,8 +580,11 @@ export function MessageView({
   latest,
   provisional,
   onRetry,
+  flat,
 }: {
   m: V3Message
+  /** The agent stream: a flat row (avatar, name, time) instead of a bubble (see FlatRow). */
+  flat?: FlatRow
   /** The person's message just sent from this tab that the agent has not filed yet (client-side only):
    *  a dotted bubble. */
   provisional?: boolean
@@ -724,6 +760,208 @@ export function MessageView({
       )}
     </span>
   )
+  const contextMenu = (
+    <ContextMenu at={ctxMenu.at} onClose={ctxMenu.close} testid="message-context-menu" className="w-[250px]">
+      <MenuItem testid="message-reply" hint={shortcutLabel('reply') ? <Kbd>{shortcutLabel('reply')}</Kbd> : undefined} onClick={() => (ctxMenu.close(), reply())}>
+        Reply
+      </MenuItem>
+      <MenuItem testid="message-copy" disabled={!(me ? textOf(m) : m.body).trim()} onClick={() => (ctxMenu.close(), copy())}>
+        Copy text
+      </MenuItem>
+      <MenuItem testid="message-fork-ctx" onClick={() => (ctxMenu.close(), startFork())}>
+        <IconFork size={14} /> Start new task from here
+      </MenuItem>
+      {!me && onUnread && (
+        <MenuItem testid="message-unread-ctx" onClick={() => (ctxMenu.close(), onUnread(m))}>
+          Mark unread from here
+        </MenuItem>
+      )}
+      <MenuItem testid="message-copy-link" disabled={!!m.pending} onClick={() => (ctxMenu.close(), copyText(messageLink(m.session_id, m.id), toast, 'Link copied'))}>
+        Copy link
+      </MenuItem>
+      <MenuSep />
+      <MenuItem testid="message-move-ctx" disabled={!!m.pending} onClick={() => (ctxMenu.close(), setPick({ mode: 'move' }))}>
+        {about.length ? 'Move to another task…' : 'Put in a task…'}
+      </MenuItem>
+    </ContextMenu>
+  )
+  // The body: the words (with their questions and actions in place), the answers, the files and the
+  // commands to run. inline: the flat stream's look (choices in a row, files unfurled, a report card).
+  const answersEl = (m.answers?.length ?? 0) === 0 ? null : questionNear ? <SentAnswers m={m} /> : <AnswerContent m={m} name={name} inTask={inTask} baseDir={sess?.cwd ?? ''} onOpen={(a) => onOpenAttachment(a, m)} />
+  const content = (inline: boolean) => (
+    <>
+      {/* The flat stream quotes the question first, then the person's words (as a reply quotes). */}
+      {inline && answersEl}
+      {segs.map((seg, i) => {
+        if (seg.kind === 'md') {
+          if (!seg.text.trim()) return null
+          const md = (text: string, key: string | number) => <MessageBody key={key} text={text} message={m} baseDir={sess?.cwd ?? ''} onOpen={(a) => onOpenAttachment(a, m)} author={me ? 'you' : name} className={inline ? 'text-[14.5px]' : 'text-[13.5px]'} />
+          const rep = inline && !me ? splitReport(seg.text) : null
+          if (!rep) return md(seg.text, i)
+          return (
+            <Fragment key={i}>
+              {rep.before.trim() ? md(rep.before, i + 'b') : null}
+              <div className="v-blk v-report" data-testid="report-card">
+                <div className="v-blk-h">
+                  <IconCheck size={13} /> Report
+                </div>
+                {md(rep.report, i + 'r')}
+              </div>
+            </Fragment>
+          )
+        }
+        if (seg.kind === 'actions') {
+          const items = questions.slice(seg.start, seg.start + seg.count)
+          return <ActionBlock key={i} m={m} items={items} />
+        }
+        const q = questions[seg.index]
+        if (!q) return null
+        return <QuestionBlock key={q.key} m={m} q={q} index={nonAction.indexOf(q)} total={nonAction.length} inline={inline} />
+      })}
+      {!inline && answersEl}
+      {(m.attachments?.length ?? 0) > 0 && <AttachmentTiles items={m.attachments!} annotations={[]} onOpen={(a) => onOpenAttachment(a, m)} openId={null} newestId={null} unfurl={inline} />}
+      {!me && (m.run_commands?.length ?? 0) > 0 && <RunCommandsCard m={m} phone={isPhoneWidth()} inline={inline} />}
+      {!me && questions.length > 0 && <AnswerBar m={m} onSent={onChanged} testid="send-answers" />}
+    </>
+  )
+  if (flat) {
+    // A run continues only while the message is placed and settled (a provisional one shows its name and state).
+    const group = flat.group && !tentative && about.length > 0
+    const waits = !me && !m.pending && (m.open > 0 || (m.run_commands ?? []).some((c) => c.state === 'pending'))
+    const reacts = !m.pending && (flat.thumbs > 0 || flat.done || waits)
+    const dlv = me && m.delivery && !m.pending && (m.delivery !== 'delivered' || latest)
+    const tags = !m.pending && (about.length === 0 || (flat.chip && shown.length > 0) || showDecision)
+    const at = new Date(m.created_at).toLocaleString()
+    // The actions of the ⋮ and right-click menus as buttons, over the row's top right on hover (or focus).
+    // A touch screen has no hover: only ⋮ shows there (see v3.css).
+    const tools = (
+      <div className={'v-tools' + (menu || pick ? ' on' : '')} role="toolbar" aria-label="Message actions">
+        {!me && (
+          <button type="button" className="v-tool" aria-label="Looks good" title="👍 Looks good" data-testid="thumbs-up" onClick={thumbs}>
+            <span aria-hidden="true">👍</span>
+          </button>
+        )}
+        <button type="button" className="v-tool" aria-label="Reply" title="Reply" data-testid="tool-reply" onClick={reply}>
+          <IconReply size={15} />
+        </button>
+        <button type="button" className="v-tool" aria-label="Start new task from here" title="Start new task from here" data-testid="tool-fork" onClick={startFork}>
+          <IconFork size={15} />
+        </button>
+        {!me && onUnread && (
+          <button type="button" className="v-tool" aria-label="Mark unread from here" title="Mark unread from here" data-testid="tool-unread" onClick={() => onUnread(m)}>
+            <IconMarkUnread size={15} />
+          </button>
+        )}
+        <button type="button" className="v-tool" aria-label="Copy link" title="Copy link" data-testid="tool-link" onClick={() => copyText(messageLink(m.session_id, m.id), toast, 'Link copied')}>
+          <IconLink size={15} />
+        </button>
+        <span className="v-tool-sep" aria-hidden="true" />
+        {more}
+      </div>
+    )
+    return (
+      <div
+        ref={ref}
+        className={'v-msg flat' + (me ? ' me' : '') + (group ? ' grp' : '') + (repeat ? ' rep' : '') + (unread ? ' unr' : '') + (highlight ? ' hl' : '') + (m.pending ? ' pending' : '') + (tentative ? ' tentative' : '')}
+        data-testid="v3-message"
+        data-author={me ? 'user' : 'agent'}
+        data-message-id={m.id}
+        data-thread-id={m.thread_id}
+        data-task={msgTask(m)?.task_id}
+        data-tentative={tentative ? '' : undefined}
+        data-group={group ? '' : undefined}
+        {...ctxMenu.props}
+      >
+        {contextMenu}
+        {fork && <ForkDialog thread={fork.thread} message={m} seq={fork.seq} onClose={() => setFork(null)} />}
+        <div className="v-gut">
+          {group ? (
+            <time className="v-gtime" dateTime={m.created_at} title={at}>
+              {hhmm(m.created_at)}
+            </time>
+          ) : (
+            <Avatar me={me} agent={sess?.agent} />
+          )}
+        </div>
+        <div className="v-mc">
+          {!group && (
+            <div className="v-w">
+              {me ? (
+                <span className="v-nm">You</span>
+              ) : (
+                <button type="button" className="v-nm" onClick={() => nav.agent(m.session_id)}>
+                  {name}
+                </button>
+              )}
+              <time className="v-tm" dateTime={m.created_at} title={at}>
+                {hhmm(m.created_at)}
+              </time>
+              {tags && (
+                <span className="v-tags" data-testid="about">
+                  {about.length === 0 && (
+                    <span className="v-tbadge wait" data-testid="unplaced">
+                      waiting for {name} to place it in a task
+                    </span>
+                  )}
+                  {shown.map((t) => (
+                    <TaskBadge key={t.task_id} task={t} tasks={tasks} />
+                  ))}
+                  {showDecision && (
+                    <span className="v-k" data-testid="decision" data-decision={decision} title={decisionTask!.title}>
+                      {decision === 'created' ? '→ new task' : '→ moved here by you'}
+                    </span>
+                  )}
+                </span>
+              )}
+              {tentative && <SendState m={m} onRetry={onRetry} />}
+            </div>
+          )}
+          <div className="v-bd">{content(true)}</div>
+          {reacts && (
+            <div className="v-reacts" data-testid="reactions">
+              {flat.thumbs > 0 && (
+                <span className="v-rx mine" data-testid="reaction-thumbs" title="You said 👍 Looks good">
+                  <span aria-hidden="true">👍</span> {flat.thumbs}
+                </span>
+              )}
+              {flat.done && (
+                <span className="v-rx ok" data-testid="reaction-done">
+                  <IconCheck size={12} strokeWidth={3} /> Task done
+                </span>
+              )}
+              {waits && (
+                <span className="v-rx wait" data-testid="reaction-waiting">
+                  <span className="v-rxdot" aria-hidden="true" /> Needs you
+                </span>
+              )}
+              {!me && (
+                <button type="button" className="v-rx add" aria-label="React: 👍 Looks good" title="👍 Looks good" data-testid="react-add" onClick={thumbs}>
+                  <IconReact size={14} />
+                </button>
+              )}
+            </div>
+          )}
+          {dlv && (
+            <div className="v-dlvline">
+              <span
+                data-testid="delivery"
+                data-delivery={m.delivery}
+                className={'v-dlv ' + m.delivery}
+                title={m.delivery === 'delivered' ? `Delivered to ${name}, ${hhmm(m.delivered_at ?? m.created_at)}` : undefined}
+              >
+                {m.delivery === 'delivered' ? (
+                  <>
+                    <IconCheck size={12} /> delivered
+                  </>
+                ) : m.delivery === 'undelivered' ? 'not delivered' : 'sending'}
+              </span>
+            </div>
+          )}
+        </div>
+        {!m.pending && tools}
+      </div>
+    )
+  }
   return (
     <div
       ref={ref}
@@ -736,29 +974,7 @@ export function MessageView({
       data-tentative={tentative ? '' : undefined}
       {...ctxMenu.props}
     >
-      <ContextMenu at={ctxMenu.at} onClose={ctxMenu.close} testid="message-context-menu" className="w-[250px]">
-        <MenuItem testid="message-reply" hint={shortcutLabel('reply') ? <Kbd>{shortcutLabel('reply')}</Kbd> : undefined} onClick={() => (ctxMenu.close(), reply())}>
-          Reply
-        </MenuItem>
-        <MenuItem testid="message-copy" disabled={!(me ? textOf(m) : m.body).trim()} onClick={() => (ctxMenu.close(), copy())}>
-          Copy text
-        </MenuItem>
-        <MenuItem testid="message-fork-ctx" onClick={() => (ctxMenu.close(), startFork())}>
-          <IconFork size={14} /> Start new task from here
-        </MenuItem>
-        {!me && onUnread && (
-          <MenuItem testid="message-unread-ctx" onClick={() => (ctxMenu.close(), onUnread(m))}>
-            Mark unread from here
-          </MenuItem>
-        )}
-        <MenuItem testid="message-copy-link" disabled={!!m.pending} onClick={() => (ctxMenu.close(), copyText(messageLink(m.session_id, m.id), toast, 'Link copied'))}>
-          Copy link
-        </MenuItem>
-        <MenuSep />
-        <MenuItem testid="message-move-ctx" disabled={!!m.pending} onClick={() => (ctxMenu.close(), setPick({ mode: 'move' }))}>
-          {about.length ? 'Move to another task…' : 'Put in a task…'}
-        </MenuItem>
-      </ContextMenu>
+      {contextMenu}
       {fork && <ForkDialog thread={fork.thread} message={m} seq={fork.seq} onClose={() => setFork(null)} />}
       <div className="v-w">
         {me ? (
@@ -819,21 +1035,7 @@ export function MessageView({
             {more}
           </div>
         )}
-        {segs.map((seg, i) => {
-          if (seg.kind === 'md') return seg.text.trim() ? <MessageBody key={i} text={seg.text} message={m} baseDir={sess?.cwd ?? ''} onOpen={(a) => onOpenAttachment(a, m)} author={me ? 'you' : name} className="text-[13.5px]" /> : null
-          if (seg.kind === 'actions') {
-            const items = questions.slice(seg.start, seg.start + seg.count)
-            return <ActionBlock key={i} m={m} items={items} />
-          }
-          const q = questions[seg.index]
-          if (!q) return null
-          return <QuestionBlock key={q.key} m={m} q={q} index={nonAction.indexOf(q)} total={nonAction.length} />
-        })}
-        {(m.answers?.length ?? 0) > 0 && !questionNear && <AnswerContent m={m} name={name} inTask={inTask} baseDir={sess?.cwd ?? ''} onOpen={(a) => onOpenAttachment(a, m)} />}
-        {(m.answers?.length ?? 0) > 0 && questionNear && <SentAnswers m={m} />}
-        {(m.attachments?.length ?? 0) > 0 && <AttachmentTiles items={m.attachments!} annotations={[]} onOpen={(a) => onOpenAttachment(a, m)} openId={null} newestId={null} />}
-        {!me && (m.run_commands?.length ?? 0) > 0 && <RunCommandsCard m={m} phone={isPhoneWidth()} />}
-        {!me && questions.length > 0 && <AnswerBar m={m} onSent={onChanged} testid="send-answers" />}
+        {content(false)}
       </div>
     </div>
   )
@@ -986,14 +1188,14 @@ export function skipQuestions(m: V3Message, keys: string[], app: { toast: Return
     .catch(app.error)
 }
 
-export function QuestionBlock({ m, q, index, total }: { m: V3Message; q: Question; index: number; total: number }) {
+export function QuestionBlock({ m, q, index, total, inline }: { m: V3Message; q: Question; index: number; total: number; inline?: boolean }) {
   const app = useApp()
   const { drafts, set } = useAnswerDrafts(m.id)
   const sentA = m.answer_state?.[q.key] && !answerIsEmpty(m.answer_state[q.key]) ? m.answer_state[q.key] : undefined
   const closed = m.closed?.[q.key] && !['moved_on', 'replaced'].includes(m.closed[q.key]!) ? m.closed[q.key]! : null
   return (
     <div data-testid="question" data-open={!sentA && !closed ? 'true' : 'false'}>
-      <QuestionCard index={index} total={total} q={q} sent={sentA} draft={drafts[q.key]} onDraft={set} closed={closed} onSkip={() => void skipQuestions(m, [q.key], app)} />
+      <QuestionCard index={index} total={total} q={q} sent={sentA} draft={drafts[q.key]} onDraft={set} closed={closed} onSkip={() => void skipQuestions(m, [q.key], app)} inline={inline} />
     </div>
   )
 }
