@@ -327,7 +327,8 @@ type Message struct {
 	// Ignored: on an agent message, the questions an older minbox let the person ignore (by key), with
 	// when: they read as skipped (ClosedSkipped). New skips are answers.
 	Ignored map[string]time.Time `json:"-"`
-	// Via: the person's message was written for them by Chief (ViaChief); "" when they wrote it.
+	// Via: the person's message was written for them by Chief (ViaChief), or came from Slack
+	// (ViaSlack); "" when they wrote it in minbox.
 	Via string `json:"via,omitempty"`
 
 	claimOwner string
@@ -1075,7 +1076,7 @@ type NewMessage struct {
 	Delivered bool
 	// RunCommands: commands the agent asks the person to run (stored pending with the message).
 	RunCommands []RunCommandSpec
-	// Via: who wrote it for the person ("" or ViaChief); empty takes the context's (WithVia).
+	// Via: who wrote it for the person, or where it came from ("", ViaChief or ViaSlack); empty takes the context's (WithVia).
 	Via string
 }
 

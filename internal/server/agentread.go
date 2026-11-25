@@ -363,6 +363,7 @@ type agentMsg struct {
 	BodyBytes    int        `json:"body_bytes,omitempty"` // the full body's size when cut
 	CreatedAt    time.Time  `json:"created_at"`
 	Kind         string     `json:"kind,omitempty"` // minbox's own message (minboxOwnKind), else ""
+	Via          string     `json:"via,omitempty"`  // the person's message: store.ViaChief or store.ViaSlack
 	Questions    []string   `json:"questions,omitempty"`
 	Attachments  []agentAtt `json:"attachments,omitempty"`
 	InlineImages []agentAtt `json:"inline_images,omitempty"`
@@ -490,7 +491,7 @@ func (s *Server) agentReadMessages(w http.ResponseWriter, r *http.Request, sess 
 			break
 		}
 		size += len(body)
-		am := agentMsg{ID: m.ID, Author: m.Author, Body: body, Truncated: cut, CreatedAt: m.CreatedAt,
+		am := agentMsg{ID: m.ID, Author: m.Author, Body: body, Truncated: cut, CreatedAt: m.CreatedAt, Via: m.Via,
 			Attachments: attsOf(m.Attachments), InlineImages: attsOf(m.InlineImages)}
 		if cut {
 			am.BodyBytes = len(m.Body)

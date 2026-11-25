@@ -493,7 +493,7 @@ func (s *Server) agentListRequests(w http.ResponseWriter, r *http.Request, sess 
 	q := store.RequestQuery{SessionID: sess.ID, Status: store.RequestOpen}
 	if v := strings.TrimSpace(r.URL.Query().Get("task_id")); v != "" {
 		t, err := s.store.GetTask(ctx, v)
-		if err != nil || (t.ProjectID != "" && t.ProjectID != sess.ProjectID) {
+		if err != nil || !taskOpenTo(t, sess) {
 			httpError(w, 404, "no task "+v+" in this project (list_tasks lists them)")
 			return
 		}

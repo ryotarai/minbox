@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "24fa33a55df6",
+  "version": "0f5a5de2c083",
   "tools": [
     {
       "name": "send_message",
@@ -809,7 +809,7 @@
     },
     {
       "name": "chief_send",
-      "description": "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional; waits on the person's confirmation); \"auto\" lets minbox pick one of project_id's live agents (with none, it is a new one, confirmed the same way). body: the message; task_id: the task it is about (optional). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
+      "description": "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional; waits on the person's confirmation); \"auto\" lets minbox pick one of project_id's live agents (with none, it is a new one, confirmed the same way). body: the message; task_id: the task it is about (optional; the agent is put on it, and its answers about it go to that task, so a task of a Slack DM keeps its Slack thread). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {

@@ -27,6 +27,21 @@ type fakeInbound struct {
 	files    []string // "where:name:size" of received files
 	pickSeq  []string // when set, the model's answers in order (the last repeats)
 	task     string   // the task NewThread names for a new request ("" none)
+	chief    bool     // Chief takes new DMs (ChiefThread)
+	toChief  []string // texts ChiefThread took
+}
+
+func (f *fakeInbound) ChiefThread(_ context.Context, text string, files []InFile) (string, string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.chief {
+		return "", "", ErrNoChief
+	}
+	f.toChief = append(f.toChief, text)
+	for _, x := range files {
+		f.files = append(f.files, "chief:"+x.Name+":"+fmt.Sprint(len(x.Data)))
+	}
+	return "thr_chief", "tsk_chief" + fmt.Sprint(len(f.toChief)), nil
 }
 
 func (f *fakeInbound) ProjectNames(context.Context) ([]string, error) { return f.names, nil }

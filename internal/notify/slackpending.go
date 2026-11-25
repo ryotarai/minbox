@@ -37,6 +37,11 @@ func (p *pendingPayload) conversation() string {
 // model's pick; when the model is unsure the person is asked in the Slack thread. Only called for
 // a message of an allowed member.
 func (w *pollWorker) newThread(ctx context.Context, channel, threadTS, text string, files []InFile) error {
+	// Chief, when it is on, takes every new DM as it is (a #project prefix stays in the text, for
+	// Chief to read as a hint): it answers itself, or hands the work to an agent of the project.
+	if handled, err := w.toChief(ctx, channel, threadTS, text, files); handled || err != nil {
+		return err
+	}
 	if m := projectPrefix.FindStringSubmatch(text); m != nil {
 		tid, task, err := w.p.In.NewThread(ctx, m[1], w.project, m[2], files)
 		if err == nil {
@@ -91,6 +96,27 @@ func (w *pollWorker) newThread(ctx context.Context, channel, threadTS, text stri
 		log.Printf("slack inbound: %s: a DM arrived but no project could be chosen (Claude pick off or unsure, no valid 'Fallback project'); ignoring DMs that start threads", w.dest.ID)
 	}
 	return err
+}
+
+// toChief passes a new DM to Chief and roots the task's Slack thread at the DM, as for an agent's
+// task. false (and no error): Chief cannot take it (off, gone, given up on) or the per-hour cap of
+// DMs to Chief is reached; the DM takes the project pick.
+func (w *pollWorker) toChief(ctx context.Context, channel, threadTS, text string, files []InFile) (bool, error) {
+	if w.chiefFull() {
+		log.Printf("slack inbound: %s: %d new DMs went to Chief within an hour; this one takes the project pick", w.dest.ID, slackChiefPerHour)
+		return false, nil
+	}
+	tid, task, err := w.p.In.ChiefThread(ctx, text, files)
+	if errors.Is(err, ErrNoChief) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	w.chiefCalls = append(w.chiefCalls, w.p.Now())
+	w.bindThread(ctx, tid, task, channel, threadTS)
+	log.Printf("slack inbound: %s: new thread: passed to Chief", w.dest.ID)
+	return true, nil
 }
 
 // bindThread roots the Slack thread of the person's new request at their own message, so every

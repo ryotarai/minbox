@@ -895,6 +895,11 @@ export function MessageView({
                       via Chief
                     </span>
                   )}
+                  {m.via === 'slack' && (
+                    <span className="v-via" data-testid="via-slack" title="You sent this from Slack">
+                      via Slack
+                    </span>
+                  )}
                   {/* The task view mixes agents' streams: to whom the person wrote. */}
                   {showAgent !== false && (
                     <button type="button" className="v-src" onClick={() => nav.agent(m.session_id)}>

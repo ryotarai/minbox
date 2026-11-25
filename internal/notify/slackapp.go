@@ -24,6 +24,14 @@ import (
 // so the bot token can never be redirected to another machine by the environment.
 var slackAPIBase = slackAPIBaseFromEnv(os.Getenv("MINBOX_SLACK_API_BASE"))
 
+// UseSlackAPIBase points the Slack app destinations at a fake Slack on a loopback host (other
+// packages' tests); anything else means the real one. restore puts the previous base back.
+func UseSlackAPIBase(v string) (restore func()) {
+	old := slackAPIBase
+	slackAPIBase = slackAPIBaseFromEnv(v)
+	return func() { slackAPIBase = old }
+}
+
 func slackAPIBaseFromEnv(v string) string {
 	const def = "https://slack.com/api"
 	u, err := url.Parse(strings.TrimRight(strings.TrimSpace(v), "/"))
@@ -58,7 +66,7 @@ var slackAppType = Type{
 		{Key: "receive", Label: "Receive messages from Slack", Kind: "bool", Default: false,
 			Hint: "Off by default. On: minbox polls Slack (no public URL needed) so you can reply to a notification in its Slack thread, or DM the bot to start a new thread. Needs a user ID as Channel (a DM), the im:history scope (files:read to take images you send, reactions:write for the 👀 ack), and takes up to the poll interval to arrive."},
 		{Key: "allowed_users", Label: "Allowed Slack user IDs", Kind: "text", Placeholder: "U0123ABCD, U0456EFGH",
-			Hint: "Only messages from these members are taken (comma separated). Empty: the user ID in Channel. Required when receiving is on.", validate: validUserIDs},
+			Hint: "Only messages from these members are taken (comma separated). Empty: the user ID in Channel. Required when receiving is on. Put only your own member ID here: messages from these members are taken as your own words, and with Chief on a new DM goes to Chief.", validate: validUserIDs},
 		{Key: "pick_project", Label: "Let Claude Haiku pick the project", Kind: "bool", Default: true,
 			Hint: "A DM that starts a new thread (without a #project prefix) is sent to Claude Haiku together with your project names, and the thread goes to the project it picks, to the agent there whose work fits (picked the same way; else a new agent starts). When Haiku is unsure it asks you in the Slack thread which project (up to 3 times) instead of guessing. At most 10 calls a minute; the DM text and your answers are sent to Claude. Only matters when receiving is on."},
 		{Key: "default_project", Label: "Fallback project (when Claude cannot tell)", Kind: "text", Placeholder: "my-project",
@@ -76,7 +84,7 @@ var slackAppType = Type{
 		"4. Install to Workspace (Reinstall after any scope change), then copy the Bot User OAuth Token (xoxb-…) into Bot token.\n" +
 		"5. No Event Subscriptions, no Socket Mode, no Request URL: minbox polls Slack, nothing is exposed.\n" +
 		"6. Channel: your member ID (Slack profile → ⋮ → Copy member ID, U…) for a DM with the bot. Press Send test first: the DM is learned from it.\n" +
-		"7. To reply from Slack: turn Receive messages from Slack on, set Allowed Slack user IDs and a Fallback project. If Claude cannot tell the project of a DM it asks in the Slack thread; answer there. Images you send are taken as input (files:read). Replies in a notification's thread go into that minbox thread; a DM to the bot starts a new thread (#project text picks the project). A message takes up to the poll interval to arrive; the status under the destination shows what went wrong, with Check receiving now.\n" +
+		"7. To reply from Slack: turn Receive messages from Slack on, set Allowed Slack user IDs and a Fallback project. If Claude cannot tell the project of a DM it asks in the Slack thread; answer there. Images you send are taken as input (files:read). Replies in a notification's thread go into that minbox thread; a DM to the bot starts a new thread (#project text picks the project). With Chief on, a new DM goes to Chief instead: it answers in the DM's thread or hands the work to an agent (#project is a hint for it); allow only your own member ID, since DMs count as your words (never as an approval). A message takes up to the poll interval to arrive; the status under the destination shows what went wrong, with Check receiving now.\n" +
 		"Posting to a channel instead of a DM: use its ID (C…) or #name as Channel and /invite the bot (or add chat:write.public); receiving needs the DM.",
 	new: func(cfg map[string]any, c *http.Client, env Env) (Notifier, error) {
 		tok, _ := cfg["bot_token"].(string)

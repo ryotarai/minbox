@@ -54,6 +54,10 @@ type Inbound interface {
 	// destination's default project; ErrUnknownProject when project names none, ErrNoTarget when there is
 	// no project to put it in.
 	NewThread(ctx context.Context, project, defaultProject, text string, files []InFile) (threadID, taskID string, err error)
+	// ChiefThread passes a DM that starts a request to Chief, minbox's operator agent: into its stream
+	// (threadID), about a new task of Chief's named for it (taskID, as NewThread). ErrNoChief when
+	// Chief cannot take it (off, gone, or given up on): the caller takes the project pick instead.
+	ChiefThread(ctx context.Context, text string, files []InFile) (threadID, taskID string, err error)
 	// PickProject asks a model which project (id or name, as NewThread takes it) the text of a new
 	// DM belongs to. "" with no error: unsure. Any error: the caller falls back.
 	PickProject(ctx context.Context, text string) (project string, err error)
@@ -65,6 +69,7 @@ var (
 	ErrGone           = errors.New("thread is gone")
 	ErrNoTarget       = errors.New("no project to start a thread in")
 	ErrUnknownProject = errors.New("unknown project")
+	ErrNoChief        = errors.New("chief cannot take it")
 )
 
 // Poller runs one worker per Slack app destination that has receiving on.
@@ -199,6 +204,7 @@ type pollWorker struct {
 	noTargetWarned bool
 	pick           bool        // let the model pick the project of a new thread
 	pickCalls      []time.Time // model calls within the last minute
+	chiefCalls     []time.Time // new DMs passed to Chief within the last hour
 
 	// Receiving status (see slackstatus.go): cyc is the cycle in progress (loop goroutine only),
 	// st its published outcome (under smu).
@@ -212,6 +218,10 @@ type pollWorker struct {
 
 // slackPickPerMinute caps the model calls of one destination.
 const slackPickPerMinute = 10
+
+// slackChiefPerHour caps the new DMs one destination passes to Chief (a guard against a sender in a
+// loop, not a limit of Chief's): past it, a new DM takes the project pick.
+const slackChiefPerHour = 30
 
 func (p *Poller) newWorker(d store.Destination) (*pollWorker, error) {
 	t, _ := Lookup("slack_app")
@@ -548,6 +558,19 @@ func (w *pollWorker) call(ctx context.Context, method string, v url.Values) (sla
 }
 
 var projectPrefix = regexp.MustCompile(`(?s)^#([^\s#]+)\s+(.+)$`)
+
+// chiefFull: slackChiefPerHour new DMs went to Chief within the last hour (toChief records each).
+func (w *pollWorker) chiefFull() bool {
+	now := w.p.Now()
+	kept := w.chiefCalls[:0]
+	for _, t := range w.chiefCalls {
+		if now.Sub(t) < time.Hour {
+			kept = append(kept, t)
+		}
+	}
+	w.chiefCalls = kept
+	return len(kept) >= slackChiefPerHour
+}
 
 // takePick reserves one model call of the per-minute cap.
 func (w *pollWorker) takePick() bool {

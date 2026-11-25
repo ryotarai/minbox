@@ -28,7 +28,8 @@ func (in slackInbound) DeliverReply(ctx context.Context, threadID, taskID, text 
 	}
 	_, _ = s.store.MarkThreadRead(ctx, threadID) // replying means the person has seen the thread
 	ups := in.storeFiles(ctx, files)
-	msg, err := s.store.AddMessage(ctx, threadID, store.NewMessage{Author: store.AuthorUser, Body: text, Words: text})
+	// From Slack: the person's words, never their approval (it answers no request).
+	msg, err := s.store.AddMessage(ctx, threadID, store.NewMessage{Author: store.AuthorUser, Body: text, Words: text, Via: store.ViaSlack})
 	if err != nil {
 		return err
 	}
@@ -91,7 +92,53 @@ func (in slackInbound) NewThread(ctx context.Context, project, defaultProject, t
 	if err != nil {
 		return "", "", err
 	}
-	stream, _, err := s.postToStream(ctx, sess.ID, store.NewMessage{Body: text, Words: text}, ups, task.ID, nil)
+	stream, _, err := s.postToStream(ctx, sess.ID, store.NewMessage{Body: text, Words: text, Via: store.ViaSlack}, ups, task.ID, nil)
+	if err != nil {
+		return "", "", err
+	}
+	return stream, task.ID, nil
+}
+
+// chiefAvailable: Chief can take a Slack DM: it is on, its session exists (not archived), and the
+// watch has not given up on it (an ended session is started again within its restart budget, and
+// the message waits for it). Else the DM takes the older way (the project pick).
+func (s *Server) chiefAvailable(ctx context.Context) (*store.Session, bool) {
+	if !s.chiefEnabled(ctx) {
+		return nil, false
+	}
+	sess, err := s.store.ChiefSession(ctx)
+	if err != nil || sess.ArchivedAt != nil {
+		return nil, false
+	}
+	s.chief.mu.Lock()
+	gaveUp := s.chief.gaveUp
+	s.chief.mu.Unlock()
+	if gaveUp {
+		return nil, false
+	}
+	return sess, true
+}
+
+// ChiefThread passes a DM that starts a request to Chief, when Chief can take it (else
+// notify.ErrNoChief): into Chief's stream, about a new task of Chief's named for it, marked as come
+// from Slack, so the DM's Slack thread is that task's (Chief's answers about it go there, and so do
+// those of an agent Chief hands the task to with chief_send task_id).
+func (in slackInbound) ChiefThread(ctx context.Context, text string, files []notify.InFile) (string, string, error) {
+	s := in.s
+	chief, ok := s.chiefAvailable(ctx)
+	if !ok {
+		return "", "", notify.ErrNoChief
+	}
+	ups := in.storeFiles(ctx, files)
+	title := firstLine(text)
+	if title == "" && len(ups) > 0 {
+		title = ups[0].Name
+	}
+	task, err := s.personTask(ctx, chief, title)
+	if err != nil {
+		return "", "", err
+	}
+	stream, _, err := s.postToStream(ctx, chief.ID, store.NewMessage{Body: text, Words: text, Via: store.ViaSlack}, ups, task.ID, nil)
 	if err != nil {
 		return "", "", err
 	}

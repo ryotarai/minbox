@@ -163,7 +163,23 @@ func oneTask(taskID string, taskIDs []string) ([]string, string) {
 	return out, ""
 }
 
-// sameProjectTasks checks task ids: each must be a task of the session's project.
+// taskOpenTo: the agent may name the task (send_message, update_task, list_requests): a task of its
+// project, or one it is on in another project (Chief handed it a task of Chief's with chief_send
+// task_id, e.g. a Slack DM's, so the agent's answers go to that task and its Slack thread).
+func taskOpenTo(t *store.Task, sess *store.Session) bool {
+	if t.ProjectID == "" || t.ProjectID == sess.ProjectID {
+		return true
+	}
+	for _, a := range t.Agents {
+		if a.SessionID == sess.ID {
+			return true
+		}
+	}
+	return false
+}
+
+// sameProjectTasks checks task ids: each must be a task of the session's project (or one it is on,
+// taskOpenTo).
 func (s *Server) sameProjectTasks(ctx context.Context, sess *store.Session, ids []string) ([]string, string) {
 	out := []string{}
 	seen := map[string]bool{}
@@ -174,7 +190,7 @@ func (s *Server) sameProjectTasks(ctx context.Context, sess *store.Session, ids 
 		}
 		seen[id] = true
 		t, err := s.store.GetTask(ctx, id)
-		if err != nil || (t.ProjectID != "" && t.ProjectID != sess.ProjectID) {
+		if err != nil || !taskOpenTo(t, sess) {
 			return nil, "no task " + id + " in this project (list_tasks lists them; create_task makes one)"
 		}
 		out = append(out, id)
@@ -556,7 +572,7 @@ func (s *Server) agentUpdateTask(w http.ResponseWriter, r *http.Request, sess *s
 	}
 	ctx := r.Context()
 	cur, err := s.store.GetTask(ctx, r.PathValue("id"))
-	if err != nil || (cur.ProjectID != "" && cur.ProjectID != sess.ProjectID) {
+	if err != nil || !taskOpenTo(cur, sess) {
 		httpError(w, 404, "no task "+r.PathValue("id")+" in this project (list_tasks lists them)")
 		return
 	}

@@ -1166,7 +1166,7 @@ log line; relabelled "Fallback project (when Claude cannot tell)"), `pick_projec
 `receive` is on), `poll_interval` (select `30|60|120|300` seconds, default 60). Transport is polling of the Web API with the bot token
 (no Socket Mode, no public URL). Code: `internal/notify/slackinbound.go` (poller), `internal/server/slackinbound.go` (turns a
 message into the person's message: `AddMessage` as `POST /api/threads/{id}/reply` does; `CreateThread` as `POST
-/api/sessions/{id}/threads` does; messages are stored as the person's own words, no source marker; a reply in a task's Slack
+/api/sessions/{id}/threads` does; messages are stored as the person's own words marked `via: "slack"` (`store.ViaSlack`: the agent's wake text says "a message from the person via Slack" and that it never counts as approval of a request or confirmation; read_stream shows "person via Slack"; the web app shows a "via Slack" mark; nothing from Slack answers a request); a reply in a task's Slack
 thread goes to the stream of the agent that wrote there last and is tagged with the task, as a reply sent from the task's view
 with `task_id` is), started by `main.go`
 (`RunSlackInbound`), stopped with the server.
@@ -1176,7 +1176,14 @@ with `task_id` is), started by `main.go`
   parent in it carries `latest_reply`; `conversations.replies(channel, ts=<parent>, oldest=<cursor>)` is called only for a parent
   whose `latest_reply` is newer than the stored reply cursor (at most 8 per cycle), so the steady state is one call per cycle
   however many threads exist. Replies older than the moment receiving was enabled are never delivered. A top-level message newer
-  than the DM cursor starts a new thread. **Project of a new thread**, in order: (1) an explicit `#<project> text` prefix naming
+  than the DM cursor starts a new thread. **Chief first**: when Chief is available (`chief_enabled`, its session exists and is
+  not archived, and the watch has not given up on it) the DM goes to Chief (`Inbound.ChiefThread`): a new task of Chief's named
+  for the DM, the DM in Chief's stream about it (`via: "slack"`, a `#project` prefix kept in the text and named as a "Project
+  hint" in the wake text), the task's Slack thread rooted at the DM; no project pick, no "Which project?" question. Chief answers
+  with send_message on the task (into the DM's thread) or hands it to an agent with `chief_send` `task_id` (the agent is put on
+  the task, may name it although it is in Chief's project, and its answers go into the same Slack thread; later replies there go
+  to it as the last writer). At most 30 new DMs per hour per destination go to Chief; past that, and when Chief is not
+  available, the DM takes the steps below. **Project of a new thread**, in order: (1) an explicit `#<project> text` prefix naming
   a project (no model call; if no project has that name the whole text is the message and goes on to 2); (2) when `pick_project`
   is on: Claude Haiku (`Inbound.PickProject`, `internal/server/slackpick.go`); (3) Haiku unsure (`null`) and at least one project
   to offer (`Inbound.ProjectNames`): **no thread is created and `default_project` is not used**; minbox posts in the Slack thread

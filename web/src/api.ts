@@ -398,8 +398,8 @@ export type Message = {
   answer_state?: Record<string, Answer> | null
   delivery?: Delivery
   kind?: 'message' | 'note' | 'command' | 'run_result' | 'idle_nudge' | 'requests' | 'chief_result' | 'chief_digest'
-  /** The person's message Chief wrote for them. */
-  via?: 'chief'
+  /** The person's message Chief wrote for them ('chief'), or one they sent from Slack ('slack'). */
+  via?: 'chief' | 'slack'
   command?: MessageCommand | null
   /** Commands this agent message asks the person to run. */
   run_commands?: RunCommand[] | null

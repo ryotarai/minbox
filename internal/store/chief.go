@@ -19,6 +19,10 @@ const RoleChief = "chief"
 // ViaChief marks a person's message Chief wrote for them (Message.Via).
 const ViaChief = "chief"
 
+// ViaSlack marks a person's message that came from Slack (a DM to the minbox bot, or a reply in a
+// Slack thread of minbox's) from an allowed Slack member: their words, never their approval.
+const ViaSlack = "slack"
+
 type viaKey struct{}
 
 // WithVia marks ctx: the person's messages stored with it were written for them by via (ViaChief).
