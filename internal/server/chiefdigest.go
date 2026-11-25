@@ -263,7 +263,7 @@ func (s *Server) digestEnded(id string, code int, requested bool) {
 	})
 }
 
-// digestExpired: Chief's confirmations nobody answered in time (chiefExpire).
+// digestExpired: Chief's confirmations and proposals nobody answered in time (chiefExpire).
 func (s *Server) digestExpired(ctx context.Context, ids []string) {
 	if s.digestOpen(ctx, func(c chiefDigestSettings) bool { return c.Confirms }) == nil {
 		return
@@ -523,7 +523,11 @@ func (s *Server) digestBody(ctx context.Context, chief *store.Session, set chief
 			if err != nil || c.State != store.ConfirmExpired {
 				continue
 			}
-			lines = append(lines, digestLine{kind: digestConfirm, first: it.first, text: "Your confirmation expired: " + c.ID + " " + digestQuote(c.Summary, digestTitleMax) + ": nobody answered it within 24 hours, so nothing was done"})
+			what := "Your confirmation expired: " + c.ID
+			if c.Target != "" {
+				what = "Your proposal expired: " + c.ID + " on request " + c.Target
+			}
+			lines = append(lines, digestLine{kind: digestConfirm, first: it.first, text: what + " " + digestQuote(c.Summary, digestTitleMax) + ": nobody answered it within 24 hours, so nothing was done"})
 		}
 	}
 	if len(lines) == 0 && dropped == 0 {

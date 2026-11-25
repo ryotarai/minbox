@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "5985d881c437",
+  "version": "5bffd284f2e1",
   "tools": [
     {
       "name": "send_message",
@@ -1034,7 +1034,7 @@
     },
     {
       "name": "chief_answer",
-      "description": "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. A question's answer goes at once; so do Reject on an approval and deny on a command. Every other answer to an approval (Approve, words of your own, a skip), allowing a command, and any answer to an action wait on the person's confirmation (minbox asks them; you get the outcome in a later message).",
+      "description": "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. A question's answer goes at once; so do Reject on an approval and deny on a command. Every other answer to an approval (Approve, words of your own, a skip), allowing a command, and any answer to an action wait on the person's confirmation: minbox attaches your answer to that request's own card as a proposal the person approves or rejects (one per request: a newer chief_answer replaces it; these do not count toward your hourly confirmations). You get the outcome in a later message.",
       "input_schema": {
         "additionalProperties": true,
         "properties": {

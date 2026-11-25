@@ -215,7 +215,8 @@ export function V3App() {
     }
   }, [route.view, route.k, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
   // A linked id opened directly (a new tab, a reload): #v=agent&m=<message> without its agent, #r=<request>
-  // without its task. Looked up and replaced with where it is (lib/refLinks.ts, refs.ts).
+  // without its task. Looked up and replaced with where it is (lib/refLinks.ts, refs.ts); an open request
+  // of no task (Chief's own card) resolves to the same route, its Inbox drawer.
   const unresolved = route.view === 'agent' && !route.s && route.m ? route.m : route.view === 'main' && !route.k && route.r ? route.r : null
   useEffect(() => {
     if (unresolved && sessions !== null) void openRef(unresolved, app, false)

@@ -43,7 +43,14 @@ export type Request = {
   run?: RunCommand
   /** The views' copy: its task's title. */
   task_title?: string
+  /** Chief's answer to it, waiting on the person (approve or reject it on this request's card). */
+  chief_proposal?: ChiefProposal
 }
+
+/** Chief's proposed answer to an open request: what it would answer (and a command's line), every
+ *  hidden character shown as a mark (⟦U+XXXX⟧, ␠×N); hidden: there were some. */
+export type ChiefProposal = { id: string; answer: string; hidden?: boolean; command?: string; created_at: string }
+export type ProposalResult = { id: string; request_id?: string; state: string; result: string }
 
 /** The person's answer to one request, by id. */
 export type RequestAnswer = Omit<Answer, 'key'> & { id: string }
@@ -55,6 +62,8 @@ export const requestsApi = {
     return call<{ requests: Request[] }>('GET', '/api/v3/requests' + (p.toString() ? '?' + p.toString() : ''))
   },
   answer: (answers: RequestAnswer[], words = '') => call<{ messages: unknown[] }>('POST', '/api/v3/requests/answer', { answers, words }),
+  /** Approves (from a paired browser) or rejects Chief's proposals, each once. */
+  decideProposals: (ids: string[], approve: boolean) => call<{ results: ProposalResult[] }>('POST', '/api/chief/proposals', { ids, approve }),
 }
 
 /** A request as its question (the cards answer questions). */

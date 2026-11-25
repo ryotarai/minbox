@@ -1,0 +1,21 @@
+/* Chief's proposal on a request's own card (ChiefProposal.tsx). */
+.cp { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 0; padding: 8px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--mb-accent) 40%, var(--mb-line2)); background: color-mix(in srgb, var(--mb-accent) 8%, transparent); cursor: default; text-align: left; }
+.cp-compact { margin: 2px 0 0; padding: 6px 8px; gap: 4px; }
+.cp-h { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.cp-l { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 6px; background: var(--mb-accent); color: var(--mb-onaccent); white-space: nowrap; }
+.cp-r { font-size: 12px; color: var(--mb-subtle); overflow-wrap: anywhere; }
+.cp-a { font-size: 12.5px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
+.cp-compact .cp-a { font-size: 12px; }
+.cp-cmd { margin: 0; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--mb-bg2, rgba(127, 127, 127, .12)); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-height: 40vh; overflow-y: auto; }
+.cp-warn { font-size: 11.5px; color: var(--mb-wait); }
+.cp-btns { display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.cp-more { font-size: 11px; color: var(--mb-faint); margin-right: auto; }
+.ph .cp-btns .v-btn { min-height: 34px; padding: 0 14px; }
+.cp-batch { width: min(640px, 100vw); max-height: 85vh; display: flex; flex-direction: column; padding: 16px; overflow-y: auto; }
+.cp-batch.ph { border-radius: 14px 14px 0 0; }
+.cp-batch-h { font-size: 15px; font-weight: 700; margin: 0 0 4px; }
+.cp-batch-d { font-size: 12px; color: var(--mb-subtle); margin: 0 0 10px; }
+.cp-batch-l { list-style: decimal; padding-left: 20px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 10px; }
+.cp-batch-l li { display: flex; flex-direction: column; gap: 4px; }
+.cp-batch-t { display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+.cp-batch-t span { font-size: 11.5px; color: var(--mb-faint); }

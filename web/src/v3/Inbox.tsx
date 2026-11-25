@@ -26,7 +26,8 @@ import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
 import { STATUS_LABEL, ago, isTaskRead, hhmm, leaves, standing, useLive, v3, type Board, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
 import { ProjectChips, StatusDot, Steps, toggled, useNav, useSessionsById } from './parts'
-import { RequestPager } from './Requests'
+import { RequestPager, pageTitle } from './Requests'
+import { ChiefProposalsBatch } from './ChiefProposal'
 import { RequestCard, cardOf, laterText, requestCards, untilText, type ReqCard } from './InboxRequestCards'
 import type { Request } from './requestData'
 import { renameTask } from './RenameTask'
@@ -143,8 +144,9 @@ export function InboxView({
   const cols: Record<Col, BoardTask[]> = { ...byCol, needs: byCol.needs.filter((t) => !asked.has(t.id)) }
   // The drawer: the task named in the URL (#k=…), opened by a card, or a request of it (&r=…), opened by a
   // request card; j / k and the arrows step through the cards (request cards included).
-  const openId = route.view === 'main' ? route.k : null
-  const openCard = openId ? cardOf(cardsOf, route.r) : undefined
+  // A request of no task (Chief's confirmations, a stream's own asks) opens the drawer on itself (&r=… alone).
+  const openId = route.view === 'main' ? route.k || null : null
+  const openCard = route.view === 'main' ? cardOf(cardsOf, route.r) : undefined
   const openKey = openCard ? openCard.key : openId ? 'k:' + openId : null
   const reqsIn = (c: Col) => (c === 'needs' ? rc.needs : c === 'read' ? rc.read : c === 'later' ? rc.later : [])
   const order: Stop[] = COLS.flatMap((c) => [
@@ -153,10 +155,11 @@ export function InboxView({
   ])
   const cardEl = (key: string | null) =>
     !key ? null : key.startsWith('r:') ? document.querySelector<HTMLElement>(`[data-testid="inbox-request-card"][data-request="${key.slice(2)}"]`) : document.querySelector<HTMLElement>(`[data-testid="inbox-card"][data-task="${key.slice(2)}"]`)
-  const open = (id: string) => navigate({ view: 'main', k: id, r: null, m: null }, { push: !openId })
-  const openReq = (c: ReqCard) => navigate({ view: 'main', k: c.task, r: c.reqs[0]!.id, m: null }, { push: !openId })
+  const open = (id: string) => navigate({ view: 'main', k: id, r: null, m: null }, { push: !openId && !openCard })
+  const openReq = (c: ReqCard) => navigate({ view: 'main', k: c.task || null, r: c.reqs[0]!.id, m: null }, { push: !openId && !openCard })
   // A request answered (here or elsewhere) while the drawer shows it: the drawer stays on its task.
-  const goneReq = !!board && !!openId && !!route.r && !openCard
+  // One of no task: the drawer closes.
+  const goneReq = !!board && route.view === 'main' && !!route.r && !openCard
   useEffect(() => {
     if (goneReq) navigate({ r: null }, { push: false })
   }, [goneReq]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -177,7 +180,7 @@ export function InboxView({
   const step = (d: number) => {
     const next = nextStop(d)
     if (!next) return
-    navigate({ view: 'main', k: next.task, r: next.r, m: null }, { push: false })
+    navigate({ view: 'main', k: next.task || null, r: next.r, m: null }, { push: false })
     setTimeout(() => cardEl(next.key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 30)
   }
   // Later: the card moves at once; Undo (or Move back) brings it back.
@@ -247,6 +250,7 @@ export function InboxView({
         <button type="button" className="v-btn" data-testid="new-message" onClick={() => setOverlay({ kind: 'v3-new' } as never)}>
           <IconPlus size={14} /> {isPhone ? 'New' : 'New message'} {shortcutLabel('new-message') && <span className="v-kbd v-hide-phone">{shortcutLabel('new-message')}</span>}
         </button>
+        <ChiefProposalsBatch reqs={reqs} agentName={(r) => byId.get(r.session_id)?.name ?? 'agent'} onDone={reload} phone={isPhone} />
         {!isPhone && (
           <button type="button" className="v-btn" data-testid="new-goal" title="A goal: an outcome an agent keeps working toward until its criteria are met" onClick={() => setOverlay({ kind: 'v3-new', mode: 'goal' } as never)}>
             <IconGoal size={14} /> New goal
@@ -284,7 +288,7 @@ export function InboxView({
     </div>
   )
   const openTask = openId ? (all?.find((t) => t.id === openId) ?? null) : null
-  const drawer = openId && <InboxDrawer id={openId} task={openTask} col={openTask ? baseColumnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} canStep={(d) => !!nextStop(d)} />
+  const drawer = (openId || openCard) && <InboxDrawer id={openId ?? ''} task={openTask} col={openTask ? baseColumnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} canStep={(d) => !!nextStop(d)} />
   if (isPhone)
     return (
       <div className="v-col ph" data-testid="inbox">
@@ -552,7 +556,8 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
   const app = useApp()
   const nav = useNav()
   const panel = useRef<HTMLDivElement>(null)
-  const [detail, reloadDetail] = useLive<TaskDetail>(id, () => v3.task(id))
+  // A request of no task (id ''): nothing to load, the drawer is the request alone.
+  const [detail, reloadDetail] = useLive<TaskDetail>(id || null, () => v3.task(id))
   const t = task ?? (detail?.task.id === id ? detail.task : null)
   const [title, setTitle] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -647,7 +652,40 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
   }
   const shownTitle = title ?? t?.title ?? ''
   const isGoal = t?.kind === 'goal' && (t.criteria?.length ?? 0) > 0
-  const body = !t ? (
+  const alone = !id && card ? card : null
+  const asker = alone ? ctx.byId.get(alone.reqs[0]!.session_id) : undefined
+  const body = alone ? (
+    <div className="ib-dr-b" data-testid="inbox-drawer-alone">
+      <div className="ib-where">
+        <span className="agent">
+          <IconAgentKind kind={asker?.agent} size={13} />
+          {asker?.name ?? 'agent'}
+          <small>{agentKindLabel(asker?.agent)}</small>
+        </span>
+        <span className={'ib-kind ' + kindOf(alone.reqs)[1]}>{kindOf(alone.reqs)[0]}</span>
+        <span className="age">{since(alone.at)}</span>
+      </div>
+      {lt && (
+        <div className="ib-dr-later" data-testid="inbox-drawer-later-note">
+          <IconClock size={13} />
+          <span>
+            In Later since {hhmm(lt.at)} — back {lt.until ? `at ${untilText(lt.until)} or ` : ''}when anything new happens.
+          </span>
+        </div>
+      )}
+      <section className="ib-dr-sec" data-testid="inbox-drawer-request-sec">
+        <div className="ib-dr-req">
+          <RequestPager
+            key={alone.key}
+            reqs={alone.reqs}
+            phone={ctx.phone}
+            testid="inbox-drawer-request"
+            onSent={() => ctx.reload()}
+          />
+        </div>
+      </section>
+    </div>
+  ) : !t ? (
     <div className="ib-dr-b">
       <div className="v-empty">{detail === null ? 'Loading…' : 'This task is gone.'}</div>
     </div>
@@ -813,9 +851,9 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
               }}
             />
           ) : (
-            <h2 data-testid="inbox-drawer-title" title="Double-click to rename" onDoubleClick={() => t && setEditing(true)}>
+            <h2 data-testid="inbox-drawer-title" title={alone ? undefined : 'Double-click to rename'} onDoubleClick={() => t && setEditing(true)}>
               {t?.kind === 'goal' && <IconGoal size={14} className="v-goal" />}
-              {shownTitle}
+              {alone ? pageTitle(alone.reqs) : shownTitle}
             </h2>
           )}
           {t && !editing && (
@@ -840,6 +878,23 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
             </button>
             {agent && (
               <button type="button" className="v-btn" data-testid="inbox-open-stream" onClick={() => go(() => nav.agent(agent.id, rm?.id ?? t.open_messages?.at(-1)?.id))}>
+                Stream
+              </button>
+            )}
+            {laterIt && <DrawerLater it={laterIt} ctx={ctx} />}
+            <span className="sp" />
+            {!ctx.phone && (
+              <span className="ib-dr-keys">
+                <kbd>j</kbd>
+                <kbd>k</kbd> next · <kbd>⇧L</kbd> later · <kbd>Esc</kbd> close
+              </span>
+            )}
+          </div>
+        )}
+        {alone && (
+          <div className="ib-dr-f">
+            {asker && (
+              <button type="button" className="v-btn" data-testid="inbox-open-stream" onClick={() => go(() => nav.agent(asker.id, alone.reqs[0]!.message_id))}>
                 Stream
               </button>
             )}

@@ -177,25 +177,17 @@ func agentLabel(kind string, p *store.Project) string {
 // than any run of backticks in it), whole: never cut.
 func block(text string) string { return "\n" + fenced("text", text) + "\n" }
 
-// commandDetail is a command for the person to read before allowing it: whole, with its folder, and
-// its length when it is long.
-func commandDetail(cmd, cwd string) string {
-	d := "The command, exactly as it would run (" + fmt.Sprint(len([]rune(cmd))) + " characters"
-	if strings.Count(cmd, "\n") > 0 {
-		d += ", " + fmt.Sprint(strings.Count(cmd, "\n")+1) + " lines"
-	}
-	if len([]rune(cmd)) > 120 {
-		d += ": long, read all of it"
-	}
-	return d + "):\n" + block(cmd) + "\nIn the folder: " + block(cwd)
-}
-
 // ---- confirmations ----
 
 // chiefAsk puts a gated call before the person: an approval request in Chief's stream (minbox's
 // message, source chief) saying what would happen (title, and detail in Markdown). The call runs
 // when they approve it (chiefDecided), within chiefConfirmTTL.
 func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string, e jobj, title, detail string) chiefResult {
+	args, _ := json.Marshal(e)
+	// The same call asked again while it still waits: the one card stands (no second one).
+	if c := s.chiefWaiting(ctx, tool, args); c != nil {
+		return chiefResult{text: "This already waits on the person's confirmation (request " + c.ID + ", asked " + c.CreatedAt.Format(time.RFC3339) + "): nothing new was asked. minbox tells you the outcome in a later message. Do not ask again.", outcome: store.AuditConfirm, confirm: c.ID}
+	}
 	if n, err := s.store.CountChiefConfirmsSince(ctx, time.Now().Add(-time.Hour)); err == nil && n >= chiefAsksPerHour {
 		return refused(fmt.Sprintf("Chief asked the person to confirm %d things in the last hour; wait, or ask them in your own words.", n))
 	}
@@ -224,7 +216,6 @@ func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string
 	if err := s.store.AddRequests(ctx, []store.Request{r}); err != nil {
 		return bad("minbox: " + err.Error())
 	}
-	args, _ := json.Marshal(e)
 	if err := s.store.AddChiefConfirm(ctx, &store.ChiefConfirm{ID: id, Tool: tool, Args: args, Summary: title}); err != nil {
 		return bad("minbox: " + err.Error())
 	}
@@ -233,8 +224,11 @@ func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string
 	return chiefResult{text: "This waits on the person's confirmation: minbox asked them (request " + id + ") to let you " + title + ". Nothing is done until they approve; minbox tells you the outcome in a later message. Do not ask them again.", outcome: store.AuditConfirm, confirm: id}
 }
 
-// chiefExpire closes the confirmations nobody answered within chiefConfirmTTL (the watch's tick).
+// chiefExpire closes the confirmations nobody answered within chiefConfirmTTL, and the ones that
+// became moot (chiefTidy: their request answered elsewhere, replaced, or a repeat of one waiting), so no dead
+// card stays in the Inbox (the watch's tick).
 func (s *Server) chiefExpire(ctx context.Context) {
+	s.chiefTidy(ctx)
 	ids, err := s.store.ExpireChiefConfirms(ctx, time.Now().Add(-chiefConfirmTTL))
 	if err != nil || len(ids) == 0 {
 		return
@@ -281,32 +275,44 @@ func (s *Server) chiefDecided(r *http.Request, rs []store.Request) {
 		case approve:
 			state = store.ConfirmApproved
 		}
-		changed, err := s.store.DecideChiefConfirm(ctx, c.ID, state, by)
-		if err != nil || !changed {
-			continue
-		}
-		outcome := store.AuditRejected
-		if state == store.ConfirmApproved {
-			var failed bool
-			result, failed = s.chiefExecute(context.WithoutCancel(ctx), c, dev)
-			outcome = store.AuditApproved
-			if failed {
-				outcome = store.AuditFailed
-			}
-		}
-		_ = s.store.SetChiefConfirmResult(ctx, c.ID, result)
-		chief, _ := s.store.ChiefSession(ctx)
-		sid := ""
-		if chief != nil {
-			sid = chief.ID
-		}
-		_ = s.store.AddAudit(ctx, store.AuditEntry{SessionID: sid, Tool: c.Tool, Args: c.Args, Outcome: outcome, Detail: cut(squash(result), 500), ConfirmID: c.ID})
-		s.hub.publish(Event{Type: "chief_audit"})
-		if chief != nil {
-			body := fmt.Sprintf("minbox: your request %s (%s) was %s by the person. %s", c.ID, c.Summary, state, result)
-			_, _, _ = s.postToStream(context.WithoutCancel(ctx), chief.ID, store.NewMessage{Body: body, Kind: KindChiefResult}, nil, "", nil)
+		s.chiefSettle(ctx, c, state, by, result, dev)
+	}
+}
+
+// chiefSettle decides a pending confirmation (or proposal) once: state approved runs it with dev (the
+// confirming person's device), any other state drops it with result. It records the outcome in the
+// audit log and tells Chief; it answers the final state and result, and false when the confirmation
+// was decided already (nothing changed).
+func (s *Server) chiefSettle(ctx context.Context, c *store.ChiefConfirm, state, by, result string, dev *devices.Device) (string, string, bool) {
+	changed, err := s.store.DecideChiefConfirm(ctx, c.ID, state, by)
+	if err != nil || !changed {
+		return c.State, c.Result, false
+	}
+	outcome := store.AuditRejected
+	if state == store.ConfirmApproved {
+		var failed bool
+		result, failed = s.chiefExecute(context.WithoutCancel(ctx), c, dev)
+		outcome = store.AuditApproved
+		if failed {
+			outcome = store.AuditFailed
 		}
 	}
+	_ = s.store.SetChiefConfirmResult(ctx, c.ID, result)
+	chief, _ := s.store.ChiefSession(ctx)
+	sid := ""
+	if chief != nil {
+		sid = chief.ID
+	}
+	_ = s.store.AddAudit(ctx, store.AuditEntry{SessionID: sid, Tool: c.Tool, Args: c.Args, Outcome: outcome, Detail: cut(squash(result), 500), ConfirmID: c.ID})
+	s.hub.publish(Event{Type: "chief_audit"})
+	if chief != nil {
+		body := fmt.Sprintf("minbox: your request %s (%s) was %s by the person. %s", c.ID, c.Summary, state, result)
+		if c.Target != "" {
+			body = fmt.Sprintf("minbox: your proposal %s on request %s (%s) was %s by the person. %s", c.ID, c.Target, c.Summary, state, result)
+		}
+		_, _, _ = s.postToStream(context.WithoutCancel(ctx), chief.ID, store.NewMessage{Body: body, Kind: KindChiefResult}, nil, "", nil)
+	}
+	return state, result, true
 }
 
 // chiefExecute runs a confirmed call with the confirming person's device (never nil) as the decider.

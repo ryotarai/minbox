@@ -12,6 +12,7 @@ import { IconAgentKind, IconCheck, IconCheckSquare, IconComment, IconTerminal, I
 import { ago } from './data'
 import { laterOf } from './inboxState'
 import { KIND_LABEL, groupRequests, pageTitle } from './Requests'
+import { ChiefProposalBar } from './ChiefProposal'
 import { requestsApi, useRequestDrafts, type Request } from './requestData'
 import './inboxreq.css'
 
@@ -162,6 +163,7 @@ export function RequestCard({
           {taskTitle}
         </span>
       </span>
+      {!c.later && c.reqs.map((x) => x.chief_proposal && <ChiefProposalBar key={x.id} r={x} compact named={c.reqs.length > 1} onDone={onSent} />)}
       <span className="meta">
         {!c.blocking && (
           <span className="rqc-nb" data-testid="inbox-request-card-nb" title="The agent's work does not wait on it">

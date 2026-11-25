@@ -436,6 +436,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/chief/audit", s.getChiefAudit)
 	mux.HandleFunc("GET /api/chief/digest", s.getChiefDigest)
 	mux.HandleFunc("PUT /api/chief/digest", s.putChiefDigest)
+	mux.HandleFunc("POST /api/chief/proposals", s.postChiefProposals)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("GET /api/notifications", s.listNotifications)

@@ -73,19 +73,25 @@ const (
 	ConfirmApproved = "approved"
 	ConfirmRejected = "rejected"
 	ConfirmExpired  = "expired" // nobody answered it in time (ExpireChiefConfirms)
+	// ConfirmWithdrawn: moot before the person decided (the request it would answer closed, or the
+	// same call was asked again and is waiting already).
+	ConfirmWithdrawn = "withdrawn"
 )
 
 // ChiefConfirm is an action of Chief's that waits on the person: its id is the approval request's.
 type ChiefConfirm struct {
-	ID        string          `json:"id"`
-	Tool      string          `json:"tool"`
-	Args      json.RawMessage `json:"args"`
-	Summary   string          `json:"summary"`
-	State     string          `json:"state"`
-	Result    string          `json:"result"`
-	DecidedBy string          `json:"decided_by"`
-	CreatedAt time.Time       `json:"created_at"`
-	DecidedAt *time.Time      `json:"decided_at"`
+	ID      string          `json:"id"`
+	Tool    string          `json:"tool"`
+	Args    json.RawMessage `json:"args"`
+	Summary string          `json:"summary"`
+	// Target: a proposal's request (Chief's answer to an agent's open request, shown on that
+	// request's own card, no card of its own); "" for a confirmation with its approval card.
+	Target    string     `json:"target,omitempty"`
+	State     string     `json:"state"`
+	Result    string     `json:"result"`
+	DecidedBy string     `json:"decided_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	DecidedAt *time.Time `json:"decided_at"`
 }
 
 // AuditEntry is one line of Chief's audit log.
@@ -98,6 +104,12 @@ type AuditEntry struct {
 	Outcome   string          `json:"outcome"`
 	Detail    string          `json:"detail"`
 	ConfirmID string          `json:"confirm_id,omitempty"`
+}
+
+// chiefAddedColumns: target, the open request a proposal answers ("" for a confirmation with a
+// card of its own).
+var chiefAddedColumns = []struct{ table, column, def string }{
+	{"chief_confirms", "target", "TEXT NOT NULL DEFAULT ''"},
 }
 
 // SetSessionRole sets a session's role ("" or RoleChief).
@@ -130,8 +142,8 @@ func rawArgs(b json.RawMessage) string {
 func (s *Store) AddChiefConfirm(ctx context.Context, c *ChiefConfirm) error {
 	c.State = ConfirmPending
 	c.CreatedAt = s.now()
-	return s.exec(ctx, `INSERT INTO chief_confirms(id,tool,args,summary,state,created_at) VALUES(?,?,?,?,?,?)`,
-		c.ID, c.Tool, rawArgs(c.Args), c.Summary, c.State, ms(c.CreatedAt))
+	return s.exec(ctx, `INSERT INTO chief_confirms(id,tool,args,summary,target,state,created_at) VALUES(?,?,?,?,?,?,?)`,
+		c.ID, c.Tool, rawArgs(c.Args), c.Summary, c.Target, c.State, ms(c.CreatedAt))
 }
 
 // GetChiefConfirm reads one confirmation (ErrNotFound when there is none of that id).
@@ -140,8 +152,8 @@ func (s *Store) GetChiefConfirm(ctx context.Context, id string) (*ChiefConfirm, 
 	var args string
 	var created int64
 	var decided sql.NullInt64
-	err := s.db.QueryRowContext(ctx, `SELECT id,tool,args,summary,state,result,decided_by,created_at,decided_at FROM chief_confirms WHERE id=?`, id).
-		Scan(&c.ID, &c.Tool, &args, &c.Summary, &c.State, &c.Result, &c.DecidedBy, &created, &decided)
+	err := s.db.QueryRowContext(ctx, `SELECT id,tool,args,summary,target,state,result,decided_by,created_at,decided_at FROM chief_confirms WHERE id=?`, id).
+		Scan(&c.ID, &c.Tool, &args, &c.Summary, &c.Target, &c.State, &c.Result, &c.DecidedBy, &created, &decided)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -162,6 +174,33 @@ func (s *Store) DecideChiefConfirm(ctx context.Context, id, state, by string) (b
 	}
 	n, _ := res.RowsAffected()
 	return n > 0, nil
+}
+
+// PendingChiefConfirms are the confirmations still waiting on the person, oldest first.
+func (s *Store) PendingChiefConfirms(ctx context.Context) ([]ChiefConfirm, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,tool,args,summary,target,state,result,decided_by,created_at FROM chief_confirms WHERE state=? ORDER BY created_at, rowid`, ConfirmPending)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ChiefConfirm
+	for rows.Next() {
+		var c ChiefConfirm
+		var args string
+		var created int64
+		if err := rows.Scan(&c.ID, &c.Tool, &args, &c.Summary, &c.Target, &c.State, &c.Result, &c.DecidedBy, &created); err != nil {
+			return nil, err
+		}
+		c.Args, c.CreatedAt = json.RawMessage(args), fromMs(created)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SetChiefConfirmTarget makes a confirmation a proposal on request target (the move of a pending
+// answer-confirmation from its own card to the request's).
+func (s *Store) SetChiefConfirmTarget(ctx context.Context, id, target string) error {
+	return s.exec(ctx, `UPDATE chief_confirms SET target=? WHERE id=?`, target, id)
 }
 
 // SetChiefConfirmResult records what the approved action did.
@@ -205,10 +244,11 @@ func (s *Store) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) 
 	return out, rows.Err()
 }
 
-// CountChiefConfirmsSince is how many confirmations Chief asked for since t (its rate limit).
+// CountChiefConfirmsSince is how many confirmations with a card of their own Chief asked for since t
+// (its rate limit; proposals on open requests are bounded by the requests, one each, and not counted).
 func (s *Store) CountChiefConfirmsSince(ctx context.Context, t time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM chief_confirms WHERE created_at>=?`, ms(t)).Scan(&n)
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM chief_confirms WHERE created_at>=? AND target=''`, ms(t)).Scan(&n)
 	return n, err
 }
 

@@ -221,8 +221,11 @@ func TestChiefDigestRequestsAgentsConfirms(t *testing.T) {
 	if err := d.st.AddChiefConfirm(ctx, &store.ChiefConfirm{ID: "req_confirm1", Tool: "chief_agent", Args: json.RawMessage(`{}`), Summary: "start an agent in web"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := d.st.AddChiefConfirm(ctx, &store.ChiefConfirm{ID: "cnf_prop1", Tool: "chief_answer", Args: json.RawMessage(`{}`), Summary: "answer Ship v2: Yes", Target: "req_target1"}); err != nil {
+		t.Fatal(err)
+	}
 	ids, err := d.st.ExpireChiefConfirms(ctx, time.Now().Add(time.Hour))
-	if err != nil || len(ids) != 1 {
+	if err != nil || len(ids) != 2 {
 		t.Fatalf("expire: %v %v", ids, err)
 	}
 	d.srv.digestExpired(ctx, ids)
@@ -234,12 +237,13 @@ func TestChiefDigestRequestsAgentsConfirms(t *testing.T) {
 		`(approval) "Ship v2 today?"`,
 		"- Agent exited with an error (code 2): agent \"s\" " + other.ID,
 		`- Your confirmation expired: req_confirm1 "start an agent in web": nobody answered it within 24 hours`,
+		`- Your proposal expired: cnf_prop1 on request req_target1 "answer Ship v2: Yes": nobody answered it within 24 hours`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("lacks %q: %s", want, body)
 		}
 	}
-	if lineCount(body, "- ") != 3 {
+	if lineCount(body, "- ") != 4 {
 		t.Errorf("lines: %s", body)
 	}
 	if strings.Index(body, "Needs the person") > strings.Index(body, "Agent exited") {

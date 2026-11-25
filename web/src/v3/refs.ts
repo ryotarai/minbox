@@ -1,6 +1,7 @@
 // Opening an id linked in a message's text (lib/refLinks.ts): a message in its agent's stream (scrolled
 // to and flashed), an agent, a task (in its agent's page), a request (its Inbox card's drawer while it
-// is open, else its task with its message flashed). An id minbox does not know: a toast, nothing moves.
+// is open, with or without a task, else its task with its message flashed). An id minbox does not
+// know: a toast, nothing moves.
 import { ApiError } from '../api'
 import { HOME, type AppState } from '../lib/app'
 import { refKind } from '../lib/refLinks'
@@ -37,7 +38,7 @@ export async function openRef(id: string, app: Nav, push = true): Promise<void> 
       return v3
         .locateRequest(id)
         .then((l) => {
-          if (l.status === 'open' && l.task_id) return app.navigate({ ...HOME, view: 'main', k: l.task_id, r: id, tab: 'inbox' }, { push })
+          if (l.status === 'open') return app.navigate({ ...HOME, view: 'main', k: l.task_id || null, r: id, tab: 'inbox' }, { push })
           if (l.session_id) return app.navigate({ ...HOME, view: 'agent', s: l.session_id, k: l.task_id || null, m: l.message_id || null, tab: 'inbox' }, { push })
           if (l.task_id) return app.navigate({ ...HOME, view: 'task', k: l.task_id, m: l.message_id || null, tab: 'inbox' }, { push })
           fail('req')

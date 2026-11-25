@@ -529,6 +529,8 @@ type V3Request struct {
 	// LaterAt, LaterUntil: the person deferred it to the Inbox's Later column (the board only).
 	LaterAt    *time.Time `json:"later_at,omitempty"`
 	LaterUntil *time.Time `json:"later_until,omitempty"`
+	// ChiefProposal: Chief's answer to it waiting on the person (an open request's).
+	ChiefProposal *ChiefProposal `json:"chief_proposal,omitempty"`
 }
 
 func (s *Server) v3Requests(ctx context.Context, q store.RequestQuery) ([]V3Request, error) {
@@ -549,9 +551,13 @@ func (s *Server) v3Requests(ctx context.Context, q store.RequestQuery) ([]V3Requ
 			titles[t.ID] = t.Title
 		}
 	}
+	props := s.chiefProposals(ctx)
 	out := make([]V3Request, len(rs))
 	for i, r := range rs {
 		out[i] = V3Request{Request: r, TaskTitle: titles[r.TaskID]}
+		if c, ok := props[r.ID]; ok && r.Status == store.RequestOpen {
+			out[i].ChiefProposal = proposalOn(c, r)
+		}
 	}
 	return out, nil
 }

@@ -132,12 +132,16 @@ func TestChiefConfirmationsShowAndGateEverything(t *testing.T) {
 	cmd, appr, act, q := byKind["command"], byKind["approval"], byKind["action"], byKind["question"]
 
 	e.mustTool(chief, "chief_answer", map[string]any{"request_id": cmd, "allow": true})
-	c := e.openConfirms(chief)[0]
-	if !strings.Contains(c.Body, long) || !strings.Contains(c.Body, "````") || !strings.Contains(c.Body, "characters: long") || !strings.Contains(c.Body, a.Cwd) || !strings.Contains(c.Body, a.ID) || !strings.Contains(c.Body, "#v=agent&s="+a.ID) {
-		t.Fatalf("confirmation body:\n%s", c.Body)
+	// A proposal on the command's own card, with the whole command; no card of its own.
+	if cards := e.openConfirms(chief); len(cards) != 0 {
+		t.Fatalf("a card of its own: %+v", cards)
+	}
+	p := proposalOf(t, e, task, cmd)
+	if p == nil || p["command"] != long || p["answer"] != "Allow the command" {
+		t.Fatalf("proposal: %v", p)
 	}
 	// Rejected: the command never ran.
-	e.do("POST", "/api/v3/requests/answer", map[string]any{"answers": []any{map[string]any{"id": c.ID, "selected": []any{"Reject"}}}}, nil)
+	decideProposals(t, e, false, p["id"].(string))
 	if mustReq(t, e, cmd).Status != store.RequestOpen {
 		t.Fatal("command decided after a rejection")
 	}
@@ -223,8 +227,11 @@ func TestChiefLimits(t *testing.T) {
 	if cf, _ := e.st.GetChiefConfirm(ctx, c.ID); cf.State != store.ConfirmExpired || cf.Result != "" {
 		t.Fatalf("expired confirmation ran: %+v", cf)
 	}
-	for i := 0; i < chiefAsksPerHour; i++ {
-		e.tool(chief, "chief_host", map[string]any{"action": "restart", "host_id": "local"})
+	// The same call asked again waits as one; different ones count (the expired one too).
+	for i := 0; i < chiefAsksPerHour-1; i++ {
+		b := e.createSession()
+		e.mustTool(chief, "chief_agent", map[string]any{"action": "delete", "session_id": b.ID})
+		e.mustTool(chief, "chief_agent", map[string]any{"action": "delete", "session_id": b.ID})
 	}
 	if _, errText := e.tool(chief, "chief_host", map[string]any{"action": "restart", "host_id": "local"}); !strings.Contains(errText, "in the last hour") {
 		t.Fatalf("ask limit: %q", errText)

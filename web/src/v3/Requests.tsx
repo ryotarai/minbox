@@ -10,6 +10,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Answer, Message } from '../api'
 import { answerIsEmpty } from '../components/QuestionCard'
+import { ChiefProposalBar } from './ChiefProposal'
 import { RunCommandsCard } from '../components/RunCommandsCard'
 import { IconBack, IconCheck, IconCheckSquare, IconChevronDown, IconChevronRight, IconPanelBottom, IconPanelRight, IconSquare } from '../components/icons'
 import { useApp } from '../lib/app'
@@ -353,6 +354,7 @@ function RequestPage({ p, phone, testid }: { p: Pager; phone?: boolean; testid: 
           data-kind={g[0]!.kind}
           data-blocking={g.some((x) => x.blocking) ? 'true' : 'false'}
         >
+          {g.map((x) => x.chief_proposal && <ChiefProposalBar key={x.id} r={x} named={g.length > 1} />)}
           {g[0]!.kind === 'command' ? (
             <>
               <RunCommandsCard

@@ -343,18 +343,15 @@ func TestChiefAnswersRequests(t *testing.T) {
 	if r := mustReq(t, e, cmd); r.Status != store.RequestOpen {
 		t.Fatalf("allow ran without the person: %s", r.Status)
 	}
-	// The person approves both confirmations.
-	conf, _ := e.st.ListRequests(context.Background(), store.RequestQuery{SessionID: chief.ID, Status: store.RequestOpen})
-	if len(conf) != 2 {
-		t.Fatalf("confirmations: %+v", conf)
+	// The person approves both proposals (on the requests' own cards; Chief has no card of its own).
+	if conf, _ := e.st.ListRequests(context.Background(), store.RequestQuery{SessionID: chief.ID, Status: store.RequestOpen}); len(conf) != 0 {
+		t.Fatalf("confirmation cards: %+v", conf)
 	}
-	var answers []any
-	for _, c := range conf {
-		answers = append(answers, map[string]any{"id": c.ID, "selected": []any{"Approve"}})
+	pa, pc := proposalOf(t, e, task, appr), proposalOf(t, e, task, cmd)
+	if pa == nil || pc == nil {
+		t.Fatalf("proposals: %v %v", pa, pc)
 	}
-	if code, o, _ := e.do("POST", "/api/v3/requests/answer", map[string]any{"answers": answers}, nil); code != 201 {
-		t.Fatalf("approve: %d %v", code, o)
-	}
+	decideProposals(t, e, true, pa["id"].(string), pc["id"].(string))
 	if r := mustReq(t, e, appr); r.Status != store.RequestAnswered || r.Answer == nil || r.Answer.Selected[0] != "Approve" {
 		t.Fatalf("approval after the person: %+v", r)
 	}

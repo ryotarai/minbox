@@ -625,6 +625,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(chiefSchema); err != nil {
 		return fmt.Errorf("chief: %w", err)
 	}
+	if err := addColumns(db, chiefAddedColumns); err != nil {
+		return fmt.Errorf("chief: %w", err)
+	}
 	if _, err := db.Exec(passkeySchema); err != nil {
 		return fmt.Errorf("passkeys: %w", err)
 	}
