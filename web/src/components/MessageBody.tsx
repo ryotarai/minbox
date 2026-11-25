@@ -7,6 +7,7 @@ import { cx } from './ui'
 import { useAppMaybe } from '../lib/app'
 import { linkifyRefs } from '../lib/refLinks'
 import { openRef } from '../v3/refs'
+import { refLabeler } from '../v3/refLabels'
 
 // A message's Markdown with Plannotator's extras (spec §5): ```mermaid and
 // ```dot diagrams, ```html live pages, ```svg pictures, the images the message
@@ -144,7 +145,7 @@ function MarkdownPart({
       }
     }
     // minbox ids in the text (msg_…, ses_…, tsk_…, req_…): links that open them in the app.
-    linkifyRefs(root)
+    linkifyRefs(root, refLabeler(app?.sessions))
     // Keyed by what the files are, not the arrays: a re-render (a reload of the same message) must not
     // rewrite the body, which would drop a selection in it (the Reply bubble's).
     // eslint-disable-next-line react-hooks/exhaustive-deps

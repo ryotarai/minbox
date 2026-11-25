@@ -132,6 +132,8 @@ export const v3 = {
   /** Where a message is (its agent), and a request (its task, agent and message): ids only. 404: none such. */
   locateMessage: (id: string) => call<{ message_id: string; session_id: string }>('GET', `/api/v3/messages/${encodeURIComponent(id)}/locate`),
   locateRequest: (id: string) => call<{ request_id: string; task_id: string; session_id: string; message_id: string; status: string }>('GET', `/api/v3/requests/${encodeURIComponent(id)}/locate`),
+  /** The words shown for linked ids: a task's or a request's title, an agent's name (unknown ids left out). */
+  refLabels: (ids: string[]) => call<{ labels: Record<string, string> }>('GET', `/api/v3/refs/labels?ids=${encodeURIComponent(ids.join(','))}`),
   read: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/read', { message_ids: ids }),
   unread: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/unread', { message_ids: ids }),
   /** The Inbox's Later: set a task or a request aside (until: when it comes back by itself), or bring it back. */

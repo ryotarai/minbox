@@ -509,7 +509,7 @@ func (s *Server) chiefSend(ctx context.Context, chief *store.Session, e jobj, ru
 	}
 	return run("POST", "/api/v3/sessions/"+target.ID+"/messages", nil, req, func(v any) string {
 		id := jtext(jget(v, "id"))
-		return "Sent to " + target.Name + " (" + target.ID + ") via Chief as message " + id + ". Name " + id + " to the person as it is: their app links it to the message."
+		return "Sent to " + target.Name + " (" + target.ID + ") via Chief as message " + id + ". Write " + id + " whole for the person, without explaining it: their app shows it as a link to the message."
 	})
 }
 
