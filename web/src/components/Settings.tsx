@@ -10,6 +10,7 @@ import { isStandalone, reloadApp } from '../lib/reload'
 import { IconBack } from './icons'
 import { routeLabel, useSessionsById } from '../v3/parts'
 import { useOpenOnboarding } from '../v3/Onboarding'
+import { ChiefSettings } from '../v3/Chief'
 import { Button, Segmented, Switch, cx } from './ui'
 import { HostsSection } from './Hosts'
 import { DevicesSection } from './Devices'
@@ -26,6 +27,7 @@ const NAV: { id: string; label: string }[] = [
   { id: 'general', label: 'General' },
   { id: 'keyboard', label: 'Keyboard' },
   { id: 'agents', label: 'Coding agents' },
+  { id: 'chief', label: 'Chief' },
   { id: 'projects', label: 'Projects' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'integrations', label: 'Integrations' },
@@ -92,6 +94,7 @@ export function SettingsPage() {
         {section === 'general' && <General about={about} />}
         {section === 'keyboard' && <KeyboardSection />}
         {section === 'agents' && <CustomAgentsSection />}
+        {section === 'chief' && <ChiefSection />}
         {section === 'projects' && <ProjectsSection />}
         {section === 'notifications' && <NotificationsSection />}
         {section === 'integrations' && <IntegrationsSection />}
@@ -484,6 +487,23 @@ function ProjectsSection() {
       {menu && <ProjectMenu project={menu.project} anchor={menu.el} onClose={() => setMenu(null)} onRename={() => setRenaming(menu.project)} />}
       {renaming && <RenameProject project={renaming} onClose={() => setRenaming(null)} />}
     </>
+  )
+}
+
+/** Chief, minbox's operator agent: whether it runs (its Stop is here, not in its stream), its audit log and digest. */
+function ChiefSection() {
+  return (
+    <Group title="Chief">
+      <div data-testid="settings-chief">
+        <ChiefSettings
+          row={(label, desc, control) => (
+            <Row key={label} label={label} desc={desc}>
+              {control}
+            </Row>
+          )}
+        />
+      </div>
+    </Group>
   )
 }
 

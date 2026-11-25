@@ -30,7 +30,7 @@ import { TaskView } from './TaskView'
 import { StreamTaskEventLine, groupTaskEvents, type StreamTaskEvent } from './StreamEvents'
 import { DayDivider, flatLayout, reactions } from './flatRows'
 import type { FloatKind, FloatMode, PaneKind, SidePane } from './layout'
-import { ChiefBar } from './Chief'
+import { ChiefNotice } from './Chief'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { keyHint } from '../lib/shortcuts'
@@ -275,7 +275,7 @@ export function StreamView({
             <AgentPaneToggles sess={sess} side={side} />
           </div>
         </div>
-        {sess.role === 'chief' && <ChiefBar />}
+        {sess.role === 'chief' && <ChiefNotice />}
         <StaleAgentBanner session={sess} />
         {/* Phone: the terminal is a view of its own (a history entry); else the pane beside the stream. */}
         <StuckAgentBanner session={sess} onOpenTerminal={() => (isPhone ? navigate({ tab: 'terminal' }, { push: true }) : side.show('terminal'))} />

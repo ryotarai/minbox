@@ -8,7 +8,7 @@ import { api, asAgent, startAgent, type Agent } from './v3'
 
 // Chief's digest (internal/server/chiefdigest.go): minbox sends Chief a summary of events (here every
 // second: MINBOX_CHIEF_DIGEST_S), shown in Chief's stream as one collapsed row; the person sets it in
-// the Digest dialog of Chief's bar.
+// the Digest settings in Chief's ⋯ menu.
 
 async function freePort(): Promise<number> {
   return new Promise((res, rej) => {
@@ -66,6 +66,7 @@ test("a task done reaches Chief as a collapsed digest row; the person sets the d
   await expect(page.locator('[data-testid="v3-message"][data-author="user"]').filter({ hasText: 'minbox digest' })).toHaveCount(0)
 
   // The settings: the person turns a kind off and changes the interval.
+  await page.getByTestId('agent-menu').click()
   await page.getByTestId('chief-digest-open').click()
   const set = page.getByTestId('chief-digest-settings')
   await expect(page.getByTestId('chief-digest-done')).toBeChecked()

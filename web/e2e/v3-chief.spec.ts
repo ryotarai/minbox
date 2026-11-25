@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import type { Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,13 +29,10 @@ test('Chief starts from the sidebar, has its own row and stream, and stops', asy
   await row.click()
   await page.getByTestId('chief-dialog-start').click()
   const chief = await chiefAgent(m)
-  // Its stream opens with Chief's bar; it is not among the agents.
+  // Its stream opens; it is not among the agents.
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
-  // The bar is a slim toolbar: its state and buttons, no explanatory text.
-  await expect(page.getByTestId('chief-bar')).toBeVisible()
-  await expect(page.getByTestId('chief-bar')).not.toContainText('operates minbox')
-  await expect(page.getByTestId('chief-digest-open')).toBeVisible()
-  await expect(page.getByTestId('chief-state')).toHaveText('running')
+  await expect(page.getByTestId('agent-name')).toContainText('Chief')
+  await expectNoChiefControls(page)
   await expect(page.getByTestId("agents")).not.toContainText("Chief")
   await expect(page.getByTestId('agents')).toContainText('worker')
   // The projects list leaves Chief's folder out.
@@ -42,11 +40,81 @@ test('Chief starts from the sidebar, has its own row and stream, and stops', asy
   expect(projects.map((p: any) => p.id)).not.toContain(chief.project_id)
   expect(projects.map((p: any) => p.id)).toContain(worker.project_id)
 
-  await page.getByTestId('chief-stop').click()
-  await expect(page.getByTestId('chief-state')).toHaveText('stopped')
-  await expect(page.getByTestId('chief-start')).toBeVisible()
-  await page.getByTestId('chief-start').click()
-  await expect(page.getByTestId('chief-state')).toHaveText('running', { timeout: 15_000 })
+  // Stop is tucked away in Settings › Chief (it stays off until started again there).
+  await page.goto(`${m.url}/#v=settings&ss=chief`)
+  page.on('dialog', (d) => d.accept())
+  await page.getByTestId('settings-chief-stop').click()
+  await expect.poll(async () => (await api(m, 'GET', '/api/chief')).state).toBe('stopped')
+  expect((await api(m, 'GET', '/api/chief')).enabled).toBe(false)
+  await expect(page.getByTestId('settings-chief-start')).toBeVisible()
+  await page.getByTestId('settings-chief-start').click()
+  await chiefAgent(m)
+  await expect(page.getByTestId('settings-chief-stop')).toBeVisible()
+})
+
+/** Chief's stream has no bar, no Start / Stop and no state chip: Chief simply runs. */
+async function expectNoChiefControls(page: Page) {
+  await expect(page.getByTestId('stream-view')).toBeVisible()
+  for (const id of ['chief-bar', 'chief-state', 'chief-stop', 'chief-start', 'chief-notice']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await expect(page.locator('.v-chief-bar')).toHaveCount(0)
+  // Its ⋯ menu has no Stop, Resume, Archive or Delete either (each would turn it off).
+  await page.getByTestId('agent-menu').click()
+  await expect(page.getByTestId('chief-digest-open')).toBeVisible()
+  await expect(page.getByTestId('chief-audit-open')).toBeVisible()
+  for (const id of ['menu-stop', 'menu-archive', 'menu-delete']) await expect(page.getByTestId(id)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('chief-audit-open')).toHaveCount(0)
+}
+
+test("Chief's ⋯ menu opens its digest settings and audit log; Settings › Chief opens them too", async ({ page, minbox: m }) => {
+  await api(m, 'POST', '/api/chief/start')
+  const chief = await chiefAgent(m)
+  await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
+  await expectNoChiefControls(page)
+  await page.getByTestId('agent-menu').click()
+  await page.getByTestId('chief-digest-open').click()
+  await expect(page.getByTestId('chief-digest-settings')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('chief-digest-settings')).toHaveCount(0)
+  await page.getByTestId('agent-menu').click()
+  await page.getByTestId('chief-audit-open').click()
+  await expect(page.getByTestId('chief-audit')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('chief-audit')).toHaveCount(0)
+
+  await page.goto(`${m.url}/#v=settings&ss=chief`)
+  await expect(page.getByTestId('settings-chief')).toBeVisible()
+  await page.getByTestId('settings-chief-audit').click()
+  await expect(page.getByTestId('chief-audit')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('settings-chief-digest').click()
+  await expect(page.getByTestId('chief-digest-settings')).toBeVisible()
+})
+
+test('Chief gave up after repeated crashes: a compact notice in its stream, and Restart brings it back', async ({ page, minbox: m }) => {
+  await api(m, 'POST', '/api/chief/start')
+  const chief = await chiefAgent(m)
+  // The crash loop is the server's (chief_test.go TestChiefWatchRestarts); here its state is played
+  // until the person restarts Chief.
+  let restarted = false
+  await page.route('**/api/chief', async (route) => {
+    if (restarted || route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const st = await res.json()
+    await route.fulfill({ response: res, json: { ...st, state: 'gave_up', session: { ...st.session, status: 'ended' } } })
+  })
+  await page.route('**/api/chief/start', async (route) => {
+    restarted = true
+    await route.fallback()
+  })
+  await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
+  const note = page.getByTestId('chief-notice')
+  await expect(note).toBeVisible()
+  await expect(note).toContainText('Chief stopped after repeated crashes')
+  await page.getByTestId('chief-restart').click()
+  await expect(note).toHaveCount(0)
+  expect(restarted).toBe(true)
+  expect((await api(m, 'GET', '/api/chief')).state).toBe('running')
 })
 
 test("Chief's message shows via Chief in the agent's stream, and its calls are in the audit log", async ({ page, minbox: m }) => {
@@ -70,6 +138,7 @@ test("Chief's message shows via Chief in the agent's stream, and its calls are i
   await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
   // The confirmation is marked as Chief's, unlike an agent's approval.
   await expect(page.getByTestId('request-chief-confirm').first()).toBeVisible()
+  await page.getByTestId('agent-menu').click()
   await page.getByTestId('chief-audit-open').click()
   const audit = page.getByTestId('chief-audit')
   await expect(audit.locator('[data-testid="chief-audit-row"][data-tool="chief_send"][data-outcome="done"]')).toHaveCount(1)

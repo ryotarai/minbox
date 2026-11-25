@@ -286,7 +286,10 @@ func (s *Server) RunHost(ctx context.Context, connect func(context.Context) (*te
 	s.startHosts(ctx)
 	go s.watchDevices(ctx)
 	go s.sessions.Run(ctx, connect, ready)
-	return <-ready
+	err := <-ready
+	// Connected: Chief (when on) starts with minbox at once, not at the watch's next tick.
+	s.chiefExited("")
+	return err
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) { s.handler.ServeHTTP(w, r) }

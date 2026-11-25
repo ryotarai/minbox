@@ -84,6 +84,7 @@ export function SessionMenu({
   top?: ReactNode
 }) {
   const { error, toast, setOverlay, reloadSessions, reloadProjects } = useApp()
+  const chief = s.role === 'chief'
   const act = (fn: () => Promise<unknown>) => () => {
     onClose()
     fn()
@@ -113,7 +114,21 @@ export function SessionMenu({
           Environment variables…
         </MenuItem>
       )}
-      {s.status === 'ended' ? (
+      {/* Chief simply runs: no Stop, Resume, Archive or Delete here (each would turn it off);
+          Settings › Chief stops it. Restart (a running Chief's process) stays. */}
+      {chief ? (
+        s.status !== 'ended' && (
+          <MenuItem
+            testid="menu-restart"
+            onClick={() => {
+              if (!window.confirm(`Restart ${s.name}? A running turn is interrupted; the conversation is resumed.`)) return
+              act(() => api.restartSession(s.id))()
+            }}
+          >
+            Restart
+          </MenuItem>
+        )
+      ) : s.status === 'ended' ? (
         <MenuItem testid="menu-restart" onClick={act(() => api.restartSession(s.id))}>
           Resume
         </MenuItem>
@@ -135,7 +150,7 @@ export function SessionMenu({
           </MenuItem>
         </>
       )}
-      {s.archived_at ? (
+      {chief ? null : s.archived_at ? (
         <MenuItem testid="menu-unarchive" onClick={act(() => api.unarchiveSession(s.id))}>
           Unarchive
         </MenuItem>
@@ -152,7 +167,8 @@ export function SessionMenu({
           Archive
         </MenuItem>
       )}
-      <MenuSep />
+      {!chief && <MenuSep />}
+      {!chief && (
       <MenuItem
         testid="menu-delete"
         danger
@@ -163,6 +179,7 @@ export function SessionMenu({
       >
         Delete…
       </MenuItem>
+      )}
     </Popover>
   )
 }

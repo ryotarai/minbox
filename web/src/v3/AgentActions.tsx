@@ -10,6 +10,8 @@ import { IconMore } from '../components/icons'
 import { MenuSep, Modal, type MenuAt } from '../components/ui'
 import { agentKindLabel } from '../lib/agents'
 import { AgentEnvDialog } from './AgentEnvDialog'
+import { ChiefAuditDialog, ChiefMenuItems } from './Chief'
+import { ChiefDigestDialog } from './ChiefDigest'
 
 /** One element for StreamView's header row. */
 export function AgentActions({ session, ctx }: { session: Session; ctx?: { at: MenuAt | null; close: () => void } }) {
@@ -17,10 +19,15 @@ export function AgentActions({ session, ctx }: { session: Session; ctx?: { at: M
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [editingEnv, setEditingEnv] = useState(false)
+  // Chief's stream: its audit log and digest settings open from the same menu.
+  const [chiefDialog, setChiefDialog] = useState<'audit' | 'digest' | null>(null)
+  const chief = session.role === 'chief'
+  const chiefItems = (close: () => void) =>
+    chief && <ChiefMenuItems onClose={close} onDigest={() => setChiefDialog('digest')} onAudit={() => setChiefDialog('audit')} />
   return (
     <span className="v-agent-actions" data-testid="agent-actions" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flex: 'none' }}>
       <ModConnection session={session} />
-      {session.status === 'ended' && (
+      {session.status === 'ended' && !chief && (
         <button type="button" className="v-btn pri" data-testid="agent-resume" title="Resume: start the agent again with its conversation" onClick={() => api.restartSession(session.id).catch(error)}>
           Resume
         </button>
@@ -38,14 +45,27 @@ export function AgentActions({ session, ctx }: { session: Session; ctx?: { at: M
       </button>
       <SessionMenu s={session} anchor={menu} onClose={() => setMenu(null)} onRename={() => setRenaming(true)}
         onEditEnv={() => setEditingEnv(true)}
-        top={<AgentInfo session={session} onEditEnv={() => (setMenu(null), setEditingEnv(true))} />}
+        top={
+          <>
+            {chiefItems(() => setMenu(null))}
+            <AgentInfo session={session} onEditEnv={() => (setMenu(null), setEditingEnv(true))} />
+          </>
+        }
       />
       {/* The same menu, opened by a right-click on the header's agent name. */}
       {ctx?.at && (
-        <SessionMenu s={session} anchor={null} at={ctx.at} onClose={ctx.close} onRename={() => setRenaming(true)} onEditEnv={() => setEditingEnv(true)} top={<AgentInfo session={session} onEditEnv={() => (ctx.close(), setEditingEnv(true))} />} />
+        <SessionMenu s={session} anchor={null} at={ctx.at} onClose={ctx.close} onRename={() => setRenaming(true)} onEditEnv={() => setEditingEnv(true)} top={
+            <>
+              {chiefItems(ctx.close)}
+              <AgentInfo session={session} onEditEnv={() => (ctx.close(), setEditingEnv(true))} />
+            </>
+          }
+        />
       )}
       {renaming && <RenameAgentDialog session={session} onClose={() => setRenaming(false)} />}
       {editingEnv && <AgentEnvDialog session={session} onClose={() => setEditingEnv(false)} />}
+      {chiefDialog === 'audit' && <ChiefAuditDialog onClose={() => setChiefDialog(null)} />}
+      {chiefDialog === 'digest' && <ChiefDigestDialog onClose={() => setChiefDialog(null)} />}
     </span>
   )
 }

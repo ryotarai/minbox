@@ -1,12 +1,14 @@
 // Chief: minbox's operator agent (internal/server/chief.go). One Claude Code session the person starts
 // and stops here; it operates minbox with its own tools and every call it makes is in the audit log.
-// The sidebar's Chief row opens its stream (a session like any agent's); the bar over that stream
-// starts and stops it and opens the audit log.
-import { useCallback, useEffect, useState } from 'react'
+// The sidebar's Chief row opens its stream (a session like any agent's). Once started, Chief simply
+// runs (minbox starts it with minbox and again when it crashes). Its header's ⋯ menu opens the audit
+// log and the digest settings (ChiefMenuItems, AgentActions); when it gave up after repeated crashes a
+// compact notice over the stream restarts it (ChiefNotice); Settings › Chief stops it (ChiefSettings).
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, type ChiefAuditEntry, type ChiefStatus } from '../api'
 import { useApp } from '../lib/app'
-import { Modal } from '../components/ui'
-import { IconInfo, IconPlay, IconSparkle, IconStop, IconTasks } from '../components/icons'
+import { MenuItem, MenuSep, Modal } from '../components/ui'
+import { IconPlay, IconSparkle } from '../components/icons'
 import { useNav } from './parts'
 import { ChiefDigestDialog } from './ChiefDigest'
 import './chief.css'
@@ -43,7 +45,7 @@ function stateOf(st: ChiefStatus | null): ChiefStatus['state'] {
   return st.state
 }
 
-/** Start / Stop: what the person does with Chief. */
+/** Start: what the person does with Chief (the first time, or after it gave up). */
 function useChiefControls(reload: () => void) {
   const { error } = useApp()
   const [busy, setBusy] = useState(false)
@@ -54,7 +56,7 @@ function useChiefControls(reload: () => void) {
       .catch(error)
       .finally(() => setBusy(false))
   }
-  return { busy, start: () => run(api.chiefStart), stop: () => run(api.chiefStop) }
+  return { busy, start: () => run(api.chiefStart) }
 }
 
 /** The sidebar's Chief row: its stream, or (never started) the Chief dialog to start it. */
@@ -86,37 +88,88 @@ export function ChiefRow({ sel: selAgent }: { sel: string | null }) {
   )
 }
 
-/** Over Chief's stream: a slim toolbar with its state, Start / Stop, the audit log and the digest settings. */
-export function ChiefBar() {
+/** Over Chief's stream only when it gave up (it kept crashing, or failed to start, 5 times in 10
+ *  minutes): one compact line and Restart. Normally Chief simply runs (minbox starts it again when it
+ *  dies) and nothing shows here; Stop is tucked away in Settings › Chief. */
+export function ChiefNotice() {
   const [st, reload] = useChief()
-  const { busy, start, stop } = useChiefControls(reload)
+  const { busy, start } = useChiefControls(reload)
+  if (stateOf(st) !== 'gave_up') return null
+  return (
+    <div className="v-chief-note" data-testid="chief-notice" role="status">
+      <span className="v-chief-note-dot" aria-hidden="true" />
+      <span className="v-chief-note-txt">Chief stopped after repeated crashes</span>
+      <button type="button" className="v-btn pri" data-testid="chief-restart" disabled={busy} onClick={start}>
+        <IconPlay size={12} /> Restart
+      </button>
+    </div>
+  )
+}
+
+/** Chief's own items at the top of its stream header's ⋯ menu: the digest settings and the audit log. */
+export function ChiefMenuItems({ onClose, onDigest, onAudit }: { onClose: () => void; onDigest: () => void; onAudit: () => void }) {
+  return (
+    <>
+      <MenuItem testid="chief-digest-open" onClick={() => (onClose(), onDigest())}>
+        Digest settings…
+      </MenuItem>
+      <MenuItem testid="chief-audit-open" onClick={() => (onClose(), onAudit())}>
+        Audit log…
+      </MenuItem>
+      <MenuSep />
+    </>
+  )
+}
+
+/** Settings › Chief: whether it runs (Stop, tucked away here; Start), its audit log and its digest. */
+export function ChiefSettings({ row }: { row: (label: string, desc: string, control: ReactNode) => ReactNode }) {
+  const [st, reload] = useChief()
+  const { error } = useApp()
+  const [busy, setBusy] = useState(false)
   const [audit, setAudit] = useState(false)
   const [digest, setDigest] = useState(false)
-  const state = stateOf(st)
-  const live = state === 'running' || state === 'starting'
+  const run = (f: () => Promise<unknown>) => {
+    setBusy(true)
+    f()
+      .then(reload)
+      .catch(error)
+      .finally(() => setBusy(false))
+  }
+  const on = !!st?.enabled
   return (
-    <div className="v-chief-bar" data-testid="chief-bar" data-state={state}>
-      <span className="v-chief-state" data-testid="chief-state">
-        {STATE_LABEL[state]}
-      </span>
-      {live ? (
-        <button type="button" className="v-btn" data-testid="chief-stop" disabled={busy} onClick={stop}>
-          <IconStop size={12} /> Stop
-        </button>
-      ) : (
-        <button type="button" className="v-btn pri" data-testid="chief-start" disabled={busy} onClick={start}>
-          <IconPlay size={12} /> Start
-        </button>
+    <>
+      {row(
+        'Run Chief',
+        on
+          ? 'Chief runs all the time: minbox starts it with minbox and again when it crashes. Stop turns it off until you start it again.'
+          : 'Chief is off. Start runs it, and keeps it running.',
+        on ? (
+          <button type="button" className="v-btn" data-testid="settings-chief-stop" disabled={busy || !st} onClick={() => window.confirm('Stop Chief? It stays off until you start it again.') && run(api.chiefStop)}>
+            Stop Chief
+          </button>
+        ) : (
+          <button type="button" className="v-btn pri" data-testid="settings-chief-start" disabled={busy || !st} onClick={() => run(api.chiefStart)}>
+            Start Chief
+          </button>
+        ),
       )}
-      <button type="button" className="v-btn" data-testid="chief-audit-open" onClick={() => setAudit(true)}>
-        <IconTasks size={12} /> Audit log
-      </button>
-      <button type="button" className="v-btn" data-testid="chief-digest-open" title="What minbox tells Chief about, and how often" onClick={() => setDigest(true)}>
-        <IconInfo size={12} /> Digest
-      </button>
+      {row(
+        'Audit log',
+        'Every call Chief made, newest first',
+        <button type="button" className="v-btn" data-testid="settings-chief-audit" onClick={() => setAudit(true)}>
+          Open…
+        </button>,
+      )}
+      {row(
+        'Digest',
+        'What minbox tells Chief about, and how often',
+        <button type="button" className="v-btn" data-testid="settings-chief-digest" onClick={() => setDigest(true)}>
+          Edit…
+        </button>,
+      )}
       {audit && <ChiefAuditDialog onClose={() => setAudit(false)} />}
       {digest && <ChiefDigestDialog onClose={() => setDigest(false)} />}
-    </div>
+    </>
   )
 }
 
