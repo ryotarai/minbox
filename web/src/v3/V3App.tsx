@@ -1,6 +1,6 @@
 // minbox v3's screens (docs/v3/usecases.md): the sidebar (Inbox, Search, the agents under their projects; AgentNav),
 // and the Inbox / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
-// Inbox · Agents · Search. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by default, ↑/↓ Enter F2 Esc fixed.
+// Inbox · Agents · Search · Chief. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
@@ -35,13 +35,41 @@ import { SendKey, rememberTasks, taskOwner, useNav, useSessionsById } from './pa
 import { quoteIntoComposer, selectedInConversation } from './quote'
 import { ComposeFileTiles, clearFiles, fileInputHandlers, uploadIds, useComposeFiles } from '../lib/uploads'
 import { IconPaperclip } from '../components/icons'
-// The phone's bottom tabs: Lucide icons, one module each (not the barrel), so only these three ship.
+// The phone's bottom tabs: Lucide icons, one module each (not the barrel), so only these ship. Chief's is
+// the sidebar's (Sparkles).
 import IconTabInbox from 'lucide-react/icons/inbox'
 import IconTabAgents from 'lucide-react/icons/bot'
 import IconTabSearch from 'lucide-react/icons/search'
+import IconTabChief from 'lucide-react/icons/sparkles'
+import { ChiefDialog, useChief } from './Chief'
 import { openRef } from './refs'
 import './v3.css'
 import './shell.css'
+
+/** The phone's rightmost tab: Chief's stream in one tap, or (never started) the Chief dialog to start it,
+ *  as the sidebar's Chief row. Its badge: what waits on the person in Chief's stream (its open requests,
+ *  e.g. its confirmations, and its tasks set to needs you). */
+function ChiefTab({ on, counts }: { on: boolean; counts?: Record<string, { needs_you: number; requests?: number }> }) {
+  const [st] = useChief()
+  const nav = useNav()
+  const [open, setOpen] = useState(false)
+  const c = st?.session_id ? counts?.[st.session_id] : undefined
+  const n = (c?.requests ?? 0) + (c?.needs_you ?? 0)
+  return (
+    <>
+      <button type="button" data-testid="tab-chief" className={on ? 'on' : ''} onClick={() => (st?.session_id ? nav.agent(st.session_id) : setOpen(true))}>
+        <IconTabChief size={22} strokeWidth={1.75} aria-hidden />
+        Chief
+        {n > 0 && (
+          <span className="v-badge w" data-testid="tab-chief-badge">
+            {n}
+          </span>
+        )}
+      </button>
+      {open && <ChiefDialog onClose={() => setOpen(false)} />}
+    </>
+  )
+}
 
 export function V3App() {
   const app = useApp()
@@ -438,6 +466,8 @@ export function V3App() {
   const dragTasks = (dx: number, start: number) => setLayout({ v3TasksW: Math.round(clamp(start + dx / zoom, 200, 480)) })
   const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - 360)))) })
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
+  // Chief's stream is open: its tab is on (not Agents').
+  const onChief = view === 'agent' && byId.get(route.s ?? '')?.role === 'chief'
   return (
     <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={agentPanes ? shownPanes.join(' ') : undefined} style={style}>
       {showSidebar && (
@@ -475,7 +505,7 @@ export function V3App() {
               type="button"
               key={v}
               data-testid={'tab-' + v}
-              className={view === v || (v === 'agents' && (view === 'agent' || view === 'alltasks')) || (v === 'inbox' && view === 'task') ? 'on' : ''}
+              className={view === v || (v === 'agents' && ((view === 'agent' && !onChief) || view === 'alltasks')) || (v === 'inbox' && view === 'task') ? 'on' : ''}
               onClick={() => (v === 'inbox' ? nav.inbox() : v === 'agents' ? nav.agents() : nav.search())}
             >
               <I size={22} strokeWidth={1.75} aria-hidden />
@@ -483,6 +513,7 @@ export function V3App() {
               {c > 0 && <span className={'v-badge ' + k}>{c}</span>}
             </button>
           ))}
+          <ChiefTab on={onChief} counts={board?.agents} />
         </div>
       )}
       <Switcher view={view} tasks={board?.tasks ?? []} />

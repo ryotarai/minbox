@@ -1,4 +1,4 @@
-// UC11 (get notified and act from the phone): one column, bottom tabs Inbox · Agents · Search; a task
+// UC11 (get notified and act from the phone): one column, bottom tabs Inbox · Agents · Search · Chief; a task
 // opens in its agent's page with its checklist in its card, below the title; the Agents tab lists the
 // streams; no horizontal scrolling.
 import { test, expect } from './fixtures'
