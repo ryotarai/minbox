@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { call } from '../api'
 import { hhmm, lineOf, type V3Message } from './data'
+import { digestLabel, isMinboxNotice } from './ChiefDigest'
 import { IconArrowDown, IconClose } from '../components/icons'
 
 /** The first agent message not yet read when the conversation opened (fixed while it stays open). */
@@ -112,10 +113,12 @@ export function NewPill({ n, onClick, onDismiss }: { n: number; onClick: () => v
 
 /** A folded message: one line, a click unfolds. */
 export function CompactRow({ m, name, onClick }: { m: V3Message; name: string; onClick: () => void }) {
+  // minbox's own notices (a digest for Chief, a goal's continue, a nudge…) are not the person's.
+  const ev = m.author === 'user' && isMinboxNotice(m)
   return (
-    <button type="button" className="v-compact" data-testid="v3-message-folded" data-message-id={m.id} onClick={onClick}>
-      <b>{m.author === 'agent' ? name : 'You'}</b>
-      <span className="v-cm">{lineOf(m)}</span>
+    <button type="button" className={'v-compact' + (ev ? ' v-compact-ev' : '')} data-testid="v3-message-folded" data-message-id={m.id} data-author={ev ? 'minbox' : m.author} onClick={onClick}>
+      <b>{m.author === 'agent' ? name : ev ? 'minbox event' : 'You'}</b>
+      <span className="v-cm">{m.kind === 'chief_digest' ? digestLabel(m) : lineOf(m)}</span>
       <span>{hhmm(m.created_at)}</span>
     </button>
   )

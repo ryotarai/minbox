@@ -674,7 +674,7 @@ func pendingV1(sess *store.Session, pending []store.PendingDelivery) jobj {
 		var item jobj
 		b, _ := json.Marshal(p)
 		_ = json.Unmarshal(b, &item)
-		wm := wakeMsg{ID: p.ID, ThreadID: p.ThreadID, Subject: p.Subject, Body: p.Body, Kind: p.Kind, NewThread: p.NewThread, Stream: p.Stream, Via: p.Via}
+		wm := wakeMsg{ID: p.ID, ThreadID: p.ThreadID, Subject: p.Subject, Body: p.Body, Kind: p.Kind, At: p.CreatedAt, NewThread: p.NewThread, Stream: p.Stream, Via: p.Via}
 		for _, t := range p.Tasks {
 			wm.Tasks = append(wm.Tasks, wakeTask{ID: t.TaskID, Title: t.Title, Status: t.Status})
 		}

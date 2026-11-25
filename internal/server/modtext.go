@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ryotarai/minbox/internal/store"
 )
@@ -346,6 +347,7 @@ type wakeTask struct {
 // started from a Linear issue or a Slack thread), named by Subject.
 type wakeMsg struct {
 	ID, ThreadID, Subject, Body, Kind string
+	At                                time.Time // when it was written (a minbox event's at)
 	NewThread, Stream                 bool
 	Via                               string // store.ViaChief: Chief wrote it for the person
 	Tasks                             []wakeTask
@@ -375,7 +377,11 @@ func doneTaskLine(sendTool string) string {
 func wakeText(p wakeMsg, sendTool, readTool string) string {
 	// A goal's run ("continue"), a command's results and the nudge of a quiet agent are
 	// minbox's own words: as they are.
+	// Chief's digest and confirmation results come in a <minbox_event> tag (minboxEvent).
 	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge || p.Kind == KindChiefResult || p.Kind == KindChiefDigest) {
+		if ev := minboxEventKind(p.Kind); ev != "" {
+			return minboxEvent(ev, p.At, p.Body)
+		}
 		return strings.TrimSpace(p.Body)
 	}
 	tl := tasksLine(p)
@@ -622,10 +628,18 @@ func streamText(t any, readTool string) string {
 	}
 	for _, m := range msgs {
 		who := "person"
+		body := strings.TrimSpace(jstr(jget(m, "body")))
 		if jstr(jget(m, "author")) == "agent" {
 			who = "you"
 			if ownSet && !own {
 				who = "agent"
+			}
+		} else if k := jstr(jget(m, "kind")); k != "" {
+			// minbox's own message (a goal's continue, a nudge, Chief's digest): not the person's.
+			who = "minbox"
+			if ev := minboxEventKind(k); ev != "" {
+				at, _ := time.Parse(time.RFC3339Nano, jstr(jget(m, "created_at")))
+				body = minboxEvent(ev, at, body)
 			}
 		}
 		meta := "[" + who + " · " + jtext(jget(m, "created_at")) + " · " + jtext(jget(m, "id"))
@@ -638,7 +652,7 @@ func streamText(t any, readTool string) string {
 		if seg := squash(jstr(jget(m, "segment"))); seg != "" {
 			meta += " · earlier conversation \"" + seg + "\""
 		}
-		lines = append(lines, "", meta+"]", strings.TrimSpace(jstr(jget(m, "body"))))
+		lines = append(lines, "", meta+"]", body)
 		for _, a := range jarr(jget(m, "attachments")) {
 			if jstr(jget(a, "kind")) == "review" {
 				lines = append(lines, "Guided review: "+jtext(jget(a, "name")))

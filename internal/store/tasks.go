@@ -1060,7 +1060,9 @@ func (s *Store) TurnMessages(ctx context.Context, sessionID string) ([]string, e
 			}
 			continue
 		}
-		if !delivered.Valid || kind == KindCommand || kind == KindNote {
+		// Chief's digest and confirmation results (server: KindChiefDigest, KindChiefResult) are
+		// minbox's notices, not the person's request: a reply never puts them in a task.
+		if !delivered.Valid || kind == KindCommand || kind == KindNote || kind == "chief_digest" || kind == "chief_result" {
 			continue
 		}
 		seenUser = true

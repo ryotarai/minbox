@@ -25,6 +25,7 @@ import {
   currentStep,
   hhmm,
   leaves,
+  lineOf,
   short,
   tagColor,
   textOf,
@@ -36,7 +37,7 @@ import {
   type TaskRef,
   type V3Message,
 } from './data'
-import { ChiefDigestRow } from './ChiefDigest'
+import { ChiefDigestRow, MinboxEventRow, isMinboxNotice } from './ChiefDigest'
 
 export function useNav() {
   const { navigate, sessions } = useApp()
@@ -694,17 +695,9 @@ export function MessageView({
       </div>
     )
   }
-  if (m.kind === 'chief_result') {
-    // minbox told Chief what came of an action the person confirmed or rejected (chief.go).
-    return (
-      <div className="v-msg cont" data-testid="v3-message" data-kind="chief_result" data-message-id={m.id}>
-        <div className="v-bd" title={m.body}>
-          <IconCheck size={12} /> {m.body.replace(/^minbox: /, '')}
-        </div>
-      </div>
-    )
-  }
-  // minbox's digest of events for Chief (chiefdigest.go): a quiet collapsed row.
+  // minbox told Chief what came of an action the person confirmed or rejected (chief.go): an event row.
+  if (m.kind === 'chief_result') return <MinboxEventRow m={m} label={m.body.replace(/^minbox: /, '')} testid="chief-result" />
+  // minbox's digest of events for Chief (chiefdigest.go): a quiet collapsed event row.
   if (m.kind === 'chief_digest') return <ChiefDigestRow m={m} />
   if (m.kind === 'idle_nudge') {
     // minbox poked an agent that was quiet with working tasks (idlenudge.go); the text is in the title.
@@ -716,6 +709,8 @@ export function MessageView({
       </div>
     )
   }
+  // Any other kind minbox writes into a stream is its own notice, never the person's message.
+  if (me && isMinboxNotice(m)) return <MinboxEventRow m={m} label={short(lineOf(m), 80)} text={m.body} />
   const words = textOf(m)
   const task = me && words ? parseTaskMessage(words) : null
   const text = task ? task.text : words

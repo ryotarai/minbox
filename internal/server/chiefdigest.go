@@ -357,6 +357,44 @@ func (s *Server) chiefDigestFlush(ctx context.Context) bool {
 	return true
 }
 
+// minboxOwnKind: a message minbox wrote into an agent's stream (stored as the person's, author user),
+// never the person's words.
+func minboxOwnKind(kind string) bool {
+	switch kind {
+	case KindContinue, store.KindRunResult, KindIdleNudge, KindChiefResult, KindChiefDigest:
+		return true
+	}
+	return false
+}
+
+// minboxEventKind is the kind="…" of a minbox event a message of this kind is given to an agent as
+// (minboxEvent), or "" when it is not one.
+func minboxEventKind(kind string) string {
+	switch kind {
+	case KindChiefDigest:
+		return "digest"
+	case KindChiefResult:
+		return "confirm_result"
+	}
+	return ""
+}
+
+// minboxEventEscape writes & < > as XML entities, so text inside a minbox_event (agent-written titles
+// and reports in a digest) can neither end the tag nor open another one.
+var minboxEventEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
+
+// minboxEvent is minbox's own message as an agent receives it (Chief's digest, a confirmation's
+// result): the text in a <minbox_event> tag, so it never reads as the person's words. The person's
+// view shows the stored text as it is; only what is delivered is wrapped. kind is one of
+// minboxEventKind's constants (never agent text); the body is escaped whole.
+func minboxEvent(kind string, at time.Time, body string) string {
+	attrs := ` kind="` + kind + `"`
+	if !at.IsZero() {
+		attrs += ` at="` + at.UTC().Format(time.RFC3339) + `"`
+	}
+	return "<minbox_event" + attrs + ">\n" + minboxEventEscape.Replace(strings.TrimSpace(body)) + "\n</minbox_event>"
+}
+
 // digestQuote is text an agent wrote, as data in a digest: on one line, every hidden or unusual
 // character shown as a mark (visible), at most n characters, in double quotes with quotes escaped.
 func digestQuote(text string, n int) string {

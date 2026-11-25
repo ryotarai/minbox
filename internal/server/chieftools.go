@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ryotarai/minbox/internal/devices"
 	"github.com/ryotarai/minbox/internal/store"
@@ -1023,6 +1024,9 @@ func chiefMessageLine(m any) string {
 		if jstr(jget(m, "via")) == store.ViaChief {
 			who = "person (via Chief)"
 		}
+		if minboxOwnKind(jstr(jget(m, "kind"))) {
+			who = "minbox"
+		}
 	}
 	l := "[" + day(jget(m, "created_at")) + "] " + who + " · message " + jtext(jget(m, "id"))
 	var tasks []string
@@ -1038,6 +1042,10 @@ func chiefMessageLine(m any) string {
 	body := jstr(jget(m, "words"))
 	if body == "" {
 		body = jstr(jget(m, "body"))
+	}
+	if ev := minboxEventKind(jstr(jget(m, "kind"))); ev != "" {
+		at, _ := time.Parse(time.RFC3339Nano, jstr(jget(m, "created_at")))
+		return l + "\n" + minboxEvent(ev, at, cut(strings.TrimSpace(body), 2000))
 	}
 	return l + "\n" + cut(strings.TrimSpace(body), 2000)
 }

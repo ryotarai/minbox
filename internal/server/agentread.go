@@ -362,6 +362,7 @@ type agentMsg struct {
 	Truncated    bool       `json:"truncated,omitempty"`
 	BodyBytes    int        `json:"body_bytes,omitempty"` // the full body's size when cut
 	CreatedAt    time.Time  `json:"created_at"`
+	Kind         string     `json:"kind,omitempty"` // minbox's own message (minboxOwnKind), else ""
 	Questions    []string   `json:"questions,omitempty"`
 	Attachments  []agentAtt `json:"attachments,omitempty"`
 	InlineImages []agentAtt `json:"inline_images,omitempty"`
@@ -493,6 +494,9 @@ func (s *Server) agentReadMessages(w http.ResponseWriter, r *http.Request, sess 
 			Attachments: attsOf(m.Attachments), InlineImages: attsOf(m.InlineImages)}
 		if cut {
 			am.BodyBytes = len(m.Body)
+		}
+		if minboxOwnKind(m.Kind) {
+			am.Kind = m.Kind
 		}
 		for _, q := range m.Questions {
 			am.Questions = append(am.Questions, q.Prompt)
