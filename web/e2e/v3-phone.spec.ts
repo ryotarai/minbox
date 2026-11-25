@@ -1,4 +1,4 @@
-// UC11 (get notified and act from the phone): one column, bottom tabs Inbox · Agents · Search · Chief; a task
+// UC11 (get notified and act from the phone): one column, bottom tabs Inbox · Tasks · Agents · Chief; a task
 // opens in its agent's page with its checklist in its card, below the title; the Agents tab lists the
 // streams; no horizontal scrolling.
 import { test, expect } from './fixtures'
@@ -51,8 +51,9 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   await shot(page, 'uc11-phone-stream', 'dark')
   expect(await noHScroll()).toBe(true)
 
-  // Search tab.
-  await page.getByTestId('tab-search').tap()
+  // Search: the Agents header's button (no Search tab).
+  await page.getByTestId('tab-agents').tap()
+  await page.getByTestId('agents-view').getByTestId('phone-search').tap()
   await page.getByTestId('search-input').fill('gauge')
   await expect(page.getByTestId('search-task')).toHaveCount(1)
 })

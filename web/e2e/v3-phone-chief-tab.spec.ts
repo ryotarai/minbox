@@ -1,6 +1,6 @@
-// The phone's bottom tabs: Inbox · Agents · Search · Chief. Chief, the rightmost, opens Chief's stream in
+// The phone's bottom tabs: Inbox · Tasks · Agents · Chief. Chief, the rightmost, opens Chief's stream in
 // one tap (never started: the Chief dialog, to start it), is on while that stream shows, and counts what
-// waits on the person there. Four tabs fit at 360px, so none moved elsewhere.
+// waits on the person there. (The four fitting at 360px: v3-phone-tasks-tab.spec.ts.)
 import { test, expect } from './fixtures'
 import { agentReply, api, say, startAgent, type Agent } from './v3'
 
@@ -21,9 +21,9 @@ test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in on
   const worker = await startAgent(m, 'worker')
   await page.goto(m.url)
   const tabs = page.getByTestId('phone-tabs').locator(':scope > button')
-  // Inbox · Agents · Search · Chief: four, none displaced.
+  // Inbox · Tasks · Agents · Chief: four, Chief the rightmost.
   await expect(tabs).toHaveCount(4)
-  expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-inbox', 'tab-agents', 'tab-search', 'tab-chief'])
+  expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-inbox', 'tab-tasks', 'tab-agents', 'tab-chief'])
   const chiefTab = page.getByTestId('tab-chief')
   await expect(chiefTab).toHaveText('Chief')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
@@ -54,19 +54,9 @@ test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in on
   await expect(chiefTab).toHaveClass(/\bon\b/)
 
   // The other tabs still go where they did.
-  await page.getByTestId('tab-search').tap()
-  await expect(page.getByTestId('search-input')).toBeVisible()
+  await page.getByTestId('tab-tasks').tap()
+  await expect(page.getByTestId('all-agents-view')).toBeVisible()
+  await expect(chiefTab).not.toHaveClass(/\bon\b/)
   await page.getByTestId('tab-inbox').tap()
   await expect(page.getByTestId('tab-inbox')).toHaveClass(/\bon\b/)
-})
-
-test('at 360px the four tabs fit side by side', async ({ page, minbox: m }) => {
-  await page.setViewportSize({ width: 360, height: 740 })
-  await page.goto(m.url)
-  await expect(page.getByTestId('tab-chief')).toBeVisible()
-  const boxes = await page.getByTestId('phone-tabs').locator(':scope > button').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().toJSON()))
-  expect(boxes).toHaveLength(4)
-  for (const b of boxes) expect(b.width).toBeGreaterThanOrEqual(80)
-  expect(boxes[3].right).toBeLessThanOrEqual(360)
-  expect(boxes[3].x).toBeGreaterThan(boxes[2].x)
 })

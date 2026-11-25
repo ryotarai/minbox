@@ -176,7 +176,8 @@ test('All agents on a phone: no task picked, the tasks list is the page (blocked
   await expect(row).toBeVisible()
   await row.click()
   await expect(page).toHaveURL(/#v=alltasks$/)
-  await expect(page.getByTestId('tab-agents')).toHaveClass(/\bon\b/)
+  await expect(page.getByTestId('tab-tasks')).toHaveClass(/\bon\b/)
+  await expect(page.getByTestId('tab-agents')).not.toHaveClass(/\bon\b/)
   const view = page.getByTestId('all-agents-view')
   // The list itself, full width: no "Select a task" hint and no "Tasks N ›" (it is the list already).
   const list = view.getByTestId('all-agents-list').getByTestId('agent-tasks')

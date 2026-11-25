@@ -216,10 +216,10 @@ test.describe('phone', () => {
     await page.goBack()
     await expect(view(page)).toHaveAttribute('data-view', 'inbox')
 
-    // The tab roots (Inbox, Search, Agents) have no ‹: the tabs move between them. The browser's back
+    // The tab roots (Inbox, Agents) and Search (the Inbox header's button) have no ‹. The browser's back
     // still walks the tabs visited.
     await expect(back(page)).toHaveCount(0)
-    await page.getByTestId('tab-search').tap()
+    await page.getByTestId('phone-search').tap()
     await expect(page.getByTestId('search-view')).toBeVisible()
     await expect(back(page)).toHaveCount(0)
     await page.goBack()

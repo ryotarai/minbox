@@ -1,6 +1,6 @@
 // minbox v3's screens (docs/v3/usecases.md): the sidebar (Inbox, Search, the agents under their projects; AgentNav),
 // and the Inbox / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
-// Inbox · Agents · Search · Chief. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by default, ↑/↓ Enter F2 Esc fixed.
+// Inbox · Tasks (All agents) · Agents · Chief; Search is a button on the Inbox's and Agents' headers. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
@@ -39,7 +39,7 @@ import { IconPaperclip } from '../components/icons'
 // the sidebar's (Sparkles).
 import IconTabInbox from 'lucide-react/icons/inbox'
 import IconTabAgents from 'lucide-react/icons/bot'
-import IconTabSearch from 'lucide-react/icons/search'
+import IconTabTasks from 'lucide-react/icons/list-checks'
 import IconTabChief from 'lucide-react/icons/sparkles'
 import { ChiefDialog, useChief } from './Chief'
 import { openRef } from './refs'
@@ -497,16 +497,16 @@ export function V3App() {
           {(
             [
               ['inbox', IconTabInbox, 'Inbox', attention, 'w'],
+              ['alltasks', IconTabTasks, 'Tasks', 0, ''],
               ['agents', IconTabAgents, 'Agents', unread, 'u'],
-              ['search', IconTabSearch, 'Search', 0, ''],
             ] as const
           ).map(([v, I, l, c, k]) => (
             <button
               type="button"
               key={v}
-              data-testid={'tab-' + v}
-              className={view === v || (v === 'agents' && ((view === 'agent' && !onChief) || view === 'alltasks')) || (v === 'inbox' && view === 'task') ? 'on' : ''}
-              onClick={() => (v === 'inbox' ? nav.inbox() : v === 'agents' ? nav.agents() : nav.search())}
+              data-testid={'tab-' + (v === 'alltasks' ? 'tasks' : v)}
+              className={view === v || (v === 'agents' && view === 'agent' && !onChief) || (v === 'inbox' && view === 'task') ? 'on' : ''}
+              onClick={() => (v === 'inbox' ? nav.inbox() : v === 'agents' ? nav.agents() : app.navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: view !== 'alltasks' || !!route.k }))}
             >
               <I size={22} strokeWidth={1.75} aria-hidden />
               {l}

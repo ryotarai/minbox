@@ -20,7 +20,7 @@ import { backTarget, useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
 import { MessageBody } from '../components/MessageBody'
 import { ProjectIcon } from '../components/ProjectMenu'
-import { IconAgentKind, IconCheck, IconChevronDown, IconChevronRight, IconClock, IconClose, IconGoal, IconMoreV, IconPencil, IconPlus, IconUndo } from '../components/icons'
+import { IconAgentKind, IconCheck, IconChevronDown, IconChevronRight, IconClock, IconClose, IconGoal, IconMoreV, IconPencil, IconPlus, IconSearch, IconUndo } from '../components/icons'
 import { MenuItem, MenuLabel, Popover, type MenuAt } from '../components/ui'
 import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -123,6 +123,7 @@ export function InboxView({
   const app = useApp()
   const { setOverlay, projects, isPhone, route, navigate } = app
   const byId = useSessionsById()
+  const nav = useNav()
   useInboxOverrides()
   const scroll = useRef<HTMLDivElement>(null)
   usePullToRefresh(scroll, !!board)
@@ -250,6 +251,12 @@ export function InboxView({
         <button type="button" className="v-btn" data-testid="new-message" onClick={() => setOverlay({ kind: 'v3-new' } as never)}>
           <IconPlus size={14} /> {isPhone ? 'New' : 'New message'} {shortcutLabel('new-message') && <span className="v-kbd v-hide-phone">{shortcutLabel('new-message')}</span>}
         </button>
+        {isPhone && (
+          // The phone has no Search tab: its button is here (and on the Agents tab's header).
+          <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
+            <IconSearch size={14} />
+          </button>
+        )}
         <ChiefProposalsBatch reqs={reqs} agentName={(r) => byId.get(r.session_id)?.name ?? 'agent'} onDone={reload} phone={isPhone} />
         {!isPhone && (
           <button type="button" className="v-btn" data-testid="new-goal" title="A goal: an outcome an agent keeps working toward until its criteria are met" onClick={() => setOverlay({ kind: 'v3-new', mode: 'goal' } as never)}>

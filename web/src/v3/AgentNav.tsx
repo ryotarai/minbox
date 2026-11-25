@@ -582,8 +582,9 @@ function NoAgents({ noProjects, onNewAgent }: { noProjects: boolean; onNewAgent:
 /** The phone's Agents tab: All agents and the agents under their projects; ⋯ holds Slack, My issues, Settings and Decide. */
 export function AgentsList({ counts, tasks, onNewAgent, onRename }: { counts: Counts; tasks: BoardTask[]; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
   const { setOverlay, projects } = useApp()
+  const nav = useNav()
   const { agents, shells } = useAgentLists()
-  const entries = [...useScreenEntries(), ...useGlobalEntries()]
+  const entries =[...useScreenEntries(), ...useGlobalEntries()]
   // The installed app has no browser reload: ⋯ offers one (and a pull down at the top of the list).
   if (isStandalone()) entries.push({ id: 'reload', testid: 'phone-reload', label: 'Reload', title: 'Reload minbox', icon: IconRefresh, active: false, run: reloadApp })
   const [more, setMore] = useState<HTMLElement | null>(null)
@@ -597,6 +598,9 @@ export function AgentsList({ counts, tasks, onNewAgent, onRename }: { counts: Co
           <h1>Agents</h1>
           <button type="button" className="v-btn" data-testid="phone-new-agent" aria-label="New agent" onClick={() => onNewAgent()}>
             <IconPlus size={14} strokeWidth={2} aria-hidden />
+          </button>
+          <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
+            <IconSearch size={14} />
           </button>
           <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
             <IconCommand size={14} />

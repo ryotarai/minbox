@@ -330,7 +330,7 @@ test('the drawer answers a request in place, renames the task and changes its st
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('fixed-width columns snapping sideways; a tap opens the task full screen; tabs Inbox · Agents · Search', async ({ page, minbox }) => {
+  test('fixed-width columns snapping sideways; a tap opens the task full screen; tabs Inbox · Tasks · Agents (Search in the header)', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
     await expect(page.getByTestId('inbox')).toBeVisible()
@@ -352,12 +352,14 @@ test.describe('phone', () => {
       await page.emulateMedia({ colorScheme: 'light' })
       await page.screenshot({ path: join(shots, 'board-phone-light.png') })
     }
-    // The tabs: Inbox (with Needs you + To read), Agents, Search; no Board.
+    // The tabs: Inbox (with Needs you + To read), Tasks, Agents; no Board, no Search (the header's button).
     await expect(page.getByTestId('tab-inbox')).toHaveClass(/on/)
     await expect(page.getByTestId('tab-inbox').locator('.v-badge')).toHaveText('2')
     await expect(page.getByTestId('tab-board')).toHaveCount(0)
     await expect(page.getByTestId('tab-agents')).toBeVisible()
-    await expect(page.getByTestId('tab-search')).toBeVisible()
+    await expect(page.getByTestId('tab-tasks')).toBeVisible()
+    await expect(page.getByTestId('tab-search')).toHaveCount(0)
+    await expect(page.getByTestId('phone-search')).toBeVisible()
     // A tap opens the task full screen; answer there: the card moves to Working.
     await reqCard(page, s.needs).tap()
     const d = drawer(page)
