@@ -162,7 +162,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-composer > [data-reply-help] { margin-bottom: 8px; }
 .v-dialog [data-testid="compose-files"] { margin-bottom: 6px; }
 .v-hint { font-size: 12px; font-weight: 400; color: var(--mb-subtle); }
-.v-donelist summary, .v-blockedlist summary { cursor: pointer; list-style: none; }
+.v-donelist summary, .v-blockedlist summary, .v-quietlist summary { cursor: pointer; list-style: none; }
 .v-msg.me { align-self: flex-end; }
 .v-msg.me .v-w { justify-content: flex-end; }
 .v-msg.me .v-bd { background: var(--v-bubble); border-color: transparent; }

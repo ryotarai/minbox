@@ -731,7 +731,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('inbox'), 'Inbox'],
       [k('all-agents'), 'All agents, on its first task'],
       ['J / K', 'All agents: next / previous task'],
-      ['H / L', 'All agents: previous / next section (open, blocked, recently done, done this week)'],
+      ['H / L', 'All agents: previous / next section (open, blocked, recently done, quiet for 24h+, done this week; folded ones skipped)'],
       ['Enter', 'All agents: open the task (Esc leaves the list)'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],
       [both(k('rename'), 'F2'), 'Rename the open task'],

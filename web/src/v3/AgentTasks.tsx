@@ -8,7 +8,7 @@
 // message box (which can also send to the agent without the task); the row again closes it.
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
-import { ago, standing, STATUS_LABEL, unreadCls, type BoardTask } from './data'
+import { ago, isTaskRead, standing, STATUS_LABEL, unreadCls, type BoardTask } from './data'
 import { Bar, StatusDot, agentHint, taskOwner, useNav } from './parts'
 import type { Session } from '../api'
 import { IconCheck, IconFoldLeft, IconGoal, IconTasks } from '../components/icons'
@@ -27,8 +27,8 @@ export function cursorOnFirstTask() {
 
 /**
  * The keyboard in a task list (All agents): j / k move a cursor to the next / previous row shown, h / l
- * to the first row of the previous / next section (OPEN, BLOCKED, RECENTLY DONE, DONE THIS WEEK, the
- * ones unfolded), Enter opens the row (as its click), Esc drops the cursor. Bare keys, like the Inbox
+ * to the first row of the previous / next section (OPEN, BLOCKED, RECENTLY DONE, QUIET FOR 24H+, DONE
+ * THIS WEEK, the ones unfolded: a folded section's rows are skipped), Enter opens the row (as its click), Esc drops the cursor. Bare keys, like the Inbox
  * drawer's j / k: not while typing (the reply box) or in a terminal, nor with ⌘, ⌃ or ⌥, nor while
  * composing (IME), nor under a dialog, the palette, a file or a menu. The list shown acts (one at a
  * time: a phone's page or sheet, a desktop's pane).
@@ -36,7 +36,8 @@ export function cursorOnFirstTask() {
 function useListKeys(on: boolean, root: React.RefObject<HTMLDivElement | null>, open: (id: string) => void, blocked: boolean) {
   const { overlay, route } = useApp()
   const [cursor, setCursor] = useState<string | null>(null)
-  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>('[data-testid="agent-task"]') ?? [])].filter((r) => r.getClientRects().length > 0)
+  // The rows shown: not in a folded section (a closed <details> may still give its rows boxes).
+  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>('[data-testid="agent-task"]') ?? [])].filter((r) => r.getClientRects().length > 0 && !r.closest('details:not([open])'))
   const shown = () => !!root.current && root.current.getClientRects().length > 0
   const keys = useRef<(e: KeyboardEvent) => void>(() => {})
   keys.current = (e) => {
@@ -168,6 +169,43 @@ export function splitDone(done: BoardTask[], now: number) {
   return { recent, older: sorted.filter((t) => !ids.has(t.id)) }
 }
 
+/** How long a read open task has to be still (no message, no status change) to fold into QUIET FOR 24H+. */
+export const QUIET_MS = 24 * 3600 * 1000
+
+/**
+ * A task QUIET FOR 24H+ gathers (below RECENTLY DONE, folded): working (not needs you, not blocked, not
+ * done: done ones already fold into DONE THIS WEEK), no open blocking request, read, and its last
+ * activity (its newest message or status change: last_activity) more than QUIET_MS ago. Derived on each
+ * render (and each minute), so an unread message or new activity brings it back to OPEN TASKS.
+ */
+export function isQuiet(t: BoardTask, now: number) {
+  if (t.status !== 'working' || (t.blocking_requests ?? 0) > 0 || !isTaskRead(t)) return false
+  const at = Date.parse(t.last_activity)
+  return Number.isFinite(at) && now - at >= QUIET_MS
+}
+
+/** Whether QUIET FOR 24H+ is open (kept in localStorage, for every list; folded by default). */
+const QUIET_OPEN_KEY = 'minbox:quiet-tasks-open'
+function useQuietOpen(): [boolean, (v: boolean) => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(QUIET_OPEN_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const set = (v: boolean) => {
+    setOpen(v)
+    try {
+      if (v) localStorage.setItem(QUIET_OPEN_KEY, '1')
+      else localStorage.removeItem(QUIET_OPEN_KEY)
+    } catch {
+      /* storage unavailable: for this page only */
+    }
+  }
+  return [open, set]
+}
+
 /** Whether BLOCKED TASKS is folded (kept in localStorage, for every list). */
 const BLOCKED_FOLD_KEY = 'minbox:blocked-tasks-folded'
 function useBlockedFolded(): [boolean, (v: boolean) => void] {
@@ -190,7 +228,8 @@ function useBlockedFolded(): [boolean, (v: boolean) => void] {
   return [folded, set]
 }
 
-/** The time now, again every minute (a recently done task folds once its window has passed). */
+/** The time now, again every minute (a recently done task folds once its window has passed, a quiet
+ *  one once 24 hours have). */
 function useMinute() {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -200,7 +239,8 @@ function useMinute() {
   return now
 }
 
-/** The list itself (OPEN TASKS, then BLOCKED TASKS foldable, then RECENTLY DONE muted, then DONE THIS WEEK folded). onOpen runs before the task opens.
+/** The list itself (OPEN TASKS, then BLOCKED TASKS foldable, then RECENTLY DONE muted, then QUIET FOR
+ *  24H+ folded (see isQuiet), then DONE THIS WEEK folded). onOpen runs before the task opens.
  *  onSelect: a task opens there (in the
  *  agent's page, selected: the one shown; clicking it again closes it) instead of the task view. */
 export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, owner, keyboard = false }: { tasks: BoardTask[]; sessionId: string | string[]; onOpen?: () => void; onSelect?: (id: string) => void; selected?: string | null; owner?: (t: BoardTask) => string | null; /** j / k, h / l, Enter and Esc move in the list and open its tasks (All agents: see useListKeys). */ keyboard?: boolean }) {
@@ -212,10 +252,22 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
   const kept = (t: BoardTask) => sticky.has(t.id) && !byPerson(t)
   // Blocked ones wait on something outside the person: under OPEN TASKS, in their own foldable section.
   const blocked = notDone.filter((t) => t.status === 'blocked')
-  const open = [...notDone.filter((t) => t.status !== 'blocked'), ...doneAll.filter(kept)]
+  // The minute timer re-renders; the time itself is read each render (a data refresh sees it too).
+  useMinute()
+  const now = Date.now()
+  // Read working tasks still for 24 hours fold below RECENTLY DONE. The selected one (open beside the
+  // list) does not fold while it stays selected (opening it reads it: its row does not move under the click).
+  const pin = useRef<{ sel: string | null; quiet: boolean }>({ sel: null, quiet: false })
+  if (pin.current.sel !== (selected ?? null)) {
+    const st = notDone.find((t) => t.id === selected)
+    pin.current = { sel: selected ?? null, quiet: !!st && isQuiet(st, now) }
+  }
+  const quietRow = (t: BoardTask) => isQuiet(t, now) && !(t.id === pin.current.sel && !pin.current.quiet)
+  const quiet = notDone.filter(quietRow)
+  const open = [...notDone.filter((t) => t.status !== 'blocked' && !quietRow(t)), ...doneAll.filter(kept)]
   const [blockedFolded, setBlockedFolded] = useBlockedFolded()
+  const [quietOpen, setQuietOpen] = useQuietOpen()
   const allDone = doneAll.filter((t) => !kept(t))
-  const now = useMinute()
   const { recent, older: done } = splitDone(allDone, now)
   const go = (id: string) => {
     onOpen?.()
@@ -299,6 +351,22 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected, ow
             </button>
           ))}
         </div>
+      )}
+      {quiet.length > 0 && (
+        <details className="v-quietlist" data-testid="agent-tasks-quiet" open={quietOpen}>
+          <summary
+            className="v-sec"
+            title="Read, and nothing new for 24 hours (no message, no status change). An unread message or new activity brings a task back."
+            onClick={(e) => {
+              // Opened by React state (kept in localStorage), not by the element on its own.
+              e.preventDefault()
+              setQuietOpen(!quietOpen)
+            }}
+          >
+            QUIET FOR 24H+ <span className="v-x">{quiet.length}</span>
+          </summary>
+          {quiet.map(openRow)}
+        </details>
       )}
       {done.length > 0 && (
         <details className="v-donelist">
