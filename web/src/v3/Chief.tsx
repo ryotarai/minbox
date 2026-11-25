@@ -86,7 +86,7 @@ export function ChiefRow({ sel: selAgent }: { sel: string | null }) {
   )
 }
 
-/** Over Chief's stream: its state, Start / Stop and the audit log. */
+/** Over Chief's stream: a slim toolbar with its state, Start / Stop, the audit log and the digest settings. */
 export function ChiefBar() {
   const [st, reload] = useChief()
   const { busy, start, stop } = useChiefControls(reload)
@@ -96,10 +96,6 @@ export function ChiefBar() {
   const live = state === 'running' || state === 'starting'
   return (
     <div className="v-chief-bar" data-testid="chief-bar" data-state={state}>
-      <IconSparkle size={14} />
-      <span className="v-chief-what">
-        <b>Chief</b> operates minbox for you: agents, tasks, requests, projects. New agents, projects, deleting, restarting the host and answers to approvals, actions and commands wait on your OK.
-      </span>
       <span className="v-chief-state" data-testid="chief-state">
         {STATE_LABEL[state]}
       </span>

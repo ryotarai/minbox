@@ -30,7 +30,10 @@ test('Chief starts from the sidebar, has its own row and stream, and stops', asy
   const chief = await chiefAgent(m)
   // Its stream opens with Chief's bar; it is not among the agents.
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
+  // The bar is a slim toolbar: its state and buttons, no explanatory text.
   await expect(page.getByTestId('chief-bar')).toBeVisible()
+  await expect(page.getByTestId('chief-bar')).not.toContainText('operates minbox')
+  await expect(page.getByTestId('chief-digest-open')).toBeVisible()
   await expect(page.getByTestId('chief-state')).toHaveText('running')
   await expect(page.getByTestId("agents")).not.toContainText("Chief")
   await expect(page.getByTestId('agents')).toContainText('worker')
