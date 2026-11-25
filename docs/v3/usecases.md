@@ -89,7 +89,7 @@ is *about* one or more tasks (or none).
 - Spec: `v3-triage.spec.ts` (X).
 
 ## UC11. Get notified and act from the phone
-- **Entry**: a notification / the tab badge (count = NEEDS YOU: the tasks set to needs you). Phone opens on the Board with bottom tabs Board · Agents · Search.
+- **Entry**: a notification / the tab badge (count = NEEDS YOU: the tasks set to needs you). Phone opens on the Inbox with bottom tabs Inbox · Tasks · Agents · Chief (search is a button on the Inbox's and the Agents tab's headers).
 - **Shown first**: the NEEDS YOU rows; a tap opens the task, where its question is answered with one tap.
 - **Actions**: tap a choice; tap a row to open the task (status + checklist folded on top, messages, reply at the bottom); Agents tab → an agent → its stream.
 - **Must not be required**: horizontal scrolling; a desktop-only gesture (drag, hover) to do any of the above.
