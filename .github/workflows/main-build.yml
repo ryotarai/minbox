@@ -1,0 +1,65 @@
+# Builds minbox for macOS and Linux (arm64, amd64) on every push to main and uploads the archives
+# and checksums.txt as a workflow artifact (no release, nothing pushed). Same steps and script as
+# release.yml; the version is `git describe --tags --always` (the short sha when there are no tags).
+name: main-build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: main-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # git describe needs the tags
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # npm ci installs exactly the lockfile (whose versions are vetted to be older than 72 hours, see
+      # CLAUDE.md); no dependency needs an install script on Linux, so none runs.
+      - name: Build the web UI
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build the archives
+        id: build
+        run: |
+          version="$(git describe --tags --always)"
+          echo "version=${version#v}" >> "$GITHUB_OUTPUT"
+          scripts/release-build.sh "$version" dist/release
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: minbox_${{ steps.build.outputs.version }}
+          path: |
+            dist/release/*.tar.gz
+            dist/release/checksums.txt
+          if-no-files-found: error
+          retention-days: 14
