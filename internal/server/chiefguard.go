@@ -41,9 +41,6 @@ func (s *Server) chiefNewAgentAsk(ctx context.Context, chief *store.Session, too
 	if err != nil {
 		return bad("minbox: " + err.Error())
 	}
-	if !s.chiefAllow("agent", chiefAgentStartsPerHour) {
-		return refused("Chief started or restarted too many agents in the last hour; ask the person.")
-	}
 	args := jobj{}
 	for k, v := range e {
 		args[k] = v

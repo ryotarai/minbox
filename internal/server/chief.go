@@ -79,8 +79,6 @@ type chiefState struct {
 	restarts []time.Time
 	gaveUp   bool
 	kick     chan struct{}
-	// rates: the times of Chief's rate-limited calls, by kind (chiefAllow).
-	rates map[string][]time.Time
 	// manual (tests): the watch never ticks by itself; a test calls chiefTick.
 	manual bool
 	// muxOnce / mux: the web app's routes Chief's tools may call (chieftools.go).

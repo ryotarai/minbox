@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -211,11 +212,9 @@ func TestChiefProjectsAndNewAgentsWait(t *testing.T) {
 	}
 }
 
-// L3: confirmations expire after 24 hours, Chief may ask at most 10 an hour; L4: no notification
-// settings; L5: restarts are rate-limited.
+// L3: confirmations expire after 24 hours; L4: no notification settings.
 func TestChiefLimits(t *testing.T) {
 	e := newEnv(t)
-	a := e.createSession()
 	chief := e.startChief()
 	ctx := context.Background()
 	e.mustTool(chief, "chief_host", map[string]any{"action": "restart", "host_id": "local"})
@@ -227,28 +226,81 @@ func TestChiefLimits(t *testing.T) {
 	if cf, _ := e.st.GetChiefConfirm(ctx, c.ID); cf.State != store.ConfirmExpired || cf.Result != "" {
 		t.Fatalf("expired confirmation ran: %+v", cf)
 	}
-	// The same call asked again waits as one; different ones count (the expired one too).
-	for i := 0; i < chiefAsksPerHour-1; i++ {
-		b := e.createSession()
-		e.mustTool(chief, "chief_agent", map[string]any{"action": "delete", "session_id": b.ID})
-		e.mustTool(chief, "chief_agent", map[string]any{"action": "delete", "session_id": b.ID})
-	}
-	if _, errText := e.tool(chief, "chief_host", map[string]any{"action": "restart", "host_id": "local"}); !strings.Contains(errText, "in the last hour") {
-		t.Fatalf("ask limit: %q", errText)
-	}
 	for _, k := range []string{"notifications", "sound", "single_key", "decision_mode", "orchestrator_prompt"} {
 		if _, errText := e.tool(chief, "chief_settings", map[string]any{"action": "set", "key": k, "value": false}); !strings.Contains(errText, "may not change") {
 			t.Errorf("%s: %q", k, errText)
 		}
 	}
-	n := 0
-	for i := 0; i < chiefAgentStartsPerHour+2; i++ {
-		if _, errText := e.tool(chief, "chief_agent", map[string]any{"action": "restart", "session_id": a.ID}); strings.Contains(errText, "too many") {
-			n++
+}
+
+// Chief has no rate limits: any number of gated calls each wait on the person (the same call asked
+// again stays one card), any number of agent starts and restarts, any number of goal runs. Every
+// gate still waits on the person's OK.
+func TestChiefNoRateLimits(t *testing.T) {
+	e := newEnv(t)
+	a := e.createSession()
+	chief := e.startChief()
+	ctx := context.Background()
+	noLimit := func(what, errText string) {
+		t.Helper()
+		if strings.Contains(errText, "too many") || strings.Contains(errText, "last hour") {
+			t.Fatalf("%s limited: %q", what, errText)
 		}
 	}
-	if n != 2 {
-		t.Fatalf("restart limit: %d refused", n)
+	// 25 gated deletes, each asked twice: 25 pending cards, none run.
+	var victims []string
+	for range 25 {
+		b := e.createSession()
+		victims = append(victims, b.ID)
+		for range 2 {
+			text, errText := e.tool(chief, "chief_agent", map[string]any{"action": "delete", "session_id": b.ID})
+			noLimit("delete", errText)
+			if !strings.Contains(text, "confirmation") {
+				t.Fatalf("delete: %q %q", text, errText)
+			}
+		}
+	}
+	if n := len(e.openConfirms(chief)); n != 25 {
+		t.Fatalf("pending confirmations: %d", n)
+	}
+	for _, id := range victims {
+		if s, err := e.st.GetSession(ctx, id); err != nil || s == nil {
+			t.Fatalf("%s deleted before the person's OK: %v", id, err)
+		}
+	}
+	// 15 agent starts: each one more pending card, no agent started.
+	before := len(e.openConfirms(chief))
+	for i := range 15 {
+		text, errText := e.tool(chief, "chief_agent", map[string]any{"action": "start", "project_id": a.ProjectID, "name": fmt.Sprintf("helper-%d", i)})
+		noLimit("start", errText)
+		if !strings.Contains(text, "confirmation") {
+			t.Fatalf("start %d: %q %q", i, text, errText)
+		}
+	}
+	if n := len(e.openConfirms(chief)) - before; n != 15 {
+		t.Fatalf("start confirmations: %d", n)
+	}
+	// A host restart after all that is still asked, not refused.
+	text, errText := e.tool(chief, "chief_host", map[string]any{"action": "restart", "host_id": "local"})
+	noLimit("host restart", errText)
+	if !strings.Contains(text, "confirmation") {
+		t.Fatalf("host restart: %q %q", text, errText)
+	}
+	// Restarts (not gated) are not limited.
+	for range 15 {
+		_, errText := e.tool(chief, "chief_agent", map[string]any{"action": "restart", "session_id": a.ID})
+		noLimit("restart", errText)
+	}
+	// Goal runs are not limited.
+	for i := range 8 {
+		_, errText := e.tool(chief, "chief_task", map[string]any{"action": "create", "project_id": a.ProjectID, "title": fmt.Sprintf("Goal %d", i), "kind": "goal", "criteria": []any{"done"}, "session_id": a.ID, "autonomous": true})
+		noLimit("goal create", errText)
+	}
+	goal := e.newTask(a, "Run me")
+	for range 8 {
+		_, errText := e.tool(chief, "chief_task", map[string]any{"action": "auto", "task_id": goal, "run": "start"})
+		noLimit("goal run", errText)
+		e.tool(chief, "chief_task", map[string]any{"action": "auto", "task_id": goal, "run": "stop"})
 	}
 }
 

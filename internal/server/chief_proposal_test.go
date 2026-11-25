@@ -115,15 +115,14 @@ func TestChiefProposalOnTheRequest(t *testing.T) {
 	}
 }
 
-// Proposals on open requests do not count toward the hourly confirmations; the other gated calls do.
-// Several are approved together.
-func TestChiefProposalsNotRateLimitedAndBatch(t *testing.T) {
+// Proposals on open requests, many at once, each go on their own request and are approved together.
+func TestChiefProposalsBatch(t *testing.T) {
 	e := newEnv(t)
 	a := e.createSession()
 	chief := e.startChief()
 	task := e.newTask(a, "Many")
 	var asks []any
-	for i := range chiefAsksPerHour + 2 {
+	for i := range 12 {
 		asks = append(asks, map[string]any{"kind": "action", "title": fmt.Sprintf("Step %d", i)})
 	}
 	o := e.agentSays(a, map[string]any{"task_id": task, "task_status": "needs_you", "body": "Steps.", "requests": asks})
@@ -137,7 +136,7 @@ func TestChiefProposalsNotRateLimitedAndBatch(t *testing.T) {
 		}
 		props = append(props, p["id"].(string))
 	}
-	// A gated call with a card of its own is still limited (the proposals did not use the budget).
+	// A gated call with a card of its own still waits on the person.
 	b := e.createSession()
 	if text := e.mustTool(chief, "chief_agent", map[string]any{"action": "delete", "session_id": b.ID}); !strings.Contains(text, "waits on the person") {
 		t.Fatalf("delete: %s", text)

@@ -244,14 +244,6 @@ func (s *Store) ListAudit(ctx context.Context, limit int) ([]AuditEntry, error) 
 	return out, rows.Err()
 }
 
-// CountChiefConfirmsSince is how many confirmations with a card of their own Chief asked for since t
-// (its rate limit; proposals on open requests are bounded by the requests, one each, and not counted).
-func (s *Store) CountChiefConfirmsSince(ctx context.Context, t time.Time) (int, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM chief_confirms WHERE created_at>=? AND target=''`, ms(t)).Scan(&n)
-	return n, err
-}
-
 // ExpireChiefConfirms moves the confirmations still pending that were asked before t to expired; it
 // answers their ids (their requests are closed by the caller).
 func (s *Store) ExpireChiefConfirms(ctx context.Context, before time.Time) ([]string, error) {

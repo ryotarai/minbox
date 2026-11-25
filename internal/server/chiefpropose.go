@@ -15,8 +15,7 @@ import (
 // its own. One per request (a newer one replaces it); it goes when the request is answered,
 // withdrawn or expires, or after 24 hours. The person approves (from a paired browser) or rejects
 // it with POST /api/chief/proposals, one or several at once; approved, it runs as the confirmation
-// it is (chiefExecute). Proposals are bounded by the open requests, so they do not count toward
-// Chief's hourly confirmations.
+// it is (chiefExecute).
 
 // ChiefProposal is a pending proposal as the web shows it on its request (V3Request).
 type ChiefProposal struct {

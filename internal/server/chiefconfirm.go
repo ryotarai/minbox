@@ -17,40 +17,13 @@ import (
 )
 
 // Chief's limits: which of every agent's tools it has, the files it may attach, the folders a
-// project may be in, its rate limits, and the confirmations the person gives before a gated call runs.
+// project may be in, and the confirmations the person gives before a gated call runs.
 
 // chiefAgentTools are every agent's tools Chief keeps (the rest, open_url above all, it does not get).
 var chiefAgentTools = []string{toolSend, toolRead, toolTitle, "create_task", "update_task", "list_tasks", "list_requests", "list_projects", "get_project", "list_sessions", "search"}
 
-// Rate limits of Chief's calls, per hour.
-const (
-	chiefAgentStartsPerHour = 10 // agents started (asked to start) or restarted
-	chiefGoalStartsPerHour  = 5  // autonomous goal runs started or resumed
-	chiefAsksPerHour        = 10 // confirmations asked of the person
-	chiefConfirmTTL         = 24 * time.Hour
-)
-
-// chiefAllow takes one from the hourly budget of kind; false when it is spent.
-func (s *Server) chiefAllow(kind string, perHour int) bool {
-	s.chief.mu.Lock()
-	defer s.chief.mu.Unlock()
-	if s.chief.rates == nil {
-		s.chief.rates = map[string][]time.Time{}
-	}
-	now := time.Now()
-	kept := s.chief.rates[kind][:0]
-	for _, at := range s.chief.rates[kind] {
-		if now.Sub(at) < time.Hour {
-			kept = append(kept, at)
-		}
-	}
-	if len(kept) >= perHour {
-		s.chief.rates[kind] = kept
-		return false
-	}
-	s.chief.rates[kind] = append(kept, now)
-	return true
-}
+// chiefConfirmTTL: how long a confirmation waits on the person before it expires.
+const chiefConfirmTTL = 24 * time.Hour
 
 // chiefRunTool runs a tool call of the Chief's session: its own tools, or the agent tools it keeps
 // (audited too); any other is refused. A non-Chief session calling a chief_* tool is refused.
@@ -187,9 +160,6 @@ func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string
 	// The same call asked again while it still waits: the one card stands (no second one).
 	if c := s.chiefWaiting(ctx, tool, args); c != nil {
 		return chiefResult{text: "This already waits on the person's confirmation (request " + c.ID + ", asked " + c.CreatedAt.Format(time.RFC3339) + "): nothing new was asked. minbox tells you the outcome in a later message. Do not ask again.", outcome: store.AuditConfirm, confirm: c.ID}
-	}
-	if n, err := s.store.CountChiefConfirmsSince(ctx, time.Now().Add(-time.Hour)); err == nil && n >= chiefAsksPerHour {
-		return refused(fmt.Sprintf("Chief asked the person to confirm %d things in the last hour; wait, or ask them in your own words.", n))
 	}
 	stream, err := s.store.StreamThread(ctx, chief.ID)
 	if err != nil {
