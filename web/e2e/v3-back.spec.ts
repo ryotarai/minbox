@@ -245,12 +245,6 @@ test.describe('phone', () => {
     await back(page).tap()
     await expect(page.getByTestId('agents-view')).toBeVisible()
     await expect(back(page)).toHaveCount(0)
-    // All agents too.
-    await page.getByTestId('agents-view').getByTestId('all-agents-row').tap()
-    await expect(page.getByTestId('all-agents-view')).toBeVisible()
-    await expect(back(page)).toHaveAccessibleName('Back to Agents')
-    await back(page).tap()
-    await expect(page.getByTestId('agents-view')).toBeVisible()
     // An agent opened directly (a link, a reload): ‹ leads to the Agents tab too.
     await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
     await expect(page.getByTestId('stream-view')).toBeVisible()
@@ -280,9 +274,9 @@ test.describe('phone', () => {
     await expect(page.getByTestId('pane-tasks')).toHaveClass(/on/)
     const tasksList = page.getByTestId('agent-tasks')
     await expect(tasksList.locator(`[data-testid="agent-task"][data-task="${t.id}"]`)).toBeVisible()
-    // Just done: listed (muted) under RECENTLY DONE, not folded (see v3-recent-done).
+    // Just done: listed (muted) under DONE TODAY, not folded (see v3-recent-done).
     await expect(tasksList.getByTestId('agent-tasks-recent').locator(`[data-testid="agent-task"][data-task="${done.id}"]`)).toBeVisible()
-    await expect(tasksList.getByText('DONE THIS WEEK')).toHaveCount(0)
+    await expect(tasksList.getByText('EARLIER THIS WEEK')).toHaveCount(0)
     // Only tasks: the agent's kind / folder / start live in its ⋯ menu.
     await expect(tasksList).not.toContainText('Folder')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)

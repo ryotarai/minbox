@@ -1,0 +1,96 @@
+// The desktop sidebar has no agent list: its main group is Inbox, Agents, Search, Chief (web/src/v3/AgentNav.tsx).
+// Agents opens the Agents screen (#v=agents: every agent under its project, a filter that makes it a
+// switcher) and is marked while it shows; a row opens the agent's page. A new agent starts from ⌘K ›
+// New agent or the screen's ＋. The Tasks item (All agents) is gone: tasks are the Inbox's.
+import { expect, test } from './fixtures'
+import { api, runAction, startAgent } from './v3'
+
+test('desktop: no agent list in the sidebar; Agents opens the Agents screen and is marked; a row opens the agent; New agent from ⌘K', async ({ page, minbox }) => {
+  const a = await startAgent(minbox, 'api')
+  const b = await startAgent(minbox, 'web')
+  await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Fix the gauge reading', session_id: a.id })
+  await page.setViewportSize({ width: 1400, height: 860 })
+  await page.goto(minbox.url)
+  const sb = page.getByTestId('sidebar')
+  await expect(sb.getByTestId('nav-inbox')).toBeVisible()
+
+  // No agent list, no AGENTS heading, no ＋ for agents or projects, no Tasks.
+  await expect(sb).not.toContainText('AGENTS')
+  await expect(sb.getByTestId('agent-row')).toHaveCount(0)
+  await expect(sb.getByTestId('agent-group')).toHaveCount(0)
+  await expect(sb.getByTestId('project-new-agent')).toHaveCount(0)
+  await expect(sb.getByTestId('nav-tasks')).toHaveCount(0)
+  await expect(sb).not.toContainText('api')
+
+  // The main group, in order: Inbox, Agents, Search, Chief; the icons on one line.
+  const ids = await sb.locator('.v-sb-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+  expect(ids.slice(0, 4)).toEqual(['nav-inbox', 'nav-agents', 'nav-search', 'nav-chief'])
+  const agents = sb.getByTestId('nav-agents')
+  await expect(agents).toHaveText('Agents')
+  const ix = (await sb.getByTestId('nav-inbox').locator('svg').first().boundingBox())!.x
+  expect(Math.abs((await agents.locator('svg').first().boundingBox())!.x - ix)).toBeLessThanOrEqual(1)
+  await expect(agents).not.toHaveClass(/\bsel\b/)
+
+  // Agents: every agent under its project, marked.
+  await agents.click()
+  await expect(page).toHaveURL(/#v=agents$/)
+  await expect(agents).toHaveClass(/\bsel\b/)
+  await expect(agents).toHaveAttribute('aria-current', 'true')
+  await expect(sb.getByTestId('nav-inbox')).not.toHaveClass(/\bsel\b/)
+  const view = page.locator('.v-main').getByTestId('agents-view')
+  await expect(view.getByTestId('agent-row')).toHaveCount(2)
+  await expect(view.getByTestId('agent-group-name').first()).toHaveText('proj')
+  if (process.env.SIDEBAR_AGENTS_SHOT) {
+    await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+    await page.screenshot({ path: process.env.SIDEBAR_AGENTS_SHOT })
+    await page.evaluate(() => delete document.documentElement.dataset.theme)
+  }
+
+  // A row: the agent's page; nothing in the sidebar is marked there (it is no row there).
+  await view.locator(`[data-testid="agent-row"][data-session="${b.id}"]`).click()
+  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', b.id)
+  await expect(sb.locator('.v-sb-item.sel')).toHaveCount(0)
+  // Back to Agents from there.
+  await agents.click()
+  await expect(page).toHaveURL(/#v=agents$/)
+  await expect(agents).toHaveClass(/\bsel\b/)
+
+  // A new agent: ⌘K › New agent (the dialog with its project picker).
+  await runAction(page, 'new agent', 'new-agent')
+  const dlg = page.getByRole('dialog', { name: 'New agent' })
+  await expect(dlg).toBeVisible()
+  await expect(page.getByTestId('new-session-project-name')).toHaveText('proj')
+  await page.getByTestId('new-session-name').fill('fresh')
+  await page.getByTestId('new-session-start').click()
+  await expect(page.getByTestId('stream-view')).toBeVisible()
+  await expect(page.getByTestId('agent-name')).toContainText('fresh')
+  await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).some((s: any) => s.name === 'fresh')).toBe(true)
+  // It is on the Agents screen too.
+  await agents.click()
+  await expect(view.getByTestId('agent-row')).toHaveCount(3)
+})
+
+test('desktop with nothing yet: the sidebar offers the first agent (and the introduction), still with no agent list', async ({ page, minbox }) => {
+  await page.goto(minbox.url)
+  const sb = page.getByTestId('sidebar')
+  await expect(sb.getByTestId('first-agent')).toBeVisible()
+  await expect(sb.getByTestId('no-agents-introduction')).toBeVisible()
+  await expect(sb).not.toContainText('AGENTS')
+  await sb.getByTestId('first-agent').click()
+  await expect(page.getByRole('dialog', { name: 'New agent' })).toBeVisible()
+})
+
+test('⌘K ! a project on a desktop: its row in Settings › Projects, flashed', async ({ page, minbox }) => {
+  const a = await startAgent(minbox, 'api', 'api')
+  await startAgent(minbox, 'docs', 'docs')
+  await page.goto(minbox.url)
+  await expect(page.getByTestId('sidebar')).toBeVisible()
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.keyboard.type('!api')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#v=settings.*ss=projects|#.*ss=projects.*v=settings/)
+  const row = page.locator(`[data-testid="settings-project"][data-project="${a.project_id}"]`)
+  await expect(row).toBeVisible()
+  await expect(row).toHaveClass(/v-flash/)
+  await expect(page.getByTestId('settings-project')).toHaveCount(2)
+})

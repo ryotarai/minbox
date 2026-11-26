@@ -21,9 +21,9 @@ test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in on
   const worker = await startAgent(m, 'worker')
   await page.goto(m.url)
   const tabs = page.getByTestId('phone-tabs').locator(':scope > button')
-  // Inbox · Tasks · Agents · Chief: four, Chief the rightmost.
-  await expect(tabs).toHaveCount(4)
-  expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-inbox', 'tab-tasks', 'tab-agents', 'tab-chief'])
+  // Inbox · Agents · Chief: three, Chief the rightmost.
+  await expect(tabs).toHaveCount(3)
+  expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-inbox', 'tab-agents', 'tab-chief'])
   const chiefTab = page.getByTestId('tab-chief')
   await expect(chiefTab).toHaveText('Chief')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
@@ -55,8 +55,8 @@ test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in on
   await expect(chiefTab).toHaveClass(/\bon\b/)
 
   // The other tabs still go where they did.
-  await page.getByTestId('tab-tasks').tap()
-  await expect(page.getByTestId('all-agents-view')).toBeVisible()
+  await page.getByTestId('tab-agents').tap()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await expect(chiefTab).not.toHaveClass(/\bon\b/)
   await page.getByTestId('tab-inbox').tap()
   await expect(page.getByTestId('tab-inbox')).toHaveClass(/\bon\b/)

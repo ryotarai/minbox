@@ -3,7 +3,7 @@
 // its questions and actions (reply, copy, 👍, start a new thread from it, mark unread from it).
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, type Answer, type Attachment, type Question, type Session, type Thread } from '../api'
-import { HOME, backTarget, isPhoneWidth, useApp, type Route } from '../lib/app'
+import { HOME, backTarget, useApp, type Route } from '../lib/app'
 import { ContextMenu, copyText, useContextMenu } from '../components/ContextMenu'
 import { ForkDialog } from '../components/ForkDialog'
 import { Kbd, MenuItem, MenuSep } from '../components/ui'
@@ -93,11 +93,7 @@ export function routeLabel(r: Route | null, tasks: { id: string; title: string }
       // A task selected in the agent's page: the task's title.
       return (r.k && (tasks.find((t) => t.id === r.k)?.title ?? knownTasks.get(r.k)?.title)) || (r.s && byId.get(r.s)?.name) || 'Agent'
     case 'agents':
-      // The Agents page is the phone's tab; wider, #v=agents shows the Inbox (the sidebar lists the agents).
-      return isPhoneWidth() ? 'Agents' : 'Inbox'
-    case 'alltasks':
-      // A task selected in All agents: the task's title.
-      return (r.k && (tasks.find((t) => t.id === r.k)?.title ?? knownTasks.get(r.k)?.title)) || 'All agents'
+      return 'Agents'
     case 'search':
       return 'Search'
     case 'settings':
@@ -119,13 +115,13 @@ const AGENTS_TAB: Partial<Route> = { ...HOME, view: 'agents', tab: 'inbox' }
  * browser's back would), or to the Board when the view was opened directly (a link, a reload).
  * It names where it leads; Esc does the same on a keyboard.
  * On a phone a bottom tab's root (Board, Agents, Search) has none: the tabs are how to move between
- * them. A page under the Agents tab (an agent, All agents) opened directly goes back to that tab.
+ * them. A page under the Agents tab (an agent) opened directly goes back to that tab.
  */
 export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; title: string }[]; fallback?: Partial<Route> }) {
   const { goBack, route, isPhone } = useApp()
   const byId = useSessionsById()
   if (isPhone && (route.view === 'main' || route.view === 'agents' || route.view === 'search')) return null
-  fallback ??= isPhone && (route.view === 'agent' || route.view === 'alltasks') ? AGENTS_TAB : undefined
+  fallback ??= isPhone && route.view === 'agent' ? AGENTS_TAB : undefined
   // route: re-read history.state when it changes; with a fallback (opened directly), where that leads.
   const to = backTarget()
   const label = fallback && !to ? routeLabel({ ...route, ...fallback }, tasks, byId) : routeLabel(to, tasks, byId)

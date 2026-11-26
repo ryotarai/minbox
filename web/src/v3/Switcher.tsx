@@ -68,7 +68,7 @@ export function Switcher({ view, tasks }: { view: string; tasks: BoardTask[] }) 
   const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks])
 
   // ---- record what becomes selected (a click, a link, a key, a notification: every path ends in the route) ----
-  const curTask = (view === 'agent' || view === 'alltasks') && route.k ? route.k : null
+  const curTask = view === 'agent' && route.k ? route.k : null
   const curTaskInfo = curTask ? taskById.get(curTask) : undefined
   const curOwner = useMemo(() => {
     if (!curTaskInfo) return null
@@ -78,9 +78,7 @@ export function Switcher({ view, tasks }: { view: string; tasks: BoardTask[] }) 
   // In the same commit as the route (a layout effect), so a key pressed right after the page shows sees it.
   useLayoutEffect(() => {
     if (!curTask) return
-    // On All agents (no agent in the route): the agent the task is in (as its row there names), so from
-    // an agent's page it opens on that agent's page.
-    const s = view === 'agent' ? route.s : curOwner
+    const s = route.s ?? curOwner
     setTasksMru((l) => {
       const was = l.find((x) => x.id === curTask)
       const title = curTaskInfo?.title ?? was?.title ?? ''
@@ -115,18 +113,11 @@ export function Switcher({ view, tasks }: { view: string; tasks: BoardTask[] }) 
       const title = t?.title ?? x.title
       if (!title) continue
       const owner = x.s && byId.get(x.s) && !byId.get(x.s)!.archived_at ? x.s : null
-      // On All agents (it shows every project's tasks) a task opens there, as a click in its
-      // Tasks pane does; elsewhere, on its agent's page (or the task page when it has no live agent).
-      const here = view === 'alltasks'
+      // On its agent's page (or the task page when it has no live agent).
       items.push({
         key: x.id,
         label: title,
-        go: () =>
-          here
-            ? navigate({ view: 'alltasks', s: null, k: x.id, m: null, tab: 'inbox' }, { push: true })
-            : owner
-              ? navigate({ view: 'agent', s: owner, k: x.id, m: null, tab: 'inbox' }, { push: true })
-              : nav.task(x.id),
+        go: () => (owner ? navigate({ view: 'agent', s: owner, k: x.id, m: null, tab: 'inbox' }, { push: true }) : nav.task(x.id)),
         render: <TaskLine title={title} t={t} agent={owner ? byId.get(owner)!.name : undefined} />,
       })
     }

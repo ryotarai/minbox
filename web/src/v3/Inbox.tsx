@@ -1,15 +1,18 @@
 // The Inbox (home), as a mail app: a list on the left and the selected item on the right.
-// The list groups every task by its status (inboxState.ts), in this order: NEEDS YOU, TO READ (finished
-// work whose report is unread), WORKING, WAITING ON OTHERS, LATER and DONE (the last day); each group's
-// header says how many and folds it (kept in this browser). Each open request is a row of its own at the
+// It is the one place for tasks: the list groups every task by its status (inboxState.ts), in this
+// order: NEEDS YOU, TO READ (finished work whose report is unread), WORKING (its quiet ones, read and
+// still for 24 hours, folded inside it), WAITING ON OTHERS, LATER and DONE (today or this week, the
+// group's scope chip; older ones through Search); each group's header says how many and folds it (kept
+// in this browser). A row's right-click / long press is the task's menu (rename, done, its agent…). Each open request is a row of its own at the
 // top of Needs you (blocking) or To read (InboxRequestCards.tsx); a task in Needs you only for its
 // requests has no row of its own. A row is one item in two lines: its status dot, its title (bold while
 // unread), its age, then agent · project and the one line on where it stands, with its open requests.
 // The selected item lives in the URL (#k=<task>, a request row #k=<task>&r=<request>, a request of no
 // task #r=<request> alone), so links, reloads and back / forward keep it. The right pane is the task as
 // its agent's page shows it (TaskView: its card, its conversation, its requests answerable in place, the
-// reply box; seeing it reads it), under a bar with where it is, why it needs you, Later and the links
-// out; a request of no task is the request alone. While selected, a task keeps its place in the list
+// reply box; seeing it reads it), under a bar with where it is, the agent's headline (its state, name and
+// ⋯ menu), why it needs you, Later, the links out and the agent's terminal / shell / files (beside the
+// Inbox, as on the agent's page; V3App holds them); a request of no task is the request alone. While selected, a task keeps its place in the list
 // (as in a mail app: it moves once another is picked).
 // Keys (not while typing or with a dialog open): j / k the next and previous item (folded groups are
 // skipped), ↓ / ↑ too in the list, o or ↵ the detail's reply box, Esc (in the detail) back to the list,
@@ -30,6 +33,12 @@ import { MenuItem, MenuLabel, Popover } from '../components/ui'
 import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
 import { ago, isTaskRead, hhmm, leaves, standing, v3, type Board, type BoardTask, type V3Message } from './data'
+import type { Route } from '../lib/app'
+import { useListContextMenu } from '../components/ContextMenu'
+import { TaskMenu } from './TaskMenu'
+import { AgentHeadline, AgentPaneToggles } from './AgentPanes'
+import { StaleAgentBanner } from './StaleAgent'
+import type { SideCtl } from './StreamView'
 import { ProjectChips, StatusDot, useNav, useSessionsById } from './parts'
 import { RequestPager, pageTitle } from './Requests'
 import { ChiefProposalsBatch } from './ChiefProposal'
@@ -38,7 +47,7 @@ import { preselect, type Request } from './requestData'
 import { TaskView } from './TaskView'
 import { useDrawerSwipe } from './drawerSwipe'
 import { Resizer, clamp, useZoom } from './layout'
-import { COLS, DAY, asksOf, baseColumnOf, clearedReasons, columns, laterOf, loadCleared, saveCleared, setLaterLocal, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
+import { COLS, DAY, asksOf, baseColumnOf, clearedReasons, columns, isQuiet, laterOf, loadCleared, saveCleared, setDoneScope, setLaterLocal, useDoneScope, useInboxOverrides, type Cleared, type Col, type DoneScope, type Seen } from './inboxState'
 
 type Ctx = {
   byId: Map<string, Session>
@@ -64,7 +73,13 @@ type Ctx = {
   later: (it: LaterItem, until?: Date) => void
   /** Every task on the board (the detail's conversation names them). */
   tasks: BoardTask[]
+  /** A row's right-click / long press / Shift+F10: the task's menu (its props for the row). */
+  rowMenu: RowMenu
+  /** The Done group's scope (today or this week). */
+  scope: DoneScope
 }
+
+type RowMenu = (t: BoardTask) => ReturnType<ReturnType<typeof useListContextMenu<BoardTask>>['props']>
 
 /** What Later acts on: a task row or a request row. */
 type LaterItem = { t: BoardTask } | { c: ReqCard }
@@ -101,6 +116,20 @@ const laterState = (it: LaterItem) => ('t' in it ? laterOf(it.t.id, it.t) : it.c
 type Stop = { key: string; task: string; r: string | null; shown?: boolean }
 
 const agentOf = (t: BoardTask, byId: Map<string, Session>): Session | undefined => byId.get(t.last_agent) ?? byId.get(t.agents[0]?.session_id ?? '')
+
+/** The agent of the Inbox's selected item (its detail bar's headline, and the terminal / shell / files
+ *  beside it): the selected task's (its last agent, else its first), else the asker of a selected request
+ *  of no task. null: nothing selected, or no agent known. */
+export function inboxAgentId(board: Board | null, route: Route, byId: Map<string, Session>): string | null {
+  if (route.view !== 'main') return null
+  if (route.k) {
+    const t = board?.tasks.find((x) => x.id === route.k)
+    const a = t ? agentOf(t, byId) : undefined
+    if (a) return a.id
+  }
+  const r = route.r ? board?.requests?.find((x) => x.id === route.r) : undefined
+  return r && byId.has(r.session_id) ? r.session_id : null
+}
 const since = (iso: string | null | undefined) => {
   const a = ago(iso)
   return !a ? '' : a === 'now' ? 'just now' : a + ' ago'
@@ -140,6 +169,28 @@ function useFolded(): [Set<Col>, (c: Col) => void] {
   return [folded, toggle]
 }
 
+/** Whether WORKING's "Quiet for 24h+" fold is open (this browser; folded by default). */
+const QUIET_OPEN_KEY = 'minbox:quiet-tasks-open'
+function useQuietOpen(): [boolean, (v: boolean) => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(QUIET_OPEN_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const set = (v: boolean) => {
+    setOpen(v)
+    try {
+      if (v) localStorage.setItem(QUIET_OPEN_KEY, '1')
+      else localStorage.removeItem(QUIET_OPEN_KEY)
+    } catch {
+      /* storage off: this page only */
+    }
+  }
+  return [open, set]
+}
+
 /** The selector of an item's row in the list. */
 const rowSel = (key: string) => (key.startsWith('r:') ? `[data-testid="inbox-request-card"][data-request="${key.slice(2)}"]` : `[data-testid="inbox-card"][data-task="${key.slice(2)}"]`)
 const rowEl = (key: string | null) => (key ? document.querySelector<HTMLElement>(rowSel(key)) : null)
@@ -164,6 +215,7 @@ export function InboxView({
   project,
   setProject,
   onOpenAttachment,
+  side,
 }: {
   /** Every project's tasks (the chips narrow them here). */
   board: Board | null
@@ -171,6 +223,8 @@ export function InboxView({
   project: string
   setProject: (id: string) => void
   onOpenAttachment: (a: Attachment, m: V3Message) => void
+  /** The selected item's agent's panes (desktop and tablet; see inboxAgentId): the detail bar's toggles. */
+  side?: SideCtl
 }) {
   const app = useApp()
   const { setOverlay, projects, isPhone, isTablet, route, navigate, overlay, layout, setLayout } = app
@@ -183,11 +237,14 @@ export function InboxView({
   const live = !!project && !!projects?.some((p) => p.id === project)
   const all = board?.tasks ?? null
   const shown = useMemo(() => (all && live ? all.filter((t) => t.project_id === project) : all), [all, live, project])
-  const byCol = columns(shown ?? [])
+  const scope = useDoneScope()
+  const now = Date.now()
+  const byCol = columns(shown ?? [], now, scope)
   const { cleared, acted } = useCleared(all, byId)
   const projectOf = (id: string) => projects?.find((p) => p.id === id) ?? undefined
   const [folded, toggleFold] = useFolded()
   const [older, setOlder] = useState(false)
+  const [quietOpen, setQuietOpen] = useQuietOpen()
   // The open requests (of the shown project) are rows: the blocking ones at the top of Needs you, the
   // others at the top of To read (Needs you stays what stops an agent). A task in Needs you only for its
   // blocking requests has no row of its own there (its requests are).
@@ -223,17 +280,38 @@ export function InboxView({
     cols.done = cols.done.filter((x) => x.id !== id)
     cols.read = [...cols.read, t].sort((a, z) => ((a.done_at ?? a.last_activity) < (z.done_at ?? z.last_activity) ? 1 : -1))
   }
+  // WORKING's quiet tasks (read, no blocking request, nothing new for 24 hours: inboxState isQuiet) fold
+  // inside it. The selected one does not fold while it stays selected (its row does not move under the
+  // click); one selected while quiet stays in the fold.
+  const pin = useRef<{ sel: string | null; quiet: boolean }>({ sel: null, quiet: false })
+  if (pin.current.sel !== openId) {
+    const st = cols.work.find((t) => t.id === openId)
+    pin.current = { sel: openId, quiet: !!st && isQuiet(st, now) }
+  }
+  const quietRow = (t: BoardTask) => isQuiet(t, now) && !(t.id === pin.current.sel && !pin.current.quiet)
+  const workQuiet = cols.work.filter(quietRow)
+  const workActive = cols.work.filter((t) => !quietRow(t))
   const glow = useArrivals(cols)
   const reqsIn = (c: Col) => (c === 'needs' ? rc.needs : c === 'read' ? rc.read : c === 'later' ? rc.later : [])
   // To read: the reports of the last day first; older unread ones fold at the bottom of the group.
   const readRecent = cols.read.filter((t) => Date.now() - Date.parse(t.done_at ?? t.last_activity) < DAY)
   const readOld = cols.read.filter((t) => !readRecent.includes(t))
-  const rowsIn = (c: Col) => (c === 'read' ? readRecent : cols[c])
-  const order: Stop[] = COLS.flatMap((c) => [
-    ...reqsIn(c.id).map((x) => ({ key: x.key, task: x.task, r: x.reqs[0]!.id, shown: !folded.has(c.id) })),
-    ...rowsIn(c.id).map((t) => ({ key: 'k:' + t.id, task: t.id, r: null, shown: !folded.has(c.id) })),
-    ...(c.id === 'read' ? readOld.map((t) => ({ key: 'k:' + t.id, task: t.id, r: null, shown: !folded.has('read') && older })) : []),
-  ])
+  const rowsIn = (c: Col) => (c === 'read' ? readRecent : c === 'work' ? workActive : cols[c])
+  // A group's fold inside it: To read's older reports, WORKING's quiet tasks. j / k skip a closed one.
+  const foldOf = (c: Col): Fold | null =>
+    c === 'read' && readOld.length
+      ? { id: 'older', rows: readOld, open: older, setOpen: setOlder }
+      : c === 'work' && workQuiet.length
+        ? { id: 'quiet', rows: workQuiet, open: quietOpen, setOpen: setQuietOpen }
+        : null
+  const order: Stop[] = COLS.flatMap((c) => {
+    const f = foldOf(c.id)
+    return [
+      ...reqsIn(c.id).map((x) => ({ key: x.key, task: x.task, r: x.reqs[0]!.id, shown: !folded.has(c.id) })),
+      ...rowsIn(c.id).map((t) => ({ key: 'k:' + t.id, task: t.id, r: null, shown: !folded.has(c.id) })),
+      ...(f?.rows ?? []).map((t) => ({ key: 'k:' + t.id, task: t.id, r: null, shown: !folded.has(c.id) && f!.open })),
+    ]
+  })
   const select = (s: Stop, push = true) => {
     if (s.key === sel) return
     navigate({ view: 'main', k: s.task || null, r: s.r, m: null }, { push })
@@ -356,6 +434,10 @@ export function InboxView({
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
+  // A row's menu (right-click, long press, Shift+F10): the task's (TaskMenu), with its agent's page.
+  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
+  const menuTask = menu.item ? (all?.find((x) => x.id === menu.item!.id) ?? menu.item) : null
+  const menuAgent = menuTask ? agentOf(menuTask, byId) : undefined
   const ctx: Ctx = {
     byId,
     projectOf: (id) => (id ? projectOf(id) : undefined),
@@ -375,6 +457,8 @@ export function InboxView({
     taskOf: (id) => all?.find((t) => t.id === id),
     later,
     tasks: all ?? [],
+    rowMenu: menu.props,
+    scope,
   }
   const shownCleared = cleared.filter((c) => !live || c.project === project)
   if (!board) return <div className="v-col"><div className="v-empty">Loading…</div></div>
@@ -405,7 +489,7 @@ export function InboxView({
         <div className="v-r2 v-sum" data-testid="inbox-summary">
           <span>
             <b className="ib-sum-needs" data-testid="needs-count">{n('needs')} need you</b> · <b className="ib-sum-read">{n('read')} to read</b> · {n('work')} working · {n('wait')} waiting ·{' '}
-            <span data-testid="later-count">{n('later')} later</span> · {n('done')} done today
+            <span data-testid="later-count">{n('later')} later</span> · {n('done')} done {scope === 'week' ? 'this week' : 'today'}
           </span>
         </div>
       )}
@@ -418,25 +502,32 @@ export function InboxView({
         const isFolded = folded.has(c.id)
         return (
           <section key={c.id} className={'ib-g c-' + c.id + (isFolded ? ' folded' : '')} data-testid={'inbox-group-' + c.id} aria-label={c.name}>
-            <button type="button" className="ib-g-h" data-testid="inbox-group-toggle" aria-expanded={!isFolded} title={c.hint} onClick={() => toggleFold(c.id)}>
-              <span className="chev">
-                <IconChevronRight size={12} />
-              </span>
-              <span className="nm">{c.name}</span>
-              <span className="d">{c.hint}</span>
-              <span className="n" data-testid="inbox-group-count">
-                {n(c.id)}
-              </span>
-            </button>
-            {!isFolded && (
-              <GroupRows col={c.id} tasks={rowsIn(c.id)} old={c.id === 'read' ? readOld : []} older={older} setOlder={setOlder} reqCards={reqsIn(c.id)} ctx={ctx} where={where} />
+            {c.id === 'done' ? (
+              // Done's header carries its scope (today / this week) beside the fold toggle.
+              <div className="ib-g-hrow">
+                <GroupToggle c={c} hint={scope === 'week' ? 'Finished this week' : 'Finished today'} folded={isFolded} n={n(c.id)} onToggle={() => toggleFold(c.id)} />
+                <DoneScopeChips scope={scope} />
+              </div>
+            ) : (
+              <GroupToggle c={c} hint={c.hint} folded={isFolded} n={n(c.id)} onToggle={() => toggleFold(c.id)} />
             )}
+            {!isFolded && <GroupRows col={c.id} tasks={rowsIn(c.id)} fold={foldOf(c.id)} reqCards={reqsIn(c.id)} ctx={ctx} where={where} />}
           </section>
         )
       })}
       <div className="ib-foot">
         <ClearedFold items={shownCleared} />
       </div>
+      {menuTask && (
+        <TaskMenu
+          t={menuTask}
+          at={menu.at}
+          onClose={menu.close}
+          onOpen={sel === 'k:' + menuTask.id ? undefined : () => select({ key: 'k:' + menuTask.id, task: menuTask.id, r: null })}
+          onOpenAgent={menuAgent ? { name: menuAgent.name, go: () => nav.agent(menuAgent.id) } : undefined}
+          onChanged={reload}
+        />
+      )}
     </div>
   )
   const has = !!(openId || openCard)
@@ -447,7 +538,7 @@ export function InboxView({
     else navigate({ k: null, r: null }, { push: false })
   }
   const detail = has ? (
-    <InboxDetail key={openId ?? openCard?.key} id={openId ?? ''} task={openTask} col={selCol} card={openCard ?? null} laterIt={laterIt} ctx={ctx} onBack={back} onStep={step} canStep={(d) => !!nextStop(d)} toList={toList} />
+    <InboxDetail key={openId ?? openCard?.key} id={openId ?? ''} task={openTask} col={selCol} card={openCard ?? null} laterIt={laterIt} ctx={ctx} side={side} onBack={back} onStep={step} canStep={(d) => !!nextStop(d)} toList={toList} />
   ) : null
   if (isPhone)
     return (
@@ -489,8 +580,54 @@ export function InboxView({
   )
 }
 
-function GroupRows({ col, tasks, old, older, setOlder, reqCards, ctx, where }: { col: Col; tasks: BoardTask[]; old: BoardTask[]; older: boolean; setOlder: (v: boolean) => void; reqCards: ReqCard[]; ctx: Ctx; where: string }) {
-  if (!tasks.length && !reqCards.length && !old.length) return <Empty col={col} where={where} />
+/** A group's header: its fold toggle (chevron, name, hint, count). */
+function GroupToggle({ c, hint, folded, n, onToggle }: { c: (typeof COLS)[number]; hint: string; folded: boolean; n: number; onToggle: () => void }) {
+  return (
+    <button type="button" className="ib-g-h" data-testid="inbox-group-toggle" aria-expanded={!folded} title={hint} onClick={onToggle}>
+      <span className="chev">
+        <IconChevronRight size={12} />
+      </span>
+      <span className="nm">{c.name}</span>
+      <span className="d">{hint}</span>
+      <span className="n" data-testid="inbox-group-count">
+        {n}
+      </span>
+    </button>
+  )
+}
+
+/** Done's scope: Today (since the start of the day) or This week (the last 7 days); kept in this browser. */
+function DoneScopeChips({ scope }: { scope: DoneScope }) {
+  return (
+    <span className="ib-scope" role="radiogroup" aria-label="Done since" data-testid="inbox-done-scope">
+      {(['today', 'week'] as const).map((s) => (
+        <button key={s} type="button" role="radio" aria-checked={scope === s} data-testid={'inbox-done-scope-' + s} onClick={() => setDoneScope(s)}>
+          {s === 'today' ? 'Today' : 'This week'}
+        </button>
+      ))}
+    </span>
+  )
+}
+
+/** A fold inside a group: To read's older reports, WORKING's quiet tasks. */
+type Fold = { id: 'older' | 'quiet'; rows: BoardTask[]; open: boolean; setOpen: (v: boolean) => void }
+
+function GroupRows({ col, tasks, fold, reqCards, ctx, where }: { col: Col; tasks: BoardTask[]; fold: Fold | null; reqCards: ReqCard[]; ctx: Ctx; where: string }) {
+  const nav = useNav()
+  // Done: what is older than the scope is in Search.
+  const more =
+    col === 'done' ? (
+      <button type="button" className="ib-g-more" data-testid="inbox-done-search" title="Search finds every task, also ones done long ago" onClick={nav.search}>
+        <IconSearch size={12} /> {ctx.scope === 'today' ? 'Done before today: This week above, older in Search' : 'Done before this week: Search'}
+      </button>
+    ) : null
+  if (!tasks.length && !reqCards.length && !fold?.rows.length)
+    return (
+      <>
+        <Empty col={col} where={where} scope={ctx.scope} />
+        {more}
+      </>
+    )
   // The group's request rows come first (the newest on top).
   const rqs = reqCards.map((c) => {
     const r = c.reqs[0]!
@@ -517,20 +654,35 @@ function GroupRows({ col, tasks, old, older, setOlder, reqCards, ctx, where }: {
     <div className="ib-rows">
       {rqs}
       {tasks.map((t) => <Row key={t.id} t={t} col={col} ctx={ctx} />)}
-      {old.length > 0 && (
-        <div className={'ib-fold ib-older-fold' + (older ? ' open' : '')}>
-          <button type="button" data-testid="inbox-older" aria-expanded={older} onClick={() => setOlder(!older)}>
+      {fold && fold.rows.length > 0 && (
+        <div className={'ib-fold ib-older-fold' + (fold.id === 'quiet' ? ' ib-quiet-fold' : '') + (fold.open ? ' open' : '')} data-testid={fold.id === 'quiet' ? 'inbox-quiet' : undefined}>
+          <button
+            type="button"
+            data-testid={fold.id === 'quiet' ? 'inbox-quiet-toggle' : 'inbox-older'}
+            aria-expanded={fold.open}
+            title={fold.id === 'quiet' ? 'Read, and nothing new for 24 hours (no message, no status change). An unread message or new activity brings a task back.' : undefined}
+            onClick={() => fold.setOpen(!fold.open)}
+          >
             <span className="chev"><IconChevronRight size={12} /></span>
-            {old.length} older {old.length === 1 ? 'report' : 'reports'}
+            {fold.id === 'quiet' ? (
+              <>
+                Quiet for 24h+ · <span data-testid="inbox-quiet-count">{fold.rows.length}</span>
+              </>
+            ) : (
+              <>
+                {fold.rows.length} older {fold.rows.length === 1 ? 'report' : 'reports'}
+              </>
+            )}
           </button>
-          {older && <div className="ib-older">{old.map((t) => <Row key={t.id} t={t} col={col} ctx={ctx} />)}</div>}
+          {fold.open && <div className="ib-older">{fold.rows.map((t) => <Row key={t.id} t={t} col={col} ctx={ctx} />)}</div>}
         </div>
       )}
+      {more}
     </div>
   )
 }
 
-function Empty({ col, where }: { col: Col; where: string }) {
+function Empty({ col, where, scope }: { col: Col; where: string; scope: DoneScope }) {
   if (col === 'needs')
     return (
       <div className="ib-g-empty big" data-testid="inbox-empty-needs">
@@ -547,7 +699,7 @@ function Empty({ col, where }: { col: Col; where: string }) {
     work: `No agent is working${where}.`,
     wait: `Nothing waits on CI or another agent${where}.`,
     later: `Nothing set aside${where}. Later (⇧L) puts an item here until something new happens.`,
-    done: `Nothing finished in the last 24 hours${where}.`,
+    done: `Nothing finished ${scope === 'week' ? 'this week' : 'today'}${where}.`,
   }[col]
   return <div className="ib-g-empty">{text}</div>
 }
@@ -575,8 +727,10 @@ function Row({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
   const lt = col === 'later' ? laterOf(t.id, t) : null
   const stop: Stop = { key: 'k:' + t.id, task: t.id, r: null }
   const unread = !isTaskRead(t)
+  const menu = ctx.rowMenu(t)
   return (
     <div
+      {...menu}
       role="button"
       tabIndex={0}
       className={'ib-row s-' + (t.kind === 'goal' && t.status === 'working' ? 'goal' : t.status) + (col === 'done' ? ' done-c' : '') + (lt ? ' later-c' : '') + (unread ? ' unread' : '') + (sel ? ' sel' : '') + (ctx.glow.has(t.id) ? ' arrive' : '')}
@@ -586,7 +740,8 @@ function Row({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
       aria-current={sel || undefined}
       onClick={() => ctx.select(stop)}
       onKeyDown={(e) => {
-        if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
+        menu.onKeyDown(e)
+        if (e.defaultPrevented || e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
         if (e.key === 'Enter') {
           e.preventDefault()
           ctx.selectAndReply(stop)
@@ -726,6 +881,7 @@ function InboxDetail({
   card,
   laterIt,
   ctx,
+  side,
   onBack,
   onStep,
   canStep,
@@ -737,6 +893,7 @@ function InboxDetail({
   card: ReqCard | null
   laterIt: LaterItem | null
   ctx: Ctx
+  side?: SideCtl
   onBack: () => void
   onStep: (d: number) => void
   canStep: (d: number) => boolean
@@ -789,11 +946,19 @@ function InboxDetail({
             <span className="sep">›</span>
           </>
         )}
-        <span className="agent">
-          <IconAgentKind kind={who?.agent} size={13} />
-          {who?.name ?? 'agent'}
-          <small>{agentKindLabel(who?.agent)}</small>
-        </span>
+        {who ? (
+          // The agent's headline (as its page's header: state, name, kind, ⋯ menu, also on a right-click
+          // on the name); the name opens its stream.
+          <span className="ib-hl" data-testid="inbox-agent-headline" data-session={who.id}>
+            <AgentHeadline sess={who} compact onOpen={() => go(() => nav.agent(who.id))} />
+          </span>
+        ) : (
+          <span className="agent">
+            <IconAgentKind size={13} />
+            agent
+            <small>{agentKindLabel(undefined)}</small>
+          </span>
+        )}
         {card ? (
           <span className={'ib-kind ' + kindOf(card.reqs)[1]}>{kindOf(card.reqs)[0]}</span>
         ) : (
@@ -812,6 +977,12 @@ function InboxDetail({
           <button type="button" className="v-btn sm" data-testid="inbox-open-stream" title="The agent's whole stream" onClick={() => go(() => nav.agent(streamTo.id, card?.reqs[0]!.message_id ?? t?.report_message?.id ?? t?.open_messages?.at(-1)?.id))}>
             Stream
           </button>
+        )}
+        {/* The agent's terminal, shell and files, beside the Inbox (desktop and tablet; see inboxAgentId). */}
+        {side && who && (
+          <span className="ib-panes" data-testid="inbox-pane-toggles">
+            <AgentPaneToggles sess={who} side={side} />
+          </span>
         )}
         {!ctx.phone && (
           <span className="ib-dt-keys" aria-hidden>
@@ -884,6 +1055,7 @@ function InboxDetail({
         {bar}
         {why}
       </div>
+      {who && <StaleAgentBanner session={who} />}
       <div className="ib-dt-body">
         {alone ? (
           <div className="ib-dt-alone" data-testid="inbox-detail-alone">

@@ -16,7 +16,7 @@ test('agent rows, task cards, their text, buttons and menu items use the default
   expect(await cursorOf(task)).toBe('default')
   expect(await cursorOf(task.locator('.t').first())).toBe('default')
   expect(await cursorOf(page.getByTestId('nav-inbox'))).toBe('default')
-  expect(await cursorOf(page.getByTestId('nav-tasks'))).toBe('default')
+  expect(await cursorOf(page.getByTestId('nav-agents'))).toBe('default')
   await openAgent(page, 'work')
   expect(await cursorOf(page.getByTestId('agent-menu'))).toBe('default')
   expect(await cursorOf(page.getByTestId('terminal-toggle'))).toBe('default')

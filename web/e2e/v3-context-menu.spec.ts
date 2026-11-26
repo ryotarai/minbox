@@ -91,7 +91,7 @@ test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clampe
   await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.status).toBe('done')
 
   // A click outside closes it.
-  // (The row moves to RECENTLY DONE.)
+  // (The row moves to DONE TODAY.)
   await expect(row).toHaveAttribute('data-recent-done', '')
   await rightClick(row)
   await expect(menu).toBeVisible()

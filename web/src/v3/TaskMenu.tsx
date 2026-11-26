@@ -1,4 +1,4 @@
-// A task's right-click menu, the same wherever a task shows: the Board's rows (also their ⋯), the Tasks
+// A task's right-click menu, the same wherever a task shows: the Inbox's rows, an agent's Tasks
 // pane's rows, the task view's header, search results, and a task's chips (a message's task badge,
 // the stream's task lines). Where only a reference to the task is at hand (a chip), it has Open and
 // the copy items; with the task itself also rename, done / reopen, make it a goal and a goal's run.
@@ -30,6 +30,7 @@ export function TaskMenu({
   at,
   onClose,
   onOpen,
+  onOpenAgent,
   onRename,
   onChanged,
   keys,
@@ -40,6 +41,8 @@ export function TaskMenu({
   onClose: () => void
   /** Open the task (omitted where it is open already). */
   onOpen?: () => void
+  /** Open the page of the task's agent (name: its name), where its stream, terminal and files are. */
+  onOpenAgent?: { name: string; go: () => void }
   /** Rename (default: the app's rename dialog). */
   onRename?: () => void
   /** After a change made here (status, kind, run). */
@@ -68,6 +71,11 @@ export function TaskMenu({
       {onOpen && (
         <MenuItem testid="menu-open-task" hint={keys ? <Kbd>↵</Kbd> : undefined} onClick={pick(onOpen)}>
           Open
+        </MenuItem>
+      )}
+      {onOpenAgent && (
+        <MenuItem testid="menu-open-agent" onClick={pick(onOpenAgent.go)}>
+          Open {onOpenAgent.name}&apos;s page
         </MenuItem>
       )}
       <MenuItem testid="menu-open-task-tab" onClick={pick(() => window.open(taskLink(t.id), '_blank', 'noopener'))}>

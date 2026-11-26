@@ -2,8 +2,8 @@
 // in time order with the events between them; "show context" opens the untagged messages around them.
 // The reply goes to the agent most recently active on it (switchable) and carries the task's tag.
 // The one task picked has the page's only reply box: its quieter "Send without task" (⇧⌘↵) sends to
-// the agent's stream untagged (the agent whose page it is; in All agents, the task's agent).
-// It is the one task picked in the agent's page (#v=agent&s=…&k=…) or in All agents: a card with its
+// the agent's stream untagged (the agent whose page it is; in the Inbox, the task's agent).
+// It is the one task picked in the agent's page (#v=agent&s=…&k=…) or in the Inbox: a card with its
 // title, status, agents and checklist above the conversation.
 // (There is no task page of its own any more: every link to a task opens its agent's page with it.)
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -305,7 +305,7 @@ export function TaskView({
     <>
       <div className="v-col v-column" data-testid="task-column" data-task={t.id} data-detail data-quote-scope="">
         {!bare && head}
-        {/* All agents: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
+        {/* The Inbox: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
         <RequestSplit reqs={d?.requests ?? []}>
         <div className="v-convwrap v-flatwrap">

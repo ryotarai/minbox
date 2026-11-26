@@ -1,7 +1,7 @@
-// The agent's Tasks list shows the tasks it just finished between OPEN TASKS and the folded DONE THIS
-// WEEK: RECENTLY DONE (done in the last 3 hours, the newest 5), one muted line each (a small green
-// check, no subtitle or progress), still opening and checkable as a column. Once its window passes, a
-// task folds into DONE THIS WEEK (each done task is in one of the two only).
+// The agent's Tasks list shows the tasks it finished today between OPEN TASKS and the folded EARLIER
+// THIS WEEK: DONE TODAY (done since the start of the day: the Inbox's Done rule, inboxState isDoneIn),
+// newest first, one muted line each (a small green check, no subtitle or progress), still opening. Once
+// the day has passed, a task folds into EARLIER THIS WEEK (each done task is in one of the two only).
 import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { expect, test } from './fixtures'
@@ -17,11 +17,11 @@ async function snap(page: Page, name: string) {
   }
 }
 
-test('recently done tasks: between open and done this week, muted, and folded once their window passes', async ({ page, minbox }) => {
+test('done today: between open and earlier this week, muted, and folded once the day has passed', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
-  // Six tasks done one after another: the newest five are recent, the first folds.
+  // Six tasks done one after another, all today.
   const done: { id: string }[] = []
   for (let i = 1; i <= 6; i++) {
     const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: `Finished chore ${i}`, session_id: a.id })
@@ -38,21 +38,18 @@ test('recently done tasks: between open and done this week, muted, and folded on
   const folded = list.locator('details.v-donelist')
   const rowOf = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]`)
   await expect(rowOf(gauge.id)).toBeVisible()
-  await expect(recent).toContainText('RECENTLY DONE')
-  await expect(recent.getByTestId('agent-task')).toHaveCount(5)
-  // Newest first; the oldest of the six is in DONE THIS WEEK (folded), not in both.
+  await expect(recent).toContainText('DONE TODAY 6')
+  await expect(recent.getByTestId('agent-task')).toHaveCount(6)
+  // Newest first; none folded yet.
   await expect(recent.getByTestId('agent-task').first()).toHaveAttribute('data-task', done[5].id)
-  await expect(recent.locator(`[data-task="${done[0].id}"]`)).toHaveCount(0)
-  await expect(folded.locator('summary')).toContainText('DONE THIS WEEK 1')
-  await expect(rowOf(done[0].id)).toBeHidden()
+  await expect(recent.getByTestId('agent-task').last()).toHaveAttribute('data-task', done[0].id)
+  await expect(folded).toHaveCount(0)
 
-  // Order: the open task, then RECENTLY DONE, then DONE THIS WEEK.
+  // Order: the open task, then DONE TODAY.
   const order = await list.evaluate((el) => {
     const open = el.querySelector('[data-testid="agent-task"]:not([data-recent-done])')!
     const rec = el.querySelector('[data-testid="agent-tasks-recent"]')!
-    const det = el.querySelector('details.v-donelist')!
-    const after = (x: Element, y: Element) => !!(x.compareDocumentPosition(y) & Node.DOCUMENT_POSITION_FOLLOWING)
-    return after(open, rec) && after(rec, det)
+    return !!(open.compareDocumentPosition(rec) & Node.DOCUMENT_POSITION_FOLLOWING)
   })
   expect(order).toBe(true)
 
@@ -78,9 +75,9 @@ test('recently done tasks: between open and done this week, muted, and folded on
   await expect(r1).toHaveAttribute('aria-current', 'true')
   await r1.click()
 
-  // Three hours later they all fold into DONE THIS WEEK.
-  await page.clock.fastForward('03:01:00')
+  // A day later they all fold into EARLIER THIS WEEK.
+  await page.clock.fastForward('24:01:00')
   await expect(recent).toHaveCount(0)
-  await expect(folded.locator('summary')).toContainText('DONE THIS WEEK 6')
+  await expect(folded.locator('summary')).toContainText('EARLIER THIS WEEK 6')
   await expect(rowOf(gauge.id)).toBeVisible()
 })

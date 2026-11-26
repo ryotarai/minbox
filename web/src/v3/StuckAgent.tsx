@@ -4,7 +4,7 @@
 // (a model that does not exist, a refused key); an agent minbox nudged 3 times without progress
 // (unresponsive) or one in a turn with no activity for 30 min (silent; internal/server/idlenudge.go).
 // A banner under the agent's header (and above a task
-// of it picked in All agents) with Open terminal, and a small mark on its sidebar row. Dismiss hides
+// of it selected in the Inbox) with Open terminal, and a small mark on its sidebar row. Dismiss hides
 // both for this occurrence (the kind and since): the next one shows again.
 import { useEffect, useState } from 'react'
 import type { Session } from '../api'
@@ -118,7 +118,7 @@ export function StuckAgentBanner({ session, onOpenTerminal, named = false }: { s
   )
 }
 
-/** The banners of the stuck agents among ids (a task's agents, in All agents). */
+/** The banners of the stuck agents among ids (a task's agents, in the Inbox). */
 export function StuckAgentBanners({ ids }: { ids: string[] }) {
   const { sessions } = useApp()
   const list = (sessions ?? []).filter((s) => ids.includes(s.id) && s.stuck)

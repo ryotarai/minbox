@@ -251,20 +251,19 @@ test('from 1100px three columns: the sidebar stays beside an agent; resizing acr
   await expect(page.getByTestId('composer-text')).toHaveValue('half-written reply')
 })
 
-test("wider than a phone there is no Agents page beside the sidebar's agents: #v=agents shows the Inbox; narrowed to a phone it is the Agents tab again", async ({ page, minbox }) => {
+test('#v=agents is the Agents screen at every width: beside the sidebar (its Agents item marked, no agent list in the sidebar), the phone’s Agents tab', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   await startAgent(minbox, 'beta')
-  // A link to the Agents page on a tablet and on a desktop: the Inbox (the sidebar has no agent list; Tasks is there).
+  // A link to the Agents screen on a tablet and on a desktop: the screen, beside the sidebar.
   for (const width of [900, 1400]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto(minbox.url + '/#v=agents')
-    await expect(page.getByTestId('inbox')).toBeVisible()
-    await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'inbox')
-    await expect(page.getByTestId('agents-view')).toHaveCount(0)
+    await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'agents')
+    await expect(page.getByTestId('agents-view')).toBeVisible()
     await expect(page.getByTestId('sidebar')).toBeVisible()
-    await expect(page.getByTestId('nav-inbox')).toHaveClass(/sel/)
-    await expect(page.getByTestId('nav-tasks')).toBeVisible()
-    await expect(page.getByTestId('agent-row')).toHaveCount(0)
+    await expect(page.getByTestId('nav-agents')).toHaveClass(/sel/)
+    await expect(page.getByTestId('sidebar').getByTestId('agent-row')).toHaveCount(0)
+    await expect(page.getByTestId('agents-view').getByTestId('agent-row')).toHaveCount(2)
   }
   // A phone (a foldable, folded): the Agents tab, then an agent.
   await page.setViewportSize({ width: 390, height: 800 })
@@ -273,13 +272,13 @@ test("wider than a phone there is no Agents page beside the sidebar's agents: #v
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.getByTestId('agent-row').filter({ hasText: 'alpha' }).click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  // Unfolded to a tablet: ‹ names the Inbox and leads there, not to a second agents list.
+  // Unfolded to a tablet: ‹ names Agents and leads there, beside the sidebar.
   await page.setViewportSize({ width: 900, height: 800 })
-  await expect(page.getByTestId('back')).toHaveAccessibleName('Back to Inbox')
+  await expect(page.getByTestId('back')).toHaveAccessibleName('Back to Agents')
   await page.getByTestId('back').click()
-  await expect(page.getByTestId('inbox')).toBeVisible()
-  await expect(page.getByTestId('agents-view')).toHaveCount(0)
-  await expect(page.getByTestId('agent-row')).toHaveCount(0)
+  await expect(page.getByTestId('agents-view')).toBeVisible()
+  await expect(page.getByTestId('sidebar')).toBeVisible()
+
   // Folded again: the same place is the phone's Agents tab.
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(page.getByTestId('agents-view')).toBeVisible()

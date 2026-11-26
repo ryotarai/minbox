@@ -1,6 +1,8 @@
-// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: Inbox, Tasks, Search,
-// Chief; no agent list) and the phone's Agents tab. There is no project list or project scope: on the
-// phone the agent list is the one place to go, and projects are its headings. Each heading folds (remembered in this browser; folded, it sums its
+// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: Inbox, Agents, Search,
+// Slack, My issues, Chief; no agent list in it) and the Agents screen (AgentsList: the phone's Agents tab,
+// and the sidebar's Agents row wider). There is no project list or project scope: the Agents screen is
+// the one place that lists the agents, and projects are its headings; typed into its filter, it is a
+// switcher (the matching agents in one list, ↓ / ↑ and Enter open one). Each heading folds (remembered in this browser; folded, it sums its
 // needs-you and unread counts), carries the project's icon and status dot, a ＋ (a new agent in it) and
 // a … (the project menu, also on right-click / long press / Shift+F10). A mouse drags a heading to
 // reorder the projects; touch (no handle) uses Move up / Move down in its menu. The order is saved on
@@ -19,15 +21,14 @@ import { SessionMenu } from '../components/Sidebar'
 import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { ProjectBadges, ProjectIcon, needsYouText, unreadText, ProjectMenu, RenameProject } from '../components/ProjectMenu'
 import { MenuItem, Popover } from '../components/ui'
-import { IconBolt, IconChevronRight, IconCommand, IconInbox, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack, IconTasks } from '../components/icons'
+import { IconAgent, IconBolt, IconChevronRight, IconCommand, IconInbox, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
 import { StuckMark } from './StuckAgent'
-import { agentTasks } from './AgentTasks'
 import { BackButton, agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
 import { attentionCounts, useInboxOverrides } from './inboxState'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
-import { v3, type Board, type BoardTask } from './data'
+import { v3, type Board } from './data'
 import { clamp } from './layout'
 import { ChiefRow } from './Chief'
 
@@ -68,7 +69,7 @@ export function useAgentLists(): { agents: Session[]; shells: Session[] } {
   }, [sessions])
 }
 
-// ---- tablet: the ☰ that brings the folded sidebar back sits in the agent's / All agents' header ----
+// ---- tablet: the ☰ that brings the folded sidebar back sits in the agent's header ----
 
 let sidebarOpener: (() => void) | null = null
 const openerListeners = new Set<() => void>()
@@ -89,7 +90,7 @@ export function SidebarButton() {
   )
   if (!open) return null
   return (
-    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Inbox, Tasks, Search and Chief" onClick={open}>
+    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Inbox, Agents, Search and Chief" onClick={open}>
       <IconMenu size={18} />
     </button>
   )
@@ -97,10 +98,11 @@ export function SidebarButton() {
 
 // ---- the sidebar ----
 
-/** The sidebar: Inbox, Tasks (every agent's tasks, #v=alltasks), Search, Slack, My issues, Chief; Quick actions
- *  (its key as bound now), then Settings and Decide at the foot. No agent list: an agent opens from its
- *  tasks (Tasks), Search, ⌘K or a ref link; New agent is in ⌘K. With no agent and no project yet, a way to
- *  start the first one. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
+/** The sidebar: Inbox, Agents (the Agents screen, #v=agents: every agent to pick from), Search, Slack, My
+ *  issues, Chief; Quick actions (its key as bound now), then Settings and Decide at the foot. No agent list
+ *  in it: an agent opens from the Agents screen, its tasks in the Inbox, Search, ⌘K @ or a ref link; New
+ *  agent is in ⌘K and on the Agents screen. With no agent and no project yet, a way to start the first
+ *  one. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
 export function SidebarNav({ view, board, selAgent }: { view: string; board: Board | null; selAgent: string | null }) {
   const { setOverlay, projects, navigate } = useApp()
   const nav = useNav()
@@ -111,7 +113,7 @@ export function SidebarNav({ view, board, selAgent }: { view: string; board: Boa
   useInboxOverrides()
   const att = attentionCounts(board)
   const onInbox = view === 'inbox'
-  const onTasks = view === 'alltasks'
+  const onAgents = view === 'agents'
   useShortcuts() // the Quick actions key, re-read when it is rebound
   return (
     <>
@@ -134,14 +136,15 @@ export function SidebarNav({ view, board, selAgent }: { view: string; board: Boa
       </button>
       <button
         type="button"
-        className={'v-sb-item' + (onTasks ? ' sel' : '')}
-        data-testid="nav-tasks"
-        aria-current={onTasks || undefined}
-        title={"Every agent's tasks in one list" + (shortcutLabel('all-agents') ? ` (${shortcutLabel('all-agents')})` : '')}
-        onClick={() => navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: !onTasks })}
+        className={'v-sb-item' + (onAgents ? ' sel' : '')}
+        data-testid="nav-agents"
+        aria-current={onAgents || undefined}
+        title={'Agents: pick one to open its page (stream, terminal, shell, files)' + (shortcutLabel('all-agents') ? ` (${shortcutLabel('all-agents')})` : '')}
+        onClick={() => openAgents(navigate, onAgents)}
       >
-        <IconTasks size={15} /> Tasks
+        <IconAgent size={15} /> Agents
       </button>
+
       <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
         <IconSearch /> Search{' '}
         {shortcutLabel('search') && (
@@ -475,39 +478,6 @@ function AgentGroups({ agents, shells, sel, counts, onRename, onNewAgent }: { ag
   )
 }
 
-/** All agents, at the top of the agents list: the tasks of every agent, in one list (#v=alltasks). */
-function AllAgentsRow({ agents, tasks, sel, counts }: { agents: Session[]; tasks: BoardTask[]; sel: boolean; counts: Counts }) {
-  const { navigate } = useApp()
-  const ids = agents.map((a) => a.id)
-  const open = agentTasks(tasks, ids).open.length
-  const u = ids.reduce((n, id) => n + (counts[id]?.unread ?? 0), 0)
-  return (
-    <button
-      type="button"
-      className={'v-ag v-ag-all' + (sel ? ' sel' : '')}
-      data-testid="all-agents-row"
-      aria-current={sel || undefined}
-      title="The tasks of every agent in one list"
-      onClick={() => navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: !sel })}
-    >
-      <IconTasks size={12} className="v-ag-all-i" />
-      <span className="v-nm v-tline">
-        <span>All agents</span>
-      </span>
-      {u > 0 ? (
-        <span className="v-badge u" title={unreadText(u)}>
-          {u}
-        </span>
-      ) : (
-        <span />
-      )}
-      <span className="v-doing">
-        {open} open {open === 1 ? 'task' : 'tasks'} · {agents.length} {agents.length === 1 ? 'agent' : 'agents'}
-      </span>
-    </button>
-  )
-}
-
 function AgentRow({ a, sel, counts, onRename }: { a: Session; sel: boolean; counts?: Counts[string]; onRename: (s: Session) => void }) {
   const { sessions, navigate } = useApp()
   const hint = agentHint(sessions ?? [], a)
@@ -579,11 +549,27 @@ function NoAgents({ noProjects, onNewAgent }: { noProjects: boolean; onNewAgent:
   )
 }
 
-// ---- phone: the Agents tab ----
+// ---- the Agents screen: the phone's Agents tab, the sidebar's Agents row ----
 
-/** The phone's Agents tab: All agents and the agents under their projects; ⋯ holds Slack, My issues, Settings and Decide. */
-export function AgentsList({ counts, tasks, onNewAgent, onRename }: { counts: Counts; tasks: BoardTask[]; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
-  const { setOverlay, projects } = useApp()
+const AGENTS_FOCUS_EVENT = 'minbox:agents-focus'
+
+/** Opens the Agents screen (the sidebar's Agents row, its key, the palette); already there: the keys go
+ *  to its filter again. */
+export function openAgents(navigate: ReturnType<typeof useApp>['navigate'], here: boolean) {
+  if (here) window.dispatchEvent(new Event(AGENTS_FOCUS_EVENT))
+  else navigate({ view: 'agents', s: null, k: null, m: null, tab: 'inbox' }, { push: true })
+}
+
+/** An agent's words the filter matches: its name, what it is doing, its kind, host and project. */
+const agentWords = (a: Session, projects: Project[] | null) => [a.name, a.title, agentKindLabel(a.agent), a.host_name, projects?.find((p) => p.id === a.project_id)?.name].filter(Boolean).join(' ').toLowerCase()
+
+/** The Agents screen: the agents under their projects (each heading folds, its ＋ starts one there), or,
+ *  with words in its filter (desktop and tablet), the matching agents in one list, most recently active
+ *  first: a switcher (↓ from the filter, then ↓ / ↑ between the rows; Enter opens the first match, or the
+ *  row). A row opens the agent's page (its stream, terminal, shell, files, tasks). On a phone it is the
+ *  Agents tab, its ⋯ holding Slack, My issues, Settings and Decide. */
+export function AgentsList({ counts, onNewAgent, onRename }: { counts: Counts; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
+  const { setOverlay, projects, isPhone, isTablet, navigate } = useApp()
   const nav = useNav()
   const { agents, shells } = useAgentLists()
   const entries =[...useScreenEntries(), ...useGlobalEntries()]
@@ -592,29 +578,95 @@ export function AgentsList({ counts, tasks, onNewAgent, onRename }: { counts: Co
   const [more, setMore] = useState<HTMLElement | null>(null)
   const col = useRef<HTMLDivElement>(null)
   usePullToRefresh(col)
+  const [q, setQ] = useState('')
+  const filter = useRef<HTMLInputElement>(null)
+  const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = words.length ? [...agents, ...shells].filter((a) => words.every((w) => agentWords(a, projects).includes(w))) : []
+  // The keys in the filter on arrival with a keyboard (not a touch screen's: its keyboard would cover the list).
+  useEffect(() => {
+    if (isPhone || isTablet) return
+    filter.current?.focus()
+    const again = () => filter.current?.focus()
+    window.addEventListener(AGENTS_FOCUS_EVENT, again)
+    return () => window.removeEventListener(AGENTS_FOCUS_EVENT, again)
+  }, [isPhone, isTablet])
+  const rows = () => [...(col.current?.querySelectorAll<HTMLElement>('[data-testid="agent-row"]') ?? [])]
+  // ↓ / ↑ between the rows (and from the filter to the first one, back up to it from the first).
+  const onKeys = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    const all = rows()
+    const i = all.findIndex((r) => r === document.activeElement)
+    const inFilter = document.activeElement === filter.current
+    if (!inFilter && i < 0) return
+    e.preventDefault()
+    if (inFilter) return void (e.key === 'ArrowDown' && all[0]?.focus())
+    if (e.key === 'ArrowUp' && i === 0 && filter.current) return void filter.current.focus()
+    all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus()
+  }
   return (
-    <div className="v-col" data-testid="agents-view" ref={col}>
+    <div className="v-col v-agents" data-testid="agents-view" ref={col} onKeyDown={onKeys}>
       <div className="v-head">
         <div className="v-r1">
           <BackButton />
           <h1>Agents</h1>
-          <button type="button" className="v-btn" data-testid="phone-new-agent" aria-label="New agent" onClick={() => onNewAgent()}>
+          {!isPhone && (
+            <input
+              ref={filter}
+              type="search"
+              className="v-agfilter"
+              data-testid="agents-filter"
+              aria-label="Find an agent"
+              placeholder="Find an agent…"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && matches[0] && !e.nativeEvent.isComposing) {
+                  e.preventDefault()
+                  const a = matches[0]
+                  navigate({ view: 'agent', s: a.id, m: null, tab: a.kind === 'shell' ? 'terminal' : 'inbox' }, { push: true })
+                } else if (e.key === 'Escape' && q) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setQ('')
+                }
+              }}
+            />
+          )}
+          <button type="button" className="v-btn" data-testid="phone-new-agent" aria-label="New agent" title="New agent: in a project's folder, or another folder" onClick={() => onNewAgent()}>
             <IconPlus size={14} strokeWidth={2} aria-hidden />
+            {!isPhone && ' New agent'}
           </button>
-          <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
-            <IconSearch size={14} />
-          </button>
-          <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
-            <IconCommand size={14} />
-          </button>
-          <button type="button" className="v-btn" data-testid="phone-more" aria-label="More: Settings, Slack, My issues" aria-haspopup="menu" onClick={(e) => setMore(e.currentTarget)}>
-            <IconMore size={14} />
-          </button>
+          {isPhone && (
+            <>
+              <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
+                <IconSearch size={14} />
+              </button>
+              <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
+                <IconCommand size={14} />
+              </button>
+              <button type="button" className="v-btn" data-testid="phone-more" aria-label="More: Settings, Slack, My issues" aria-haspopup="menu" onClick={(e) => setMore(e.currentTarget)}>
+                <IconMore size={14} />
+              </button>
+            </>
+          )}
         </div>
       </div>
-      <div className="v-scroll" style={{ background: 'var(--mb-surface)' }}>
-        {agents.length > 0 && <AllAgentsRow agents={agents} tasks={tasks} sel={false} counts={counts} />}
-        <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} onRename={onRename} onNewAgent={onNewAgent} />
+      <div className="v-scroll v-agents-scroll" style={{ background: 'var(--mb-surface)' }}>
+        {words.length ? (
+          <div data-testid="agents-matches">
+            {matches.map((a) => (
+              <AgentRow key={a.id} a={a} sel={false} counts={counts[a.id]} onRename={onRename} />
+            ))}
+            {!matches.length && (
+              <div className="v-empty" data-testid="agents-no-match">
+                No agent matches “{q.trim()}”.
+              </div>
+            )}
+          </div>
+        ) : (
+          <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} onRename={onRename} onNewAgent={onNewAgent} />
+        )}
         {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={onNewAgent} />}
       </div>
       <Popover anchor={more} open={!!more} onClose={() => setMore(null)} align="end" className="w-[220px]" testid="phone-more-menu">

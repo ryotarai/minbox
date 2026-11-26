@@ -50,7 +50,7 @@ async function expectFlush(page: Page, projectId: string, topLevel: ReturnType<P
 async function expectDividers(page: Page) {
   const widths = await page.getByTestId('agent-group').evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).borderTopWidth)))
   expect(widths.length).toBeGreaterThanOrEqual(2)
-  expect(widths[0], 'no line right under All agents').toBe(0)
+  expect(widths[0], 'no line above the first project').toBe(0)
   for (const w of widths.slice(1)) expect(w, 'consecutive projects are not separated').toBeGreaterThan(0)
 }
 
@@ -240,11 +240,11 @@ test('Agents tab: ⌘K ! a project unfolds its heading and scrolls to it (a desk
   await expect(group(page, d.project_id).getByTestId('agent-row')).toHaveCount(1)
 })
 
-test('Agents tab with a mouse: headings and their agents flush left with All agents, a line between projects; folded and while dragging too', async ({ page, minbox }) => {
+test('Agents tab with a mouse: headings and their agents flush left, a line between projects; folded and while dragging too', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await agentsTab(page, minbox)
   await expect(heading(page, a.project_id)).toBeVisible()
-  const top = [page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
+  const top: ReturnType<Page['locator']>[] = []
   await expectFlush(page, a.project_id, top)
   await expectFlush(page, d.project_id, top)
   await expectDividers(page)
@@ -295,12 +295,12 @@ test.describe('tablet', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('Agents tab: headings and their agents flush left with All agents, a line between projects; no grip, … last; Move down from the menu', async ({ page, minbox }) => {
+  test('Agents tab: headings and their agents flush left, a line between projects; no grip, … last; Move down from the menu', async ({ page, minbox }) => {
     const { a, d } = await three(minbox)
     await page.goto(minbox.url)
     await page.getByTestId('tab-agents').tap()
     await expect(heading(page, a.project_id)).toBeVisible()
-    const top = [page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
+    const top: ReturnType<Page['locator']>[] = []
     await expectFlush(page, a.project_id, top)
     await expectFlush(page, d.project_id, top)
     await expectDividers(page)

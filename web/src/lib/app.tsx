@@ -15,8 +15,8 @@ import { checkForUpdate, reloadApp } from './reload'
 
 // ---- route: the URL hash ----
 
-/** v3: main is the Board; task, agent (a stream), agents (the phone's list), alltasks (the tasks of every agent) and search. */
-export type View = 'main' | 'settings' | 'tasks' | 'review' | 'inbox' | 'issues' | 'slack' | 'task' | 'agent' | 'agents' | 'alltasks' | 'search'
+/** v3: main is the Inbox; task, agent (a stream), agents (the Agents screen: pick an agent) and search. */
+export type View = 'main' | 'settings' | 'tasks' | 'review' | 'inbox' | 'issues' | 'slack' | 'task' | 'agent' | 'agents' | 'search'
 export type Route = {
   /** Selected session. */
   s: string | null
@@ -45,12 +45,14 @@ function readRoute(hash = location.hash): Route {
   const p = new URLSearchParams(hash.replace(/^[^#]*#?/, ''))
   // The Board became Topics, then Tasks: an old link opens Tasks (Root rewrites the hash).
   const v = p.get('v')
-  const view = ((v === 'board' || v === 'topics' ? 'tasks' : v) as View) || 'main'
+  // All agents (the Tasks screen, #v=alltasks) is gone: its links open the Inbox, a task in it selected
+  // there (V3App rewrites the hash).
+  const view = ((v === 'board' || v === 'topics' ? 'tasks' : v === 'alltasks' ? 'main' : v) as View) || 'main'
   return {
     s: p.get('s'),
     t: p.get('t'),
     f: p.get('f'),
-    view: ['main', 'settings', 'tasks', 'review', 'inbox', 'issues', 'slack', 'task', 'agent', 'agents', 'alltasks', 'search'].includes(view) ? view : 'main',
+    view: ['main', 'settings', 'tasks', 'review', 'inbox', 'issues', 'slack', 'task', 'agent', 'agents', 'search'].includes(view) ? view : 'main',
     r: p.get('r'),
     tab: p.get('tab') === 'terminal' ? 'terminal' : p.get('tab') === 'tasks' ? 'tasks' : 'inbox',
     ss: p.get('ss') || 'general',
@@ -73,8 +75,8 @@ function routeHash(r: Route): string {
   if (r.view === 'issues' && r.issue) p.set('issue', r.issue)
   if (r.view === 'slack' && r.slack) p.set('thread', r.slack)
   // k on an agent: the task shown in its page (picked in its Tasks pane); on the Inbox: the task open in its drawer.
-  if ((r.view === 'task' || r.view === 'agent' || r.view === 'alltasks' || r.view === 'main') && r.k) p.set('k', r.k)
-  if (r.m && (r.view === 'task' || r.view === 'agent' || r.view === 'alltasks')) p.set('m', r.m)
+  if ((r.view === 'task' || r.view === 'agent' || r.view === 'main') && r.k) p.set('k', r.k)
+  if (r.m && (r.view === 'task' || r.view === 'agent')) p.set('m', r.m)
   const h = p.toString()
   return h ? `#${h}` : location.pathname
 }

@@ -74,7 +74,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
   { id: 'decide', label: 'Decision mode (when on)', def: none },
   { id: 'mark-read', label: "Mark the agent's stream read (back to the Inbox)", def: none },
-  { id: 'all-agents', label: 'Open All agents (then j / k, h / l pick a task, Enter opens it)', anywhere: true, def: () => nav('KeyA') },
+  { id: 'all-agents', label: 'Open Agents (type to find one, ↓ / ↑ and Enter open it)', anywhere: true, def: () => nav('KeyA') },
   { id: 'inbox', label: 'Open the Inbox', anywhere: true, def: () => nav('KeyI') },
 ]
 

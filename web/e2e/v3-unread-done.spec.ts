@@ -52,7 +52,7 @@ test('an unread done task stays in OPEN TASKS; read, it moves only when another 
   const inOpen = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]:not([data-recent-done])`)
   const recent = list.getByTestId('agent-tasks-recent')
 
-  // Unread and done: among the open ones, its status Done, bold; none of them in RECENTLY DONE.
+  // Unread and done: among the open ones, its status Done, bold; none of them in DONE TODAY.
   for (const k of ['gauge', 'billing', 'cache']) {
     await expect(inOpen(made[k].id)).toBeVisible()
     await expect(inOpen(made[k].id)).toHaveAttribute('data-status', 'done')
@@ -74,7 +74,7 @@ test('an unread done task stays in OPEN TASKS; read, it moves only when another 
   expect((await row(made.gauge.id).boundingBox())!.y).toBe(before!.y)
   await expect(recent).toHaveCount(0)
 
-  // Another task selected: the read one moves to RECENTLY DONE; the unread ones stay open.
+  // Another task selected: the read one moves to DONE TODAY; the unread ones stay open.
   await row(other.id).click()
   await expect(row(other.id)).toHaveAttribute('aria-current', 'true')
   await expect(recent.locator(`[data-task="${made.gauge.id}"]`)).toBeVisible()
@@ -89,7 +89,7 @@ test('an unread done task stays in OPEN TASKS; read, it moves only when another 
   await row(made.billing.id).click()
   await expect(recent.locator(`[data-task="${made.billing.id}"]`)).toBeVisible()
 
-  // Unmounted (the pane folded and unfolded) while selected: it is in RECENTLY DONE when the list shows again.
+  // Unmounted (the pane folded and unfolded) while selected: it is in DONE TODAY when the list shows again.
   await row(made.cache.id).click()
   await expect.poll(() => unread(minbox, made.cache.id)).toBe(0)
   await expect(row(made.cache.id).locator('.v-a')).not.toHaveAttribute('data-unread', /.*/)
@@ -120,7 +120,7 @@ test('a read done task still selected moves to the done ones when the page is hi
   await expect(row.locator('.v-a')).not.toHaveAttribute('data-unread', /.*/)
   await expect(row).not.toHaveAttribute('data-recent-done', /.*/)
 
-  // Hidden (another browser tab): it moves; back again, it is in RECENTLY DONE, still selected.
+  // Hidden (another browser tab): it moves; back again, it is in DONE TODAY, still selected.
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
     document.dispatchEvent(new Event('visibilitychange'))

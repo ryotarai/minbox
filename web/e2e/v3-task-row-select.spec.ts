@@ -1,7 +1,7 @@
 // Selecting a task row never moves its content: the selected row's background and accent edge are
-// drawn without changing the row's layout, so the title (and, in All agents, the agent badge) keep
-// their x and width. In an agent's Tasks pane and in All agents, at desktop and phone width (the
-// phone's sheet shows the selected row when it is opened with a task picked), light and dark.
+// drawn without changing the row's layout, so the title keeps its x and width. In an agent's Tasks pane,
+// at desktop and phone width (the phone's sheet shows the selected row when it is opened with a task
+// picked), light and dark.
 import type { Locator, Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -78,20 +78,18 @@ async function check(page: Page, url: string, hash: string, id: string, list: ()
   expect(await list().evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
 }
 
-test('desktop: selecting a row in the Tasks pane and in All agents keeps its title and badge in place', async ({ page, minbox }) => {
-  const { a, t1, t3 } = await setup(minbox)
+test('desktop: selecting a row in the Tasks pane keeps its title in place', async ({ page, minbox }) => {
+  const { a, t1 } = await setup(minbox)
   await page.setViewportSize({ width: 1500, height: 900 })
   const pane = () => page.getByTestId('tasks-pane').locator('.v-tasks-body')
   await check(page, minbox.url, `v=agent&s=${a.id}`, t1.id, pane, false, 'agent-desktop', false)
-  await check(page, minbox.url, 'v=alltasks', t3.id, pane, true, 'all-desktop', false)
 })
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test("selecting a row in the agent sheet's Tasks and in All agents keeps its title and badge in place", async ({ page, minbox }) => {
-    const { a, t1, t3 } = await setup(minbox)
+  test("selecting a row in the agent sheet's Tasks keeps its title in place", async ({ page, minbox }) => {
+    const { a, t1 } = await setup(minbox)
     const sheet = () => page.getByTestId('agent-side').locator('> div').last()
     await check(page, minbox.url, `v=agent&s=${a.id}`, t1.id, sheet, false, 'agent-phone', true)
-    await check(page, minbox.url, 'v=alltasks', t3.id, sheet, true, 'all-phone', true)
   })
 })

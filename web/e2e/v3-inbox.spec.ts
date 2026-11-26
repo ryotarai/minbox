@@ -299,12 +299,12 @@ test.describe('phone', () => {
       await page.emulateMedia({ colorScheme: 'light' })
       await page.screenshot({ path: join(shots, 'inbox-phone-light.png') })
     }
-    // The tabs: Inbox (with Needs you + To read), Tasks, Agents; no Board, no Search (the header's button).
+    // The tabs: Inbox (with Needs you + To read), Agents, Chief; no Board, no Tasks, no Search (the header's button).
     await expect(page.getByTestId('tab-inbox')).toHaveClass(/on/)
     await expect(page.getByTestId('tab-inbox').locator('.v-badge')).toHaveText('2')
     await expect(page.getByTestId('tab-board')).toHaveCount(0)
     await expect(page.getByTestId('tab-agents')).toBeVisible()
-    await expect(page.getByTestId('tab-tasks')).toBeVisible()
+    await expect(page.getByTestId('tab-tasks')).toHaveCount(0)
     await expect(page.getByTestId('tab-search')).toHaveCount(0)
     await expect(page.getByTestId('phone-search')).toBeVisible()
     // A tap opens the item full screen; answer there: the row moves to Working.

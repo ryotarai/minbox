@@ -1,7 +1,9 @@
-// A task list folds the read working tasks that have been still for 24 hours into QUIET FOR 24H+, right
-// below RECENTLY DONE (folded by default, a count, the fold kept). Unread ones, needs-you ones, blocked
-// ones and done ones stay where they are however old. New activity or an unread message brings a task
-// back. The keyboard (All agents) skips the folded rows. Same on a phone (the Tasks tab).
+// An agent's task list folds the read working tasks that have been still for 24 hours into QUIET FOR
+// 24H+, right below DONE TODAY (folded by default, a count, the fold kept). Unread ones, needs-you ones,
+// blocked ones and done ones stay where they are however old. New activity or an unread message brings a
+// task back. The Inbox folds the same tasks (inboxState isQuiet) inside WORKING: j / k skip them while
+// folded; same on a phone.
+
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -49,9 +51,9 @@ async function setup(m: Minbox) {
   return { a, unread, quiet1, quiet2, needs, blocked, done, fresh }
 }
 
-test('quiet for 24h+: old read working tasks fold below RECENTLY DONE; unread, needs-you, blocked and done ones stay; activity brings one back', async ({ page, minbox }) => {
+test('quiet for 24h+: old read working tasks fold below DONE TODAY; unread, needs-you, blocked and done ones stay; activity brings one back', async ({ page, minbox }) => {
   const { a, unread, quiet1, quiet2, needs, blocked, done, fresh } = await setup(minbox)
-  // A recent done one, so RECENTLY DONE shows above the fold.
+  // A recent done one, so DONE TODAY shows above the fold.
   const justDone = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Just finished', session_id: a.id })
   await api(minbox, 'PATCH', `/api/v3/tasks/${justDone.id}`, { status: 'done' })
 
@@ -79,7 +81,7 @@ test('quiet for 24h+: old read working tasks fold below RECENTLY DONE; unread, n
   await expect(list.locator('details.v-donelist').locator(`[data-task="${done.id}"]`)).toHaveCount(1)
   await expect(fold.locator(`[data-task="${done.id}"]`)).toHaveCount(0)
 
-  // Right below RECENTLY DONE, above DONE THIS WEEK.
+  // Right below DONE TODAY, above EARLIER THIS WEEK.
   const order = await list.evaluate((el) => {
     const rec = el.querySelector('[data-testid="agent-tasks-recent"]')!
     const q = el.querySelector('[data-testid="agent-tasks-quiet"]')!
@@ -116,43 +118,57 @@ test('quiet for 24h+: old read working tasks fold below RECENTLY DONE; unread, n
   await expect(rowOf(fresh.id)).toBeVisible()
 })
 
-test('quiet for 24h+: the keyboard skips the folded rows (All agents), and a phone has the fold too', async ({ page, minbox }) => {
-  const { quiet1, quiet2 } = await setup(minbox)
+test('quiet for 24h+ in the Inbox: the same tasks fold inside WORKING; j / k skip them folded; a phone has the fold too', async ({ page, minbox }) => {
+  const { unread, quiet1, quiet2, needs, blocked, fresh } = await setup(minbox)
   await page.setViewportSize({ width: 1600, height: 900 })
-  await page.goto(minbox.url + '/#v=alltasks')
-  const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
-  const fold = list.getByTestId('agent-tasks-quiet')
-  await expect(fold.locator('summary')).toContainText('QUIET FOR 24H+')
-  const cursorAt = () => list.locator('[data-cursor="true"]').getAttribute('data-task')
+  await page.goto(minbox.url + '/')
+  const work = page.getByTestId('inbox-group-work')
+  const toggle = work.getByTestId('inbox-quiet-toggle')
+  const row = (id: string) => page.locator(`[data-testid="inbox-card"][data-task="${id}"]`)
   const quietIds = [quiet1.id, quiet2.id]
-  const n = await list.getByTestId('agent-task').count()
 
-  // Folded: j to the end never lands on a quiet row.
+  // Folded, with its count; the rest stay in their groups however old.
+  await expect(toggle).toContainText('Quiet for 24h+ · 2')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  for (const id of quietIds) await expect(row(id)).toHaveCount(0)
+  await expect(work.locator(`[data-testid="inbox-card"][data-task="${unread.id}"]`)).toBeVisible()
+  await expect(work.locator(`[data-testid="inbox-card"][data-task="${fresh.id}"]`)).toBeVisible()
+  await expect(page.getByTestId('inbox-group-needs').locator(`[data-task="${needs.id}"]`)).toBeVisible()
+  await expect(page.getByTestId('inbox-group-wait').locator(`[data-task="${blocked.id}"]`)).toBeVisible()
+
+  // Folded: j to the end never selects a quiet one.
+  const sel = () => page.getByTestId('inbox-detail').getAttribute('data-task')
+  const n = await page.locator('[data-testid="inbox-card"], [data-testid="inbox-request-card"]').count()
+  await page.locator('body').click({ position: { x: 5, y: 5 } })
   for (let i = 0; i < n + 2; i++) {
     await page.keyboard.press('j')
-    await expect(list.locator('[data-cursor="true"]')).toHaveCount(1)
-    expect(quietIds).not.toContain(await cursorAt())
+    await expect(page.getByTestId('inbox-detail')).toBeVisible()
+    expect(quietIds).not.toContain(await sel())
   }
-  // Open: the last row shown is a quiet one (DONE THIS WEEK stays folded).
-  await fold.locator('summary').click()
-  for (let i = 0; i < n + 2; i++) await page.keyboard.press('j')
-  await expect.poll(cursorAt).toBe(await fold.getByTestId('agent-task').last().getAttribute('data-task'))
-  // h to the section before, l back to the fold's first row.
-  await page.keyboard.press('h')
-  expect(quietIds).not.toContain(await cursorAt())
-  await page.keyboard.press('l')
-  await expect.poll(cursorAt).toBe(await fold.getByTestId('agent-task').first().getAttribute('data-task'))
-  // Folded again for the phone part.
-  await fold.locator('summary').click()
+  // Open: j reaches them; k comes back up out of the fold.
+  await toggle.click()
+  for (const id of quietIds) await expect(row(id)).toBeVisible()
+  await row(fresh.id).click()
+  const seen: (string | null)[] = []
+  for (let i = 0; i < n + 2; i++) {
+    await page.keyboard.press('j')
+    seen.push(await sel())
+  }
+  expect(seen.filter((id) => id && quietIds.includes(id))).toHaveLength(2)
+  // New activity: out of the fold.
+  await toggle.click()
+  await api(minbox, 'PATCH', `/api/v3/tasks/${quiet1.id}`, { summary: 'Picked up again' })
+  await expect(row(quiet1.id)).toBeVisible()
+  // (1, or 2 once walking the rows has read the gauge's message: read and old, it is quiet too.)
+  await expect(toggle).toContainText(/Quiet for 24h\+ · [12]$/)
 
-  // A phone: the Tasks tab (All agents) has the fold, folded, a tap opens it.
+  // A phone: the fold, folded, a tap opens it.
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(minbox.url + '/#v=alltasks')
-  const plist = page.getByTestId('all-agents-view').getByTestId('all-agents-list').getByTestId('agent-tasks')
-  const pfold = plist.getByTestId('agent-tasks-quiet')
-  // (2, or 3 once the merged stream has read the gauge's message.)
-  await expect(pfold.locator('summary')).toContainText(/QUIET FOR 24H\+ [23]/)
-  await expect(plist.locator(`[data-testid="agent-task"][data-task="${quiet1.id}"]`)).toBeHidden()
-  await pfold.locator('summary').click()
-  for (const id of quietIds) await expect(plist.locator(`[data-testid="agent-task"][data-task="${id}"]`)).toBeVisible()
+  await page.goto(minbox.url + '/')
+  const ptoggle = page.getByTestId('inbox-quiet-toggle')
+  await expect(ptoggle).toContainText(/Quiet for 24h\+ · [12]$/)
+  await expect(row(quiet2.id)).toHaveCount(0)
+  await ptoggle.click()
+  await expect(row(quiet2.id)).toBeVisible()
 })
+

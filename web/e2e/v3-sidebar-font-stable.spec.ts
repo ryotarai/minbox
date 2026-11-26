@@ -42,8 +42,8 @@ test('desktop: text size 13; the sidebar nav has one font size on Inbox, Tasks, 
   const inbox = await sidebarMetrics(page)
   expect(inbox.item).toBe('13px')
 
-  await sb.getByTestId('nav-tasks').click()
-  await expect(page).toHaveURL(/#v=alltasks/)
+  await sb.getByTestId('nav-agents').click()
+  await expect(page).toHaveURL(/#v=agents/)
   expect(await sidebarMetrics(page)).toEqual(inbox)
 
   await sb.getByTestId('my-issues').click()

@@ -379,7 +379,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 /* ‹ back: the first thing in a view's header (to where the person came from, else the Board). */
 .v-back { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 2px; height: 30px; margin-left: -8px; padding: 0 8px 0 4px; border: 0; border-radius: 7px; background: none; color: var(--mb-fg2); font-size: 13px; max-width: min(200px, 26%); min-width: 0; cursor: pointer; }
 /* With ‹ in the row the title keeps its own width first; the back label and the agent's kind give way. */
-/* The same for an agent's header with no ‹ (All agents with a task picked, on a desktop): led by its dot. */
+/* The same for an agent's header led by its dot. */
 .v-head .v-r1 > .v-back ~ h1, .v-head .v-r1 > .v-back ~ h2, .v-head .v-r1 > .v-dot ~ h2 { flex: 1 1 auto; min-width: 3em; }
 .v-head .v-r1 > .v-back ~ .v-kind, .v-head .v-r1 > .v-dot ~ .v-kind { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v-back:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
@@ -406,7 +406,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
   .v-side[data-sheet] .v-mt { padding-top: 10px; padding-bottom: 10px; }
 }
 
-/* The task picked in an agent's page (or All agents): its conversation in place of the stream. */
+/* The task picked in an agent's page (or selected in the Inbox): its conversation in place of the stream. */
 .v-colsone { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .v-colsone > .v-colcell { flex: 1; min-width: 0; border-right: 0; }
 .v-colcell { flex: 1 1 0; min-width: 320px; display: flex; min-height: 0; border-right: 1px solid var(--mb-line); }
@@ -421,8 +421,6 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 /* Its highlight bleeds into the list's side padding (negative margins, the same padding back, a wider
    box), so selecting a row never moves its title, badge or progress. */
 .v-mt.sel { background: var(--mb-rowsel); box-shadow: inset 2px 0 0 var(--mb-accent); margin-left: -7px; margin-right: -4px; width: calc(100% + 11px); padding-left: 7px; padding-right: 4px; border-radius: 0 6px 6px 0; }
-/* All agents: the row the keyboard is on (j / k, h / l; Enter opens it): selected, with a ring so it stands apart from the task open beside. */
-.v-mt.sel.kb { outline: 1.5px solid var(--mb-accent); outline-offset: -1.5px; }
 .v-goal { margin-right: 4px; }
 .v-ev-ic { display: inline-flex; align-items: center; gap: 3px; }
 /* The task picked in the agent's page: a card with its checklist beside the title, status and agents
@@ -452,16 +450,13 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-taskcheck-chev { flex: none; color: var(--mb-subtle); transition: transform .15s; }
 .v-taskcheck-toggle[aria-expanded='false'] .v-taskcheck-chev { transform: rotate(-90deg); }
 
-/* All agents (the top of the agents list) and its combined task list: each row names its agent. */
-.v-ag-all { border-bottom: 1px solid var(--mb-line); margin-bottom: 2px; }
-.v-ag-all .v-ag-all-i { color: var(--mb-subtle); justify-self: center; }
-.v-ag-all.sel .v-ag-all-i { color: var(--mb-accent); }
-.v-agbadge { flex: none; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 400; border-radius: 4px; padding: 0 5px; line-height: 16px; background: var(--mb-chip); color: var(--mb-muted); }
-.v-mt .v-a .v-agbadge { margin-left: auto; }
+/* The Agents screen (AgentsList) wider than a phone: a filter in its header (a switcher), the rows at a readable width. */
+.v-app:not([data-layout="phone"]) .v-agents .v-head .v-r1 > h1 { flex: none; }
+.v-agfilter { flex: 0 1 280px; margin-right: auto; min-width: 120px; height: 28px; border: 1px solid var(--mb-line2); border-radius: 7px; background: var(--mb-sunken); color: var(--mb-fg); padding: 0 9px; font: inherit; font-size: 13px; outline: none; }
+.v-agfilter:focus { border-color: var(--mb-accent); }
+.v-app:not([data-layout="phone"]) .v-agents-scroll > * { max-width: 760px; }
+.v-ag:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: -2px; }
 .v-mt .v-a .v-done-t { min-width: 0; }
-@media (max-width: 699px) {
-  .v-agbadge { max-width: 9em; }
-}
 /* A running agent on an older minbox mod or instructions (StaleAgent.tsx): a quiet bar under the
    agent's header, and a small mark on its sidebar row. */
 .v-stale { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 0; padding: 7px 14px; border-bottom: 1px solid var(--mb-line); background: color-mix(in srgb, var(--mb-wait) 9%, var(--mb-surface)); color: var(--mb-fg2); font-size: 12.5px; }
@@ -581,7 +576,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .ib-dt-h { display: flex; align-items: center; gap: 8px; padding: 6px 12px; min-width: 0; flex-wrap: wrap; }
 .ib-dt-h .ib-where { flex: 1 1 200px; }
 .ib-dt-h .ib-where .age { margin-left: 4px; }
-.ib-dt-acts { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.ib-dt-acts { display: flex; align-items: center; gap: 6px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .ib-dt-keys { font-size: 11px; color: var(--mb-faint); white-space: nowrap; margin-left: 4px; }
 .ib-dt-back { flex: none; }
 .ib-dt-title { color: var(--mb-fg); font-weight: 600; flex-basis: 100%; }
@@ -602,6 +597,25 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .ib-where .agent { color: var(--mb-fg2); display: inline-flex; gap: 4px; align-items: center; }
 .ib-where .agent small { color: var(--mb-faint); font-size: 11px; margin-left: 3px; }
 .ib-where .age { color: var(--mb-faint); white-space: nowrap; }
+/* the agent's headline in the bar (AgentHeadline, compact): state, name (opens its stream), kind, ⋯ */
+.ib-hl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+.ib-hl h2 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--mb-fg2); min-width: 0; overflow: hidden; }
+.ib-hl .v-kind { font-size: 11px !important; color: var(--mb-faint) !important; white-space: nowrap; }
+.ib-hl .v-agent-actions .v-btn { padding: 1px 5px !important; }
+.ib-panes { display: inline-flex; gap: 4px; align-items: center; }
+.ib-panes .v-btn { padding: 2px 6px; }
+/* Done's header: the fold toggle and its scope chips (Today / This week) */
+.ib-g-hrow { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--mb-line); background: var(--mb-surface); padding-right: 10px; }
+.ib-g-hrow > .ib-g-h { position: static; border-bottom: 0; flex: 1; min-width: 0; }
+.ib-scope { flex: none; display: inline-flex; border: 1px solid var(--mb-line2); border-radius: 6px; overflow: hidden; }
+.ib-scope > button { border: 0; background: none; padding: 1px 7px; font: inherit; font-size: 11px; line-height: 17px; color: var(--mb-subtle); cursor: pointer; }
+.ib-scope > button + button { border-left: 1px solid var(--mb-line2); }
+.ib-scope > button[aria-checked="true"] { background: color-mix(in srgb, var(--mb-accent) 14%, transparent); color: var(--mb-fg); font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .ib-scope > button[aria-checked="false"]:hover { color: var(--mb-fg); } }
+.ib-scope > button:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: -2px; }
+.ib-g .ib-g-more { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; border-bottom: 1px solid var(--mb-line); background: none; padding: 6px 14px; font: inherit; font-size: 12px; color: var(--mb-faint); text-align: left; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .ib-g .ib-g-more:hover { color: var(--mb-accent); } }
+.ib-quiet-fold > button { color: var(--mb-subtle); }
 .ib-kind { font-size: 10.5px; font-weight: 600; letter-spacing: .02em; border-radius: 4px; padding: 0 6px; line-height: 17px; white-space: nowrap; }
 .ib-kind.ans { color: var(--mb-wait); background: color-mix(in srgb, var(--mb-wait) 14%, transparent); }
 .ib-kind.dev { color: var(--mb-purple); background: color-mix(in srgb, var(--mb-purple) 14%, transparent); }
