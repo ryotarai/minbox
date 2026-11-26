@@ -117,6 +117,7 @@ func newEnv(t *testing.T) *env {
 	srv.sessions.setHost(host)
 	// Never a real model in tests: the agent pick falls back unless a test answers for the helper.
 	srv.agentPickRun = func(context.Context, string) ([]byte, error) { return nil, agent.ErrNoneInstalled }
+	srv.routeRun = func(context.Context, string) ([]byte, error) { return nil, agent.ErrNoneInstalled }
 	ts := httptest.NewServer(srv)
 	t.Cleanup(ts.Close)
 	e := &env{t: t, srv: srv, st: st, host: host, ts: ts, dir: dir}

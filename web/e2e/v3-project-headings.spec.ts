@@ -207,11 +207,11 @@ test('New message: a project picker in the dialog, the open agent\'s project by 
   await page.getByTestId('new-body').fill('is the staging server up?')
   await page.getByTestId('new-send').click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  // From the Inbox: the project used last, "Let minbox choose".
+  // From the Inbox: the project used last; To is minbox's pick from the words (none yet).
   await page.getByTestId('nav-inbox').click()
   await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-project')).toHaveValue(a.project_id)
-  await expect(page.getByTestId('new-to')).toHaveValue('auto')
+  await expect(page.getByTestId('new-to')).toHaveValue('')
   // A goal: the same picker.
   await page.getByTestId('new-mode-goal').click()
   await expect(page.getByTestId('new-goal-dialog').getByTestId('new-project')).toHaveValue(a.project_id)

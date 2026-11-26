@@ -29,7 +29,7 @@ import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
 import { AgentOptions, NewGoalDialog, NewModeToggle, ProjectPicker, type NewMode } from './NewGoal'
-import { useBoard, v3, type BoardTask, type Task, type V3Message } from './data'
+import { useBoard, v3, type BoardTask, type RouteResult, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
 import { SendKey, rememberTasks, taskOwner, useNav, useSessionsById } from './parts'
 import { quoteIntoComposer, selectedInConversation } from './quote'
@@ -310,10 +310,6 @@ export function V3App() {
       e.preventDefault()
       return setOverlay({ kind: 'v3-help' } as never)
     }
-    if (hit('new-message')) {
-      e.preventDefault()
-      return openNew(view === 'agent' ? route.s ?? undefined : current?.id)
-    }
     if (hit('search')) {
       e.preventDefault()
       return nav.search()
@@ -378,6 +374,27 @@ export function V3App() {
   }
   useEffect(() => {
     const on = (e: KeyboardEvent) => navKeysRef.current(e)
+    window.addEventListener('keydown', on, true)
+    return () => window.removeEventListener('keydown', on, true)
+  }, [])
+  // ⌘N / Ctrl+N and ⌃⌥N / Alt+Shift+N (Settings › Keyboard): the New message dialog, from anywhere (also
+  // a text box), minbox picking the agent from the words; already open: its text box takes the focus.
+  // Ctrl / Alt in a terminal or the palette are theirs (Ctrl+N: next line, next item; Alt is Meta).
+  const newKeysRef = useRef<(e: KeyboardEvent) => void>(() => {})
+  newKeysRef.current = (e: KeyboardEvent) => {
+    if (e.isComposing || e.keyCode === 229) return
+    if (!matches('new-message', e) && !matches('new-message-alt', e)) return
+    const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement
+    if (!e.metaKey && t?.closest?.('.xterm, [data-testid="terminal"], [data-testid="palette"]')) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.repeat) return
+    const open = document.querySelector<HTMLElement>('[data-testid="new-message-dialog"] textarea, [data-testid="new-goal-dialog"] textarea, [data-testid="new-goal-dialog"] input')
+    if (open) return open.focus()
+    openNew()
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => newKeysRef.current(e)
     window.addEventListener('keydown', on, true)
     return () => window.removeEventListener('keydown', on, true)
   }, [])
@@ -540,7 +557,7 @@ export function V3App() {
         ((overlay as { mode?: NewMode }).mode === 'goal' ? (
           <NewGoalDialog agents={agents} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
         ) : (
-          <NewMessageDialog agents={agents} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
+          <NewMessageDialog agents={agents} tasks={board?.tasks ?? []} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
         ))}
       {overlay && (overlay as { kind: string }).kind === 'v3-help' && <HelpDialog onClose={() => setOverlay(null)} />}
       {route.f && (
@@ -562,66 +579,136 @@ export function V3App() {
 }
 
 /**
- * ⇧N: a message to an agent or to a new agent. The agent decides what it is. The dialog has its own
- * Project (shown with two projects or more): the open agent's project, else the one used last, else the
- * first. "Let minbox choose" is the default (from an agent's page: that agent): the server's helper picks
- * one of that project's running agents whose work fits, else a new agent starts in it (POST /api/v3/new
- * with project_id and without to). Picking an agent of another project moves the Project to it.
+ * ⌘N (or ⌃⌥N, the button, the palette): a message to an agent or to a new agent. The agent decides
+ * what it is. As the person types (600 ms after they stop, and again on Send if not yet done) minbox
+ * picks the agent from the words (POST /api/v3/route: a task id, @agent, #project, keywords, else the
+ * helper model) and maybe one of its open tasks; the pick shows in To marked "auto", with its reason.
+ * Not sure: To stays empty, a notice asks the person to choose, Send waits for it. Picking an agent,
+ * a task, "Let minbox choose" or a new agent by hand sticks (no more auto changes). Opened from an
+ * agent's page (the palette), To is that agent. Nothing is sent before the person presses Send.
+ *
+ * "Let minbox choose" (picked by hand, or by picking another project): the server's helper picks one of
+ * that project's running agents whose work fits, else a new agent starts in it (POST /api/v3/new with
+ * project_id and without to).
  */
-function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agents: Session[]; initialTo?: string; onMode: (m: NewMode) => void; onClose: () => void }) {
-  const { error, projects, toast, setOverlay } = useApp()
+function NewMessageDialog({ agents, tasks, initialTo, onMode, onClose }: { agents: Session[]; tasks: BoardTask[]; initialTo?: string; onMode: (m: NewMode) => void; onClose: () => void }) {
+  const { error, projects, toast, setOverlay, sessions } = useApp()
   const nav = useNav()
-  const agentOf = (id: string) => (id !== 'new' && id !== 'auto' ? agents.find((a) => a.id === id) : undefined)
+  const chief = (sessions ?? []).find((s) => s.role === 'chief' && !s.archived_at)
+  const agentOf = (id: string) => (id && id !== 'new' && id !== 'auto' ? (agents.find((a) => a.id === id) ?? (chief?.id === id ? chief : undefined)) : undefined)
   const [picked, setPicked] = useState(() => defaultNewProject(projects, initialTo ? agentOf(initialTo) : undefined))
-  // Projects may load after the dialog opens.
-  const project = picked || defaultNewProject(projects, initialTo ? agentOf(initialTo) : undefined)
-  // The person's pick; until then the default follows the project (projects may load after the dialog opens).
+  // The person's pick of To (null: minbox picks from the text).
   const [toPick, setTo] = useState<string | null>(initialTo ?? null)
-  const to = toPick ?? (project ? 'auto' : agents[0]?.id ?? 'new')
+  // The person's pick of the task (null: the auto one, if any; '': none).
+  const [taskPick, setTaskPick] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [body, setBody] = useState('')
+  const [busy, setBusy] = useState(false)
+  // The last routing answer, for the text it was asked for.
+  const [route, setRoute] = useState<{ text: string; res: RouteResult } | null>(null)
+  const [routing, setRouting] = useState(false)
+  const routeAbort = useRef<AbortController | null>(null)
+  const text = body.trim()
+  const fresh = route && route.text === text ? route.res : null
+  const auto = toPick === null
+  const autoTo = auto && fresh?.session_id && agentOf(fresh.session_id) ? fresh.session_id : ''
+  const to = auto ? autoTo : toPick
+  // Projects may load after the dialog opens; an agent's project follows the agent.
+  const project = agentOf(to)?.project_id || picked || defaultNewProject(projects, initialTo ? agentOf(initialTo) : undefined)
   const canAuto = !!project
+  const agentTasks = agentOf(to) ? tasks.filter((t) => t.status !== 'done' && t.agents.some((a) => a.session_id === to)) : []
+  const autoTask = autoTo && fresh?.task_id ? fresh.task_id : ''
+  const task = agentOf(to) ? (taskPick ?? autoTask) : ''
+  const resolve = useCallback(async (t: string): Promise<RouteResult | null> => {
+    routeAbort.current?.abort()
+    const ac = new AbortController()
+    routeAbort.current = ac
+    setRouting(true)
+    try {
+      const res = await v3.route(t, ac.signal)
+      if (ac.signal.aborted) return null
+      setRoute({ text: t, res })
+      return res
+    } catch {
+      if (ac.signal.aborted) return null
+      const res: RouteResult = { session_id: '', confidence: 0, reason: 'minbox could not pick', source: 'none' }
+      setRoute({ text: t, res })
+      return res
+    } finally {
+      if (routeAbort.current === ac) setRouting(false)
+    }
+  }, [])
+  // Asked 600 ms after the person stops typing, while To is minbox's.
+  useEffect(() => {
+    if (!auto || !text || (route && route.text === text)) return
+    const id = window.setTimeout(() => void resolve(text), 600)
+    return () => window.clearTimeout(id)
+  }, [auto, text, route, resolve])
+  useEffect(() => () => routeAbort.current?.abort(), [])
   const pickProject = (id: string) => {
     setPicked(id)
     // An agent of another project is not where this goes any more: minbox chooses in the new one.
     if (agentOf(to) && agentOf(to)!.project_id !== id) setTo('auto')
   }
   const pickTo = (v: string) => {
+    setTaskPick(null)
+    if (v === '') return setTo(null) // back to minbox's pick
     setTo(v)
     const a = agentOf(v)
     if (a?.project_id) setPicked(a.project_id)
   }
-  const [name, setName] = useState('')
-  const [body, setBody] = useState('')
-  const [busy, setBusy] = useState(false)
   const compose = useComposeFiles('v3:new')
   const { files, addFiles, addPastedText, remove } = compose
   const io = fileInputHandlers(addFiles, addPastedText)
   const fileInput = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
-  const mention = useMentions({ sessionId: to !== 'new' && to !== 'auto' ? to : null, value: body, onChange: setBody, inputRef: bodyRef, agents: false })
+  const mention = useMentions({ sessionId: agentOf(to) ? to : null, value: body, onChange: setBody, inputRef: bodyRef, agents: false })
   const uploading = files.some((f) => f.state === 'uploading')
-  const canSend = (!!body.trim() || files.some((f) => f.state === 'done')) && !uploading && !busy
+  const hasContent = !!text || files.some((f) => f.state === 'done')
+  // minbox's pick, asked and not sure (or nothing to pick from): the person chooses.
+  const unsure = auto && ((!!fresh && !autoTo) || (!text && hasContent))
+  const canSend = hasContent && !uploading && !busy && !unsure && (auto || to !== 'auto' || canAuto)
   const send = async () => {
     if (!canSend) return
     setBusy(true)
     try {
+      let dest = to
+      let about = task
+      if (auto && !autoTo) {
+        // Not asked yet for these words: ask now; sent only to a sure pick (else the notice shows).
+        const res = await resolve(text)
+        if (!res?.session_id || !agentOf(res.session_id)) return setBusy(false)
+        dest = res.session_id
+        about = taskPick ?? res.task_id ?? ''
+      }
+      const sendTo = dest === 'auto' ? '' : dest
       const ups = uploadIds('v3:new')
-      const m = await v3.newMessage({ to: to === 'auto' ? '' : to, project_id: agentOf(to)?.project_id || project, words: body.trim(), name: to === 'new' ? name.trim() : undefined, uploads: ups.length ? ups : undefined })
-      rememberNewProject(agentOf(to)?.project_id || project)
+      const pid = agentOf(dest)?.project_id || project
+      const m = await v3.newMessage({ to: sendTo, project_id: pid, words: text, name: dest === 'new' ? name.trim() : undefined, uploads: ups.length ? ups : undefined, task_id: agentOf(dest) && about ? about : undefined })
+      if (pid) rememberNewProject(pid)
       clearFiles('v3:new')
       onClose()
-      const sid = to === 'new' || to === 'auto' ? undefined : to
-      if (to === 'new') toast('Started a new agent')
-      // The message lands in that agent's stream.
-      const target = sid ?? (await waitSession(m.thread_id))
+      const a = agentOf(dest)
+      if (a) {
+        // Sent to a known agent: the person stays where they are; the toast opens the message.
+        const t = about ? tasks.find((x) => x.id === about) : undefined
+        toast(`Sent to ${a.role === 'chief' ? 'Chief' : a.name}${t ? ' · ' + t.title : ''}`, { action: 'View', onAction: () => nav.agent(a.id, m.id) })
+        return
+      }
+      if (dest === 'new') toast('Started a new agent')
+      // A new agent, or minbox's pick at send: the message lands in that agent's stream.
+      const target = await waitSession(m.thread_id)
       if (target) nav.agent(target)
     } catch (e) {
       error(e)
       setBusy(false)
     }
   }
+  const pending = auto && !!text && !fresh
+  const chiefOption = chief && !agents.some((a) => a.id === chief.id)
   return (
     <div className="v-overlay" onMouseDown={onClose} data-testid="new-message-dialog">
-      <div className="v-dialog" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="v-dialog" role="dialog" aria-label="New message" onMouseDown={(e) => e.stopPropagation()}>
         <div className="v-dhead">
           <h3>New message</h3>
           <NewModeToggle mode="message" onMode={onMode} />
@@ -637,11 +724,18 @@ function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agents: Sess
         <ProjectPicker value={project} onChange={pickProject} />
         <div className="v-rowf">
           To
-          <select aria-label="To" data-testid="new-to" value={to} onChange={(e) => pickTo(e.target.value)}>
-            {canAuto && <option value="auto">Let minbox choose (an agent of the project whose work fits, else a new one)</option>}
+          <select className="v-route-sel" aria-label="To" data-testid="new-to" data-auto={autoTo ? 'true' : undefined} value={to} onChange={(e) => pickTo(e.target.value)}>
+            <option value="">{pending || routing ? 'Picking from what you write…' : auto ? 'Choose an agent (or write and minbox picks)' : 'Pick from what you write'}</option>
+            {canAuto && <option value="auto">Let minbox choose in the project at send (an agent whose work fits, else a new one)</option>}
+            {chiefOption && <option value={chief.id}>Chief</option>}
             <AgentOptions agents={agents} />
             <option value="new">New agent…</option>
           </select>
+          {autoTo && (
+            <span className="v-route-auto" data-testid="new-route-auto" title={fresh?.reason}>
+              auto
+            </span>
+          )}
           {to === 'new' && <input type="text" aria-label="Agent name" placeholder="name (optional)" value={name} onChange={(e) => setName(e.target.value)} />}
           {to === 'new' && (
             <button type="button" className="v-link" data-testid="new-agent-options" title="Choose the agent's kind (Claude Code, Pi, OpenCode), folder and host" onClick={() => setOverlay({ kind: 'new-session', projectId: project || undefined })}>
@@ -649,31 +743,60 @@ function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agents: Sess
             </button>
           )}
         </div>
+        {agentOf(to) && (
+          <div className="v-rowf">
+            About
+            <select className="v-route-sel" aria-label="Task" data-testid="new-task" data-auto={task && taskPick === null && autoTask ? 'true' : undefined} value={task} onChange={(e) => setTaskPick(e.target.value)}>
+              <option value="">No task: the agent files it</option>
+              {task && !agentTasks.some((t) => t.id === task) && <option value={task}>{task}</option>}
+              {agentTasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title}
+                </option>
+              ))}
+            </select>
+            {task && taskPick === null && autoTask && (
+              <span className="v-route-auto" data-testid="new-task-auto" title={fresh?.reason}>
+                auto
+              </span>
+            )}
+          </div>
+        )}
+        {autoTo && fresh?.reason && (
+          <div className="v-route-why" data-testid="new-route-reason">
+            minbox picked {agentOf(autoTo)?.role === 'chief' ? 'Chief' : agentOf(autoTo)?.name}: {fresh.reason}. Pick another to change it.
+          </div>
+        )}
+        {unsure && (
+          <div className="v-route-why warn" data-testid="new-route-notice" role="status">
+            Couldn't pick an agent — choose one{fresh?.reason && text ? ` (${fresh.reason})` : ''}.
+          </div>
+        )}
         <ComposeFileTiles files={files} onRemove={remove} onPutBack={(f) => (f.pasted ? (setBody((b) => b + f.pasted!.text), remove(f.key)) : undefined)} />
         <div style={{ position: 'relative' }}>
-        <textarea
-          autoFocus
-          ref={bodyRef}
-          {...mention.handlers}
-          onPaste={io.onPaste}
-          onDragOver={io.onDragOver}
-          onDrop={io.onDrop}
-          data-testid="new-body"
-          placeholder="Ask or tell the agent something…"
-          value={body}
-          onKeyDown={(e) => {
-            if (mention.onKeyDown(e)) return
-            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-              e.preventDefault()
-              void send()
-            }
-            if (e.key === 'Escape') {
-              e.preventDefault()
-              onClose()
-            }
-          }}
-        />
-        {mention.popup()}
+          <textarea
+            autoFocus
+            ref={bodyRef}
+            {...mention.handlers}
+            onPaste={io.onPaste}
+            onDragOver={io.onDragOver}
+            onDrop={io.onDrop}
+            data-testid="new-body"
+            placeholder="Ask or tell an agent something… minbox picks the agent from what you write (@agent, #project, or just the subject)"
+            value={body}
+            onKeyDown={(e) => {
+              if (mention.onKeyDown(e)) return
+              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                e.preventDefault()
+                void send()
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                onClose()
+              }
+            }}
+          />
+          {mention.popup()}
         </div>
         <div className="v-foot">
           <button type="button" className="v-attach" data-testid="attach-files" aria-label="Attach files" title="Attach files (or paste / drop them)" onClick={() => fileInput.current?.click()}>
@@ -734,7 +857,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     [
       [k('help'), 'This help'],
       [k('palette'), 'Quick actions: go to a task, an agent or a project (its heading in the agent list), or run an action (> actions · @ agents · # tasks · ! projects)'],
-      [k('new-message'), 'New message (minbox picks the agent by default)'],
+      [both(k('new-message'), k('new-message-alt')), `New message: minbox picks the agent from what you write (${k('new-message') || 'the first key'} only where the browser lets it through: an installed app's window; ${k('new-message-alt') || 'the second key'} everywhere)`],
       [k('search'), 'Search'],
       [k('inbox'), 'Inbox'],
       [k('all-agents'), 'All agents, on its first task'],

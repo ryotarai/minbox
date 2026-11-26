@@ -47,6 +47,23 @@ if prompt.startswith("Choose which project the Linear issue") or prompt.startswi
     print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}", "structured_output": {"project_id": chosen}}))
     sys.exit(0)
 
+if prompt.startswith("Choose which running coding agent"):
+    # The New message dialog's routing (route.go), asked when the words alone do not settle it: the
+    # agent named after "helper says " in the message, spelt with dots ("a.p.i": not a word the
+    # deterministic pass matches), else unsure.
+    import re
+    msg = prompt.split("<message>", 1)[-1]
+    m = re.search(r"helper says (\S+)", msg)
+    chosen = None
+    if m:
+        want = m.group(1).replace(".", "")
+        for line in prompt.splitlines():
+            if line.startswith("- id: ") and (" | name: " + want + " |") in line + " |":
+                chosen = line[len("- id: "):].split(" |", 1)[0]
+    out = {"agent": chosen, "task": None, "confidence": 0.9 if chosen else 0, "reason": "the helper model's pick"}
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}", "structured_output": out}))
+    sys.exit(0)
+
 if prompt.startswith("Choose which coding agent"):
     # The agent pick (new work in a project, no agent chosen): the first listed agent (the most
     # recently active), or a new agent when the work says "new agent please".

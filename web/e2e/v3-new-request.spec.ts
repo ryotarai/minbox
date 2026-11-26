@@ -1,5 +1,6 @@
-// UC3 (give a new request without thinking where it goes): ⇧N writes to an agent minbox picks by default
-// (the helper picks one of the dialog project agents, else a new agent; or a chosen agent or a new one); the agent decides existing task / new task, and says so in its reply's header. Every
+// UC3 (give a new request without thinking where it goes): ⌘N writes to an agent minbox picks from the
+// words (see v3-new-message-shortcut.spec.ts), or "Let minbox choose" (the helper picks one of the dialog
+// project's agents at send, else a new agent), or a chosen agent or a new one; the agent decides existing task / new task, and says so in its reply's header. Every
 // message is about a task: chit-chat gets a small task of its own, done at once.
 import { test, expect } from './fixtures'
 import { agentReply, api, board, shot, startAgent, taskOn } from './v3'
@@ -12,13 +13,17 @@ test('New message to the default agent: new work becomes a task, a follow-up is 
   // New work.
   await page.getByTestId('new-message').click()
   const dlg = page.getByTestId('new-message-dialog')
-  await expect(page.getByTestId('new-to')).toHaveValue('auto')
+  await expect(page.getByTestId('new-to')).toHaveValue('')
   await expect(page.getByTestId('new-body')).toBeFocused()
   await page.keyboard.type('please add a dark mode toggle to settings')
+  // The only running agent: minbox's pick.
+  await expect(page.getByTestId('new-to')).toHaveValue(main.id)
+  await expect(page.getByTestId('new-route-auto')).toHaveAttribute('title', 'the only running agent')
   await shot(page, 'uc3-new-message', 'dark')
   await page.keyboard.press('ControlOrMeta+Enter')
   await expect(dlg).toBeHidden()
-  // The view moves to the agent's stream; the reply says what it decided.
+  // The toast opens the agent's stream; the reply says what it decided.
+  await page.getByTestId('notice').filter({ hasText: 'Sent to api' }).getByTestId('undo').click()
   const stream = page.getByTestId('stream-view')
   await expect(stream).toHaveAttribute('data-session', main.id)
   const created = stream.locator('[data-testid="decision"][data-decision="created"]')
@@ -70,11 +75,11 @@ test('New message to a new agent starts a session and its stream gets the messag
   await expect(page.getByTestId('agent-row')).toHaveCount(2)
 })
 
-test('New message in a project: "Let minbox choose" is the default; the helper picks the agent, or a new one', async ({ page, minbox }) => {
+test('New message in a project: "Let minbox choose"; the helper picks the agent at send, or a new one', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api', 'api')
   await page.goto(minbox.url)
   await page.getByTestId('new-message').click()
-  await expect(page.getByTestId('new-to')).toHaveValue('auto')
+  await page.getByTestId('new-to').selectOption('auto')
   await page.getByTestId('new-body').fill('is the staging server up?')
   await page.getByTestId('new-send').click()
   // The fake helper picks the most recently active agent: the message lands in its stream.
@@ -82,6 +87,7 @@ test('New message in a project: "Let minbox choose" is the default; the helper p
   // Asked for a new agent, the helper starts one in the project.
   await page.getByTestId('nav-inbox').click()
   await page.getByTestId('new-message').click()
+  await page.getByTestId('new-to').selectOption('auto')
   await expect(page.getByTestId('new-to')).toHaveValue('auto')
   await page.getByTestId('new-body').fill('new agent please: look at the docs')
   await page.getByTestId('new-send').click()

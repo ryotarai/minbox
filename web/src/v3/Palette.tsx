@@ -146,7 +146,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
   const actions = useMemo<Item[]>(() => {
     const list: Item[] = []
     const act = (id: string, title: string, run: () => void, o: Partial<Item> = {}) => list.push({ kind: 'action', id, title, run, ...o })
-    act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: shortcutLabel('new-message') })
+    act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: [shortcutLabel('new-message'), shortcutLabel('new-message-alt')].filter(Boolean).join(' · ') })
     act('new-goal', 'New goal', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined, 'goal'), { keywords: 'goal outcome criteria done when autonomous run keep going objective' })
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })
     act('inbox', 'Open Inbox', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home board tasks questions needs you reports', shortcut: shortcutLabel('inbox') })

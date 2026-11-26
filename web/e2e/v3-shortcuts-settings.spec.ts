@@ -174,7 +174,7 @@ test('single keys stored by an older minbox are ignored (and dropped); keys stor
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
   // The single keys are gone: back to no key, and dropped from the browser's storage.
   await expect(keyButton(page, 'terminal')).toHaveText('None')
-  await expect(keyButton(page, 'new-message')).toHaveText('None')
+  await expect(keyButton(page, 'new-message')).toHaveText(mac ? '⌘N' : 'Ctrl+N')
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('minbox:shortcuts'))) ?? '{}')).toEqual({ search: { code: 'KeyR', alt: true }, reply: { code: 'KeyR', alt: true } })
   // The two on ⌥R: shown in conflict.
   await expect(keyButton(page, 'search')).toHaveText(mac ? '⌥R' : 'Alt+R')
