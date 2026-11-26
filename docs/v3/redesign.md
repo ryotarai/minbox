@@ -396,7 +396,7 @@ tools count as activity; a long command that calls none shows the banner after 3
 it is only a banner).
 
 Both flags go only where the other stuck warnings go: the banner under the agent's header (and above
-its task in All agents) and the mark on its sidebar row (`GET /api/sessions` `stuck`, `stuck_since`,
+its task in the Inbox) and the mark on its sidebar row (`GET /api/sessions` `stuck`, `stuck_since`,
 `stuck_quiet_s`). The stuck warnings are not sent to Slack or the notification destinations, and
 these are not either.
 
