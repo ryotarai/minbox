@@ -37,7 +37,8 @@ import {
   type TaskRef,
   type V3Message,
 } from './data'
-import { ChiefDigestRow, MinboxEventRow, isMinboxNotice } from './ChiefDigest'
+import { ChiefDigestRow } from './ChiefDigest'
+import { MinboxEventRow, PromptUpdateRow, isMinboxNotice } from './MinboxEvent'
 
 export function useNav() {
   const { navigate, sessions } = useApp()
@@ -699,6 +700,8 @@ export function MessageView({
   if (m.kind === 'chief_result') return <MinboxEventRow m={m} label={m.body.replace(/^minbox: /, '')} testid="chief-result" />
   // An old digest of events minbox once sent Chief (none are sent now): a quiet collapsed event row.
   if (m.kind === 'chief_digest') return <ChiefDigestRow m={m} />
+  // minbox told the agent its instructions and tool descriptions changed (promptupdate.go): the diff, collapsed.
+  if (m.kind === 'prompt_update') return <PromptUpdateRow m={m} />
   if (m.kind === 'idle_nudge') {
     // minbox poked an agent that was quiet with working tasks (idlenudge.go); the text is in the title.
     return (

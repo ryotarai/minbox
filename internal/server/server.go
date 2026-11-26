@@ -128,8 +128,10 @@ type Server struct {
 	inner     *http.ServeMux
 	proxyMu   sync.Mutex
 	proxy     map[string]*proxyState
-	closing   chan struct{}
-	closeOnce sync.Once
+	// promptSeen: the sessions whose agent reached this process already (promptupdate.go).
+	promptSeen sync.Map
+	closing    chan struct{}
+	closeOnce  sync.Once
 	// Chief (chief.go): its restarts and the routes its tools call.
 	chief chiefState
 

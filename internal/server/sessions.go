@@ -923,6 +923,9 @@ func (m *sessionManager) spawn(ctx context.Context, sess *store.Session, resume 
 	// What this start loads, for telling later whether a restart would load something newer
 	// (stale.go). Read right after argv, from the same settings and folders.
 	runPlugin, runPrompt := m.runVersion(ctx, sess)
+	// The prompt bundle it gets, before its integration can say hello (promptupdate.go): a start
+	// never gets a diff.
+	m.recordPrompt(ctx, sess)
 	_, err = host.Spawn(ctx, termhost.SpawnRequest{
 		ID:                sess.ID,
 		Argv:              argv,

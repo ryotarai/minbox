@@ -249,7 +249,7 @@ export function StreamView({
       .then(() => toast('Archived this conversation', { action: 'Undo', undo: true, onAction: () => api.unarchiveThread(thread.id).catch(error) }))
       .catch(error)
   }
-  const lastUser = [...msgs].reverse().find((m) => m.author === 'user' && m.kind !== 'note' && m.kind !== 'command' && m.kind !== 'run_result' && m.kind !== 'idle_nudge' && m.kind !== 'chief_result' && m.kind !== 'chief_digest')
+  const lastUser = [...msgs].reverse().find((m) => m.author === 'user' && m.kind !== 'note' && m.kind !== 'command' && m.kind !== 'run_result' && m.kind !== 'idle_nudge' && m.kind !== 'chief_result' && m.kind !== 'chief_digest' && m.kind !== 'prompt_update')
   const openQs = (s?.messages ?? []).reduce((n, m) => n + m.open, 0)
   // The Linear issue's comments and changes between the messages (by time).
   const linearEv = groupLinearEvents(shown, thread?.linear_events)

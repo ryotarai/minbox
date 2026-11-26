@@ -397,8 +397,9 @@ var slackProjectHint = regexp.MustCompile(`(?s)^#([^\s#]+)\s+\S`)
 func wakeText(p wakeMsg, sendTool, readTool string) string {
 	// A goal's run ("continue"), a command's results and the nudge of a quiet agent are
 	// minbox's own words: as they are.
-	// Chief's digest and confirmation results come in a <minbox_event> tag (minboxEvent).
-	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge || p.Kind == KindChiefResult || p.Kind == KindChiefDigest) {
+	// Chief's digest and confirmation results come in a <minbox_event> tag (minboxEvent); a prompt
+	// update is stored in its tag already (promptupdate.go).
+	if p.Stream && (p.Kind == "continue" || p.Kind == "run_result" || p.Kind == KindIdleNudge || p.Kind == KindChiefResult || p.Kind == KindChiefDigest || p.Kind == KindPromptUpdate) {
 		if ev := minboxEventKind(p.Kind); ev != "" {
 			return minboxEvent(ev, p.At, p.Body)
 		}

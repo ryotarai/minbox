@@ -28,7 +28,7 @@ export function DayDivider({ at }: { at: string }) {
 
 /** minbox's own notes and commands: they neither start nor continue a run, nor change the task chip. */
 export function isNote(m: V3Message): boolean {
-  return m.kind === 'command' || m.kind === 'run_result' || m.kind === 'idle_nudge' || m.kind === 'chief_result' || m.kind === 'chief_digest' || m.kind === ('continue' as string)
+  return m.kind === 'command' || m.kind === 'run_result' || m.kind === 'idle_nudge' || m.kind === 'chief_result' || m.kind === 'chief_digest' || m.kind === 'prompt_update' || m.kind === ('continue' as string)
 }
 
 /**

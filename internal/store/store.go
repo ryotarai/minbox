@@ -614,6 +614,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(customAgentSchema); err != nil {
 		return err
 	}
+	if _, err := db.Exec(promptSchema); err != nil {
+		return fmt.Errorf("prompts: %w", err)
+	}
 	if _, err := db.Exec(chiefSchema); err != nil {
 		return fmt.Errorf("chief: %w", err)
 	}

@@ -261,6 +261,16 @@ So all three refresh at runtime; the schemas did not need to be made generic. Th
 Claude Code's: no removal, and description changes that may wait for the next conversation or
 compaction.
 
+### The diff after a minbox update (`prompt_update`)
+
+Refreshing the text silently leaves the agent unaware that its rules changed, and Pi, OpenCode and a
+Claude Code on another machine keep the instructions of their command line. So every start records
+the session's prompt bundle (instructions and tool descriptions, by hash), and the first hello or
+heartbeat of a running agent in a new server process gets, when the bundle changed, one message of
+kind `prompt_update` with the diff per section in a `<minbox_event kind="prompt_update" from=… to=…>`
+tag, delivered through the pending poll like minbox's other messages (api-contract.md, "Prompt
+updates"; `internal/server/promptupdate.go`). It needs nothing of the integrations.
+
 ## Tests
 
 - Server: `internal/server/modtext_test.go` (the wording: delivered text, tool results, nudges,

@@ -729,7 +729,8 @@ func (s *Server) agentHello(w http.ResponseWriter, r *http.Request, sess *store.
 		_ = s.store.SetSessionStatus(ctx, sess.ID, store.StatusIdle)
 	}
 	s.modProtocolSeen(sess.ID, req.Protocol)
-	s.stuckKick() // a start waiting for this hello is no longer stuck
+	s.promptContact(ctx, sess.ID) // first contact since minbox started: a changed prompt's diff
+	s.stuckKick()                 // a start waiting for this hello is no longer stuck
 	s.goalResumeKick(sess.ID)
 	if req.Protocol >= 1 {
 		// A new conversation (or a new integration): the next prompt carries the instructions.
@@ -1252,7 +1253,7 @@ func (s *Server) agentDelivered(w http.ResponseWriter, r *http.Request, sess *st
 	// The next turn answers the delivered message's thread; minbox's own request to place messages in
 	// tasks (KindPlace, no longer sent; older ones stay stored), a command's results and the nudge of a
 	// quiet agent are no messages of the person to answer.
-	if m, err := s.store.GetMessage(r.Context(), r.PathValue("id")); err == nil && m.Kind != store.KindPlace && m.Kind != store.KindRunResult && m.Kind != KindIdleNudge && m.Kind != KindChiefDigest {
+	if m, err := s.store.GetMessage(r.Context(), r.PathValue("id")); err == nil && m.Kind != store.KindPlace && m.Kind != store.KindRunResult && m.Kind != KindIdleNudge && m.Kind != KindChiefDigest && m.Kind != KindPromptUpdate {
 		s.noteDelivered(sess.ID, m.ThreadID)
 		if m.Kind != KindContinue {
 			s.idleProgress(sess.ID) // the person wrote to it: the nudges start over

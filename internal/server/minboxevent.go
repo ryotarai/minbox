@@ -20,7 +20,7 @@ const KindChiefDigest = "chief_digest"
 // never the person's words.
 func minboxOwnKind(kind string) bool {
 	switch kind {
-	case KindContinue, store.KindRunResult, KindIdleNudge, KindChiefResult, KindChiefDigest:
+	case KindContinue, store.KindRunResult, KindIdleNudge, KindChiefResult, KindChiefDigest, KindPromptUpdate:
 		return true
 	}
 	return false

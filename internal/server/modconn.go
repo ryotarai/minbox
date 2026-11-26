@@ -322,6 +322,7 @@ func (s *Server) agentHeartbeat(w http.ResponseWriter, r *http.Request, sess *st
 	if recovered || first || liveChanged {
 		s.hub.publish(Event{Type: "sessions"}) // liveChanged: the stale "prompt" reason may change
 	}
+	s.promptContact(r.Context(), sess.ID) // first contact since minbox started: a changed prompt's diff
 	s.modQueueCheck(sess.ID)
 	if req.Background > 0 {
 		s.idleActive(sess.ID)

@@ -4,7 +4,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { call } from '../api'
 import { hhmm, lineOf, type V3Message } from './data'
-import { digestLabel, isMinboxNotice } from './ChiefDigest'
+import { digestLabel } from './ChiefDigest'
+import { isMinboxNotice, promptUpdateLabel } from './MinboxEvent'
 import { IconArrowDown, IconClose } from '../components/icons'
 
 /** The first agent message not yet read when the conversation opened (fixed while it stays open). */
@@ -118,7 +119,7 @@ export function CompactRow({ m, name, onClick }: { m: V3Message; name: string; o
   return (
     <button type="button" className={'v-compact' + (ev ? ' v-compact-ev' : '')} data-testid="v3-message-folded" data-message-id={m.id} data-author={ev ? 'minbox' : m.author} onClick={onClick}>
       <b>{m.author === 'agent' ? name : ev ? 'minbox event' : 'You'}</b>
-      <span className="v-cm">{m.kind === 'chief_digest' ? digestLabel(m) : lineOf(m)}</span>
+      <span className="v-cm">{m.kind === 'chief_digest' ? digestLabel(m) : m.kind === 'prompt_update' ? promptUpdateLabel(m) : lineOf(m)}</span>
       <span>{hhmm(m.created_at)}</span>
     </button>
   )

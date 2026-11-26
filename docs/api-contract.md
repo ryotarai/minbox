@@ -254,7 +254,7 @@ use that only when no sensible options exist). Always 200 for generation problem
 404 for an unknown thread. No questions is a valid (cached) answer: nothing to ask.
 
 - `disabled`: setting `reply_suggestions` is off. `not_needed`: the thread's last message is not from the agent
-  (minbox's own messages to the agent, kinds `continue` and `run_result`, and older `place` requests, are left out: the agent's message before them counts).
+  (minbox's own messages to the agent, kinds `continue`, `run_result`, `idle_nudge`, `chief_digest` and `prompt_update`, and older `place` requests, are left out: the agent's message before them counts).
 - v3: a stream's help is `GET /api/threads/{stream_thread_id}/suggestions`; a task's view asks
   `GET /api/v3/tasks/{id}/suggestions` (same answer): the prompt holds the task's messages (every agent's), the
   last one decides `not_needed`, and the cache key is (`task:<id>`, last message id).
@@ -926,6 +926,66 @@ A main-loop turn that ends asking the person something (a question mark, or phra
 aside) without calling `send_message` is followed, once Claude is idle, by one plugin turn asking
 it to send that to the inbox. That turn never triggers another; the person typing in the terminal
 cancels it.
+
+### Prompt updates (`prompt_update`)
+
+What an agent was given of minbox's text is recorded per session (`internal/server/promptupdate.go`,
+`store.SetSessionPrompt`): the **prompt bundle** of its harness (`claude`, `pi`, `opencode`, or
+`chief` for Chief), made of the section `Standing instructions` (the instructions text above,
+`instructionsWith`: for Chief with its own block) and one section `Tool <name> (description)` per
+minbox tool of its tool set (`manifestOf`: names as the host registers them). The record is the
+bundle's hash (12 hex), the minbox `Version` that gave it and the bundle's text; the text is stored
+once per hash (table `prompt_snapshots`, unreferenced ones dropped; `session_prompts` holds the
+per-session hash).
+
+- Every start (`spawn`, also the resume of a session the terminal host lost) records the bundle it
+  gives, with no message.
+- The first hello or heartbeat of a session's integration in a server process (an agent that outlived
+  a minbox restart: the terminal host keeps agents running, and the integrations re-read the server
+  file and reconnect) compares the recorded hash with the current bundle's. Unchanged: nothing.
+  Nothing recorded (an older minbox started it), or its text gone: the current bundle is recorded,
+  no message. Changed: minbox posts one message of kind `prompt_update` into the agent's stream (in
+  no task) and records the new bundle in the same transaction, so the diff goes out exactly once.
+  Ended or archived sessions are skipped (their next start records the bundle).
+- The message's body, stored and delivered as is (`wakeText`, `read_stream`):
+
+  ```
+  <minbox_event kind="prompt_update" from="<old version>@<old hash>" to="<new version>@<new hash>">
+  minbox was updated: the parts of your minbox instructions and minbox tool descriptions below changed,
+  and the new text replaces the earlier one. Follow the new text from now on. ... (no reply needed)
+
+  ## Standing instructions
+  @@ -2,5 +2,6 @@
+   unchanged
+  -old line
+  +new line
+
+  ## Tool send_message (description)
+  ...
+  ## Tool old_tool (description) (removed)
+  ...
+  </minbox_event>
+  ```
+
+  Each changed section is a unified-style diff (2 lines of context; long lines are split at sentence
+  ends for it), a new section is all `+`. Inside the tag `&`, `<`, `>` are written as entities (the
+  instructions themselves name `<minbox_event>`), and `"` too in the attributes. The whole message is
+  at most 20 KB: a section that does not fit is cut at a line with a note, or named at the end.
+- It is minbox's own message (author user, never the person's words): not one of the turn's
+  messages (`TurnMessages`, no reply reminder), not counted on the Board or in the reply help, shown
+  as `minbox` in `read_stream`. The web app shows it as a collapsed "minbox event · Prompt updated"
+  row whose diff opens in a monospace block (`PromptUpdateRow`, `web/src/v3/MinboxEvent.tsx`).
+- Chief gets it like any agent; Chief's instructions say that `kind="prompt_update"` is
+  minbox's own instructions (its new text replaces the earlier one).
+
+What is already live without it (docs/mod-protocol.md): tool descriptions and schemas are fetched
+again when a heartbeat names another `tools_version` (a changed description of a tool Claude Code
+already sent is answered with `breakPromptCache`; Pi and OpenCode re-register), and a Claude Code agent
+on the server's machine gets changed instructions in its system prompt section. Pi, OpenCode and a
+Claude Code on another machine keep the instructions of their command line until a restart, apart
+from the prompt context's reminder (first prompt, after a compaction, every 20th): for them the
+`prompt_update` message is how a change reaches the running conversation, and for the others it makes
+the change explicit.
 
 ## Guided review: worktrees and committed changes
 

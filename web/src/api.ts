@@ -397,7 +397,7 @@ export type Message = {
   delivered_at: string | null
   answer_state?: Record<string, Answer> | null
   delivery?: Delivery
-  kind?: 'message' | 'note' | 'command' | 'run_result' | 'idle_nudge' | 'requests' | 'chief_result' | 'chief_digest'
+  kind?: 'message' | 'note' | 'command' | 'run_result' | 'idle_nudge' | 'requests' | 'chief_result' | 'chief_digest' | 'prompt_update'
   /** The person's message Chief wrote for them ('chief'), or one they sent from Slack ('slack'). */
   via?: 'chief' | 'slack'
   command?: MessageCommand | null
