@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "39736afb6daf",
+  "version": "fc984f04aa5e",
   "tools": [
     {
       "name": "send_message",
@@ -16,7 +16,7 @@
             "type": "array"
           },
           "body": {
-            "description": "The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.\nAsk decisions, approvals and things to do with `requests`, not in the body: the person answers each one in minbox (choices, Other, a note, or skip: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.\nFenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline \u003csvg\u003e) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.\nA finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
+            "description": "The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.\nAsk decisions, approvals and things to do with `requests`, not in the body: the person answers each one in minbox (choices, Other, a note, or skip: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone. Each request stands alone: it carries all the decision material itself, not only this body.\nFenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline \u003csvg\u003e) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.\nA finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
             "type": "string"
           },
           "reason": {
@@ -24,7 +24,7 @@
             "type": "string"
           },
           "requests": {
-            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line naming the decision. Make every request self-contained: the person reads it cold, maybe days later, without the conversation. Its body gives the background, the current state, what you found (numbers, file names, errors), what the decision affects, and your recommendation with the reason. Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
             "items": {
               "properties": {
                 "blocking": {
@@ -32,18 +32,32 @@
                   "type": "boolean"
                 },
                 "body": {
-                  "description": "Context: what it affects and what you know (Markdown, short).",
+                  "description": "Everything needed to decide, readable alone (Markdown): background, current state, what you found (numbers, file names, errors), what it affects, your recommendation and why. No references to earlier messages.",
                   "type": "string"
                 },
                 "choices": {
-                  "description": "A question's choices (2 or more; none for style text).",
+                  "description": "A question's choices (2 or more; none for style text), each with its pros and cons.",
                   "items": {
                     "properties": {
+                      "cons": {
+                        "description": "What speaks against it: short points.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
                       "description": {
                         "type": "string"
                       },
                       "label": {
                         "type": "string"
+                      },
+                      "pros": {
+                        "description": "What speaks for this choice: short points.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
                       },
                       "recommended": {
                         "type": "boolean"
@@ -406,7 +420,7 @@
             "type": "string"
           },
           "requests": {
-            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line naming the decision. Make every request self-contained: the person reads it cold, maybe days later, without the conversation. Its body gives the background, the current state, what you found (numbers, file names, errors), what the decision affects, and your recommendation with the reason. Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
             "items": {
               "properties": {
                 "blocking": {
@@ -414,18 +428,32 @@
                   "type": "boolean"
                 },
                 "body": {
-                  "description": "Context: what it affects and what you know (Markdown, short).",
+                  "description": "Everything needed to decide, readable alone (Markdown): background, current state, what you found (numbers, file names, errors), what it affects, your recommendation and why. No references to earlier messages.",
                   "type": "string"
                 },
                 "choices": {
-                  "description": "A question's choices (2 or more; none for style text).",
+                  "description": "A question's choices (2 or more; none for style text), each with its pros and cons.",
                   "items": {
                     "properties": {
+                      "cons": {
+                        "description": "What speaks against it: short points.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
                       "description": {
                         "type": "string"
                       },
                       "label": {
                         "type": "string"
+                      },
+                      "pros": {
+                        "description": "What speaks for this choice: short points.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
                       },
                       "recommended": {
                         "type": "boolean"

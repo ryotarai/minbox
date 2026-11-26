@@ -249,7 +249,7 @@ export type HostProbe = { ok: boolean; version?: string; os?: string; arch?: str
 export type TailnetPeer = { name: string; dns_name: string; os: string; online: boolean; has_host: boolean; added: boolean }
 export type TailscaleInfo = { available: boolean; login?: string; suffix?: string; peers?: TailnetPeer[] }
 
-export type Choice = { label: string; description?: string; settled?: boolean; recommended?: boolean }
+export type Choice = { label: string; description?: string; settled?: boolean; recommended?: boolean; pros?: string[]; cons?: string[] }
 
 export type Question = {
   key: string

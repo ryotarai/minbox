@@ -143,13 +143,21 @@ var sendDescription = strings.Join([]string{
 	"attachments: files to show beside your message; link one from the body (`[the mock](mock.html)`) to open it. A guided `review` walks them through your changes.",
 }, " ")
 
+// selfContainedGuide: how a request carries everything needed to decide it (the requests guide, the
+// system prompt and Chief's instructions say it).
+const selfContainedGuide = "Make every request self-contained: the person reads it cold, maybe days later, without the conversation. " +
+	"Its body gives the background, the current state, what you found (numbers, file names, errors), what the decision affects, and your recommendation with the reason. " +
+	"Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". " +
+	"Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it."
+
 // requestsGuide: send_message's and update_task's `requests`.
 const requestsGuide = "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; " +
-	"{kind: \"question\", title, body?, choices: [{label, description?, recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; " +
+	"{kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; " +
 	"{kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); " +
-	"{kind: \"action\", title, body?} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body?} for a yes/no sign-off (Approve or Reject). " +
+	"{kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). " +
 	"Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). " +
-	"Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line the person can answer cold; put the context in body. " +
+	"Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. " +
+	"Keep the title one line naming the decision. " + selfContainedGuide + " " +
 	"Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again."
 
 func requestsSchema() jobj {
@@ -159,12 +167,18 @@ func requestsSchema() jobj {
 		"items": jobj{
 			"type": "object",
 			"properties": jobj{
-				"id":          jobj{"type": "string", "description": "An open request to keep (from an earlier result or list_requests). Leave out for a new one."},
-				"kind":        jobj{"type": "string", "enum": []string{"question", "command", "action", "approval"}, "description": "What is asked (default question)."},
-				"title":       jobj{"type": "string", "description": "The question, or the thing to do: one line."},
-				"body":        jobj{"type": "string", "description": "Context: what it affects and what you know (Markdown, short)."},
-				"style":       jobj{"type": "string", "enum": []string{"single", "multi", "text"}, "description": "A question: pick one (default), pick any, or free text."},
-				"choices":     jobj{"type": "array", "description": "A question's choices (2 or more; none for style text).", "items": jobj{"type": "object", "properties": jobj{"label": jobj{"type": "string"}, "description": jobj{"type": "string"}, "recommended": jobj{"type": "boolean"}}, "required": []string{"label"}}},
+				"id":    jobj{"type": "string", "description": "An open request to keep (from an earlier result or list_requests). Leave out for a new one."},
+				"kind":  jobj{"type": "string", "enum": []string{"question", "command", "action", "approval"}, "description": "What is asked (default question)."},
+				"title": jobj{"type": "string", "description": "The question, or the thing to do: one line."},
+				"body":  jobj{"type": "string", "description": "Everything needed to decide, readable alone (Markdown): background, current state, what you found (numbers, file names, errors), what it affects, your recommendation and why. No references to earlier messages."},
+				"style": jobj{"type": "string", "enum": []string{"single", "multi", "text"}, "description": "A question: pick one (default), pick any, or free text."},
+				"choices": jobj{"type": "array", "description": "A question's choices (2 or more; none for style text), each with its pros and cons.", "items": jobj{"type": "object", "properties": jobj{
+					"label":       jobj{"type": "string"},
+					"description": jobj{"type": "string"},
+					"pros":        jobj{"type": "array", "items": jobj{"type": "string"}, "description": "What speaks for this choice: short points."},
+					"cons":        jobj{"type": "array", "items": jobj{"type": "string"}, "description": "What speaks against it: short points."},
+					"recommended": jobj{"type": "boolean"},
+				}, "required": []string{"label"}}},
 				"recommended": jobj{"type": "string", "description": "The label of the choice you recommend (or a suggested answer)."},
 				"command":     jobj{"type": "string", "description": "A command: the command line, exactly as it should run (sh -c)."},
 				"cwd":         jobj{"type": "string", "description": "A command: where it runs (absolute, or relative to your working directory). Default: your working directory."},
@@ -177,7 +191,7 @@ func requestsSchema() jobj {
 
 var questionGuide = strings.Join([]string{
 	"The message, in Markdown. Lead with what you need from the person; they switch in cold, so say what it affects and what you know.",
-	"Ask decisions, approvals and things to do with `requests`, not in the body: the person answers each one in minbox (choices, Other, a note, or skip: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone.",
+	"Ask decisions, approvals and things to do with `requests`, not in the body: the person answers each one in minbox (choices, Other, a note, or skip: go on with your own judgment and do not ask it again). Ask only what you cannot decide alone. Each request stands alone: it carries all the decision material itself, not only this body.",
 	"Fenced blocks draw as pictures: ```mermaid and ```dot (Graphviz) as diagrams, ```svg (an inline <svg>) as an image, ```html as a sandboxed live page. Use them instead of ASCII art.",
 	"A finished-work report (task_status done) has three short parts: **Changed** (what is different now), **Where** (commit, branch, PR; deployed or not), **Check** (how the person can see it works).",
 }, "\n")

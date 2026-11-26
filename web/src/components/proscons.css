@@ -1,0 +1,15 @@
+/* A choice's pros and cons (ProsCons.tsx): two lists side by side when there is room, stacked when
+   not; the text muted, the + and − signs in the theme's ok and danger colours (light and dark). */
+.pc { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 2px 14px; margin-top: 3px; width: 100%; max-width: 640px; min-width: 0; font-size: 12px; line-height: 1.4; font-weight: 400; color: var(--mb-subtle); text-align: left; }
+.pc.ph { font-size: 13px; grid-template-columns: 1fr; }
+.pc-l { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pc-i { display: flex; gap: 5px; min-width: 0; }
+.pc-s { flex: none; width: 9px; font-weight: 700; text-align: center; }
+.pc-l.pro .pc-s { color: var(--mb-ok); }
+.pc-l.con .pc-s { color: var(--mb-danger); }
+.pc-t { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+/* Under a row of choice buttons: each choice that has pros or cons, its label, then the lists. */
+.pc-all { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; padding: 6px 10px; border-left: 2px solid var(--mb-line2); min-width: 0; }
+.pc-ch { min-width: 0; }
+.pc-ch-l { font-size: 12.5px; font-weight: 600; color: var(--mb-fg2); overflow-wrap: anywhere; }
+.pc-ch-d { font-size: 12px; color: var(--mb-subtle); overflow-wrap: anywhere; }

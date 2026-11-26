@@ -41,6 +41,9 @@ type Choice struct {
 	Description string `json:"description,omitempty"`
 	Settled     bool   `json:"settled,omitempty"` // "- [x]": a decision already made
 	Recommended bool   `json:"recommended,omitempty"`
+	// Pros and Cons: what speaks for and against the choice (a request's question, from the agent).
+	Pros []string `json:"pros,omitempty"`
+	Cons []string `json:"cons,omitempty"`
 }
 
 type Question struct {
@@ -595,6 +598,12 @@ func readableQuestions(qs []Question) []string {
 				line += " (recommended)"
 			}
 			out = append(out, line)
+			for _, x := range c.Pros {
+				out = append(out, "  + "+x)
+			}
+			for _, x := range c.Cons {
+				out = append(out, "  − "+x)
+			}
 		}
 		if q.RecommendedText != "" {
 			out = append(out, "Recommended: "+q.RecommendedText)

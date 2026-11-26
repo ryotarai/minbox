@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Answer, ClosedReason, Question } from '../api'
 import { hm } from '../lib/format'
 import { renderMarkdown } from '../lib/markdown'
+import { ChoicesProsCons, ProsCons } from './ProsCons'
 import { cx } from './ui'
 import { IconAskStatus, IconCheck, IconCheckSquare, IconSquare } from './icons'
 
@@ -179,6 +180,7 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
                       {c.settled && <span className="text-[10.5px] text-subtle">decided</span>}
                     </span>
                     {c.description && <span className="text-[12px] text-subtle">{c.description}</span>}
+                    <ProsCons c={c} phone={phone} />
                   </span>
                 </button>
               )
@@ -223,6 +225,7 @@ export function QuestionCard({ index, total, q, sent, draft, pickedAt, onDraft, 
                 )
               })}
           </div>
+          {!answeredView && <ChoicesProsCons choices={choices} phone={phone} />}
           {(!readOnly || a.other) && <OtherInput value={a.other ?? ''} readOnly={readOnly} phone={phone} onChange={(v) => update({ other: v })} />}
         </div>
       )}
@@ -554,6 +557,7 @@ function InlineCard({
           )}
         </div>
       )}
+      {!answeredView && (q.kind === 'single' || multi) && <ChoicesProsCons choices={choices} />}
       {!answeredView && (q.kind === 'single' || multi) && (otherOpen || !!a.other) && (
         <OtherInput value={a.other ?? ''} readOnly={readOnly} autoFocus={otherOpen && !a.other} onChange={(v) => update({ other: v, selected: v && !multi ? [] : a.selected })} />
       )}

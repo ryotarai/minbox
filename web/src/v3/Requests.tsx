@@ -11,6 +11,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import type { Answer, Message } from '../api'
 import { answerIsEmpty } from '../components/QuestionCard'
 import { ChiefProposalBar } from './ChiefProposal'
+import { ProsCons } from '../components/ProsCons'
 import { RunCommandsCard } from '../components/RunCommandsCard'
 import { IconBack, IconCheck, IconCheckSquare, IconChevronDown, IconChevronRight, IconPanelBottom, IconPanelRight, IconSquare } from '../components/icons'
 import { useApp } from '../lib/app'
@@ -500,11 +501,14 @@ function QuestionPage({ r, p, phone, onPicked, pickRef, foot }: { r: Request; p:
                   <span aria-hidden="true" className={'rq-ch-ic' + (multi ? ' sq' : '')}>
                     {multi ? on ? <IconCheckSquare size={15} /> : <IconSquare size={15} /> : on ? <IconCheck size={11} strokeWidth={3.25} /> : null}
                   </span>
-                  <span className="rq-ch-t">
-                    <span className="rq-ch-l">{c.label}</span>
-                    {c.recommended && <small className="rq-rec">Recommended</small>}
-                    {c.settled && <small className="rq-set">decided</small>}
-                    {c.description && <span className="rq-ch-d">{c.description}</span>}
+                  <span className="rq-ch-b">
+                    <span className="rq-ch-t">
+                      <span className="rq-ch-l">{c.label}</span>
+                      {c.recommended && <small className="rq-rec">Recommended</small>}
+                      {c.settled && <small className="rq-set">decided</small>}
+                      {c.description && <span className="rq-ch-d">{c.description}</span>}
+                    </span>
+                    <ProsCons c={c} phone={phone} />
                   </span>
                   {!phone && i < 9 && (
                     <kbd className="rq-key" aria-hidden="true">

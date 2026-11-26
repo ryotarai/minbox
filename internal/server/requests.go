@@ -35,11 +35,70 @@ const (
 	maxRequestChoices = 12
 )
 
-// requestChoice is a choice of a question: a label, or {label, description, recommended}.
+const (
+	maxChoicePoints   = 8   // pros (and cons) of one choice
+	maxChoicePointLen = 300 // runes of one pro or con
+)
+
+// requestChoice is a choice of a question: a label, or {label, description, recommended, pros, cons}.
 type requestChoice struct {
-	Label       string `json:"label"`
-	Description string `json:"description"`
-	Recommended bool   `json:"recommended"`
+	Label       string     `json:"label"`
+	Description string     `json:"description"`
+	Recommended bool       `json:"recommended"`
+	Pros        stringList `json:"pros"`
+	Cons        stringList `json:"cons"`
+}
+
+// stringList is a list of short texts given as an array of strings or as one string (one item).
+type stringList []string
+
+func (l *stringList) UnmarshalJSON(b []byte) error {
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		*l = stringList{s}
+		return nil
+	}
+	var a []string
+	if err := json.Unmarshal(b, &a); err != nil {
+		return fmt.Errorf("pros and cons are a list of strings")
+	}
+	*l = a
+	return nil
+}
+
+// choicePoints are a choice's pros (or cons) as stored: trimmed, the empty ones dropped, capped.
+func choicePoints(l stringList) []string {
+	var out []string
+	for _, x := range l {
+		if x = trimRunes(x, maxChoicePointLen); x != "" && len(out) < maxChoicePoints {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// requestMaterialNote is the result's reminder when a new question lacks the decision material: its
+// body is empty, or none of its 2+ choices has pros or cons. The request is made all the same.
+func requestMaterialNote(kind string, q question.Question) string {
+	var miss []string
+	if strings.TrimSpace(q.Context) == "" {
+		miss = append(miss, "its body is empty")
+	}
+	if kind == store.RequestQuestion && len(q.Choices) >= 2 {
+		has := false
+		for _, c := range q.Choices {
+			has = has || len(c.Pros) > 0 || len(c.Cons) > 0
+		}
+		if !has {
+			miss = append(miss, "none of its choices has pros or cons")
+		}
+	}
+	if len(miss) == 0 {
+		return ""
+	}
+	return "request \"" + cut(squash(q.Prompt), 80) + "\" was made, but " + strings.Join(miss, " and ") +
+		": the person reads a request cold, without the conversation, so next time put all the decision material in it " +
+		"(the body: background, current state, what you found, what it affects, your recommendation and why; each choice: pros and cons)"
 }
 
 func (c *requestChoice) UnmarshalJSON(b []byte) error {
@@ -193,7 +252,8 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 					continue
 				}
 				seen[l] = true
-				ch := question.Choice{Label: l, Description: trimRunes(c.Description, 500), Recommended: c.Recommended || (rec != "" && strings.EqualFold(rec, l))}
+				ch := question.Choice{Label: l, Description: trimRunes(c.Description, 500), Recommended: c.Recommended || (rec != "" && strings.EqualFold(rec, l)),
+					Pros: choicePoints(c.Pros), Cons: choicePoints(c.Cons)}
 				q.Choices = append(q.Choices, ch)
 			}
 			if rec != "" && !seen[rec] {
@@ -211,6 +271,9 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 			r.Kind, r.Style = store.RequestApproval, question.Single
 		}
 		r.Blocking = blocking
+		if n := requestMaterialNote(kind, q); n != "" {
+			p.notes = append(p.notes, n)
+		}
 		p.newQs = append(p.newQs, q)
 		p.news = append(p.news, r)
 	}

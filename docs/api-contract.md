@@ -397,6 +397,23 @@ SSE event types: `sessions`, `threads`, `thread`, `topics`, `settings`.
   the mod submits once idle; the reminder's own turn never reminds again.
 - `hello` answers `instructions`: the one instructions text, built by the same server function as `--append-system-prompt` (`AgentSystemPrompt`, plus the orchestration prompt while `orchestrator_prompt` is on, plus `The person adds: <prompt_extra>` when set). The server adds it to a prompt (wrapped as "minbox: standing instructions (still in force)", the answer to the mod's `prompt` event; docs/mod-protocol.md) on the first prompt after each hello, on the first prompt after a compaction (with the session's open tasks) and on every 20th prompt (`MINBOX_ORCHESTRATOR_EVERY` overrides), never twice in one prompt; without instructions it falls back to a short reminder. `prompt_extra` and `orchestrator` are still answered, for older mods only; the current mod ignores them.
 
+### Requests: self-contained, choices with pros and cons
+
+- A question request's choice is `{label, description?, recommended?, pros?: string[], cons?: string[]}` in
+  `send_message` / `update_task` `requests` (Claude, Pi and OpenCode alike). A single string for `pros` or `cons`
+  counts as one point; points are trimmed, empty ones dropped, at most 8 each, 300 characters each. They are
+  stored in the request's `choices` JSON (no migration) and answered as they are by `GET /api/v3/requests` and in
+  a message's `questions` (`Choice` gains `pros?`, `cons?`; omitted when empty). The web shows them under each
+  choice (+ pros, − cons).
+- The requests guide (`requestsGuide`, the `requests` tool description), `AgentSystemPrompt` and Chief's
+  instructions ask for self-contained requests (`selfContainedGuide`): the body carries the background, the current
+  state, what was found, what the decision affects and the recommendation with the reason; no references that need
+  earlier messages; each choice with pros and cons and the recommended one marked; an approval or action says what
+  is approved or done and what follows.
+- Nudge: a new request is made all the same, but when its body is empty, or it is a question with 2+ choices none
+  of which has pros or cons, the tool result adds a note (`Note: request "<title>" was made, but …`) asking for
+  the decision material next time.
+
 ## Task tools (the agent keeps the Tasks board)
 
 Tools `create_task`, `update_task`, `list_tasks` (Claude: `mcp__minbox__*`, loaded up front; Pi and OpenCode:
