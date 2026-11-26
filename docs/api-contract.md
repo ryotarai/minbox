@@ -1182,7 +1182,8 @@ with `task_id` is), started by `main.go`
   hint" in the wake text), the task's Slack thread rooted at the DM; no project pick, no "Which project?" question. Chief answers
   with send_message on the task (into the DM's thread) or hands it to an agent with `chief_send` `task_id` (the agent is put on
   the task, may name it although it is in Chief's project, and its answers go into the same Slack thread; later replies there go
-  to it as the last writer). At most 30 new DMs per hour per destination go to Chief; past that, and when Chief is not
+  to it as the last writer). Like the person's messages in the web app, such a DM is what makes Chief run: minbox pushes no events
+  to Chief (no digest, no wake when a confirmation is decided). At most 30 new DMs per hour per destination go to Chief; past that, and when Chief is not
   available, the DM takes the steps below. **Project of a new thread**, in order: (1) an explicit `#<project> text` prefix naming
   a project (no model call; if no project has that name the whole text is the message and goes on to 2); (2) when `pick_project`
   is on: Claude Haiku (`Inbound.PickProject`, `internal/server/slackpick.go`); (3) Haiku unsure (`null`) and at least one project

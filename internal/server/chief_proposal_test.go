@@ -111,7 +111,10 @@ func TestChiefProposalOnTheRequest(t *testing.T) {
 	full, _ := e.st.GetThread(ctx, th)
 	last := full.Messages[len(full.Messages)-1]
 	if last.Kind != KindChiefResult || !strings.Contains(last.Body, "proposal") || !strings.Contains(last.Body, "approved") {
-		t.Fatalf("Chief told: %q", last.Body)
+		t.Fatalf("result note: %q", last.Body)
+	}
+	if last.DeliveredAt == nil || len(e.pending(chief)) != 0 {
+		t.Fatal("the person's decision on a proposal woke Chief")
 	}
 }
 

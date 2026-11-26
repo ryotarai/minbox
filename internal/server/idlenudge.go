@@ -227,7 +227,8 @@ func (s *Server) idlePass(ctx context.Context) {
 	for i := range sessions {
 		sess := &sessions[i]
 		live[sess.ID] = true
-		if sess.Kind == store.KindShell || sess.ArchivedAt != nil {
+		// Chief runs only when the person writes to it: never nudged.
+		if sess.Kind == store.KindShell || sess.ArchivedAt != nil || sess.Role == store.RoleChief {
 			continue
 		}
 		s.idleMu.Lock()

@@ -281,7 +281,18 @@ func TestChiefDeleteNeedsConfirmation(t *testing.T) {
 	full, _ := e.st.GetThread(context.Background(), th)
 	last := full.Messages[len(full.Messages)-1]
 	if last.Kind != KindChiefResult || !strings.Contains(last.Body, "approved") || !strings.Contains(last.Body, "Deleted the agent") {
-		t.Fatalf("Chief told: %q %q", last.Kind, last.Body)
+		t.Fatalf("result note: %q %q", last.Kind, last.Body)
+	}
+	// The result is a note in Chief's stream, never a turn of Chief's: stored delivered, nothing pending.
+	if last.DeliveredAt == nil {
+		t.Fatal("the result waits to be delivered to Chief")
+	}
+	if p := e.pending(chief); len(p) != 0 {
+		t.Fatalf("Chief has something pending after the person decided: %v", p)
+	}
+	// Chief reads the outcome on demand: its audit log names the confirmation.
+	if audit := e.mustTool(chief, "chief_list", map[string]any{"what": "audit"}); !strings.Contains(audit, "(request "+reqs[0].ID+") [approved]") {
+		t.Fatalf("audit lacks the outcome:\n%s", audit)
 	}
 	want := []string{"chief_answer:refused", "chief_agent:rejected", "chief_agent:confirm", "chief_agent:approved"}
 	got := auditOutcomes(t, e)

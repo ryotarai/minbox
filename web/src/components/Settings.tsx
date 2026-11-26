@@ -490,7 +490,7 @@ function ProjectsSection() {
   )
 }
 
-/** Chief, minbox's operator agent: whether it runs (its Stop is here, not in its stream), its audit log and digest. */
+/** Chief, minbox's operator agent: whether it runs (its Stop is here, not in its stream), its audit log. */
 function ChiefSection() {
   return (
     <Group title="Chief">

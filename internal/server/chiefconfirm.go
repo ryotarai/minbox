@@ -159,7 +159,7 @@ func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string
 	args, _ := json.Marshal(e)
 	// The same call asked again while it still waits: the one card stands (no second one).
 	if c := s.chiefWaiting(ctx, tool, args); c != nil {
-		return chiefResult{text: "This already waits on the person's confirmation (request " + c.ID + ", asked " + c.CreatedAt.Format(time.RFC3339) + "): nothing new was asked. minbox tells you the outcome in a later message. Do not ask again.", outcome: store.AuditConfirm, confirm: c.ID}
+		return chiefResult{text: "This already waits on the person's confirmation (request " + c.ID + ", asked " + c.CreatedAt.Format(time.RFC3339) + "): nothing new was asked. minbox does not message you about the outcome: when you need it, read your audit log (chief_list what=audit). Do not ask again.", outcome: store.AuditConfirm, confirm: c.ID}
 	}
 	stream, err := s.store.StreamThread(ctx, chief.ID)
 	if err != nil {
@@ -191,7 +191,7 @@ func (s *Server) chiefAsk(ctx context.Context, chief *store.Session, tool string
 	}
 	s.publishThread(chief.ID, stream)
 	s.publishTasks()
-	return chiefResult{text: "This waits on the person's confirmation: minbox asked them (request " + id + ") to let you " + title + ". Nothing is done until they approve; minbox tells you the outcome in a later message. Do not ask them again.", outcome: store.AuditConfirm, confirm: id}
+	return chiefResult{text: "This waits on the person's confirmation: minbox asked them (request " + id + ") to let you " + title + ". Nothing is done until they approve; minbox does not message you about the outcome: when you need it, read your audit log (chief_list what=audit). Do not ask them again.", outcome: store.AuditConfirm, confirm: id}
 }
 
 // chiefExpire closes the confirmations nobody answered within chiefConfirmTTL, and the ones that
@@ -209,14 +209,14 @@ func (s *Server) chiefExpire(ctx context.Context) {
 	for _, id := range ids {
 		_ = s.store.AddAudit(ctx, store.AuditEntry{Tool: "confirm", Outcome: store.AuditRejected, Detail: "expired: nobody answered it within 24 hours", ConfirmID: id})
 	}
-	s.digestExpired(ctx, ids)
 	s.publishTasks()
 	s.hub.publish(Event{Type: "chief_audit"})
 }
 
 // chiefDecided runs after the person answered requests (reply): Chief's confirmations among them are
-// carried out (approved) or dropped (rejected), once, and Chief is told the outcome. Only the person,
-// from a paired browser, decides: answers Chief made, or ones without a device, never count.
+// carried out (approved) or dropped (rejected), once; Chief is not woken (it reads the outcome when it
+// needs it). Only the person, from a paired browser, decides: answers Chief made, or ones without a
+// device, never count.
 func (s *Server) chiefDecided(r *http.Request, rs []store.Request) {
 	ctx := r.Context()
 	if store.ViaOf(ctx) != "" {
@@ -249,10 +249,26 @@ func (s *Server) chiefDecided(r *http.Request, rs []store.Request) {
 	}
 }
 
+// chiefConfirmsOnly: every request in rs is one of Chief's confirmations (its own approval cards).
+func (s *Server) chiefConfirmsOnly(ctx context.Context, rs []store.Request) bool {
+	if len(rs) == 0 {
+		return false
+	}
+	for _, rq := range rs {
+		if rq.Source != store.SourceChief {
+			return false
+		}
+		if _, err := s.store.GetChiefConfirm(ctx, rq.ID); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // chiefSettle decides a pending confirmation (or proposal) once: state approved runs it with dev (the
 // confirming person's device), any other state drops it with result. It records the outcome in the
-// audit log and tells Chief; it answers the final state and result, and false when the confirmation
-// was decided already (nothing changed).
+// audit log and notes it in Chief's stream (stored delivered: it never wakes Chief); it answers the
+// final state and result, and false when the confirmation was decided already (nothing changed).
 func (s *Server) chiefSettle(ctx context.Context, c *store.ChiefConfirm, state, by, result string, dev *devices.Device) (string, string, bool) {
 	changed, err := s.store.DecideChiefConfirm(ctx, c.ID, state, by)
 	if err != nil || !changed {
@@ -280,7 +296,15 @@ func (s *Server) chiefSettle(ctx context.Context, c *store.ChiefConfirm, state, 
 		if c.Target != "" {
 			body = fmt.Sprintf("minbox: your proposal %s on request %s (%s) was %s by the person. %s", c.ID, c.Target, c.Summary, state, result)
 		}
-		_, _, _ = s.postToStream(context.WithoutCancel(ctx), chief.ID, store.NewMessage{Body: body, Kind: KindChiefResult}, nil, "", nil)
+		// A note in Chief's stream for the person's history, stored as delivered: it never starts a
+		// turn of Chief's (Chief runs only when the person writes to it). Chief reads the outcome on
+		// demand: its audit log (chief_list what=audit) or its stream.
+		ctx := context.WithoutCancel(ctx)
+		if stream, err := s.store.StreamThread(ctx, chief.ID); err == nil {
+			if _, err := s.store.AddMessage(ctx, stream, store.NewMessage{Author: store.AuthorUser, Body: body, Kind: KindChiefResult, Delivered: true}); err == nil {
+				s.publishThread(chief.ID, stream)
+			}
+		}
 	}
 	return state, result, true
 }

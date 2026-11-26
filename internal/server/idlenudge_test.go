@@ -337,6 +337,18 @@ func TestIdleNudgeSkips(t *testing.T) {
 			t.Fatalf("off: nudged %v", n)
 		}
 	})
+	t.Run("chief", func(t *testing.T) {
+		// Chief runs only when the person writes to it: a quiet Chief with a working task is left alone.
+		e, clk := idleEnv(t)
+		a := &idleAgent{e: e, sess: e.startChief()}
+		hello(e, a.sess)
+		a.beat("idle")
+		a.task("Watch the release", "working")
+		a.status("idle")
+		if n := pass(a, clk, 5*time.Hour); len(n) != 0 {
+			t.Fatalf("chief: nudged %v", n)
+		}
+	})
 }
 
 // The agent API calls that are activity: all but the periodic ones.

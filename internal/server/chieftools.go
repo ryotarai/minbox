@@ -49,7 +49,7 @@ var chiefDescription = map[string]string{
 	"chief_send":     "Chief: write to an agent for the person. to: an agent's session_id; \"new\" starts a new agent in project_id for the message (agent, name optional; waits on the person's confirmation); \"auto\" lets minbox pick one of project_id's live agents (with none, it is a new one, confirmed the same way). body: the message; task_id: the task it is about (optional; the agent is put on it, and its answers about it go to that task, so a task of a Slack DM keeps its Slack thread). The message is marked \"via Chief\" in the agent's stream and the agent is told it comes from you. action cancel with message_id takes back a message not delivered yet.",
 	"chief_agent":    "Chief: manage an agent. action: start (a new agent in project_id; agent claude|pi|opencode and name optional; waits on the person's confirmation), stop, restart (resumes its conversation), rename (name), archive (stops it first), unarchive, delete (waits on the person's confirmation). Not on yourself.",
 	"chief_task":     "Chief: manage a task. action: create (project_id, title; kind task|goal, criteria, session_id to give it to an agent, autonomous), status (task_id, status working|needs_you|blocked|done), rename (task_id, title), update (task_id; summary, kind, criteria, parent_id), got_it (task_id: mark its unread finished-work report read, the Inbox's Got it), unread (message_ids: mark agent messages unread again), move_message (message_id to task_id), move_reply (an agent reply message_id and the messages it answered, to task_id or to a new task named title), auto (task_id; run start|pause|resume|stop: a goal's autonomous run), later (task_id or request_id; until optional: set the Inbox card aside until something new happens), back (task_id or request_id: bring it back from Later).",
-	"chief_answer":   "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. A question's answer goes at once; so do Reject on an approval and deny on a command. Every other answer to an approval (Approve, words of your own, a skip), allowing a command, and any answer to an action wait on the person's confirmation: minbox attaches your answer to that request's own card as a proposal the person approves or rejects (one per request: a newer chief_answer replaces it). You get the outcome in a later message.",
+	"chief_answer":   "Chief: answer an agent's open request for the person (chief_list what=requests lists them). request_id, and: a question: selected (labels), other, text (a text question), note; an action: selected [\"Done\"] or [\"Can't do it\"]; skip: true to skip it. An approval: selected [\"Approve\"] or [\"Reject\"]; a command: allow true or false. A question's answer goes at once; so do Reject on an approval and deny on a command. Every other answer to an approval (Approve, words of your own, a skip), allowing a command, and any answer to an action wait on the person's confirmation: minbox attaches your answer to that request's own card as a proposal the person approves or rejects (one per request: a newer chief_answer replaces it). minbox does not message you about the outcome: read it in your audit log (chief_list what=audit) when you need it.",
 	"chief_search":   "Chief: search every project's tasks and messages (query; project_id to narrow it).",
 	"chief_project":  "Chief: manage a project. action: create (dir; name, host_id optional; waits on the person's confirmation; never the file system's root, a home folder itself or minbox's data folder), update (project_id; name, pinned, emoji for its icon), archive, unarchive, delete (waits on the person's confirmation; deletes its agents and their conversations).",
 	"chief_host":     "Chief: a terminal host. action: retry (connect again now), restart (this machine's host: every agent on it stops and resumes; waits on the person's confirmation). host_id from chief_list what=hosts.",
@@ -220,7 +220,6 @@ func (s *Server) chiefRoutes() *http.ServeMux {
 // via Chief. dev is the person's paired device when they confirmed the call (nil: Chief alone).
 func (s *Server) chiefDo(ctx context.Context, dev *devices.Device, method, path string, q url.Values, body any) (int, any) {
 	ctx = store.WithVia(ctx, store.ViaChief)
-	s.digestChiefCall(method, path)
 	t := trust{}
 	if dev != nil {
 		t = trust{via: "device", device: dev}
@@ -995,7 +994,11 @@ func (s *Server) chiefList(ctx context.Context, chief *store.Session, e jobj, ca
 			return bad("minbox: " + err.Error())
 		}
 		for _, a := range entries {
-			add("- " + a.At.Local().Format("2006-01-02 15:04:05") + " " + a.Tool + " [" + a.Outcome + "] " + cut(string(a.Args), 200) + " → " + cut(a.Detail, 200))
+			conf := ""
+			if a.ConfirmID != "" {
+				conf = " (request " + a.ConfirmID + ")"
+			}
+			add("- " + a.At.Local().Format("2006-01-02 15:04:05") + " " + a.Tool + conf + " [" + a.Outcome + "] " + cut(string(a.Args), 200) + " → " + cut(a.Detail, 200))
 		}
 	default:
 		return bad("what must be projects, agents, tasks, requests, hosts or audit.")

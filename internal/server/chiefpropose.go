@@ -48,7 +48,7 @@ func (s *Server) chiefPropose(ctx context.Context, rq *store.Request, e jobj, su
 	}
 	s.publishThread(rq.SessionID, rq.ThreadID)
 	s.publishTasks()
-	return chiefResult{text: "This waits on the person: minbox attached your answer to request " + rq.ID + " as a proposal (" + id + ") on that request's own card; nothing is done until they approve it there (within 24 hours), and if they reject it the request stays open." + replaced + " minbox tells you the outcome in a later message. Do not ask again; a new chief_answer on the same request replaces this proposal.", outcome: store.AuditConfirm, confirm: id}
+	return chiefResult{text: "This waits on the person: minbox attached your answer to request " + rq.ID + " as a proposal (" + id + ") on that request's own card; nothing is done until they approve it there (within 24 hours), and if they reject it the request stays open." + replaced + " minbox does not message you about the outcome: when you need it, read your audit log (chief_list what=audit). Do not ask again; a new chief_answer on the same request replaces this proposal.", outcome: store.AuditConfirm, confirm: id}
 }
 
 // proposalAnswer is what a proposal (call e of chief_answer) would answer, for the person to read.

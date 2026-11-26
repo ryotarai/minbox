@@ -11,7 +11,6 @@ import { MenuSep, Modal, type MenuAt } from '../components/ui'
 import { agentKindLabel } from '../lib/agents'
 import { AgentEnvDialog } from './AgentEnvDialog'
 import { ChiefAuditDialog, ChiefMenuItems } from './Chief'
-import { ChiefDigestDialog } from './ChiefDigest'
 
 /** One element for StreamView's header row. */
 export function AgentActions({ session, ctx }: { session: Session; ctx?: { at: MenuAt | null; close: () => void } }) {
@@ -19,11 +18,11 @@ export function AgentActions({ session, ctx }: { session: Session; ctx?: { at: M
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const [renaming, setRenaming] = useState(false)
   const [editingEnv, setEditingEnv] = useState(false)
-  // Chief's stream: its audit log and digest settings open from the same menu.
-  const [chiefDialog, setChiefDialog] = useState<'audit' | 'digest' | null>(null)
+  // Chief's stream: its audit log opens from the same menu.
+  const [chiefDialog, setChiefDialog] = useState<'audit' | null>(null)
   const chief = session.role === 'chief'
   const chiefItems = (close: () => void) =>
-    chief && <ChiefMenuItems onClose={close} onDigest={() => setChiefDialog('digest')} onAudit={() => setChiefDialog('audit')} />
+    chief && <ChiefMenuItems onClose={close} onAudit={() => setChiefDialog('audit')} />
   return (
     <span className="v-agent-actions" data-testid="agent-actions" style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flex: 'none' }}>
       <ModConnection session={session} />
@@ -65,7 +64,6 @@ export function AgentActions({ session, ctx }: { session: Session; ctx?: { at: M
       {renaming && <RenameAgentDialog session={session} onClose={() => setRenaming(false)} />}
       {editingEnv && <AgentEnvDialog session={session} onClose={() => setEditingEnv(false)} />}
       {chiefDialog === 'audit' && <ChiefAuditDialog onClose={() => setChiefDialog(null)} />}
-      {chiefDialog === 'digest' && <ChiefDigestDialog onClose={() => setChiefDialog(null)} />}
     </span>
   )
 }

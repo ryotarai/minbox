@@ -697,7 +697,7 @@ export function MessageView({
   }
   // minbox told Chief what came of an action the person confirmed or rejected (chief.go): an event row.
   if (m.kind === 'chief_result') return <MinboxEventRow m={m} label={m.body.replace(/^minbox: /, '')} testid="chief-result" />
-  // minbox's digest of events for Chief (chiefdigest.go): a quiet collapsed event row.
+  // An old digest of events minbox once sent Chief (none are sent now): a quiet collapsed event row.
   if (m.kind === 'chief_digest') return <ChiefDigestRow m={m} />
   if (m.kind === 'idle_nudge') {
     // minbox poked an agent that was quiet with working tasks (idlenudge.go); the text is in the title.

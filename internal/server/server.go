@@ -216,7 +216,6 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	s.sessions.modLog, s.sessions.modForget = s.modLog, s.modForget
 	s.chief.kick = make(chan struct{}, 1)
 	s.sessions.exited = s.chiefExited
-	s.sessions.ended = s.digestEnded
 	s.sessions.spawned = func(id string) {
 		s.stuckSpawned(id)
 		s.idleActive(id)
@@ -261,8 +260,6 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	s.push.delays = []time.Duration{2 * time.Second, 10 * time.Second}
 	// A renamed or finished task shows it on the parent of its Slack thread.
 	st.OnTaskChange(func(_, cur store.Task) { s.notifyTaskChanged(cur) })
-	// A task done, needing the person or blocked goes in Chief's next digest (chiefdigest.go).
-	st.OnTaskStatus(s.digestTask)
 	// A task that takes a message sent from Slack or Linear is announced (streampost.go).
 	st.OnSourceTask(func(src store.MessageSource, t store.Task) { s.sourceTaskTaken(src, t) })
 	s.watchStartup()
@@ -438,8 +435,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/chief/start", s.postChiefStart)
 	mux.HandleFunc("POST /api/chief/stop", s.postChiefStop)
 	mux.HandleFunc("GET /api/chief/audit", s.getChiefAudit)
-	mux.HandleFunc("GET /api/chief/digest", s.getChiefDigest)
-	mux.HandleFunc("PUT /api/chief/digest", s.putChiefDigest)
 	mux.HandleFunc("POST /api/chief/proposals", s.postChiefProposals)
 	mux.HandleFunc("GET /api/settings", s.getSettings)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)

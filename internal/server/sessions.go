@@ -49,9 +49,6 @@ type sessionManager struct {
 	spawned func(id string)
 	// exited: an agent's process exited and the session is ended (chief.go: Chief comes back); nil in a bare manager.
 	exited func(id string)
-	// ended: an agent's session ended with its process's exit (requested: stopped at someone's request);
-	// chiefdigest.go tells Chief. nil in a bare manager.
-	ended func(id string, code int, requested bool)
 
 	mu sync.Mutex
 	// shellMu serialises starting companion shells (two attaches must not spawn twice).
@@ -1130,7 +1127,6 @@ func (m *sessionManager) onExit(ctx context.Context, id string, code int) {
 		st.once.Do(func() { close(st.exited) }) // the restart goes on from here
 		return
 	}
-	requested := m.stopping[id]
 	delete(m.stopping, id)
 	m.mu.Unlock()
 	m.endShell(ctx, id)
@@ -1145,9 +1141,6 @@ func (m *sessionManager) onExit(ctx context.Context, id string, code int) {
 	}
 	if err := m.store.SetSessionEnded(ctx, id, code); err != nil && !errors.Is(err, store.ErrNotFound) {
 		log.Printf("mark %s ended: %v", id, err)
-	}
-	if m.ended != nil {
-		m.ended(id, code, requested)
 	}
 	m.hub.publish(Event{Type: "sessions"})
 }

@@ -18,12 +18,7 @@
 /* Code from Chief's messages that the app never draws live (MessageBody: plain). */
 .mb-plain-code { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12.5px; padding: 8px 10px; border-radius: 6px; background: var(--mb-chip, rgba(127,127,127,.12)); }
 
-/* Chief's digest (ChiefDigest.tsx): its settings, and its quiet collapsed row in Chief's stream. */
-.v-chief-digest-set { display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
-.v-chief-digest-kinds { display: flex; flex-direction: column; gap: 6px; padding-left: 18px; }
-.v-chief-digest-opt { display: flex; align-items: center; gap: 6px; }
-
-/* minbox's own notices in a stream (MinboxEventRow: Chief's digest, a confirmation's result): an event
+/* minbox's own notices in a stream (MinboxEventRow: an old digest for Chief, a confirmation's result): an event
    row with a "minbox event" label, never a message with the person's or an agent's name. */
 .v-mbev { margin-top: 2px; margin-bottom: 2px; }
 .v-mbev .v-sev-ic { background: transparent; border: 1px dashed var(--mb-line); }

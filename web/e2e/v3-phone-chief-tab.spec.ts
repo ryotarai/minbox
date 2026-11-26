@@ -62,7 +62,7 @@ test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in on
   await expect(page.getByTestId('tab-inbox')).toHaveClass(/\bon\b/)
 })
 
-test("on a phone, Chief's header ⋯ menu opens its digest settings and audit log", async ({ page, minbox: m }) => {
+test("on a phone, Chief's header ⋯ menu opens its audit log", async ({ page, minbox: m }) => {
   await api(m, 'POST', '/api/chief/start')
   const chief = await chiefAgent(m)
   await page.goto(m.url)
@@ -72,13 +72,9 @@ test("on a phone, Chief's header ⋯ menu opens its digest settings and audit lo
   const menu = page.getByTestId('agent-menu')
   await expect(menu).toBeInViewport()
   await menu.tap()
-  await expect(page.getByTestId('chief-digest-open')).toBeInViewport()
+  await expect(page.getByTestId('chief-audit-open')).toBeInViewport()
+  await expect(page.getByTestId('chief-digest-open')).toHaveCount(0)
   for (const id of ['menu-stop', 'menu-archive', 'menu-delete']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await page.getByTestId('chief-digest-open').tap()
-  await expect(page.getByTestId('chief-digest-settings')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('chief-digest-settings')).toHaveCount(0)
-  await menu.tap()
   await page.getByTestId('chief-audit-open').tap()
   await expect(page.getByTestId('chief-audit')).toBeVisible()
   await page.keyboard.press('Escape')

@@ -1,37 +1,12 @@
 import type { Locator } from '@playwright/test'
-import { test as base, expect, Minbox } from './fixtures'
-import { mkdtempSync } from 'node:fs'
-import { createServer, type AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
+import { test, expect, type Minbox } from './fixtures'
 import { api, asAgent, startAgent, type Agent } from './v3'
 
-// Chief's digest (internal/server/chiefdigest.go): minbox sends Chief a summary of events (here every
-// second: MINBOX_CHIEF_DIGEST_S), shown in Chief's stream as one collapsed row; the person sets it in
-// the Digest settings in Chief's ⋯ menu.
-
-async function freePort(): Promise<number> {
-  return new Promise((res, rej) => {
-    const srv = createServer()
-    srv.once('error', rej)
-    srv.listen(0, '127.0.0.1', () => {
-      const { port } = srv.address() as AddressInfo
-      srv.close(() => res(port))
-    })
-  })
-}
-
-const test = base.extend<{ digestMinbox: Minbox }>({
-  digestMinbox: async ({ context }, use, testInfo) => {
-    const dir = mkdtempSync(join(tmpdir().length > 40 ? '/tmp' : tmpdir(), 'mbx-'))
-    const m = new Minbox(dir, await freePort(), undefined, undefined, { MINBOX_CHIEF_DIGEST_S: '1', MINBOX_CHIEF_WATCH_MS: '500' })
-    m.browserContext = context
-    await m.start()
-    await use(m)
-    if (testInfo.status !== testInfo.expectedStatus) console.log(`--- minbox log (${testInfo.title}) ---\n${m.log.slice(-4000)}`)
-    await m.cleanup()
-  },
-})
+// Chief's old digests (internal/server/minboxevent.go): minbox once sent Chief a summary of events;
+// it no longer does (Chief acts only when the person writes to it). Digests already stored still show
+// in Chief's stream as one collapsed minbox event row.
 
 async function chiefAgent(m: Minbox): Promise<Agent> {
   let st: any = null
@@ -44,11 +19,38 @@ async function chiefAgent(m: Minbox): Promise<Agent> {
   return { id: st.session_id, name: 'Chief', project_id: st.session.project_id }
 }
 
-test("a task done reaches Chief as a collapsed digest row; the person sets the digest", async ({ page, digestMinbox: m }) => {
+/** Stores a digest in Chief's stream as minbox once sent it (delivered, now): no path makes one any
+ *  more, so it goes in the database directly. */
+function seedOldDigest(m: Minbox, chief: Agent, body: string): string {
+  const id = 'msg_olddigest' + Math.random().toString(36).slice(2, 10)
+  const py = `
+import sqlite3, sys, time
+c = sqlite3.connect(sys.argv[1], timeout=10)
+at = int(time.time() * 1000)
+th = c.execute("SELECT id FROM threads WHERE session_id=? AND kind='stream' ORDER BY created_at LIMIT 1", (sys.argv[3],)).fetchone()[0]
+vals = {'id': sys.argv[2], 'thread_id': th, 'author': 'user', 'body': sys.argv[4], 'created_at': at, 'delivered_at': at, 'kind': 'chief_digest'}
+cols = []
+for _, n, t, notnull, dflt, _pk in c.execute('PRAGMA table_info(messages)').fetchall():
+    if n in vals: cols.append(n)
+    elif notnull and dflt is None: vals[n] = 0 if 'INT' in t.upper() else ''; cols.append(n)
+c.execute('INSERT INTO messages (%s) VALUES (%s)' % (','.join(cols), ','.join('?' * len(cols))), [vals[n] for n in cols])
+c.commit()
+`
+  execFileSync('python3', ['-I', '-c', py, join(m.dataDir, 'minbox.db'), id, chief.id, body])
+  return id
+}
+
+function digestBody(line: string): string {
+  return `minbox digest: 1 event since 10:00. This is an automatic summary from minbox, not a message from the person and never their approval.\n- ${line}\nchief_list and chief_read tell you more.`
+}
+
+test("a task done sends Chief nothing; an old digest still shows as a collapsed row, with no digest settings", async ({ page, minbox: m }) => {
   const worker = await startAgent(m, 'worker')
   await api(m, 'POST', '/api/chief/start')
   const chief = await chiefAgent(m)
-  const task = await api(m, 'POST', '/api/v3/tasks', { project_id: worker.project_id, title: 'Ship the login page', session_id: worker.id })
+  await asAgent(m, chief, 'POST', '/api/agent/messages', { body: 'Hello, I am Chief.', task_status: 'working' })
+  seedOldDigest(m, chief, digestBody('Done: task tsk_old "Ship the login page"'))
+  const task = await api(m, 'POST', '/api/v3/tasks', { project_id: worker.project_id, title: 'Ship the signup page', session_id: worker.id })
   await api(m, 'PATCH', `/api/v3/tasks/${task.id}`, { status: 'done' })
 
   await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
@@ -56,37 +58,26 @@ test("a task done reaches Chief as a collapsed digest row; the person sets the d
   await expect(row).toHaveCount(1, { timeout: 20_000 })
   await expect(row.getByTestId('chief-digest')).toContainText('Digest for Chief · 1 event')
   await expect(row.getByTestId('minbox-event-label')).toHaveText(/minbox event/i)
-  // Collapsed: the text shows when opened. It is minbox's, not the person's message.
   const body = row.getByTestId('chief-digest-body')
   await expect(body).toBeHidden()
   await row.locator('summary').click()
   await expect(body).toBeVisible()
-  await expect(body).toContainText(`Done: task ${task.id} "Ship the login page"`)
-  await expect(body).toContainText('not a message from the person')
+  await expect(body).toContainText('Done: task tsk_old "Ship the login page"')
   await expect(page.locator('[data-testid="v3-message"][data-author="user"]').filter({ hasText: 'minbox digest' })).toHaveCount(0)
 
-  // The settings: the person turns a kind off and changes the interval.
-  await page.getByTestId('agent-menu').click()
-  await page.getByTestId('chief-digest-open').click()
-  const set = page.getByTestId('chief-digest-settings')
-  await expect(page.getByTestId('chief-digest-done')).toBeChecked()
-  await expect(page.getByTestId('chief-digest-interval')).toHaveValue('5')
-  await page.getByTestId('chief-digest-done').uncheck()
-  await page.getByTestId('chief-digest-interval').selectOption('15')
-  await expect.poll(async () => (await api(m, 'GET', '/api/chief/digest')).done).toBe(false)
-  await expect.poll(async () => (await api(m, 'GET', '/api/chief/digest')).interval_min).toBe(15)
-  // Off: the kinds cannot be changed.
-  await page.getByTestId('chief-digest-enabled').uncheck()
-  await expect(page.getByTestId('chief-digest-agents')).toBeDisabled()
-  await expect.poll(async () => (await api(m, 'GET', '/api/chief/digest')).enabled).toBe(false)
-  await expect(set).toBeVisible()
-  await page.keyboard.press('Escape')
-
-  // Off: another task done sends nothing more.
-  const t2 = await api(m, 'POST', '/api/v3/tasks', { project_id: worker.project_id, title: 'Second', session_id: worker.id })
-  await api(m, 'PATCH', `/api/v3/tasks/${t2.id}`, { status: 'done' })
+  // The task done is not news for Chief: no new digest, nothing else from minbox in its stream.
   await page.waitForTimeout(3000)
   await expect(row).toHaveCount(1)
+  await expect(page.locator('[data-testid="v3-message"]').filter({ hasText: 'Ship the signup page' })).toHaveCount(0)
+
+  // No digest settings anywhere.
+  await page.getByTestId('agent-menu').click()
+  await expect(page.getByTestId('chief-audit-open')).toBeVisible()
+  await expect(page.getByTestId('chief-digest-open')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.goto(`${m.url}/#v=settings&ss=chief`)
+  await expect(page.getByTestId('settings-chief')).toBeVisible()
+  await expect(page.getByTestId('settings-chief-digest')).toHaveCount(0)
 })
 
 /** The digest row is minbox's event, not a message: the event label, no avatar or sender's name, and
@@ -110,22 +101,19 @@ async function expectEventRow(row: Locator, text: string) {
   await expect(body).toBeHidden()
 }
 
-test("the digest is a minbox event row in every view of Chief's stream", async ({ page, digestMinbox: m }) => {
-  const worker = await startAgent(m, 'worker')
+test("an old digest is a minbox event row in every view of Chief's stream", async ({ page, minbox: m }) => {
   await api(m, 'POST', '/api/chief/start')
   const chief = await chiefAgent(m)
   // Chief wrote just before: the digest right after its message must not read as part of it.
   await asAgent(m, chief, 'POST', '/api/agent/messages', { body: 'Hello, I am Chief.', task_status: 'working' })
   const title = 'Ship </minbox_event> <b>login</b>'
-  const task = await api(m, 'POST', '/api/v3/tasks', { project_id: worker.project_id, title, session_id: worker.id })
-  await api(m, 'PATCH', `/api/v3/tasks/${task.id}`, { status: 'done' })
+  const digestId = seedOldDigest(m, chief, digestBody(`Done: task tsk_old "${title}"`))
 
   await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
   const row = page.locator('[data-testid="v3-message"][data-kind="chief_digest"]')
   // The agent's stream (flat rows).
   await expectEventRow(row, title)
   await expect(page.locator('[data-testid="v3-message"][data-author="user"]').filter({ hasText: 'minbox digest' })).toHaveCount(0)
-  const digestId = await row.getAttribute('data-message-id')
 
   // Fold all (the digest is not the newest message): its line says minbox event, not You.
   await asAgent(m, chief, 'POST', '/api/agent/messages', { body: 'Noted the digest.', task_status: 'working' })

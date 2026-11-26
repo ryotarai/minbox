@@ -560,6 +560,11 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		} else {
 			s.syncRequestTasks(ctx, rs)
 			s.chiefDecided(r, rs) // Chief's confirmations among them run (or are dropped) now
+			// Only the person's decision on Chief's confirmations, without words of theirs: minbox
+			// carried it out, so it never starts a turn of Chief's (Chief runs when the person writes).
+			if words == "" && len(annotations) == 0 && len(ups) == 0 && s.chiefConfirmsOnly(ctx, rs) {
+				_, _ = s.store.MarkDelivered(ctx, th.SessionID, msg.ID)
+			}
 		}
 	}
 	s.publishThread(th.SessionID, id)

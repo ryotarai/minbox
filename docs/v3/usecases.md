@@ -106,3 +106,9 @@ is *about* one or more tasks (or none).
 - **Actions**: Start / Pause / Stop with one click (Board row or the goal view). A question from the run makes the run wait (the agent sets the task to needs you, which puts it in NEEDS YOU); answering it lets the run continue.
 - **Must not be required**: typing "continue" after every turn; watching the terminal; a separate goal editor before sending.
 - Spec: `v3-goal.spec.ts`.
+
+## UC14. Ask Chief about minbox
+- **Entry**: a message to Chief (its stream, the bottom bar's Ask Chief, a Slack DM to the bot), or the person's answer to one of Chief's requests. Nothing else makes Chief run: minbox sends it no events (no digest of tasks done or needing the person, no wake when the person decides one of its confirmations; the result is a note in its stream, stored delivered, and in its audit log).
+- **Shown first**: Chief's answer, from the state it read just now (chief_list / chief_read): the person often already acted in the agent's stream or the task, so Chief fetches first and says so when it was already handled instead of acting again.
+- **Must not be required**: telling Chief what changed since it last ran; turning off Chief's reactions to events.
+- Spec: `v3-chief.spec.ts`, `v3-chief-digest.spec.ts` (old digests still show).

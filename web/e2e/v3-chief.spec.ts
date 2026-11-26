@@ -59,23 +59,19 @@ async function expectNoChiefControls(page: Page) {
   await expect(page.locator('.v-chief-bar')).toHaveCount(0)
   // Its ⋯ menu has no Stop, Resume, Archive or Delete either (each would turn it off).
   await page.getByTestId('agent-menu').click()
-  await expect(page.getByTestId('chief-digest-open')).toBeVisible()
   await expect(page.getByTestId('chief-audit-open')).toBeVisible()
+  // No digest settings: minbox sends Chief no events (it acts only when the person writes to it).
+  await expect(page.getByTestId('chief-digest-open')).toHaveCount(0)
   for (const id of ['menu-stop', 'menu-archive', 'menu-delete']) await expect(page.getByTestId(id)).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('chief-audit-open')).toHaveCount(0)
 }
 
-test("Chief's ⋯ menu opens its digest settings and audit log; Settings › Chief opens them too", async ({ page, minbox: m }) => {
+test("Chief's ⋯ menu opens its audit log; Settings › Chief opens it too, with no digest settings", async ({ page, minbox: m }) => {
   await api(m, 'POST', '/api/chief/start')
   const chief = await chiefAgent(m)
   await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
   await expectNoChiefControls(page)
-  await page.getByTestId('agent-menu').click()
-  await page.getByTestId('chief-digest-open').click()
-  await expect(page.getByTestId('chief-digest-settings')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('chief-digest-settings')).toHaveCount(0)
   await page.getByTestId('agent-menu').click()
   await page.getByTestId('chief-audit-open').click()
   await expect(page.getByTestId('chief-audit')).toBeVisible()
@@ -87,8 +83,8 @@ test("Chief's ⋯ menu opens its digest settings and audit log; Settings › Chi
   await page.getByTestId('settings-chief-audit').click()
   await expect(page.getByTestId('chief-audit')).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.getByTestId('settings-chief-digest').click()
-  await expect(page.getByTestId('chief-digest-settings')).toBeVisible()
+  await expect(page.getByTestId('chief-audit')).toHaveCount(0)
+  await expect(page.getByTestId('settings-chief-digest')).toHaveCount(0)
 })
 
 test('Chief gave up after repeated crashes: a compact notice in its stream, and Restart brings it back', async ({ page, minbox: m }) => {
@@ -147,7 +143,10 @@ test("Chief's message shows via Chief in the agent's stream, and its calls are i
 
   // The person rejects it: the agent stays.
   await api(m, 'POST', '/api/v3/requests/answer', { answers: [{ id: reqs.requests[0].id, selected: ['Reject'] }] })
-  await expect(page.locator('[data-testid="v3-message"][data-kind="chief_result"]')).toContainText('rejected')
+  const result = page.locator('[data-testid="v3-message"][data-kind="chief_result"]')
+  await expect(result).toContainText('rejected')
+  // A note for the person's history: Chief is not woken by it (stored delivered, never waiting).
+  await expect(result).not.toContainText('waiting to be delivered')
   const sessions = await api(m, 'GET', '/api/sessions')
   expect(sessions.map((s: any) => s.id)).toContain(worker.id)
 })

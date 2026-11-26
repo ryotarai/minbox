@@ -1,8 +1,8 @@
 // Chief: minbox's operator agent (internal/server/chief.go). One Claude Code session the person starts
 // and stops here; it operates minbox with its own tools and every call it makes is in the audit log.
 // The sidebar's Chief row opens its stream (a session like any agent's). Once started, Chief simply
-// runs (minbox starts it with minbox and again when it crashes). Its header's ⋯ menu opens the audit
-// log and the digest settings (ChiefMenuItems, AgentActions); when it gave up after repeated crashes a
+// runs (minbox starts it with minbox and again when it crashes); it acts only when the person writes to
+// it. Its header's ⋯ menu opens the audit log (ChiefMenuItems, AgentActions); when it gave up after repeated crashes a
 // compact notice over the stream restarts it (ChiefNotice); Settings › Chief stops it (ChiefSettings).
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { api, type ChiefAuditEntry, type ChiefStatus } from '../api'
@@ -10,7 +10,6 @@ import { useApp } from '../lib/app'
 import { MenuItem, MenuSep, Modal } from '../components/ui'
 import { IconPlay, IconSparkle } from '../components/icons'
 import { useNav } from './parts'
-import { ChiefDigestDialog } from './ChiefDigest'
 import './chief.css'
 
 /** Chief's status, kept current with the server's events. */
@@ -106,13 +105,10 @@ export function ChiefNotice() {
   )
 }
 
-/** Chief's own items at the top of its stream header's ⋯ menu: the digest settings and the audit log. */
-export function ChiefMenuItems({ onClose, onDigest, onAudit }: { onClose: () => void; onDigest: () => void; onAudit: () => void }) {
+/** Chief's own items at the top of its stream header's ⋯ menu: the audit log. */
+export function ChiefMenuItems({ onClose, onAudit }: { onClose: () => void; onAudit: () => void }) {
   return (
     <>
-      <MenuItem testid="chief-digest-open" onClick={() => (onClose(), onDigest())}>
-        Digest settings…
-      </MenuItem>
       <MenuItem testid="chief-audit-open" onClick={() => (onClose(), onAudit())}>
         Audit log…
       </MenuItem>
@@ -121,13 +117,12 @@ export function ChiefMenuItems({ onClose, onDigest, onAudit }: { onClose: () => 
   )
 }
 
-/** Settings › Chief: whether it runs (Stop, tucked away here; Start), its audit log and its digest. */
+/** Settings › Chief: whether it runs (Stop, tucked away here; Start) and its audit log. */
 export function ChiefSettings({ row }: { row: (label: string, desc: string, control: ReactNode) => ReactNode }) {
   const [st, reload] = useChief()
   const { error } = useApp()
   const [busy, setBusy] = useState(false)
   const [audit, setAudit] = useState(false)
-  const [digest, setDigest] = useState(false)
   const run = (f: () => Promise<unknown>) => {
     setBusy(true)
     f()
@@ -160,15 +155,7 @@ export function ChiefSettings({ row }: { row: (label: string, desc: string, cont
           Open…
         </button>,
       )}
-      {row(
-        'Digest',
-        'What minbox tells Chief about, and how often',
-        <button type="button" className="v-btn" data-testid="settings-chief-digest" onClick={() => setDigest(true)}>
-          Edit…
-        </button>,
-      )}
       {audit && <ChiefAuditDialog onClose={() => setAudit(false)} />}
-      {digest && <ChiefDigestDialog onClose={() => setDigest(false)} />}
     </>
   )
 }
