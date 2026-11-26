@@ -60,22 +60,27 @@ export function StreamView({
   side,
   narrow = false,
   sheet = false,
+  panel,
   onOpenAttachment,
 }: {
   id: string
   highlight: string | null
   tasks: BoardTask[]
-  side: SideCtl
+  /** The agent's side panes (none in a floating panel). */
+  side?: SideCtl
   /** The stream is narrow beside its side panes: its header keeps to the buttons' icons. */
   narrow?: boolean
   /** Phone: the side pane as a full-screen sheet (its Tasks tab first). */
   sheet?: boolean
+  /** Chief's floating panel (ChiefFloat): the stream (or, with task, that task) with no header and no
+   *  side panes, its task its own (not the route's). */
+  panel?: { task: string | null }
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
   const { error, isPhone, toast, route, navigate } = useApp()
   // A task picked by its row in the Tasks pane, or opened from anywhere else (#v=agent&s=…&k=…): that
   // one task in place of the stream (on a phone too).
-  const detail = route.view === 'agent' && route.k ? route.k : null
+  const detail = panel ? panel.task : route.view === 'agent' && route.k ? route.k : null
   const byId = useSessionsById()
   const nav = useNav()
   const sess = byId.get(id)
@@ -157,7 +162,7 @@ export function StreamView({
           .catch(error)
       },
     },
-    !route.f,
+    !route.f && !panel,
   )
   // A message asked for (#…&m=<id>, a linked msg_… id) older than what the stream loaded: the earlier
   // pages come in until it is there (its row then scrolls itself to the middle, highlighted).
@@ -261,7 +266,8 @@ export function StreamView({
   const rx = reactions(shown, (t) => tasks.find((x) => x.id === t)?.status)
   return (
     <>
-      <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid="stream-view" data-session={id} data-detail={detail ?? undefined}>
+      <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid={panel ? 'chief-float-stream' : 'stream-view'} data-session={id} data-detail={detail ?? undefined}>
+        {!panel && side && (
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
@@ -275,14 +281,15 @@ export function StreamView({
             <AgentPaneToggles sess={sess} side={side} />
           </div>
         </div>
+        )}
         {sess.role === 'chief' && <ChiefNotice />}
-        <StaleAgentBanner session={sess} />
+        {!panel && <StaleAgentBanner session={sess} />}
         {/* Phone: the terminal is a view of its own (a history entry); else the pane beside the stream. */}
-        <StuckAgentBanner session={sess} onOpenTerminal={() => (isPhone ? navigate({ tab: 'terminal' }, { push: true }) : side.show('terminal'))} />
+        {!panel && <StuckAgentBanner session={sess} onOpenTerminal={() => (isPhone ? navigate({ tab: 'terminal' }, { push: true }) : side?.show('terminal'))} />}
         {detail ? (
           <div className="v-colsone" data-testid="agent-task-detail">
             <div className="v-colcell">
-              <TaskView key={detail} id={detail} highlight={highlight} tasks={tasks} onOpenAttachment={onOpenAttachment} home={id} />
+              <TaskView key={detail} id={detail} highlight={highlight} tasks={tasks} onOpenAttachment={onOpenAttachment} home={id} bare={!!panel} />
             </div>
           </div>
         ) : (
@@ -293,7 +300,7 @@ export function StreamView({
             className="v-scroll"
             ref={scroller}
             data-quote-box
-            data-scroll={'agent-' + id}
+            data-scroll={(panel ? 'chief-float-' : 'agent-') + id}
             onScroll={(e) => {
               follow.onScroll()
               if (e.currentTarget.scrollTop < 80 && hasMore && s) loadOlder()
@@ -319,7 +326,7 @@ export function StreamView({
               </div>
               {thread && <LinearBar thread={thread} phone={isPhone} />}
               {thread && <ThreadNotices thread={thread} target={null} />}
-              {thread && <ThreadMoreMenu thread={thread} anchor={moreAnchor} onClose={() => setMoreAnchor(null)} onArchive={archive} onBack={nav.board} openQuestions={openQs} onShell={sess.kind !== 'shell' && sess.status !== 'ended' ? () => side.show('shell') : undefined} />}
+              {thread && <ThreadMoreMenu thread={thread} anchor={moreAnchor} onClose={() => setMoreAnchor(null)} onArchive={archive} onBack={nav.board} openQuestions={openQs} onShell={side && sess.kind !== 'shell' && sess.status !== 'ended' ? () => side.show('shell') : undefined} />}
               {showArtifacts && (
                 <ArtifactsGrid
                   messages={msgs}
@@ -413,6 +420,7 @@ export function StreamView({
         </RequestSplit>
         )}
       </div>
+      {side && !panel && (
       <AgentSidePanes
         sess={sess}
         side={side}
@@ -423,6 +431,7 @@ export function StreamView({
         draftKey={draftKey}
         tasksList={<AgentTaskList tasks={tasks} sessionId={id} selected={detail} onSelect={(k) => (side.only('tasks'), navigate({ k, m: null, tab: 'inbox' }, { push: true }))} />}
       />
+      )}
     </>
   )
 }

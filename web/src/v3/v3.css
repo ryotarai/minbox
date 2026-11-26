@@ -9,6 +9,12 @@
 }
 .v-app { display: flex; height: 100%; width: 100%; background: var(--mb-bg); color: var(--mb-body); font-size: 13px; line-height: 1.45; }
 .v-app button { font: inherit; color: inherit; cursor: pointer; }
+/* The bottom bar (BottomBar.tsx): the content ends above it. */
+.v-app { --v-bbar-h: 30px; }
+.v-app[data-bottombar] { padding-bottom: var(--v-bbar-h); }
+.v-bbar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--v-bbar-h); z-index: 40; display: flex; align-items: center; gap: 8px; padding: 0 8px; border-top: 1px solid var(--mb-line); background: var(--mb-surface); font-size: 12px; }
+.v-bbar-start { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; }
+.v-bbar-end { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .v-app input, .v-app textarea, .v-app select { font: inherit; color: var(--mb-fg); background: var(--mb-surface); }
 
 /* sidebar */

@@ -42,6 +42,8 @@ import IconTabAgents from 'lucide-react/icons/bot'
 import IconTabTasks from 'lucide-react/icons/list-checks'
 import IconTabChief from 'lucide-react/icons/sparkles'
 import { ChiefDialog, useChief } from './Chief'
+import { CHIEF_FLOAT_EVENT, useChiefFloat } from './ChiefFloat'
+import { BottomBar } from './BottomBar'
 import { openRef } from './refs'
 import './v3.css'
 import './shell.css'
@@ -264,7 +266,7 @@ export function V3App() {
     app.navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: route.view !== 'alltasks' || !!route.k })
     cursorOnFirstTask()
   }, [isPhone, tasksCompact, layout.v3TasksHidden, setLayout, app.navigate, route.view, route.k, view]) // eslint-disable-line react-hooks/exhaustive-deps
-  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAllAgents }
+  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAllAgents, openChief: isPhone ? undefined : () => window.dispatchEvent(new Event(CHIEF_FLOAT_EVENT)) }
 
   // ---- keys ----
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -468,8 +470,12 @@ export function V3App() {
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
   // Chief's stream is open: its tab is on (not Agents').
   const onChief = view === 'agent' && byId.get(route.s ?? '')?.role === 'chief'
+  // The bottom bar (desktop and tablet) while it has items: for now Chief's (once it has a session; on
+  // Chief's own page its items hide, the bar stays). Its panel floats above the bar's right end.
+  const chiefFloat = useChiefFloat({ tasks: board?.tasks ?? [], counts: board?.agents, hidden: isPhone || onChief, onOpenAttachment })
+  const bottomBar = !isPhone && chiefFloat.available
   return (
-    <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={agentPanes ? shownPanes.join(' ') : undefined} style={style}>
+    <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={agentPanes ? shownPanes.join(' ') : undefined} data-bottombar={bottomBar || undefined} style={style}>
       {showSidebar && (
         <nav className="v-sidebar" data-testid="sidebar">
           <ConnectionBanner />
@@ -516,6 +522,8 @@ export function V3App() {
           <ChiefTab on={onChief} counts={board?.agents} />
         </div>
       )}
+      {bottomBar && <BottomBar end={chiefFloat.items} />}
+      {chiefFloat.panel}
       <Switcher view={view} tasks={board?.tasks ?? []} />
       {overlay?.kind === 'palette' && <V3Palette ctx={paletteCtx} onClose={() => setOverlay(null)} />}
       {renaming && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}

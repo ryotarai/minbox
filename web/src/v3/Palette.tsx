@@ -109,6 +109,8 @@ export type PaletteCtx = {
   rename: (s: Session) => void
   /** All agents with the keyboard on its first task (V3App; elsewhere plain navigation). */
   openAllAgents?: () => void
+  /** Chief's floating panel on its whole stream (desktop and tablet: ChiefFloat). */
+  openChief?: () => void
 }
 
 export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteCtx }) {
@@ -158,6 +160,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
       },
       { keywords: 'every agent tasks list all sessions', shortcut: shortcutLabel('all-agents') },
     )
+    if (ctx.openChief) act('chief-panel', 'Open Chief panel', ctx.openChief, { keywords: 'chief ask operator float panel bottom bar' })
     act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })
     if (isPhone) act('agents', 'Open Agents', () => go({ view: 'agents' }), { keywords: 'sessions list' })
     if (linear.available) act('my-issues', 'Open My issues', () => go({ view: 'issues' }), { keywords: 'linear issues assigned' })
@@ -195,7 +198,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     if (size !== 13) act('text-reset', 'Reset text size', () => saveSettings({ text_size: 13 }), { keywords: 'text font zoom default' })
     return list.map((a) => ({ ...a, shortcut: a.shortcut?.replace(/⌘/g, mod) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cur, ctx.panes.join(' '), ctx.togglePane, ctx.openAllAgents, ctx.tasksPane?.shown, ctx.tasksPane?.show, isPhone, linear.available, slack.available, settings.decision_mode, settings.text_size, mod])
+  }, [cur, ctx.panes.join(' '), ctx.togglePane, ctx.openAllAgents, !!ctx.openChief, ctx.tasksPane?.shown, ctx.tasksPane?.show, isPhone, linear.available, slack.available, settings.decision_mode, settings.text_size, mod])
 
   const projectName = (id?: string) => projects?.find((p) => p.id === id)?.name ?? ''
 

@@ -36,3 +36,23 @@
 .v-mbev-body { margin: 6px 0 2px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; padding: 8px 10px; border-radius: 6px; border: 1px dashed var(--mb-line); background: transparent; color: var(--mb-fg2); font-family: inherit; }
 .v-compact.v-compact-ev { border-style: dashed; background: transparent; }
 .v-compact.v-compact-ev b { font-weight: 600; font-size: 10.5px; text-transform: uppercase; color: var(--mb-subtle); }
+
+/* Chief at hand (ChiefFloat.tsx), desktop and tablet: its items at the right end of the bottom bar
+   (BottomBar.tsx), and its panel floating above that end, over the content but under drawers and
+   dialogs (z-index 45 and 50). */
+.v-app .v-chiefbar-chip, .v-app .v-chiefbar-ask { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--mb-fg2); font-size: 12px; min-width: 0; }
+.v-app .v-chiefbar-chip { max-width: 220px; flex: 0 1 auto; }
+.v-chiefbar-tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.v-app .v-chiefbar-chip:hover, .v-app .v-chiefbar-ask:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
+.v-app .v-chiefbar-chip.on, .v-app .v-chiefbar-ask.on { background: var(--mb-chip); color: var(--mb-fg); }
+.v-app .v-chiefbar-ask { flex: none; font-weight: 600; color: var(--mb-fg); }
+.v-chiefbar-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--mb-accent); }
+.v-bbar .v-iconbtn { height: 22px; min-width: 22px; }
+.v-chieffloat { position: fixed; right: 12px; bottom: calc(var(--v-bbar-h) + 8px); z-index: 40; width: min(420px, calc(100vw - 24px)); height: min(70vh, calc(100vh - var(--v-bbar-h) - 24px)); display: flex; flex-direction: column; border: 1px solid var(--mb-line2); border-radius: 12px; background: var(--mb-bg); box-shadow: var(--mb-shadow); overflow: hidden; }
+.v-chieffloat-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--mb-line); }
+.v-chieffloat-tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; color: var(--mb-fg); }
+.v-chieffloat-body { flex: 1 1 auto; min-height: 0; display: flex; }
+.v-chieffloat-body .v-colcell { min-width: 0; }
+.v-chieffloat-body .v-composer { margin: 0 10px 10px; }
+.v-chieffloat-body .v-msg.flat { padding-left: 12px; padding-right: 12px; }
+.v-chieffloat-body .v-sev { padding-left: 12px; padding-right: 12px; }

@@ -33,6 +33,7 @@ export function TaskView({
   tasks,
   onOpenAttachment,
   home,
+  bare = false,
 }: {
   id: string
   highlight: string | null
@@ -40,6 +41,8 @@ export function TaskView({
   onOpenAttachment: (a: Attachment, m: V3Message) => void
   /** The agent whose page shows the task: where "Send without task" goes (else the task's agent). */
   home?: string
+  /** Without the task's card (Chief's floating panel: its header names the task). */
+  bare?: boolean
 }) {
   const { error, sessions, toast } = useApp()
   const byId = useSessionsById()
@@ -286,7 +289,7 @@ export function TaskView({
   return (
     <>
       <div className="v-col v-column" data-testid="task-column" data-task={t.id} data-detail data-quote-scope="">
-        {head}
+        {!bare && head}
         {/* All agents: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
         <RequestSplit reqs={d?.requests ?? []}>
