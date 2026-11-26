@@ -75,12 +75,12 @@ test('New goal from the Inbox: criteria one per line; it shows as a card; criter
 
   // In the Inbox: a card in Working.
   await page.goto(minbox.url)
-  const row = page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${id}"]`)
+  const row = page.getByTestId('inbox-group-work').locator(`[data-testid="inbox-card"][data-task="${id}"]`)
   await expect(row).toContainText('Checkout is fast')
 
   // Ticking every criterion makes it done.
   await row.click()
-  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
   for (let i = 0; i < 3; i++) {
     await page.getByTestId('criterion').nth(i).click()

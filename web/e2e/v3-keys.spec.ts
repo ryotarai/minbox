@@ -1,5 +1,5 @@
-// No single-key shortcuts: a bare key (or ⇧ + a key) does nothing on the Inbox or an agent's page, and
-// typing in a text box is untouched; ⌘K and Ctrl+` still work. The actions that had a
+// No single-key shortcuts: a bare key (or ⇧ + a key) does nothing on the Inbox (apart from its list's j / k / o)
+// or an agent's page, and typing in a text box is untouched; ⌘K and Ctrl+` still work. The actions that had a
 // single key (next unread agent, undo…) take a key with a modifier picked in Settings › Keyboard.
 // The one exception: R with text selected in a message replies quoting it (a key of the selection).
 import { expect, test } from './fixtures'
@@ -18,7 +18,8 @@ test('bare keys do nothing on the Inbox and an agent page; typing is unaffected;
   await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)).toBeVisible()
   const url = page.url()
-  for (const k of BARE) await page.keyboard.press(k)
+  // The Inbox list's own moves (j / k pick a row, o the reply box) aside.
+  for (const k of BARE.filter((x) => !['j', 'k', 'o'].includes(x))) await page.keyboard.press(k)
   await page.waitForTimeout(300)
   await expect(page.getByTestId('inbox')).toBeVisible()
   expect(page.url()).toBe(url)

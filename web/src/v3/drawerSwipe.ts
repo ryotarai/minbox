@@ -1,8 +1,8 @@
-// A sideways swipe on the Inbox drawer (phone) steps to the next card (swipe left) or the previous one
+// A sideways swipe on the Inbox's item open full screen (phone) steps to the next card (swipe left) or the previous one
 // (swipe right), in the order of j / k. Only a swipe that is clearly sideways counts (|dx| > 60px and
 // |dx| > 1.5·|dy|); vertical scrolling stays the browser's. A swipe is ignored when it starts on something
 // that scrolls sideways itself (a code block, a wide table), on a text field, or while text is selected.
-// The drawer's header and body follow the finger a little, slide out and the next card slides in; at the
+// Its header and body follow the finger a little, slide out and the next card slides in; at the
 // first or last card they bounce back (rubber band) and nothing moves. prefers-reduced-motion: no motion,
 // the swipe just steps.
 import { useEffect, useRef, type RefObject } from 'react'
@@ -18,7 +18,7 @@ const BACK_MS = 200
 
 type Dir = 1 | -1
 type Opts = {
-  /** On (the phone's full-screen drawer). */
+  /** On (the phone's full-screen item). */
   enabled: boolean
   /** Whether there is a card that way (1: next, -1: previous). */
   can: (d: Dir) => boolean
@@ -53,7 +53,7 @@ export function useDrawerSwipe(panel: RefObject<HTMLElement | null>, opts: Opts)
     const root = panel.current
     if (!enabled || !root) return
     // What moves: the header (title) and the body; the footer's buttons stay put.
-    const parts = () => [...root.querySelectorAll<HTMLElement>(':scope > .ib-dr-h, :scope > .ib-dr-b')]
+    const parts = () => [...root.querySelectorAll<HTMLElement>(':scope > .ib-dt-head, :scope > .ib-dt-body')]
     const set = (x: number, ms: number) =>
       parts().forEach((el) => {
         el.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2, .8, .2, 1), opacity ${ms}ms ease` : 'none'

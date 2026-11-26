@@ -29,14 +29,14 @@ async function setup(minbox: Parameters<typeof startAgent>[0]) {
 }
 
 async function openTask(page: Page, t: { id: string }, tap = false) {
-  // Its Inbox card opens the task (in its agent's page, selected there): the card opens its drawer, and
+  // Its Inbox card opens the task (in its agent's page, selected there): the row selected shows it on the right, and
   // Open task there.
   const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
   const act = (l: Locator) => (tap ? l.tap() : l.click())
   await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(card).toBeVisible()
   await act(card)
-  await act(page.getByTestId('inbox-drawer').getByTestId('inbox-open-task'))
+  await act(page.getByTestId('inbox-detail').getByTestId('inbox-open-task'))
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${t.id}`))
 }

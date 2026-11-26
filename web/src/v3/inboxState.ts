@@ -16,31 +16,12 @@ export const COLS: { id: Col; name: string; hint: string }[] = [
 
 export const DAY = 24 * 3600 * 1000
 
-// ---- optimistic moves ----
-//
-// An answer sent or a report read here moves its card at once; the override lasts while the server's
-// copy of the task is the one the person acted on (the next load carries the real state).
-type Override = { col: Col; snap: string }
-const overrides = new Map<string, Override>()
+// ---- optimistic moves (Later, below): what reads them re-renders when one changes ----
 const listeners = new Set<() => void>()
 let version = 0
 const bump = () => {
   version++
   for (const l of listeners) l()
-}
-
-/** What changes in a task's Board copy when the person's action reaches the server. */
-export function snapOf(t: BoardTask): string {
-  return [t.status, t.status_at ?? '', t.answered_at ?? '', t.unread_ids?.length ?? 0, t.open_messages?.length ?? 0, t.last_activity].join('|')
-}
-
-export function moveCard(t: BoardTask, col: Col) {
-  overrides.set(t.id, { col, snap: snapOf(t) })
-  bump()
-}
-
-export function undoMove(id: string) {
-  if (overrides.delete(id)) bump()
 }
 
 export function useInboxOverrides(): number {
@@ -94,11 +75,6 @@ export function columnOf(t: BoardTask, now = Date.now()): Col | null {
 
 /** The task's column ignoring Later, or null when the Inbox does not show it (done and read more than a day ago). */
 export function baseColumnOf(t: BoardTask, now = Date.now()): Col | null {
-  const o = overrides.get(t.id)
-  if (o) {
-    if (o.snap === snapOf(t)) return o.col
-    overrides.delete(t.id)
-  }
   if (t.status === 'done') {
     if (t.report_message) return 'read'
     const at = Date.parse(t.done_at ?? t.updated_at)

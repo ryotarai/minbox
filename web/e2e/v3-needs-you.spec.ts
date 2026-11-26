@@ -17,7 +17,7 @@ test('a task set to needs you without a question: a card that says what it needs
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === gauge.id)?.status).toBe('needs_you')
 
   await page.goto(minbox.url)
-  const needs = page.getByTestId('inbox-col-needs')
+  const needs = page.getByTestId('inbox-group-needs')
   await expect(needs.getByTestId('question-card')).toHaveCount(0)
   const card = needs.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
   await expect(card).toHaveCount(1)
@@ -27,12 +27,12 @@ test('a task set to needs you without a question: a card that says what it needs
   await expect(needs.getByTestId('inbox-card')).toHaveCount(1)
   await expect(page.getByTestId('needs-count')).toHaveText('1 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
-  await expect(needs.getByTestId('inbox-col-count')).toHaveText('1')
+  await expect(needs.getByTestId('inbox-group-count')).toHaveText('1')
 
-  // The card opens its drawer (the reason in full); Open task opens the task.
+  // The row selected shows it on the right (the reason in full); Open task opens the task.
   await card.getByTestId('inbox-card-title').click()
-  await expect(page.getByTestId('inbox-drawer').getByTestId('inbox-reason')).toHaveText('Needs: Look at the gauge')
-  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
+  await expect(page.getByTestId('inbox-detail').getByTestId('inbox-reason')).toHaveText('Needs: Look at the gauge')
+  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   await expect(page.getByTestId('task-title')).toBeVisible()
 
@@ -61,14 +61,14 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   expect(before.open_questions).toBe(1)
 
   await page.goto(minbox.url)
-  const needs = page.getByTestId('inbox-col-needs')
-  await expect(page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)).toHaveCount(1)
+  const needs = page.getByTestId('inbox-group-needs')
+  await expect(page.getByTestId('inbox-group-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)).toHaveCount(1)
   await expect(needs.getByTestId('inbox-card')).toHaveCount(0)
   await expect(needs.getByTestId('question-card')).toHaveCount(0)
   await expect(needs.getByTestId('inbox-request-card')).toHaveCount(0)
   await expect(needs).toContainText('Nothing needs you')
   // The question itself (not blocking) is a card in To read.
-  await expect(page.getByTestId('inbox-col-read').locator(`[data-testid="inbox-request-card"][data-task="${gauge.id}"]`)).toHaveAttribute('data-blocking', 'false')
+  await expect(page.getByTestId('inbox-group-read').locator(`[data-testid="inbox-request-card"][data-task="${gauge.id}"]`)).toHaveAttribute('data-blocking', 'false')
   await expect(page.getByTestId('needs-count')).toHaveText('0 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   await expect(page).toHaveTitle('minbox')

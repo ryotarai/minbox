@@ -1,5 +1,5 @@
 // Opening an id linked in a message's text (lib/refLinks.ts): a message in its agent's stream (scrolled
-// to and flashed), an agent, a task (in its agent's page), a request (its Inbox card's drawer while it
+// to and flashed), an agent, a task (in its agent's page), a request (its Inbox row, selected, while it
 // is open, with or without a task, else its task with its message flashed). An id minbox does not
 // know: a toast, nothing moves.
 import { ApiError } from '../api'

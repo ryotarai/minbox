@@ -1,9 +1,9 @@
-// The Inbox's Later (as in a mail app): the person sets a task card or a request card aside, from the card
-// (its button, ⇧L) or the drawer (Later, ⇧L, or Later until…); it moves to the LATER column (before Done)
-// with when it was set aside, and leaves the counts, the badges and the tab title. Move back returns it at
-// once; a new agent message on its task brings it back by itself; it is kept on the server (a reload keeps
-// it). LATER_SHOTS=<dir> also saves screenshots of the board with a Later column (desktop light and dark,
-// phone).
+// The Inbox's Later (as in a mail app): the person sets a task row or a request row aside, from the row
+// (its button, ⇧L on it) or the selected item's detail (Later, ⇧L, or Later until…); it moves to the LATER
+// group (before Done) with when it was set aside, and leaves the counts, the badges and the tab title. Move
+// back returns it at once; a new agent message on its task brings it back by itself; it is kept on the
+// server (a reload keeps it). LATER_SHOTS=<dir> also saves screenshots of the list with a Later group
+// (desktop light and dark, phone).
 import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { api, asAgent, board, startAgent, type Agent } from './v3'
@@ -29,17 +29,17 @@ async function seed(m: Minbox) {
 
 const card = (page: any, id: string) => page.locator(`[data-testid="inbox-card"][data-task="${id}"]`)
 const reqCard = (page: any, task: string) => page.locator(`[data-testid="inbox-request-card"][data-task="${task}"]`)
-const col = (page: any, c: string) => page.getByTestId('inbox-col-' + c)
-const count = (page: any, c: string) => col(page, c).getByTestId('inbox-col-count')
+const col = (page: any, c: string) => page.getByTestId('inbox-group-' + c)
+const count = (page: any, c: string) => col(page, c).getByTestId('inbox-group-count')
 const shots = process.env.LATER_SHOTS
 
-test('Later from a card and from the drawer: the Later column, the counts and badges; Move back; back on a new agent message; kept over a reload', async ({ page, minbox }) => {
+test('Later from a row and from the detail: the Later group, the counts and badges; Move back; back on a new agent message; kept over a reload', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
   await expect(col(page, 'later')).toBeVisible()
-  // The Later column sits after Waiting on others, before Done.
-  const order = await page.getByTestId('inbox-board').locator('.kcol').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
-  expect(order).toEqual(['inbox-col-needs', 'inbox-col-read', 'inbox-col-work', 'inbox-col-wait', 'inbox-col-later', 'inbox-col-done'])
+  // The Later group sits after Waiting on others, before Done.
+  const order = await page.getByTestId('inbox-list').locator('.ib-g').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+  expect(order).toEqual(['inbox-group-needs', 'inbox-group-read', 'inbox-group-work', 'inbox-group-wait', 'inbox-group-later', 'inbox-group-done'])
   await expect(count(page, 'needs')).toHaveText('2')
   await expect(count(page, 'later')).toHaveText('0')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('2')
@@ -68,37 +68,35 @@ test('Later from a card and from the drawer: the Later column, the counts and ba
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   await expect(count(page, 'later')).toHaveText('2')
 
-  // From the drawer: the report in To read, with the button; then ⇧L moves it back.
-  await card(page, s.read).click()
-  const d = page.getByTestId('inbox-drawer')
-  await expect(d).toHaveAttribute('data-task', s.read)
-  await d.getByTestId('inbox-drawer-later').click()
-  await expect(card(page, s.read)).toHaveAttribute('data-col', 'later')
-  await expect(d.getByTestId('inbox-drawer-later-note')).toContainText('In Later since')
-  await expect(d.getByTestId('inbox-drawer-move-back')).toBeVisible()
-  await expect(page.getByTestId('inbox-badge-read')).toHaveCount(0)
-  await expect(page).toHaveTitle('minbox')
+  // From the detail: the working task selected, with the button; then ⇧L moves it back.
+  await card(page, s.work).click()
+  const d = page.getByTestId('inbox-detail')
+  await expect(d).toHaveAttribute('data-task', s.work)
+  await d.getByTestId('inbox-detail-later').click()
+  await expect(card(page, s.work)).toHaveAttribute('data-col', 'later')
+  await expect(card(page, s.work)).toHaveAttribute('aria-current', 'true')
+  await expect(d.getByTestId('inbox-detail-later-note')).toContainText('In Later since')
+  await expect(d.getByTestId('inbox-detail-move-back')).toBeVisible()
   await page.keyboard.press('Shift+L')
-  await expect(card(page, s.read)).toHaveAttribute('data-col', 'read')
-  await expect(d.getByTestId('inbox-drawer-later')).toBeVisible()
-  await expect(page.getByTestId('inbox-badge-read')).toHaveText('1')
-  // ⇧L in the drawer sets it aside again; Later until… names a time (the card says until when).
+  await expect(card(page, s.work)).toHaveAttribute('data-col', 'work')
+  await expect(d.getByTestId('inbox-detail-later')).toBeVisible()
+  // ⇧L sets it aside again; Later until… names a time (the row says until when).
   await page.keyboard.press('Shift+L')
-  await expect(card(page, s.read)).toHaveAttribute('data-col', 'later')
-  await d.getByTestId('inbox-drawer-move-back').click()
-  await expect(card(page, s.read)).toHaveAttribute('data-col', 'read')
-  await d.getByTestId('inbox-drawer-later-menu').click()
+  await expect(card(page, s.work)).toHaveAttribute('data-col', 'later')
+  await d.getByTestId('inbox-detail-move-back').click()
+  await expect(card(page, s.work)).toHaveAttribute('data-col', 'work')
+  await d.getByTestId('inbox-detail-later-menu').click()
   await page.getByTestId('inbox-later-until-tomorrow').click()
-  await expect(card(page, s.read)).toHaveAttribute('data-col', 'later')
-  await expect(card(page, s.read).getByTestId('inbox-later-since')).toContainText('until')
-  await page.keyboard.press('Escape')
-  await expect(d).toHaveCount(0)
+  await expect(card(page, s.work)).toHaveAttribute('data-col', 'later')
+  await expect(card(page, s.work).getByTestId('inbox-later-since')).toContainText('until')
   await expect(count(page, 'later')).toHaveText('3')
+  // The report was never selected: still to read.
+  await expect(page.getByTestId('inbox-badge-read')).toHaveText('1')
 
   // The server keeps it.
   const b = await board(minbox)
   expect(b.tasks.find((t: any) => t.id === s.hand).later_at).toBeTruthy()
-  expect(b.tasks.find((t: any) => t.id === s.read).later_until).toBeTruthy()
+  expect(b.tasks.find((t: any) => t.id === s.work).later_until).toBeTruthy()
   expect(b.requests.find((r: any) => r.task_id === s.needs).later_at).toBeTruthy()
   expect(b.agents[s.a.id].needs_you).toBe(0) // one task in Later, the other needs you only for its request, in Later too
 
@@ -106,12 +104,11 @@ test('Later from a card and from the drawer: the Later column, the counts and ba
     await page.addStyleTag({ content: '[data-testid="notice"] { display: none !important }' })
     await page.waitForTimeout(2000) // the cards' arrival glow
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.getByTestId('inbox-board').evaluate((el) => (el.scrollLeft = el.scrollWidth))
+    await col(page, 'later').scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(shots, 'later-desktop-light.png') })
     await page.emulateMedia({ colorScheme: 'dark' })
     await page.screenshot({ path: join(shots, 'later-desktop-dark.png') })
     await page.emulateMedia({ colorScheme: 'light' })
-    await page.getByTestId('inbox-board').evaluate((el) => (el.scrollLeft = 0))
   }
 
   // A reload: still in Later.
@@ -121,7 +118,7 @@ test('Later from a card and from the drawer: the Later column, the counts and ba
   await expect(reqCard(page, s.needs)).toHaveAttribute('data-col', 'later')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
 
-  // Move back from the card: at once in its column.
+  // Move back from the card: at once in its group.
   await card(page, s.hand).getByTestId('inbox-move-back').click()
   await expect(card(page, s.hand)).toHaveAttribute('data-col', 'needs')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
@@ -132,11 +129,11 @@ test('Later from a card and from the drawer: the Later column, the counts and ba
   await expect(reqCard(page, s.needs)).toHaveAttribute('data-col', 'needs')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('2')
   await expect(count(page, 'later')).toHaveText('1')
-  // And a status change brings the report's task back too (the agent reopens it).
-  await asAgent(minbox, s.a, 'PATCH', `/api/agent/tasks/${s.read}`, { status: 'working' })
-  await expect(card(page, s.read)).toHaveAttribute('data-col', 'work')
+  // And a status change brings the other task back too (the agent waits on CI now).
+  await asAgent(minbox, s.a, 'PATCH', `/api/agent/tasks/${s.work}`, { status: 'blocked', reason: 'CI run #8812' })
+  await expect(card(page, s.work)).toHaveAttribute('data-col', 'wait')
   await expect(count(page, 'later')).toHaveText('0')
-  expect((await board(minbox)).tasks.find((t: any) => t.id === s.read).later_at).toBeFalsy()
+  expect((await board(minbox)).tasks.find((t: any) => t.id === s.work).later_at).toBeFalsy()
 })
 
 test('Later from a card has Undo; the agent API never shows it', async ({ page, minbox }) => {
@@ -157,7 +154,7 @@ test('Later from a card has Undo; the agent API never shows it', async ({ page, 
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('the Later column snaps like the others; the card button is there without hover', async ({ page, minbox }) => {
+  test('the Later group in the list; the row button is there without hover', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
     await expect(card(page, s.hand).getByTestId('inbox-later')).toBeVisible()

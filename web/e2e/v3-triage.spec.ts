@@ -20,10 +20,10 @@ test('triage on the Inbox: a working task with a question stays in Working; its 
 
   await page.goto(minbox.url)
   // No per-question entries: the task is working (its status), so Needs you is empty.
-  await expect(page.getByTestId('inbox-col-needs').getByTestId('inbox-card')).toHaveCount(0)
+  await expect(page.getByTestId('inbox-group-needs').getByTestId('inbox-card')).toHaveCount(0)
   await expect(page.getByTestId('needs-count')).toHaveText('0 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
-  const card = page.getByTestId('inbox-col-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
+  const card = page.getByTestId('inbox-group-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
   await expect(card).toBeVisible()
   await expect(card.getByTestId('inbox-card-steps')).toBeVisible()
   await expect(card.locator('.v-dot').first()).not.toHaveClass(/d-wait/)
@@ -32,7 +32,7 @@ test('triage on the Inbox: a working task with a question stays in Working; its 
 
   // The card unfolds; Open the task, where the question is answered.
   await card.click()
-  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
   await tray(page).getByTestId('question').getByText('Oregon', { exact: true }).click()
@@ -51,13 +51,13 @@ test('triage on the Inbox: a working task with a question stays in Working; its 
 
   // Mark done in the task: it leaves Working for Done.
   await card.click()
-  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   // Shown in the task: its messages are read (a done task with an unread report would wait in To read).
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === gauge.id)?.unread).toBe(0)
   await page.getByTestId('task-status').selectOption('done')
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === gauge.id)?.status).toBe('done')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('inbox')).toBeVisible()
-  await expect(page.getByTestId('inbox-col-work').locator(`[data-task="${gauge.id}"]`)).toHaveCount(0)
-  await expect(page.getByTestId('inbox-col-done').locator(`[data-task="${gauge.id}"]`)).toHaveCount(1)
+  await expect(page.getByTestId('inbox-group-work').locator(`[data-task="${gauge.id}"]`)).toHaveCount(0)
+  await expect(page.getByTestId('inbox-group-done').locator(`[data-task="${gauge.id}"]`)).toHaveCount(1)
 })

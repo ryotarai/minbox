@@ -1,6 +1,6 @@
 // Chief's proposals (internal/server/chiefpropose.go): Chief's answer to an agent's open request (an
 // action's Done, an approval's Approve, allowing a command…) waits on the person on that request's own
-// card — the Inbox card, the drawer, the task's requests — as a "Chief proposes" line with Approve and
+// card — the Inbox row, the task's requests (also in the Inbox's detail) — as a "Chief proposes" line with Approve and
 // Reject. Approved (from a paired browser), the answer goes to the request via Chief; rejected, the
 // request stays open. Several can be approved together from the Inbox, each shown first.
 import { useState } from 'react'
@@ -43,7 +43,7 @@ export function ChiefProposalBar({ r, compact, named, onDone }: { r: Request; co
   const p = r.chief_proposal
   const { busy, decide } = useDecide(onDone)
   if (!p) return null
-  // Its buttons are its own; elsewhere a click on it is the card's (the Inbox card opens the drawer).
+  // Its buttons are its own; elsewhere a click on it is the card's (the Inbox row selects it).
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   const canApprove = !compact || r.kind !== 'command'
   return (

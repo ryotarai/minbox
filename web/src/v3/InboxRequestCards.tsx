@@ -1,10 +1,10 @@
-// The Inbox's request cards: every open request (of the shown projects) is a card of its own — a blocking
+// The Inbox's request rows: every open request (of the shown projects) is a row of its own — a blocking
 // one at the top of Needs you (the agent is stopped on it), one the agent does not wait on at the top of
 // To read ("not blocking": worth a look when there is time; Needs you stays what stops an agent).
-// A message's commands (and a checklist's actions) are one card, as they are answered together. A card
-// says what is asked (its kind's icon, the title on two lines), by which agent on which task, and since
-// when; a pick-one question with a recommendation can be accepted from the card in one tap. A click opens
-// the drawer on it (#k=<task>&r=<request>), answerable there with its task underneath.
+// A message's commands (and a checklist's actions) are one row, as they are answered together. A row
+// says what is asked (its kind's icon, the title), by which agent on which task, and since when; a
+// pick-one question with a recommendation can be accepted from the row in one tap. A click selects it
+// (#k=<task>&r=<request>): the Inbox's detail shows its task with this request open, answerable there.
 import type { Project, Session } from '../api'
 import { useApp } from '../lib/app'
 import { ProjectIcon } from '../components/ProjectMenu'
@@ -84,21 +84,22 @@ export function RequestCard({
   taskTitle,
   sel,
   onOpen,
+  onReply,
   onSent,
   laterButton,
-  onLaterKey,
 }: {
   c: ReqCard
   agent: Session | undefined
   project: Project | undefined
   taskTitle: string
   sel: boolean
+  /** Selects it (a click, Space). */
   onOpen: () => void
+  /** Selects it and puts the keys in the detail (↵ on the row). */
+  onReply?: () => void
   onSent: () => void
-  /** The card's Later (or Move back) button. */
+  /** The row's Later (or Move back) button. */
   laterButton?: React.ReactNode
-  /** ⇧L on the focused card. */
-  onLaterKey?: () => void
 }) {
   const app = useApp()
   const drafts = useRequestDrafts()
@@ -120,7 +121,7 @@ export function RequestCard({
     <div
       role="button"
       tabIndex={0}
-      className={'kc rqc' + (c.blocking ? ' b' : ' nb') + (c.later ? ' later-c' : '') + (sel ? ' sel' : '')}
+      className={'ib-row rqc' + (c.blocking ? ' b' : ' nb') + (c.later ? ' later-c' : ' unread') + (sel ? ' sel' : '')}
       data-testid="inbox-request-card"
       data-request={r.id}
       data-requests={c.reqs.map((x) => x.id).join(' ')}
@@ -128,25 +129,33 @@ export function RequestCard({
       data-kind={r.kind}
       data-blocking={c.blocking ? 'true' : 'false'}
       data-col={c.later ? 'later' : c.blocking ? 'needs' : 'read'}
-      aria-haspopup="dialog"
       aria-current={sel || undefined}
       onClick={onOpen}
       onKeyDown={(e) => {
-        if (e.target === e.currentTarget && e.key === 'L' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && onLaterKey) {
+        if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
+        if (e.key === 'Enter') {
           e.preventDefault()
-          onLaterKey()
-          return
+          ;(onReply ?? onOpen)()
+        } else if (e.key === ' ') {
+          e.preventDefault()
+          onOpen()
         }
-        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
-        e.preventDefault()
-        onOpen()
       }}
     >
-      <span className="rqc-t">
+      <span className="t rqc-t">
         <RequestKindIcon kind={r.kind} />
-        <span className="rqc-tt" data-testid="inbox-request-card-title" title={pageTitle(c.reqs)}>
+        <span className="tt rqc-tt" data-testid="inbox-request-card-title" title={pageTitle(c.reqs)}>
           {pageTitle(c.reqs)}
         </span>
+        {c.later ? (
+          <span className="age" data-testid="inbox-later-since" title={'Set aside ' + new Date(c.later.at).toLocaleString() + (c.later.until ? ' · back at ' + new Date(c.later.until).toLocaleString() : '')}>
+            {laterText(c.later)}
+          </span>
+        ) : (
+          <span className="age" title={new Date(c.at).toLocaleString()}>
+            {since(c.at)}
+          </span>
+        )}
       </span>
       <span className="w">
         <IconAgentKind kind={agent?.agent} size={12} />
@@ -162,31 +171,20 @@ export function RequestCard({
         <span className="tk" data-testid="inbox-request-card-task" title={taskTitle}>
           {taskTitle}
         </span>
-      </span>
-      {!c.later && c.reqs.map((x) => x.chief_proposal && <ChiefProposalBar key={x.id} r={x} compact named={c.reqs.length > 1} onDone={onSent} />)}
-      <span className="meta">
         {!c.blocking && (
           <span className="rqc-nb" data-testid="inbox-request-card-nb" title="The agent's work does not wait on it">
             not blocking
           </span>
         )}
         {rec && !c.later && (
-          <button type="button" className="rqc-acc" data-testid="inbox-request-accept" title={`Send the recommended answer: ${rec}`} onClick={accept}>
+          <button type="button" className="rqc-acc" data-testid="inbox-request-accept" title={`Send the recommended answer: ${rec}`} onClick={accept} onKeyDown={(e) => e.stopPropagation()}>
             <IconCheck size={11} strokeWidth={2.75} />
             <span>{rec}</span>
           </button>
         )}
         {laterButton}
-        {c.later ? (
-          <span className="age" data-testid="inbox-later-since" title={'Set aside ' + new Date(c.later.at).toLocaleString() + (c.later.until ? ' · back at ' + new Date(c.later.until).toLocaleString() : '')}>
-            {laterText(c.later)}
-          </span>
-        ) : (
-          <span className="age" title={new Date(c.at).toLocaleString()}>
-            {since(c.at)}
-          </span>
-        )}
       </span>
+      {!c.later && c.reqs.map((x) => x.chief_proposal && <ChiefProposalBar key={x.id} r={x} compact named={c.reqs.length > 1} onDone={onSent} />)}
     </div>
   )
 }

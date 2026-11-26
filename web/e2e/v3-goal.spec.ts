@@ -8,14 +8,14 @@ test('a goal runs by itself until its criteria are met; pause and stop from its 
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await say(minbox, a, 'GOAL: CI green on main\n- unit tests pass\n- e2e pass')
-  const row = page.getByTestId('inbox-col-work').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })
+  const row = page.getByTestId('inbox-group-work').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })
   await expect(row).toContainText('CI green on main', { timeout: 20_000 })
   // minbox continues the agent on its own; the second continuation meets the criteria (fake agent).
   await agentReply(minbox, a, /Goal progress: step 1 done/)
   await agentReply(minbox, a, /All criteria are met/)
   // A met goal is done: its card leaves Working for To read (its final report is unread).
   await expect(row).toHaveCount(0)
-  await expect(page.getByTestId('inbox-col-read').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })).toHaveCount(1)
+  await expect(page.getByTestId('inbox-group-read').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })).toHaveCount(1)
   const s = await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)
   expect(s.messages.filter((m: any) => m.kind === 'continue')).toHaveLength(2)
 

@@ -1,44 +1,49 @@
-// The Inbox (home): every task as one compact card in five fixed-width columns, by its status (inbox.ts):
-// NEEDS YOU, TO READ (finished work whose report is unread; each open request is a card of its own in
-// one of the two: InboxRequestCards.tsx), WORKING, WAITING ON OTHERS and DONE (the last
-// day). The board scrolls sideways when it is wider than the window; each column scrolls on its own. A card
-// says only what the task is and where it stands (title, agent, the one-line summary, open requests, steps,
-// age); a click (or ↵) opens the task in a drawer from the right (#k=<task>), with its status, report,
-// steps, its open requests answerable in place and its latest messages; a request card opens it on that
-// request (#k=<task>&r=<request>), answerable there, with its task underneath. Nothing is dragged: a card moves
-// when its status or read state changes, and glows where it lands. A footer lists the questions and
-// reports that left on their own today, with why. On a phone the columns snap one by one and the drawer
-// is full screen. The project chips narrow every column.
-// Later (as in a mail app): the person sets a card aside (its button, or ⇧L on the card or in the drawer;
-// optionally until a time); it waits in the LATER column, out of the counts, and comes back by itself
-// when something new happens on its task (the server's rule, store/later.go) or at the time picked, or
-// at once with Move back.
-import { useEffect, useMemo, useRef, useState } from 'react'
+// The Inbox (home), as a mail app: a list on the left and the selected item on the right.
+// The list groups every task by its status (inboxState.ts), in this order: NEEDS YOU, TO READ (finished
+// work whose report is unread), WORKING, WAITING ON OTHERS, LATER and DONE (the last day); each group's
+// header says how many and folds it (kept in this browser). Each open request is a row of its own at the
+// top of Needs you (blocking) or To read (InboxRequestCards.tsx); a task in Needs you only for its
+// requests has no row of its own. A row is one item in two lines: its status dot, its title (bold while
+// unread), its age, then agent · project and the one line on where it stands, with its open requests.
+// The selected item lives in the URL (#k=<task>, a request row #k=<task>&r=<request>, a request of no
+// task #r=<request> alone), so links, reloads and back / forward keep it. The right pane is the task as
+// its agent's page shows it (TaskView: its card, its conversation, its requests answerable in place, the
+// reply box; seeing it reads it), under a bar with where it is, why it needs you, Later and the links
+// out; a request of no task is the request alone. While selected, a task keeps its place in the list
+// (as in a mail app: it moves once another is picked).
+// Keys (not while typing or with a dialog open): j / k the next and previous item (folded groups are
+// skipped), ↓ / ↑ too in the list, o or ↵ the detail's reply box, Esc (in the detail) back to the list,
+// ⇧L Later. The list and the detail are split by a draggable edge. On a phone the list is the page and
+// an item opens full screen with a back button (a sideways swipe steps, drawerSwipe.ts).
+// Later (as in a mail app): the person sets an item aside (its button, or ⇧L; optionally until a time);
+// it waits in LATER, out of the counts, and comes back by itself when something new happens on its task
+// (the server's rule, store/later.go) or at the time picked, or at once with Move back.
+// At the list's foot: the questions and reports that left on their own today, with why.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Attachment, Project, Session } from '../api'
 import { backTarget, useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
-import { MessageBody } from '../components/MessageBody'
 import { ProjectIcon } from '../components/ProjectMenu'
-import { IconAgentKind, IconCheck, IconChevronDown, IconChevronRight, IconClock, IconClose, IconGoal, IconMoreV, IconPencil, IconPlus, IconSearch, IconUndo } from '../components/icons'
-import { MenuItem, MenuLabel, Popover, type MenuAt } from '../components/ui'
+import { IconAgentKind, IconArrowLeft, IconCheck, IconChevronDown, IconChevronRight, IconClock, IconGoal, IconPlus, IconSearch, IconUndo } from '../components/icons'
+import { MenuItem, MenuLabel, Popover } from '../components/ui'
 import { usePullToRefresh } from '../lib/reload'
 import { shortcutLabel } from '../lib/shortcuts'
-import { STATUS_LABEL, ago, isTaskRead, hhmm, leaves, standing, useLive, v3, type Board, type BoardTask, type TaskDetail, type TaskStatus, type V3Message } from './data'
-import { ProjectChips, StatusDot, Steps, toggled, useNav, useSessionsById } from './parts'
+import { ago, isTaskRead, hhmm, leaves, standing, v3, type Board, type BoardTask, type V3Message } from './data'
+import { ProjectChips, StatusDot, useNav, useSessionsById } from './parts'
 import { RequestPager, pageTitle } from './Requests'
 import { ChiefProposalsBatch } from './ChiefProposal'
 import { RequestCard, cardOf, laterText, requestCards, untilText, type ReqCard } from './InboxRequestCards'
-import type { Request } from './requestData'
-import { renameTask } from './RenameTask'
-import { TaskMenu } from './TaskMenu'
+import { preselect, type Request } from './requestData'
+import { TaskView } from './TaskView'
 import { useDrawerSwipe } from './drawerSwipe'
-import { COLS, DAY, asksOf, baseColumnOf, clearedReasons, columns, laterOf, loadCleared, moveCard, saveCleared, setLaterLocal, undoMove, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
+import { Resizer, clamp, useZoom } from './layout'
+import { COLS, DAY, asksOf, baseColumnOf, clearedReasons, columns, laterOf, loadCleared, saveCleared, setLaterLocal, useInboxOverrides, type Cleared, type Col, type Seen } from './inboxState'
 
 type Ctx = {
   byId: Map<string, Session>
   projectOf: (id: string) => Project | undefined
-  /** The board shows more than one project: the cards name theirs. */
+  /** The list shows more than one project: the rows name theirs. */
   manyProjects: boolean
   glow: Set<string>
   reload: () => void
@@ -46,21 +51,22 @@ type Ctx = {
   /** The person acted on the task here (answered, read): the cleared list leaves it out. */
   acted: (id: string) => void
   phone: boolean
-  /** The open requests of the shown projects (a card each in Needs you; a task card counts its own). */
+  /** The open requests of the shown projects (a row each; a task row counts its own). */
   requests: Request[]
-  /** The task open in the drawer, and opening one. */
-  openId: string | null
-  open: (id: string) => void
-  /** The request card open in the drawer (its key), and opening one. */
-  openCard: string | null
-  openReq: (c: ReqCard) => void
-  /** Finds a task by id (a request card names its task). */
+  /** The selected item's key ('k:<task>' or 'r:<request>'), and selecting one. */
+  sel: string | null
+  select: (s: Stop, push?: boolean) => void
+  /** Selects it and puts the keys in the detail's reply box (↵ on a row). */
+  selectAndReply: (s: Stop) => void
+  /** Finds a task by id (a request row names its task). */
   taskOf: (id: string) => BoardTask | undefined
-  /** Sets a card aside (until: when it comes back by itself), or brings it back when it is in Later. */
+  /** Sets an item aside (until: when it comes back by itself), or brings it back when it is in Later. */
   later: (it: LaterItem, until?: Date) => void
+  /** Every task on the board (the detail's conversation names them). */
+  tasks: BoardTask[]
 }
 
-/** What Later acts on: a task card or a request card. */
+/** What Later acts on: a task row or a request row. */
 type LaterItem = { t: BoardTask } | { c: ReqCard }
 
 /** The "Later until…" choices: in an hour, tomorrow at 9:00, next Monday at 9:00. */
@@ -88,22 +94,68 @@ const UNTIL: { id: string; label: string; at: () => Date }[] = [
   },
 ]
 
-/** The item's Later state (null: in its column). */
+/** The item's Later state (null: in its group). */
 const laterState = (it: LaterItem) => ('t' in it ? laterOf(it.t.id, it.t) : it.c.later)
 
-/** One stop of j / k: a request card or a task card. */
-type Stop = { key: string; task: string; r: string | null }
+/** One item of the list, in the order of j / k: a request row or a task row. shown: not in a folded group. */
+type Stop = { key: string; task: string; r: string | null; shown?: boolean }
 
 const agentOf = (t: BoardTask, byId: Map<string, Session>): Session | undefined => byId.get(t.last_agent) ?? byId.get(t.agents[0]?.session_id ?? '')
 const since = (iso: string | null | undefined) => {
   const a = ago(iso)
   return !a ? '' : a === 'now' ? 'just now' : a + ' ago'
 }
-/** When the card last changed, as its column orders it. */
+/** When the row last changed, as its group orders it. */
 const cardAt = (t: BoardTask) => (t.status === 'done' ? (t.done_at ?? t.updated_at) : t.status === 'needs_you' ? (t.status_at ?? t.last_activity) : t.last_activity)
 const progressOf = (t: BoardTask): [number, number] => {
   const items = t.kind === 'goal' && (t.criteria?.length ?? 0) > 0 ? t.criteria : leaves(t.steps ?? [])
   return [items.filter((s) => s.done).length, items.length]
+}
+
+// ---- the list's folded groups (this browser) ----
+
+const FOLD_KEY = 'minbox:inbox-folded'
+function readFolded(): Col[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(FOLD_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is Col => COLS.some((c) => c.id === x)) : []
+  } catch {
+    return []
+  }
+}
+function useFolded(): [Set<Col>, (c: Col) => void] {
+  const [folded, setFolded] = useState(() => new Set(readFolded()))
+  const toggle = (c: Col) =>
+    setFolded((f) => {
+      const n = new Set(f)
+      if (n.has(c)) n.delete(c)
+      else n.add(c)
+      try {
+        localStorage.setItem(FOLD_KEY, JSON.stringify([...n]))
+      } catch {
+        /* storage off: kept for this page only */
+      }
+      return n
+    })
+  return [folded, toggle]
+}
+
+/** The selector of an item's row in the list. */
+const rowSel = (key: string) => (key.startsWith('r:') ? `[data-testid="inbox-request-card"][data-request="${key.slice(2)}"]` : `[data-testid="inbox-card"][data-task="${key.slice(2)}"]`)
+const rowEl = (key: string | null) => (key ? document.querySelector<HTMLElement>(rowSel(key)) : null)
+
+/** A dialog, the palette, a menu or a file open: the list's keys are off. */
+const covered = () => !!document.querySelector('[data-testid="attachment-viewer"], .v-overlay, [role="dialog"]:not(.v-chieffloat), [role="menu"], [role="listbox"], [data-testid="palette"]')
+
+/** Puts the keys in the detail's reply box (once it is there). */
+function focusReply() {
+  let n = 0
+  const tick = () => {
+    const ta = document.querySelector<HTMLTextAreaElement>('[data-testid="inbox-detail"] textarea[data-composer]')
+    if (ta) ta.focus()
+    else if (++n < 40) setTimeout(tick, 50)
+  }
+  tick()
 }
 
 export function InboxView({
@@ -121,70 +173,102 @@ export function InboxView({
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
   const app = useApp()
-  const { setOverlay, projects, isPhone, route, navigate } = app
+  const { setOverlay, projects, isPhone, isTablet, route, navigate, overlay, layout, setLayout } = app
   const byId = useSessionsById()
   const nav = useNav()
+  const zoom = useZoom()
   useInboxOverrides()
   const scroll = useRef<HTMLDivElement>(null)
-  usePullToRefresh(scroll, !!board)
+  usePullToRefresh(scroll, !!board && isPhone)
   const live = !!project && !!projects?.some((p) => p.id === project)
   const all = board?.tasks ?? null
   const shown = useMemo(() => (all && live ? all.filter((t) => t.project_id === project) : all), [all, live, project])
   const byCol = columns(shown ?? [])
-  const glow = useArrivals(byCol)
   const { cleared, acted } = useCleared(all, byId)
   const projectOf = (id: string) => projects?.find((p) => p.id === id) ?? undefined
-  // The open requests (of the shown project) are cards: the blocking ones at the top of Needs you, the
+  const [folded, toggleFold] = useFolded()
+  const [older, setOlder] = useState(false)
+  // The open requests (of the shown project) are rows: the blocking ones at the top of Needs you, the
   // others at the top of To read (Needs you stays what stops an agent). A task in Needs you only for its
-  // blocking requests has no card of its own there (its requests are).
+  // blocking requests has no row of its own there (its requests are).
   const reqs = useMemo(() => (board?.requests ?? []).filter((r) => r.status === 'open' && (!live || r.project_id === project)), [board, live, project])
   const rc = requestCards(reqs)
   const cardsOf = [...rc.needs, ...rc.read, ...rc.later]
-  // A task in Needs you for its blocking requests has no card of its own, also while they are in Later.
+  // A task in Needs you for its blocking requests has no row of its own, also while they are in Later.
   const asked = new Set([...rc.needs, ...rc.later.filter((c) => c.blocking)].map((c) => c.task))
   const cols: Record<Col, BoardTask[]> = { ...byCol, needs: byCol.needs.filter((t) => !asked.has(t.id)) }
-  // The drawer: the task named in the URL (#k=…), opened by a card, or a request of it (&r=…), opened by a
-  // request card; j / k and the arrows step through the cards (request cards included).
-  // A request of no task (Chief's confirmations, a stream's own asks) opens the drawer on itself (&r=… alone).
+  // The selection: the task named in the URL (#k=…), or a request of it (&r=…), or a request of no task
+  // (Chief's confirmations, a stream's own asks: &r=… alone).
   const openId = route.view === 'main' ? route.k || null : null
   const openCard = route.view === 'main' ? cardOf(cardsOf, route.r) : undefined
-  const openKey = openCard ? openCard.key : openId ? 'k:' + openId : null
+  const sel = openCard ? openCard.key : openId ? 'k:' + openId : null
+  const selRef = useRef(sel)
+  selRef.current = sel
+  // The counts are the groups as they are now.
+  const counted = Object.fromEntries(COLS.map((c) => [c.id, cols[c.id].length])) as Record<Col, number>
+  // A report seen here keeps its place in To read (read, no longer bold) while the Inbox stays open, as a
+  // mail app's list does (seeing it reads it, which would move it to Done under the cursor, and k would
+  // not find it again). Other moves (a status changed, an answer sent, the agent at work again) show at once.
+  const stay = useRef(new Set<string>())
+  const colNow = (id: string) => COLS.find((c) => cols[c.id].some((t) => t.id === id))?.id ?? null
+  if (sel?.startsWith('k:') && colNow(sel.slice(2)) === 'read') stay.current.add(sel.slice(2))
+  for (const id of [...stay.current]) {
+    const now = colNow(id)
+    if (now === 'read') continue
+    if (now !== 'done') {
+      stay.current.delete(id)
+      continue
+    }
+    const t = cols.done.find((x) => x.id === id)!
+    cols.done = cols.done.filter((x) => x.id !== id)
+    cols.read = [...cols.read, t].sort((a, z) => ((a.done_at ?? a.last_activity) < (z.done_at ?? z.last_activity) ? 1 : -1))
+  }
+  const glow = useArrivals(cols)
   const reqsIn = (c: Col) => (c === 'needs' ? rc.needs : c === 'read' ? rc.read : c === 'later' ? rc.later : [])
+  // To read: the reports of the last day first; older unread ones fold at the bottom of the group.
+  const readRecent = cols.read.filter((t) => Date.now() - Date.parse(t.done_at ?? t.last_activity) < DAY)
+  const readOld = cols.read.filter((t) => !readRecent.includes(t))
+  const rowsIn = (c: Col) => (c === 'read' ? readRecent : cols[c])
   const order: Stop[] = COLS.flatMap((c) => [
-    ...reqsIn(c.id).map((x) => ({ key: x.key, task: x.task, r: x.reqs[0]!.id })),
-    ...cols[c.id].map((t) => ({ key: 'k:' + t.id, task: t.id, r: null })),
+    ...reqsIn(c.id).map((x) => ({ key: x.key, task: x.task, r: x.reqs[0]!.id, shown: !folded.has(c.id) })),
+    ...rowsIn(c.id).map((t) => ({ key: 'k:' + t.id, task: t.id, r: null, shown: !folded.has(c.id) })),
+    ...(c.id === 'read' ? readOld.map((t) => ({ key: 'k:' + t.id, task: t.id, r: null, shown: !folded.has('read') && older })) : []),
   ])
-  const cardEl = (key: string | null) =>
-    !key ? null : key.startsWith('r:') ? document.querySelector<HTMLElement>(`[data-testid="inbox-request-card"][data-request="${key.slice(2)}"]`) : document.querySelector<HTMLElement>(`[data-testid="inbox-card"][data-task="${key.slice(2)}"]`)
-  const open = (id: string) => navigate({ view: 'main', k: id, r: null, m: null }, { push: !openId && !openCard })
-  const openReq = (c: ReqCard) => navigate({ view: 'main', k: c.task || null, r: c.reqs[0]!.id, m: null }, { push: !openId && !openCard })
-  // A request answered (here or elsewhere) while the drawer shows it: the drawer stays on its task.
-  // One of no task: the drawer closes.
+  const select = (s: Stop, push = true) => {
+    if (s.key === sel) return
+    navigate({ view: 'main', k: s.task || null, r: s.r, m: null }, { push })
+  }
+  // A request answered (here or elsewhere) while it is selected: the selection stays on its task. One of
+  // no task: nothing is selected.
   const goneReq = !!board && route.view === 'main' && !!route.r && !openCard
   useEffect(() => {
     if (goneReq) navigate({ r: null }, { push: false })
   }, [goneReq]) // eslint-disable-line react-hooks/exhaustive-deps
-  const close = () => {
-    const was = openKey
-    // Opened from the board: back to it (so the browser's back and × agree); a link or a reload: just close.
-    const b = backTarget()
-    if (b && b.view === 'main' && !b.k) app.goBack()
-    else navigate({ k: null, r: null }, { push: false })
-    setTimeout(() => cardEl(was)?.focus({ preventScroll: true }), 30)
-  }
-  const nextStop = (d: number) => {
-    if (!order.length) return null
-    const i = order.findIndex((x) => x.key === openKey)
-    const next = order[i < 0 ? 0 : Math.min(order.length - 1, Math.max(0, i + d))]!
-    return next.key === openKey ? null : next
+  const nextStop = (d: number): Stop | null => {
+    const i = order.findIndex((x) => x.key === sel)
+    if (i < 0) return order.find((x) => x.shown) ?? null
+    for (let j = i + d; j >= 0 && j < order.length; j += d) if (order[j]!.shown) return order[j]!
+    return null
   }
   const step = (d: number) => {
     const next = nextStop(d)
     if (!next) return
-    navigate({ view: 'main', k: next.task || null, r: next.r, m: null }, { push: false })
-    setTimeout(() => cardEl(next.key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), 30)
+    // Stepping replaces the selection's entry (back does not walk every row passed); the first one is a
+    // new entry, so back returns to the list as it was.
+    select(next, !sel)
   }
-  // Later: the card moves at once; Undo (or Move back) brings it back.
+  // The selected row stays in view (j / k, a link, a reload).
+  useLayoutEffect(() => {
+    if (!sel) return
+    const id = requestAnimationFrame(() => rowEl(sel)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+    return () => cancelAnimationFrame(id)
+  }, [sel, !board]) // eslint-disable-line react-hooks/exhaustive-deps
+  /** Back to the list: the keys on the selected row (else the list). */
+  const toList = () => {
+    const el = rowEl(sel) ?? document.querySelector<HTMLElement>('[data-testid="inbox-list"]')
+    el?.focus({ preventScroll: false })
+  }
+  // Later: the row moves at once; Undo (or Move back) brings it back.
   const later = (it: LaterItem, until?: Date) => {
     const task = 't' in it ? it.t.id : it.c.task
     const items = 't' in it ? [{ kind: 'task' as const, id: it.t.id, x: it.t }] : it.c.reqs.map((r) => ({ kind: 'request' as const, id: r.id, x: r }))
@@ -198,7 +282,7 @@ export function InboxView({
     }
     if (laterState(it)) {
       back()
-      app.toast(`${what} is back in its column`)
+      app.toast(`${what} is back in its group`)
       return
     }
     const at = new Date().toISOString()
@@ -212,7 +296,7 @@ export function InboxView({
       })
     app.toast(`${what} moved to Later${u ? ' until ' + untilText(u) : ''} — back when anything new happens`, { action: 'Undo', undo: true, onAction: back })
   }
-  // A card set aside until a time comes back then: reload the board when the first such time passes.
+  // An item set aside until a time comes back then: reload the board when the first such time passes.
   const nextUntil = Math.min(
     Infinity,
     ...[...cols.later.map((t) => laterOf(t.id, t)?.until), ...rc.later.map((c) => c.later?.until)].map((u) => (u ? Date.parse(u) : Infinity)),
@@ -222,6 +306,56 @@ export function InboxView({
     const id = setTimeout(reload, Math.min(2 ** 31 - 1, Math.max(0, nextUntil - Date.now()) + 500))
     return () => clearTimeout(id)
   }, [nextUntil]) // eslint-disable-line react-hooks/exhaustive-deps
+  const openTask = openId ? (all?.find((t) => t.id === openId) ?? null) : null
+  const selCol = openTask ? (openId ? colNow(openId) : null) ?? baseColumnOf(openTask) : null
+  // What Later acts on in the detail: the request row it was opened on, else the task (not a done one).
+  const laterIt: LaterItem | null = openCard ? { c: openCard } : openTask && selCol && selCol !== 'done' ? { t: openTask } : null
+  /** What Later acts on for a row of the list (not one in Done). */
+  const rowItem = (el: HTMLElement): LaterItem | null => {
+    const row = el.closest?.<HTMLElement>('[data-testid="inbox-card"], [data-testid="inbox-request-card"]')
+    if (!row) return null
+    if (row.dataset.testid === 'inbox-request-card') {
+      const c = cardOf(cardsOf, row.dataset.request ?? null)
+      return c ? { c } : null
+    }
+    const t = all?.find((x) => x.id === row.dataset.task)
+    return t && row.dataset.col !== 'done' ? { t } : null
+  }
+  // The keys: j / k (and ↓ / ↑ in the list), o / ↵, ⇧L. Not while typing, nor with a dialog, the
+  // palette or a menu open. Esc in the detail is the detail's (InboxDetail).
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
+  keys.current = (e) => {
+    if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || overlay || covered()) return
+    const el = e.target as HTMLElement
+    if (el.matches?.('input, textarea, select, [contenteditable=""], [contenteditable=true]') || el.closest?.('.xterm, .v-chieffloat')) return
+    const inList = !!el.closest?.('[data-testid="inbox-list"]')
+    if (e.key === 'L' && e.shiftKey) {
+      // The row with the keys (Tab), else the selected item.
+      const it = rowItem(el) ?? laterIt
+      if (!it) return
+      e.preventDefault()
+      later(it)
+      return
+    }
+    if (e.shiftKey) return
+    if (e.key === 'j' || (inList && e.key === 'ArrowDown')) {
+      e.preventDefault()
+      step(1)
+      if (inList) requestAnimationFrame(() => rowEl(selRef.current)?.focus({ preventScroll: true }))
+    } else if (e.key === 'k' || (inList && e.key === 'ArrowUp')) {
+      e.preventDefault()
+      step(-1)
+      if (inList) requestAnimationFrame(() => rowEl(selRef.current)?.focus({ preventScroll: true }))
+    } else if (!isPhone && sel && (e.key === 'o' || (e.key === 'Enter' && (el === document.body || el.matches?.('[data-testid="inbox-list"]'))))) {
+      e.preventDefault()
+      focusReply()
+    }
+  }
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => keys.current(e)
+    window.addEventListener('keydown', on)
+    return () => window.removeEventListener('keydown', on)
+  }, [])
   const ctx: Ctx = {
     byId,
     projectOf: (id) => (id ? projectOf(id) : undefined),
@@ -232,17 +366,20 @@ export function InboxView({
     acted,
     phone: isPhone,
     requests: reqs,
-    openId,
-    open,
-    openCard: openCard?.key ?? null,
-    openReq,
+    sel,
+    select,
+    selectAndReply: (s) => {
+      select(s)
+      if (!isPhone) focusReply()
+    },
     taskOf: (id) => all?.find((t) => t.id === id),
     later,
+    tasks: all ?? [],
   }
   const shownCleared = cleared.filter((c) => !live || c.project === project)
   if (!board) return <div className="v-col"><div className="v-empty">Loading…</div></div>
-  // A column counts its request cards too.
-  const n = (c: Col) => cols[c].length + reqsIn(c).length
+  // A group counts its request rows too.
+  const n = (c: Col) => counted[c] + reqsIn(c).length
   const where = live ? ' in ' + (projectOf(project)?.name ?? 'this project') : ''
   const head = (
     <div className="v-head">
@@ -275,56 +412,89 @@ export function InboxView({
       <ProjectChips value={project} onChange={setProject} testid="inbox-project-chips" />
     </div>
   )
-  const foot = <ClearedFold items={shownCleared} />
-  const kanban = (
-    <div className={'kb' + (isPhone ? ' ph-kb' : '')} data-testid="inbox-board">
-      {COLS.map((c) => (
-        <section key={c.id} className={'kcol c-' + c.id} data-testid={'inbox-col-' + c.id} aria-label={c.name}>
-          <div className="kcol-h">
-            <div className="r">
-              {c.name}
-              <span className="n" data-testid="inbox-col-count">{n(c.id)}</span>
-            </div>
-            <div className="d">{c.hint}</div>
-          </div>
-          <div className="kcol-b">
-            <ColumnCards col={c.id} tasks={cols[c.id]} reqCards={reqsIn(c.id)} ctx={ctx} where={where} />
-          </div>
-        </section>
-      ))}
+  const list = (
+    <div className="ib-groups">
+      {COLS.map((c) => {
+        const isFolded = folded.has(c.id)
+        return (
+          <section key={c.id} className={'ib-g c-' + c.id + (isFolded ? ' folded' : '')} data-testid={'inbox-group-' + c.id} aria-label={c.name}>
+            <button type="button" className="ib-g-h" data-testid="inbox-group-toggle" aria-expanded={!isFolded} title={c.hint} onClick={() => toggleFold(c.id)}>
+              <span className="chev">
+                <IconChevronRight size={12} />
+              </span>
+              <span className="nm">{c.name}</span>
+              <span className="d">{c.hint}</span>
+              <span className="n" data-testid="inbox-group-count">
+                {n(c.id)}
+              </span>
+            </button>
+            {!isFolded && (
+              <GroupRows col={c.id} tasks={rowsIn(c.id)} old={c.id === 'read' ? readOld : []} older={older} setOlder={setOlder} reqCards={reqsIn(c.id)} ctx={ctx} where={where} />
+            )}
+          </section>
+        )
+      })}
+      <div className="ib-foot">
+        <ClearedFold items={shownCleared} />
+      </div>
     </div>
   )
-  const openTask = openId ? (all?.find((t) => t.id === openId) ?? null) : null
-  const drawer = (openId || openCard) && <InboxDrawer id={openId ?? ''} task={openTask} col={openTask ? baseColumnOf(openTask) : null} card={openCard ?? null} ctx={ctx} onClose={close} onStep={step} canStep={(d) => !!nextStop(d)} />
+  const has = !!(openId || openCard)
+  // The phone's back: to the list it was opened from (so the browser's back agrees), else just the list.
+  const back = () => {
+    const b = backTarget()
+    if (b && b.view === 'main' && !b.k && !b.r) app.goBack()
+    else navigate({ k: null, r: null }, { push: false })
+  }
+  const detail = has ? (
+    <InboxDetail key={openId ?? openCard?.key} id={openId ?? ''} task={openTask} col={selCol} card={openCard ?? null} laterIt={laterIt} ctx={ctx} onBack={back} onStep={step} canStep={(d) => !!nextStop(d)} toList={toList} />
+  ) : null
   if (isPhone)
     return (
       <div className="v-col ph" data-testid="inbox">
         {head}
-        <div className="v-scroll" ref={scroll} data-scroll="inbox">
-          {kanban}
-          <div className="ph-foot">{foot}</div>
+        <div className="v-scroll ib-list" ref={scroll} data-scroll="inbox" data-testid="inbox-list" tabIndex={-1}>
+          {list}
         </div>
-        {drawer}
+        {detail && createPortal(<div className="ib-ph-detail" data-testid="inbox-detail-wrap">{detail}</div>, document.body)}
       </div>
     )
+  const listW = Math.round(clamp(layout.v3InboxListW ?? (isTablet ? 320 : 400), 280, 640))
   return (
-    <div className="v-col" data-testid="inbox" ref={scroll}>
+    <div className="v-col" data-testid="inbox">
       {head}
-      <div className="kb-wrap">
-        {kanban}
-        <div className="kb-foot">{foot}</div>
+      <div className="ib-split" data-testid="inbox-split">
+        <div className="v-scroll ib-list" ref={scroll} data-scroll="inbox" data-testid="inbox-list" tabIndex={-1} style={{ width: listW }}>
+          {list}
+        </div>
+        <Resizer testid="inbox-resizer" className="ib-rz" measure={() => document.querySelector<HTMLElement>('[data-testid="inbox-list"]')?.offsetWidth ?? listW} onDrag={(dx, start) => setLayout({ v3InboxListW: Math.round(clamp(start + dx / zoom, 280, 640)) })} />
+        <div className="ib-pane">
+          {detail ?? (
+            <div className="ib-detail-empty" data-testid="inbox-detail-empty">
+              <b>{order.length ? 'Nothing selected' : `Nothing here${where}`}</b>
+              <span>
+                {order.length ? (
+                  <>
+                    Pick an item on the left, or press <kbd>j</kbd> for the first one.
+                  </>
+                ) : (
+                  'New questions, reports and tasks show up on the left.'
+                )}
+              </span>
+            </div>
+          )}
+        </div>
       </div>
-      {drawer}
     </div>
   )
 }
 
-function ColumnCards({ col, tasks, reqCards, ctx, where }: { col: Col; tasks: BoardTask[]; reqCards: ReqCard[]; ctx: Ctx; where: string }) {
-  const [older, setOlder] = useState(false)
-  if (!tasks.length && !reqCards.length) return <Empty col={col} where={where} />
-  // The column's request cards come first (the newest on top).
+function GroupRows({ col, tasks, old, older, setOlder, reqCards, ctx, where }: { col: Col; tasks: BoardTask[]; old: BoardTask[]; older: boolean; setOlder: (v: boolean) => void; reqCards: ReqCard[]; ctx: Ctx; where: string }) {
+  if (!tasks.length && !reqCards.length && !old.length) return <Empty col={col} where={where} />
+  // The group's request rows come first (the newest on top).
   const rqs = reqCards.map((c) => {
     const r = c.reqs[0]!
+    const stop: Stop = { key: c.key, task: c.task, r: r.id }
     return (
       <RequestCard
         key={c.key}
@@ -332,10 +502,10 @@ function ColumnCards({ col, tasks, reqCards, ctx, where }: { col: Col; tasks: Bo
         agent={ctx.byId.get(r.session_id)}
         project={ctx.manyProjects ? ctx.projectOf(r.project_id) : undefined}
         taskTitle={ctx.taskOf(c.task)?.title ?? r.task_title ?? ''}
-        sel={ctx.openCard === c.key}
-        onOpen={() => ctx.openReq(c)}
+        sel={ctx.sel === c.key}
+        onOpen={() => ctx.select(stop)}
+        onReply={() => ctx.selectAndReply(stop)}
         laterButton={<LaterButton it={{ c }} ctx={ctx} />}
-        onLaterKey={() => ctx.later({ c })}
         onSent={() => {
           ctx.acted(c.task)
           ctx.reload()
@@ -343,58 +513,48 @@ function ColumnCards({ col, tasks, reqCards, ctx, where }: { col: Col; tasks: Bo
       />
     )
   })
-  if (col === 'read') {
-    // Reports of the last day first; older unread ones fold at the bottom.
-    const recent = tasks.filter((t) => Date.now() - Date.parse(t.done_at ?? t.last_activity) < DAY)
-    const old = tasks.filter((t) => !recent.includes(t))
-    return (
-      <>
-        {rqs}
-        {recent.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}
-        {old.length > 0 && (
-          <div className={'ib-fold' + (older ? ' open' : '')}>
-            <button type="button" data-testid="inbox-older" aria-expanded={older} onClick={() => setOlder(!older)}>
-              <span className="chev"><IconChevronRight size={12} /></span>
-              {old.length} older {old.length === 1 ? 'report' : 'reports'}
-            </button>
-            {older && <div className="ib-older">{old.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}</div>}
-          </div>
-        )}
-      </>
-    )
-  }
   return (
-    <>
+    <div className="ib-rows">
       {rqs}
-      {tasks.map((t) => <Card key={t.id} t={t} col={col} ctx={ctx} />)}
-    </>
+      {tasks.map((t) => <Row key={t.id} t={t} col={col} ctx={ctx} />)}
+      {old.length > 0 && (
+        <div className={'ib-fold ib-older-fold' + (older ? ' open' : '')}>
+          <button type="button" data-testid="inbox-older" aria-expanded={older} onClick={() => setOlder(!older)}>
+            <span className="chev"><IconChevronRight size={12} /></span>
+            {old.length} older {old.length === 1 ? 'report' : 'reports'}
+          </button>
+          {older && <div className="ib-older">{old.map((t) => <Row key={t.id} t={t} col={col} ctx={ctx} />)}</div>}
+        </div>
+      )}
+    </div>
   )
 }
 
 function Empty({ col, where }: { col: Col; where: string }) {
   if (col === 'needs')
     return (
-      <div className="kcol-empty big" data-testid="inbox-empty-needs">
+      <div className="ib-g-empty big" data-testid="inbox-empty-needs">
         <span className="ok">
-          <IconCheck size={20} />
+          <IconCheck size={14} />
         </span>
-        <b>Nothing needs you{where}</b>
-        <span>No task is stopped on your answer.</span>
+        <span>
+          <b>Nothing needs you{where}</b> · No task is stopped on your answer.
+        </span>
       </div>
     )
   const text = {
     read: `Every report${where} is read.`,
     work: `No agent is working${where}.`,
     wait: `Nothing waits on CI or another agent${where}.`,
-    later: `Nothing set aside${where}. Later (⇧L) on a card puts it here until something new happens.`,
+    later: `Nothing set aside${where}. Later (⇧L) puts an item here until something new happens.`,
     done: `Nothing finished in the last 24 hours${where}.`,
   }[col]
-  return <div className="kcol-empty">{text}</div>
+  return <div className="ib-g-empty">{text}</div>
 }
 
-// ---- the card: a summary ----
+// ---- a row of the list ----
 
-/** The card's one line: what the task needs, waits on, or where it stands. */
+/** The row's one line: what the task needs, waits on, or where it stands. */
 function lineOf(t: BoardTask, col: Col): { text: string; kind: string } {
   const st = standing(t)
   if (col === 'needs') return t.reason ? { text: t.reason, kind: 'needs' } : { text: st?.text || 'No reason given', kind: st ? 'now' : 'none' }
@@ -403,7 +563,7 @@ function lineOf(t: BoardTask, col: Col): { text: string; kind: string } {
   return st ? { text: st.text, kind: 'now' } : { text: 'No summary yet', kind: 'none' }
 }
 
-function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
+function Row({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
   const p = ctx.manyProjects ? ctx.projectOf(t.project_id) : undefined
   const a = agentOf(t, ctx.byId)
   const reqs = ctx.requests.filter((r) => r.task_id === t.id)
@@ -411,34 +571,49 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
   const [done, total] = progressOf(t)
   const line = lineOf(t, col === 'later' ? (baseColumnOf(t) ?? 'work') : col)
   const at = cardAt(t)
-  const sel = ctx.openId === t.id && !ctx.openCard
+  const sel = ctx.sel === 'k:' + t.id
   const lt = col === 'later' ? laterOf(t.id, t) : null
+  const stop: Stop = { key: 'k:' + t.id, task: t.id, r: null }
+  const unread = !isTaskRead(t)
   return (
     <div
       role="button"
       tabIndex={0}
-      className={'kc s-' + (t.kind === 'goal' && t.status === 'working' ? 'goal' : t.status) + (col === 'done' ? ' done-c' : '') + (lt ? ' later-c' : '') + (sel ? ' sel' : '') + (ctx.glow.has(t.id) ? ' arrive' : '')}
+      className={'ib-row s-' + (t.kind === 'goal' && t.status === 'working' ? 'goal' : t.status) + (col === 'done' ? ' done-c' : '') + (lt ? ' later-c' : '') + (unread ? ' unread' : '') + (sel ? ' sel' : '') + (ctx.glow.has(t.id) ? ' arrive' : '')}
       data-testid="inbox-card"
       data-task={t.id}
       data-col={col}
-      aria-haspopup="dialog"
       aria-current={sel || undefined}
-      onClick={() => ctx.open(t.id)}
+      onClick={() => ctx.select(stop)}
       onKeyDown={(e) => {
-        if (e.target === e.currentTarget && e.key === 'L' && e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && col !== 'done') {
+        if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return
+        if (e.key === 'Enter') {
           e.preventDefault()
-          ctx.later({ t })
-          return
+          ctx.selectAndReply(stop)
+        } else if (e.key === ' ') {
+          e.preventDefault()
+          ctx.select(stop)
         }
-        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return
-        e.preventDefault()
-        ctx.open(t.id)
       }}
     >
-      <span className="t" data-testid="inbox-card-title" title={t.title}>
+      <span className="t" title={t.title}>
         {col === 'done' ? <span className="tagx ok">✓</span> : <StatusDot t={t} />}
         {t.kind === 'goal' && <IconGoal size={12} className="v-goal" />}
-        <span className={'tt' + (isTaskRead(t) ? ' is-read' : '')}>{t.title}</span>
+        <span className={'tt' + (isTaskRead(t) ? ' is-read' : '')} data-testid="inbox-card-title">{t.title}</span>
+        {reqs.length > 0 && (
+          <span className={'k-req' + (blocking ? ' b' : '')} data-testid="inbox-card-requests" title={reqs.length === 1 ? '1 open request' : `${reqs.length} open requests`}>
+            ? {reqs.length}
+          </span>
+        )}
+        {lt ? (
+          <span className="age" data-testid="inbox-later-since" title={'Set aside ' + new Date(lt.at).toLocaleString() + (lt.until ? ' · back at ' + new Date(lt.until).toLocaleString() : '')}>
+            {laterText(lt)}
+          </span>
+        ) : (
+          <span className="age" title={new Date(at).toLocaleString()}>
+            {col === 'done' ? 'Done · ' + since(at) : since(at)}
+          </span>
+        )}
       </span>
       <span className="w">
         <IconAgentKind kind={a?.agent} size={12} />
@@ -450,17 +625,13 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
             <span className="pj">{p.name}</span>
           </>
         )}
-      </span>
-      {col !== 'done' && (
-        <span className={'now k-' + line.kind} data-testid="inbox-now" title={line.text}>
-          {line.text}
-        </span>
-      )}
-      <span className="meta">
-        {reqs.length > 0 && (
-          <span className={'k-req' + (blocking ? ' b' : '')} data-testid="inbox-card-requests" title={reqs.length === 1 ? '1 open request' : `${reqs.length} open requests`}>
-            ? {reqs.length}
-          </span>
+        {col !== 'done' && (
+          <>
+            <span className="sep">—</span>
+            <span className={'now k-' + line.kind} data-testid="inbox-now" title={line.text}>
+              {line.text}
+            </span>
+          </>
         )}
         {total > 0 && (
           <span className="k-steps" data-testid="inbox-card-steps" title={`${done} of ${total} ${t.kind === 'goal' && t.criteria?.length ? 'criteria met' : 'steps done'}`}>
@@ -469,21 +640,12 @@ function Card({ t, col, ctx }: { t: BoardTask; col: Col; ctx: Ctx }) {
           </span>
         )}
         {col !== 'done' && <LaterButton it={{ t }} ctx={ctx} />}
-        {lt ? (
-          <span className="age" data-testid="inbox-later-since" title={'Set aside ' + new Date(lt.at).toLocaleString() + (lt.until ? ' · back at ' + new Date(lt.until).toLocaleString() : '')}>
-            {laterText(lt)}
-          </span>
-        ) : (
-          <span className="age" title={since(at)}>
-            {col === 'done' ? 'Done · ' + since(at) : since(at)}
-          </span>
-        )}
       </span>
     </div>
   )
 }
 
-/** A card's Later button (an icon; on a Later card: Move back). */
+/** A row's Later button (an icon; in Later: Move back). */
 function LaterButton({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
   const inLater = !!laterState(it)
   return (
@@ -492,7 +654,7 @@ function LaterButton({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
       className={'k-later' + (inLater ? ' back' : '')}
       data-testid={inLater ? 'inbox-move-back' : 'inbox-later'}
       aria-label={inLater ? 'Move back' : 'Later'}
-      title={inLater ? 'Move back to its column now' : 'Later (⇧L): set it aside until something new happens'}
+      title={inLater ? 'Move back to its group now' : 'Later (⇧L): set it aside until something new happens'}
       onClick={(e) => {
         e.stopPropagation()
         ctx.later(it)
@@ -510,25 +672,25 @@ function LaterButton({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
   )
 }
 
-/** The drawer's Later: the button (⇧L), a menu of times to come back, or Move back when in Later. */
-function DrawerLater({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
+/** The detail's Later: the button (⇧L), a menu of times to come back, or Move back when in Later. */
+function DetailLater({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
   const [menu, setMenu] = useState<HTMLElement | null>(null)
   const lt = laterState(it)
   if (lt)
     return (
-      <button type="button" className="v-btn" data-testid="inbox-drawer-move-back" title="Move back to its column now (⇧L)" onClick={() => ctx.later(it)}>
+      <button type="button" className="v-btn sm" data-testid="inbox-detail-move-back" title="Move back to its group now (⇧L)" onClick={() => ctx.later(it)}>
         <IconUndo size={13} /> Move back
       </button>
     )
   return (
-    <span className="ib-dr-later-btns">
-      <button type="button" className="v-btn" data-testid="inbox-drawer-later" title="Set it aside until something new happens on it (⇧L)" onClick={() => ctx.later(it)}>
+    <span className="ib-later-btns">
+      <button type="button" className="v-btn sm" data-testid="inbox-detail-later" title="Set it aside until something new happens on it (⇧L)" onClick={() => ctx.later(it)}>
         <IconClock size={13} /> Later
       </button>
-      <button type="button" className="v-btn ic" data-testid="inbox-drawer-later-menu" aria-label="Later until…" title="Later until…" aria-haspopup="menu" onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
+      <button type="button" className="v-btn sm ic" data-testid="inbox-detail-later-menu" aria-label="Later until…" title="Later until…" aria-haspopup="menu" onClick={(e) => setMenu(menu ? null : e.currentTarget)}>
         <IconChevronDown size={13} />
       </button>
-      <Popover anchor={menu} open={!!menu} onClose={() => setMenu(null)} side="top" align="start" testid="inbox-drawer-later-until" className="w-[230px]">
+      <Popover anchor={menu} open={!!menu} onClose={() => setMenu(null)} side="bottom" align="end" testid="inbox-detail-later-until" className="w-[230px]">
         <MenuLabel>Later until…</MenuLabel>
         {UNTIL.map((u) => (
           <MenuItem
@@ -548,7 +710,7 @@ function DrawerLater({ it, ctx }: { it: LaterItem; ctx: Ctx }) {
   )
 }
 
-// ---- the drawer: the task's details ----
+// ---- the detail: the selected item ----
 
 function kindOf(open: Request[]): [string, string] {
   if (open.some((r) => r.kind === 'question' || r.kind === 'approval')) return ['Decision', 'ans']
@@ -557,148 +719,67 @@ function kindOf(open: Request[]): [string, string] {
   return ['Needs you', 'ans']
 }
 
-const STATUSES: TaskStatus[] = ['working', 'needs_you', 'blocked', 'done']
-
-function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { id: string; task: BoardTask | null; col: Col | null; card: ReqCard | null; ctx: Ctx; onClose: () => void; onStep: (d: number) => void; canStep: (d: number) => boolean }) {
-  const app = useApp()
+function InboxDetail({
+  id,
+  task,
+  col,
+  card,
+  laterIt,
+  ctx,
+  onBack,
+  onStep,
+  canStep,
+  toList,
+}: {
+  id: string
+  task: BoardTask | null
+  col: Col | null
+  card: ReqCard | null
+  laterIt: LaterItem | null
+  ctx: Ctx
+  onBack: () => void
+  onStep: (d: number) => void
+  canStep: (d: number) => boolean
+  toList: () => void
+}) {
   const nav = useNav()
-  const panel = useRef<HTMLDivElement>(null)
-  // A request of no task (id ''): nothing to load, the drawer is the request alone.
-  const [detail, reloadDetail] = useLive<TaskDetail>(id || null, () => v3.task(id))
-  const t = task ?? (detail?.task.id === id ? detail.task : null)
-  const [title, setTitle] = useState<string | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [menu, setMenu] = useState<MenuAt | null>(null)
-  useEffect(() => {
-    setTitle(null)
-    setEditing(false)
-  }, [id])
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true })
-  }, [])
+  const app = useApp()
+  const box = useRef<HTMLDivElement>(null)
+  // Leaving for the task or the stream: on a phone the full-screen item's entry becomes the plain list
+  // first, so back from there lands on the list (on a wider screen, back comes to the selection again).
+  const go = (f: () => void) => {
+    if (ctx.phone) app.navigate({ k: null, r: null }, { push: false })
+    f()
+  }
   // On a phone, a sideways swipe steps like j / k (drawerSwipe.ts).
-  useDrawerSwipe(panel, { enabled: ctx.phone, can: canStep, step: onStep })
-  // Esc closes; j / k and ↓ / ↑ step to the next and previous card (not while typing).
-  const keys = useRef<(e: KeyboardEvent) => void>(() => {})
-  keys.current = (e) => {
-    if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return
-    if (document.querySelector('[data-testid="attachment-viewer"], [role="dialog"][aria-modal="true"]:not([data-testid="inbox-drawer"])')) return
-    const el = e.target as HTMLElement
-    const typing = !!el.matches?.('input, textarea, select, [contenteditable=true]')
-    if (e.key === 'Escape') {
-      if (menu) return
-      e.preventDefault()
-      if (typing) el.blur()
-      onClose()
-      return
-    }
-    if (typing) return
-    if (e.key === 'L' && e.shiftKey) {
-      if (!laterIt) return
-      e.preventDefault()
-      ctx.later(laterIt)
-      return
-    }
-    if (e.key === 'j' || e.key === 'ArrowDown') {
-      e.preventDefault()
-      onStep(1)
-    } else if (e.key === 'k' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      onStep(-1)
-    }
-  }
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => keys.current(e)
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  }, [])
-  const reload = () => {
-    ctx.reload()
-    reloadDetail()
-  }
-  // What Later acts on here: the request card it was opened on, else the task (not a done one in Done).
-  const laterIt: LaterItem | null = card ? { c: card } : task && col && col !== 'done' ? { t: task } : null
-  const lt = laterIt ? laterState(laterIt) : null
+  useDrawerSwipe(box, { enabled: ctx.phone, can: canStep, step: onStep })
+  // A request row of a task: the task's requests show that one (its tray or its pane), once loaded, its
+  // recommended choice picked (as a draft: nothing is sent).
+  const reveal = card && id ? card.reqs[0]!.id : null
+  useLayoutEffect(() => {
+    if (card) preselect(card.reqs)
+  }, [card?.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const t = task
   const agent = t ? agentOf(t, ctx.byId) : undefined
   const p = t ? ctx.projectOf(t.project_id) : undefined
   const reqs = ctx.requests.filter((r) => r.task_id === id)
-  // Opened on a request card: that request first, answerable; the task underneath (no status, report).
   const meta = (card ? card.reqs : reqs).map((r) => r.meta).find((m) => m?.stopped || m?.holds_up?.length)
-  const others = card ? reqs.filter((r) => !card.reqs.includes(r)).length : 0
-  const rm = t?.report_message
-  const msgs = (detail?.messages ?? []).filter((m) => m.id !== rm?.id && !m.pending).slice(-3)
-  // Leaving for the task or the stream: the drawer's entry becomes the plain Inbox first, so back (and
-  // Esc) from there land on the board, not on the drawer again.
-  const go = (f: () => void) => {
-    app.navigate({ k: null, r: null }, { push: false })
-    f()
-  }
-  const setStatus = (s: TaskStatus) => {
-    if (!t || s === t.status) return
-    v3.patchTask(t.id, { status: s })
-      .then(() => {
-        app.toast(`Status: ${STATUS_LABEL[s]}`)
-        reload()
-      })
-      .catch(app.error)
-  }
-  const gotIt = () => {
-    if (!t || !rm) return
-    const ids = t.unread_ids ?? [rm.id]
-    ctx.acted(t.id)
-    moveCard(t, 'done')
-    v3.read(ids).then(ctx.reload).catch(app.error)
-    app.toast(`Report on “${t.title}” read — the card moves to Done`, {
-      action: 'Undo',
-      undo: true,
-      onAction: () => {
-        undoMove(t.id)
-        v3.unread(ids).then(ctx.reload).catch(app.error)
-      },
-    })
-  }
-  const shownTitle = title ?? t?.title ?? ''
-  const isGoal = t?.kind === 'goal' && (t.criteria?.length ?? 0) > 0
+  const lt = laterIt ? laterState(laterIt) : null
   const alone = !id && card ? card : null
-  const asker = alone ? ctx.byId.get(alone.reqs[0]!.session_id) : undefined
-  const body = alone ? (
-    <div className="ib-dr-b" data-testid="inbox-drawer-alone">
-      <div className="ib-where">
-        <span className="agent">
-          <IconAgentKind kind={asker?.agent} size={13} />
-          {asker?.name ?? 'agent'}
-          <small>{agentKindLabel(asker?.agent)}</small>
-        </span>
-        <span className={'ib-kind ' + kindOf(alone.reqs)[1]}>{kindOf(alone.reqs)[0]}</span>
-        <span className="age">{since(alone.at)}</span>
-      </div>
-      {lt && (
-        <div className="ib-dr-later" data-testid="inbox-drawer-later-note">
-          <IconClock size={13} />
-          <span>
-            In Later since {hhmm(lt.at)} — back {lt.until ? `at ${untilText(lt.until)} or ` : ''}when anything new happens.
-          </span>
-        </div>
+  const asker = alone ? ctx.byId.get(alone.reqs[0]!.session_id) : t ? undefined : card ? ctx.byId.get(card.reqs[0]!.session_id) : undefined
+  const who = agent ?? asker
+  // Leaving for the agent's page: the Inbox entry stays as it is, so back comes here again.
+  const streamTo = agent ?? asker
+  const title = alone ? pageTitle(alone.reqs) : (t?.title ?? '')
+  const bar = (
+    <div className="ib-dt-h" data-testid="inbox-detail-bar">
+      {ctx.phone && (
+        <button type="button" className="v-btn sm ic ib-dt-back" data-testid="inbox-detail-back" aria-label="Back to the Inbox" title="Back" onClick={onBack}>
+          <IconArrowLeft size={16} />
+        </button>
       )}
-      <section className="ib-dr-sec" data-testid="inbox-drawer-request-sec">
-        <div className="ib-dr-req">
-          <RequestPager
-            key={alone.key}
-            reqs={alone.reqs}
-            phone={ctx.phone}
-            testid="inbox-drawer-request"
-            onSent={() => ctx.reload()}
-          />
-        </div>
-      </section>
-    </div>
-  ) : !t ? (
-    <div className="ib-dr-b">
-      <div className="v-empty">{detail === null ? 'Loading…' : 'This task is gone.'}</div>
-    </div>
-  ) : (
-    <div className="ib-dr-b">
       <div className="ib-where">
+        {ctx.phone && alone && <b className="ib-dt-title">{title}</b>}
         {p && (
           <>
             <span className="proj">
@@ -709,216 +790,119 @@ function InboxDrawer({ id, task, col, card, ctx, onClose, onStep, canStep }: { i
           </>
         )}
         <span className="agent">
-          <IconAgentKind kind={agent?.agent} size={13} />
-          {agent?.name ?? 'agent'}
-          <small>{agentKindLabel(agent?.agent)}</small>
+          <IconAgentKind kind={who?.agent} size={13} />
+          {who?.name ?? 'agent'}
+          <small>{agentKindLabel(who?.agent)}</small>
         </span>
         {card ? (
           <span className={'ib-kind ' + kindOf(card.reqs)[1]}>{kindOf(card.reqs)[0]}</span>
         ) : (
           col === 'needs' && <span className={'ib-kind ' + kindOf(reqs)[1]}>{kindOf(reqs)[0]}</span>
         )}
-        <span className="age">{since(card ? card.at : cardAt(t))}</span>
+        <span className="age">{since(card ? card.at : t ? cardAt(t) : null)}</span>
       </div>
+      <div className="ib-dt-acts">
+        {laterIt && <DetailLater it={laterIt} ctx={ctx} />}
+        {t && (
+          <button type="button" className="v-btn sm" data-testid="inbox-open-task" title="Open the task in its agent's page" onClick={() => go(() => nav.task(t.id))}>
+            Open task
+          </button>
+        )}
+        {streamTo && (
+          <button type="button" className="v-btn sm" data-testid="inbox-open-stream" title="The agent's whole stream" onClick={() => go(() => nav.agent(streamTo.id, card?.reqs[0]!.message_id ?? t?.report_message?.id ?? t?.open_messages?.at(-1)?.id))}>
+            Stream
+          </button>
+        )}
+        {!ctx.phone && (
+          <span className="ib-dt-keys" aria-hidden>
+            <kbd>j</kbd>
+            <kbd>k</kbd> next · <kbd>o</kbd> reply · <kbd>⇧L</kbd> later
+          </span>
+        )}
+      </div>
+    </div>
+  )
+  // Why it is here: set aside, what it needs, what it waits on, what it stops.
+  const why = (lt || (t && !card && t.status === 'needs_you' && !t.answered_at) || (t?.status === 'blocked' && t.reason) || meta || t?.detail) && (
+    <div className="ib-dt-why">
       {lt && (
-        <div className="ib-dr-later" data-testid="inbox-drawer-later-note">
+        <div className="ib-dr-later" data-testid="inbox-detail-later-note">
           <IconClock size={13} />
           <span>
             In Later since {hhmm(lt.at)} — back {lt.until ? `at ${untilText(lt.until)} or ` : ''}when anything new happens.
           </span>
         </div>
       )}
-      {card && (
-        <>
-          <section className="ib-dr-sec" data-testid="inbox-drawer-request-sec">
-            <div className="ib-dr-req">
-              <RequestPager
-                key={card.key}
-                reqs={card.reqs}
-                phone={ctx.phone}
-                testid="inbox-drawer-request"
-                onSent={() => {
-                  ctx.acted(id)
-                  ctx.reload()
-                }}
-              />
-            </div>
-          </section>
-          {meta && <Stopped meta={meta} />}
-          <h3 className="ib-dr-task-h" data-testid="inbox-drawer-task-h">
-            Task{others > 0 && <small> · {others === 1 ? '1 more open request' : `${others} more open requests`}</small>}
-          </h3>
-        </>
-      )}
-      {!card && (
-      <div className="ib-dr-status" role="group" aria-label="Status" data-testid="inbox-drawer-status">
-        {STATUSES.map((s) => (
-          <button key={s} type="button" className={'st-' + s} data-status={s} aria-pressed={t.status === s} onClick={() => setStatus(s)}>
-            {STATUS_LABEL[s]}
-          </button>
-        ))}
-      </div>
-      )}
-      {!card && col === 'read' && rm && (
-        <div className="ib-dr-read">
-          <span>Finished — its report is unread.</span>
-          <button type="button" className="v-btn pri" data-testid="inbox-got-it" onClick={gotIt}>
-            <IconCheck size={13} /> Got it
-          </button>
-        </div>
-      )}
-      {!card && t.status === 'needs_you' && !t.answered_at && (
+      {t && !card && t.status === 'needs_you' && !t.answered_at && (
         <p className={'ib-ctx' + (t.reason ? '' : ' none')} data-testid="inbox-reason">
           <b>Needs:</b> {t.reason || 'No reason given'}
         </p>
       )}
-      {t.status === 'blocked' && t.reason && (
+      {t?.status === 'blocked' && t.reason && (
         <p className="ib-ctx" data-testid="inbox-waitfor">
           <b>Waiting on</b> {t.reason}
         </p>
       )}
-      {!card && meta && <Stopped meta={meta} />}
-      {t.summary && (
-        <Sec title="Summary">
-          <p className="ib-dr-sum" data-testid="inbox-drawer-summary">
-            {t.summary}
-          </p>
-        </Sec>
+      {meta && <Stopped meta={meta} />}
+      {t?.detail && (
+        <details className="ib-dt-about" data-testid="inbox-detail-about">
+          <summary>Detail</summary>
+          <div className="ib-dt-about-b">{t.detail}</div>
+        </details>
       )}
-      {!card && reqs.length > 0 && (
-        <Sec title={reqs.length === 1 ? '1 open request' : `${reqs.length} open requests`}>
-          <RequestPager reqs={reqs} phone={ctx.phone} testid="inbox-drawer-requests" onSent={() => ctx.acted(id)} />
-        </Sec>
-      )}
-      {card ? null : rm ? (
-        <Sec title="Report">
-          <div className="ib-report" data-testid="inbox-report">
-            <MessageBody text={rm.body} message={rm} baseDir={agent?.cwd ?? ''} onOpen={(a) => ctx.onOpenAttachment(a, rm)} author={agent?.name ?? 'agent'} className="text-[13px]" />
-          </div>
-        </Sec>
-      ) : (
-        t.report && (
-          <Sec title="Report">
-            <div className="ib-report md" data-testid="inbox-report">
-              <MessageBody text={t.report} message={{ id: 'report:' + t.id } as never} baseDir={agent?.cwd ?? ''} onOpen={() => {}} author={agent?.name ?? 'agent'} className="text-[13px]" />
-            </div>
-          </Sec>
-        )
-      )}
-      {!card && t.detail && (
-        <Sec title="Detail">
-          <div className="ib-report" data-testid="inbox-detail">
-            <MessageBody text={t.detail} message={{ id: 'detail:' + t.id } as never} baseDir={agent?.cwd ?? ''} onOpen={() => {}} author={agent?.name ?? 'agent'} className="text-[13px]" />
-          </div>
-        </Sec>
-      )}
-      {(isGoal || (t.steps?.length ?? 0) > 0) && (
-        <Sec title={isGoal ? `Criteria ${progressOf(t).join('/')}` : `Steps ${progressOf(t).join('/')}`}>
-          <div data-testid="inbox-drawer-steps">
-            {isGoal ? <Steps t={t} criteria /> : <Steps t={t} onToggle={(path) => v3.patchTask(t.id, { steps: toggled(t.steps, path) }).then(reload).catch(app.error)} />}
-          </div>
-        </Sec>
-      )}
-      <Sec title="Latest messages">
-        {detail === null ? (
-          <div className="ib-dr-none">Loading…</div>
-        ) : msgs.length === 0 ? (
-          <div className="ib-dr-none">No other messages.</div>
-        ) : (
-          <div className="ib-dr-msgs" data-testid="inbox-drawer-messages">
-            {msgs.map((m) => {
-              const who = m.author === 'user' ? 'You' : (ctx.byId.get(m.session_id)?.name ?? agent?.name ?? 'agent')
-              return (
-                <button key={m.id} type="button" className="ib-dr-msg" data-testid="inbox-drawer-message" title="Open it in the task" onClick={() => go(() => nav.task(t.id, m.id))}>
-                  <span className="h">
-                    <b>{who}</b>
-                    <span>{hhmm(m.created_at)}</span>
-                  </span>
-                  <span className="x">{m.body}</span>
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </Sec>
     </div>
   )
-  return createPortal(
-    <div className={'ib-dr-wrap' + (ctx.phone ? ' ph' : '')} data-testid="inbox-drawer-wrap">
-      <div className="ib-dr-back" data-testid="inbox-drawer-backdrop" onClick={onClose} />
-      <div ref={panel} className="ib-dr" role="dialog" aria-modal="true" aria-label={card ? card.reqs[0]!.title : shownTitle || 'Task'} tabIndex={-1} data-testid="inbox-drawer" data-task={id} data-request={card?.reqs[0]!.id}>
-        <div className="ib-dr-h">
-          {t && <StatusDot t={t} />}
-          {t && editing ? (
-            <TitleInput
-              value={shownTitle}
-              onDone={(v) => {
-                setEditing(false)
-                if (v !== null && t) renameTask({ id: t.id, title: shownTitle }, v, setTitle, app.error, ctx.reload)
-              }}
-            />
-          ) : (
-            <h2 data-testid="inbox-drawer-title" title={alone ? undefined : 'Double-click to rename'} onDoubleClick={() => t && setEditing(true)}>
-              {t?.kind === 'goal' && <IconGoal size={14} className="v-goal" />}
-              {alone ? pageTitle(alone.reqs) : shownTitle}
-            </h2>
-          )}
-          {t && !editing && (
-            <button type="button" className="v-btn sm ic" data-testid="inbox-drawer-rename" aria-label="Rename task" title="Rename" onClick={() => setEditing(true)}>
-              <IconPencil size={14} />
-            </button>
-          )}
-          {t && (
-            <button type="button" className="v-btn sm ic" data-testid="inbox-drawer-menu" aria-label="More" title="More" onClick={(e) => setMenu({ el: e.currentTarget })}>
-              <IconMoreV size={14} />
-            </button>
-          )}
-          <button type="button" className="v-btn sm ic" data-testid="inbox-drawer-close" aria-label="Close" title="Close (Esc)" onClick={onClose}>
-            <IconClose size={15} />
-          </button>
-        </div>
-        {body}
-        {t && (
-          <div className="ib-dr-f">
-            <button type="button" className="v-btn pri" data-testid="inbox-open-task" onClick={() => go(() => nav.task(t.id))}>
-              Open task
-            </button>
-            {agent && (
-              <button type="button" className="v-btn" data-testid="inbox-open-stream" onClick={() => go(() => nav.agent(agent.id, rm?.id ?? t.open_messages?.at(-1)?.id))}>
-                Stream
-              </button>
-            )}
-            {laterIt && <DrawerLater it={laterIt} ctx={ctx} />}
-            <span className="sp" />
-            {!ctx.phone && (
-              <span className="ib-dr-keys">
-                <kbd>j</kbd>
-                <kbd>k</kbd> next · <kbd>⇧L</kbd> later · <kbd>Esc</kbd> close
-              </span>
-            )}
-          </div>
-        )}
-        {alone && (
-          <div className="ib-dr-f">
-            {asker && (
-              <button type="button" className="v-btn" data-testid="inbox-open-stream" onClick={() => go(() => nav.agent(asker.id, alone.reqs[0]!.message_id))}>
-                Stream
-              </button>
-            )}
-            {laterIt && <DrawerLater it={laterIt} ctx={ctx} />}
-            <span className="sp" />
-            {!ctx.phone && (
-              <span className="ib-dr-keys">
-                <kbd>j</kbd>
-                <kbd>k</kbd> next · <kbd>⇧L</kbd> later · <kbd>Esc</kbd> close
-              </span>
-            )}
-          </div>
-        )}
-        {t && <TaskMenu t={{ ...t, title: shownTitle }} at={menu} onClose={() => setMenu(null)} onOpen={() => go(() => nav.task(t.id))} onRename={() => setEditing(true)} onChanged={reload} testid="inbox-drawer-task-menu" />}
+  return (
+    <div
+      ref={box}
+      className={'ib-dt' + (ctx.phone ? ' ph' : '')}
+      data-testid="inbox-detail"
+      data-task={id || undefined}
+      data-request={card?.reqs[0]!.id}
+      role="region"
+      aria-label={title || 'Task'}
+      onKeyDownCapture={(e) => {
+        // Esc in the reply box (which would only let go of the keys): back to the list; an open popup in
+        // it (@ completions, a menu) takes the key first.
+        if (e.key !== 'Escape' || ctx.phone || e.defaultPrevented || e.nativeEvent.isComposing || e.keyCode === 229) return
+        if (!(e.target as HTMLElement).matches?.('textarea[data-composer]')) return
+        if (e.currentTarget.querySelector('[data-testid="completions"], [role="menu"], [role="listbox"], .v-tagpop')) return
+        e.preventDefault()
+        e.stopPropagation()
+        ;(e.target as HTMLElement).blur()
+        toList()
+      }}
+      onKeyDown={(e) => {
+        // Esc anywhere else in the detail (not taken by a field or a menu): back to the list.
+        if (e.key !== 'Escape' || ctx.phone || e.defaultPrevented || e.nativeEvent.isComposing) return
+        if ((e.target as HTMLElement).matches?.('input, textarea, select, [contenteditable=""], [contenteditable=true]')) return
+        e.preventDefault()
+        toList()
+      }}
+    >
+      <div className="ib-dt-head">
+        {bar}
+        {why}
       </div>
-    </div>,
-    document.body,
+      <div className="ib-dt-body">
+        {alone ? (
+          <div className="ib-dt-alone" data-testid="inbox-detail-alone">
+            <h2 className="ib-dt-alone-h" data-testid="inbox-detail-title">
+              {title}
+            </h2>
+            <div className="ib-dr-req">
+              <RequestPager key={alone.key} reqs={alone.reqs} phone={ctx.phone} testid="inbox-detail-request" onSent={() => ctx.reload()} />
+            </div>
+          </div>
+        ) : (
+          <div className="v-colsone" data-testid="inbox-detail-task">
+            <div className="v-colcell">
+              <TaskView key={id} id={id} highlight={null} tasks={ctx.tasks} onOpenAttachment={ctx.onOpenAttachment} reveal={reveal} />
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -941,57 +925,9 @@ function Stopped({ meta }: { meta: Request['meta'] }) {
   )
 }
 
-function Sec({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="ib-dr-sec">
-      <h3>{title}</h3>
-      {children}
-    </section>
-  )
-}
-
-/** The drawer's title being renamed: ↵ saves, Esc cancels (null). */
-function TitleInput({ value, onDone }: { value: string; onDone: (v: string | null) => void }) {
-  const [val, setVal] = useState(value)
-  const input = useRef<HTMLInputElement>(null)
-  const done = useRef(false)
-  useEffect(() => {
-    input.current?.focus()
-    input.current?.select()
-  }, [])
-  const finish = (v: string | null) => {
-    if (done.current) return
-    done.current = true
-    onDone(v)
-  }
-  return (
-    <input
-      ref={input}
-      className="v-title-edit"
-      aria-label="Task title"
-      data-testid="inbox-drawer-title-input"
-      value={val}
-      maxLength={200}
-      onChange={(e) => setVal(e.target.value)}
-      onBlur={() => finish(val)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-          e.preventDefault()
-          finish(val)
-        } else if (e.key === 'Escape') {
-          e.preventDefault()
-          e.stopPropagation()
-          finish(null)
-        }
-      }}
-    />
-  )
-}
-
-
 // ---- moves and what cleared ----
 
-/** The cards that changed column since the last render glow for a moment where they land. */
+/** The rows that changed group since the last render glow for a moment where they land. */
 function useArrivals(cols: Record<Col, BoardTask[]>): Set<string> {
   const prev = useRef<Map<string, Col> | null>(null)
   const [glow, setGlow] = useState<Set<string>>(() => new Set())

@@ -1,8 +1,8 @@
 // Chief's proposals (internal/server/chiefpropose.go): Chief's answer to an agent's open request (an
 // action's Done…) waits on the person on that request's own card, not on a card of its own: a "Chief
-// proposes" line with Approve and Reject, on the Inbox card and in the drawer; a newer answer replaces
+// proposes" line with Approve and Reject, on the Inbox row and in its detail; a newer answer replaces
 // it; several are approved together after a list of each. Chief's other gated calls (delete an agent…)
-// keep a card of their own, of no task, which opens the drawer on a click or a tap.
+// keep a row of their own, of no task, which opens on the right (a phone: full screen) on a click or a tap.
 import { expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
 import type { Minbox } from './fixtures'
@@ -63,16 +63,15 @@ test("Chief's answer is a proposal on the request's own card: replaced, rejected
   await expect(prop.getByTestId('chief-proposal-answer')).toHaveText("Can't do it")
   await expect(page.getByTestId('chief-proposal')).toHaveCount(1)
 
-  // The card opens the drawer, where the proposal shows too; Reject drops it, the request stays open.
+  // The row selected: the proposal shows in its detail too; Reject drops it, the request stays open.
   await c.click()
-  const d = page.getByTestId('inbox-drawer')
+  const d = page.getByTestId('inbox-detail')
   await expect(d).toBeVisible()
   const dp = d.getByTestId('chief-proposal')
   await expect(dp.getByTestId('chief-proposal-answer')).toHaveText("Can't do it")
   await dp.getByTestId('chief-proposal-reject').click()
   await expect(page.getByTestId('chief-proposal')).toHaveCount(0)
   expect((await status(m, task, act)).status).toBe('open')
-  await d.getByTestId('inbox-drawer-close').click()
 
   // Proposed again and approved on the card: the action is answered Done, its card goes.
   await chiefAnswers(m, chief, { request_id: act, selected: ['Done'], note: 'rotated' })
@@ -103,15 +102,15 @@ test("Chief's gated call of no request keeps a card of its own; a click opens it
   const c = card(page, open[0].id)
   await expect(c).toBeVisible()
   await c.click()
-  const d = page.getByTestId('inbox-drawer')
+  const d = page.getByTestId('inbox-detail')
   await expect(d).toBeVisible()
-  await expect(d.getByTestId('inbox-drawer-alone')).toBeVisible()
+  await expect(d.getByTestId('inbox-detail-alone')).toBeVisible()
   await expect(d.getByTestId('request-chief-confirm')).toBeVisible()
-  await expect(d.getByTestId('inbox-drawer-title')).toContainText('Chief wants to delete')
+  await expect(d.getByTestId('inbox-detail-title')).toContainText('Chief wants to delete')
   await expect(page).toHaveURL(new RegExp('r=' + open[0].id))
   await d.getByText('Reject', { exact: true }).click()
   await d.getByTestId('requests-send').click()
-  // Answered: its card and the drawer go; the agent stays.
+  // Answered: its row and its detail go; the agent stays.
   await expect(c).toHaveCount(0)
   await expect(d).toHaveCount(0)
   const sessions = await api(m, 'GET', '/api/sessions')
@@ -135,13 +134,13 @@ test.describe('phone', () => {
     const confirm = (await api(m, 'GET', `/api/v3/requests?session=${chief.id}&status=open`)).requests[0]
 
     await page.goto(m.url)
-    // The tap opens the drawer on Chief's card (no task).
+    // The tap opens Chief's row (no task) full screen.
     await card(page, confirm.id).tap()
-    const d = page.getByTestId('inbox-drawer')
+    const d = page.getByTestId('inbox-detail')
     await expect(d).toBeVisible()
-    await expect(d.getByTestId('inbox-drawer-alone')).toBeVisible()
-    await expect(d.getByTestId('inbox-drawer-title')).toContainText('Chief wants to delete')
-    await d.getByTestId('inbox-drawer-close').tap()
+    await expect(d.getByTestId('inbox-detail-alone')).toBeVisible()
+    await expect(d.getByTestId('inbox-detail-title')).toContainText('Chief wants to delete')
+    await d.getByTestId('inbox-detail-back').tap()
     await expect(d).toHaveCount(0)
 
     // Asked together, the three are one card, each proposal named; one approved there with a tap.

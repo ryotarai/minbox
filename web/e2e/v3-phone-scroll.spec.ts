@@ -141,9 +141,9 @@ test('phone: a task opens at its newest message from the Inbox, with late images
   }
   await slowImages(page)
   await page.goto(minbox.url)
-  // The Inbox (phone): the card in WORKING, Open task in its drawer.
+  // The Inbox (phone): the card in WORKING, Open task in its detail.
   await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).tap()
-  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').tap()
+  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').tap()
   await expect(page.getByTestId("agent-task-detail")).toBeVisible()
   await page.waitForTimeout(1800)
   expect(await gapToBottom(page, 'agent-task-detail')).toBeLessThan(4)

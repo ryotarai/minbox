@@ -15,6 +15,7 @@ import { GoalRun } from './GoalRun'
 import { Bar, MessageView, StatusDot, Steps, TaskChip, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
 import { Composer, type Outgoing } from './Composer'
 import { RequestSplit, RequestTray } from './Requests'
+import { revealRequest } from './requestData'
 import { isPhoneWidth } from '../lib/app'
 import { NewPill, markUnreadFrom, useFirstNew, useFollow } from './conversation'
 import { QuoteBubble } from './quote'
@@ -34,6 +35,7 @@ export function TaskView({
   onOpenAttachment,
   home,
   bare = false,
+  reveal = null,
 }: {
   id: string
   highlight: string | null
@@ -43,6 +45,8 @@ export function TaskView({
   home?: string
   /** Without the task's card (Chief's floating panel: its header names the task). */
   bare?: boolean
+  /** An open request of the task to show in its requests once they are here (the Inbox's request row). */
+  reveal?: string | null
 }) {
   const { error, sessions, toast } = useApp()
   const byId = useSessionsById()
@@ -108,6 +112,17 @@ export function TaskView({
     }
   }, [d, awayKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useMarkRead(d?.messages)
+  // The request picked (the Inbox's request row): its page in the requests (tray or pane) once loaded.
+  const revealed = useRef<string | null>(null)
+  const hasReveal = !!reveal && !!d?.requests?.some((r) => r.id === reveal)
+  useEffect(() => {
+    if (!hasReveal || revealed.current === reveal) return
+    const id = requestAnimationFrame(() => {
+      revealed.current = reveal
+      revealRequest(reveal!)
+    })
+    return () => cancelAnimationFrame(id)
+  }, [hasReveal, reveal])
   const msgs = d?.messages ?? []
   const firstNew = useFirstNew(id, d?.messages)
   const follow = useFollow(scroller, id, d ? msgs : [], !!highlight)

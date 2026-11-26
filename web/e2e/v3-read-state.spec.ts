@@ -17,7 +17,7 @@ test('reading a task marks its messages read; the stream marks the rest', async 
 
   // The task view reads its tagged message; the untagged one stays unread.
   await card.click()
-  await page.getByTestId('inbox-drawer').getByTestId('inbox-open-task').click()
+  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page.getByTestId('agent-task-detail')).toBeVisible()
   await expect.poll(async () => (await board(minbox)).agents[a.id].unread).toBe(1)
   await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).getByTestId('agent-unread')).toHaveText('1')

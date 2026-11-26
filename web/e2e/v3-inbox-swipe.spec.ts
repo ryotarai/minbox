@@ -1,7 +1,7 @@
-// On a phone, the Inbox drawer (full screen) steps through the cards with a sideways swipe, in the order of
-// j / k: swipe left for the next card, right for the previous one. A vertical drag scrolls the drawer;
-// at the first card a swipe right bounces and stays; a swipe on a code block that scrolls sideways is the
-// code block's. The swipes are real touch input (the DevTools protocol), at 390px with touch.
+// On a phone, the Inbox's item open full screen steps through the rows with a sideways swipe, in the order
+// of j / k: swipe left for the next row, right for the previous one. A vertical drag scrolls its
+// conversation; at the first row a swipe right bounces and stays; a swipe on a code block that scrolls
+// sideways is the code block's. The swipes are real touch input (the DevTools protocol), at 390px with touch.
 import { test, expect } from './fixtures'
 import { asAgent, startAgent } from './v3'
 import type { Page } from '@playwright/test'
@@ -32,8 +32,8 @@ async function drag(page: Page, x: number, y: number, dx: number, dy: number) {
   await cdp.detach().catch(() => {})
 }
 
-const title = (page: Page) => page.getByTestId('inbox-drawer-title')
-/** A sideways swipe across the drawer's title (dx < 0: left). */
+const title = (page: Page) => page.getByTestId('inbox-detail').getByTestId('task-title')
+/** A sideways swipe across the item's title (dx < 0: left). */
 async function swipe(page: Page, dx: number) {
   const b = (await title(page).boundingBox())!
   await drag(page, dx < 0 ? 330 : 60, b.y + b.height / 2, dx, 6)
@@ -43,11 +43,11 @@ const k = (page: Page) => new URL(page.url()).hash.match(/[#&]k=([^&]+)/)?.[1] ?
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('a sideways swipe on the drawer steps to the next and previous card; the first card bounces', async ({ page, minbox }) => {
+  test('a sideways swipe on the open item steps to the next and previous row; the first one bounces', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
     await page.locator(`[data-testid="inbox-request-card"][data-task="${s.needs}"]`).tap()
-    const d = page.getByTestId('inbox-drawer')
+    const d = page.getByTestId('inbox-detail')
     await expect(title(page)).toHaveText('Store the audit log')
     await expect.poll(async () => Math.round((await d.boundingBox())!.x)).toBe(0)
     expect(k(page)).toBe(s.needs)
@@ -57,7 +57,7 @@ test.describe('phone', () => {
     await page.waitForTimeout(400)
     expect(k(page)).toBe(s.needs)
     await expect(title(page)).toHaveText('Store the audit log')
-    expect(await d.locator('.ib-dr-b').evaluate((el) => el.style.transform)).toBe('')
+    expect(await d.locator('.ib-dt-body').evaluate((el) => el.style.transform)).toBe('')
 
     // Left: the next card (the report in To read), right: back to the request.
     await swipe(page, -220)
@@ -81,17 +81,18 @@ test.describe('phone', () => {
     expect(k(page)).toBe(s.needs)
   })
 
-  test('a vertical drag scrolls the drawer without switching; a swipe on a wide code block scrolls it', async ({ page, minbox }) => {
+  test('a vertical drag scrolls the item without switching; a swipe on a wide code block scrolls it', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
     await page.locator(`[data-testid="inbox-card"][data-task="${s.read}"]`).tap()
-    const d = page.getByTestId('inbox-drawer')
-    await expect(d.getByTestId('inbox-report')).toContainText('Line 60 of the report')
+    const d = page.getByTestId('inbox-detail')
+    await expect(d.getByTestId('task-column')).toContainText('Line 60 of the report')
     await expect.poll(async () => Math.round((await d.boundingBox())!.x)).toBe(0)
-    const body = d.locator('.ib-dr-b')
+    const body = d.locator('.v-scroll[data-scroll^="task-"]')
 
-    // The wide code block scrolls sideways itself: a swipe on it stays on this card.
-    const pre = d.getByTestId('inbox-report').locator('pre').first()
+    // The wide code block scrolls sideways itself: a swipe on it stays on this item.
+    const pre = d.getByTestId('task-column').locator('pre').first()
+    await pre.scrollIntoViewIfNeeded()
     expect(await pre.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
     const pb = (await pre.boundingBox())!
     await drag(page, 330, pb.y + pb.height / 2, -220, 4)
@@ -99,10 +100,11 @@ test.describe('phone', () => {
     expect(k(page)).toBe(s.read)
     await expect(title(page)).toHaveText('Invoice PDFs print Japanese')
 
-    // A vertical drag (a little sideways too) scrolls the report; the card stays.
-    expect(await body.evaluate((el) => el.scrollTop)).toBe(0)
-    await drag(page, 200, 650, -30, -400)
-    await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+    // A vertical drag (a little sideways too) scrolls the report; the item stays.
+    const top0 = await body.evaluate((el) => el.scrollTop)
+    const bb = (await body.boundingBox())!
+    await drag(page, 200, bb.y + bb.height - 20, -30, -Math.min(400, bb.height - 40))
+    await expect.poll(() => body.evaluate((el) => el.scrollTop - 0)).toBeGreaterThan(top0 + 100)
     await page.waitForTimeout(300)
     expect(k(page)).toBe(s.read)
     await expect(title(page)).toHaveText('Invoice PDFs print Japanese')

@@ -99,11 +99,14 @@ test('⌃⌥A opens All agents on its first task; j / k, h / l move; Enter opens
   await page.keyboard.press(INBOX)
   await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page).not.toHaveURL(/v=alltasks/)
-  // Bare h j k l on the Inbox do nothing.
+  // Bare h and l on the Inbox do nothing; j / k pick its rows (j the first, k stays there).
   const url = page.url()
-  for (const k of ['h', 'j', 'k', 'l']) await page.keyboard.press(k)
+  for (const k of ['h', 'l']) await page.keyboard.press(k)
   await page.waitForTimeout(200)
   expect(page.url()).toBe(url)
+  await page.keyboard.press('j')
+  await expect(page.getByTestId('inbox-detail')).toBeVisible()
+  await expect(page).toHaveURL(/[#&]k=/)
 
   // ⌃⌥A from there again: All agents, the first task selected again.
   await page.keyboard.press(ALL)

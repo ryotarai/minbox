@@ -83,9 +83,9 @@ test('pros and cons show under each choice in the stream and in the Inbox; a lon
     await page.evaluate(() => (document.documentElement.dataset.theme = 'light'))
   }
 
-  // The Inbox: the request opened from its link shows the same card.
+  // The Inbox: the request opened from its link shows the same card in the split view's detail pane.
   await page.goto(`${minbox.url}/#k=${task}&r=${req}`)
-  const d = page.getByTestId('inbox-drawer')
+  const d = page.getByTestId('inbox-detail')
   await expect(d.getByTestId('question-card')).toBeVisible()
   await checkCard(d)
 })

@@ -180,6 +180,8 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   /** v3: the agent's Tasks pane (between the agents list and the stream): its dragged width, and folded to a strip. */
   v3TasksW?: number
   v3TasksHidden?: boolean
+  /** v3: the Inbox's list (left of the selected item): its dragged width. */
+  v3InboxListW?: number
 }
 function defaultLayout(): Layout {
   const w = window.innerWidth

@@ -246,7 +246,7 @@ export function V3App() {
   }, [route.view, route.k, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
   // A linked id opened directly (a new tab, a reload): #v=agent&m=<message> without its agent, #r=<request>
   // without its task. Looked up and replaced with where it is (lib/refLinks.ts, refs.ts); an open request
-  // of no task (Chief's own card) resolves to the same route, its Inbox drawer.
+  // of no task (Chief's own card) resolves to the same route, its Inbox row selected.
   const unresolved = route.view === 'agent' && !route.s && route.m ? route.m : route.view === 'main' && !route.k && route.r ? route.r : null
   useEffect(() => {
     if (unresolved && sessions !== null) void openRef(unresolved, app, false)
@@ -300,7 +300,7 @@ export function V3App() {
     const hit = (id: ShortcutId) => matches(id, e)
     // F2 (or the key picked for it): rename the open task (in place).
     if ((plainKey && !e.shiftKey && e.key === 'F2') || hit('rename')) {
-      if ((view === 'agent' || view === 'alltasks') && route.k) {
+      if ((view === 'agent' || view === 'alltasks' || view === 'inbox') && route.k) {
         e.preventDefault()
         window.dispatchEvent(new Event(RENAME_TASK_EVENT))
         return
@@ -738,6 +738,8 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('search'), 'Search'],
       [k('inbox'), 'Inbox'],
       [k('all-agents'), 'All agents, on its first task'],
+      ['J / K', 'Inbox: next / previous item (↓ / ↑ in the list; folded groups are skipped)'],
+      ['O · Enter', "Inbox: the selected item's reply box (Esc there: back to the list)"],
       ['J / K', 'All agents: next / previous task'],
       ['H / L', 'All agents: previous / next section (open, blocked, recently done, quiet for 24h+, done this week; folded ones skipped)'],
       ['Enter', 'All agents: open the task (Esc leaves the list)'],
@@ -763,7 +765,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
         <table>
           <tbody>
             {rows.map(([k, v]) => (
-              <tr key={k}>
+              <tr key={k + v}>
                 <td>
                   <span className="v-kbd">{k}</span>
                 </td>
@@ -785,7 +787,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           >
             Change the keys
           </button>{' '}
-          in Settings › Keyboard. Apart from R on selected text and the moves in a list (J / K, H / L in All agents, J / K in an Inbox card), there are no single-key shortcuts: the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
+          in Settings › Keyboard. Apart from R on selected text and the moves in a list (J / K, H / L in All agents, J / K, O and ⇧L in the Inbox), there are no single-key shortcuts: the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
         </p>
         <p className="v-help-note">
           New to minbox?{' '}
