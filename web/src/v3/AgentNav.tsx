@@ -28,6 +28,7 @@ import { useOpenOnboarding } from './Onboarding'
 import { attentionCounts, useInboxOverrides } from './inboxState'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board, type BoardTask } from './data'
+import { clamp } from './layout'
 import { ChiefRow } from './Chief'
 
 /** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
@@ -175,9 +176,12 @@ export function SidebarNav({ view, board, selAgent }: { view: string; board: Boa
   )
 }
 
-/** Slack and My issues: the same sidebar, with the tasks loaded on its own for the counts. */
+/** Slack and My issues: the same sidebar, with the tasks loaded on its own for the counts. Those screens are
+ *  not V3App's, so it brings its own .v-app around it: the sidebar's type (13px, its line height, the
+ *  buttons' font) and colours come from .v-app (v3.css), and outside it the items fell back to the
+ *  browser's 16px. Its width is the one V3App's sidebar has (dragged there). */
 export function StandaloneSidebar() {
-  const { route } = useApp()
+  const { route, layout } = useApp()
   const [board, setBoard] = useState<Board | null>(null)
   useEffect(() => {
     let live = true
@@ -194,9 +198,11 @@ export function StandaloneSidebar() {
     }
   }, [])
   return (
-    <nav className="v-sidebar" data-testid="sidebar" style={{ width: 236, height: '100%' }}>
-      <SidebarNav view={route.view} board={board} selAgent={null} />
-    </nav>
+    <div className="v-app" style={{ width: 'auto', flex: 'none' }}>
+      <nav className="v-sidebar" data-testid="sidebar" style={{ width: clamp(layout.v3SidebarW ?? 236, 200, 480) }}>
+        <SidebarNav view={route.view} board={board} selAgent={null} />
+      </nav>
+    </div>
   )
 }
 
