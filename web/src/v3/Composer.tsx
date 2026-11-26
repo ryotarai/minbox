@@ -309,7 +309,6 @@ export function Composer({
           }}
           onKeyDown={(e) => {
             // An IME's Enter confirms the composition: it never sends.
-            console.log('DBGKEY', e.key, e.metaKey, e.shiftKey, e.nativeEvent.isComposing, e.keyCode, canSend, busy)
             if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if (mention.onKeyDown(e)) return
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
