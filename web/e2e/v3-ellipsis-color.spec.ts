@@ -22,13 +22,12 @@ const cuts = (root: Locator) =>
   })
 
 test('the ellipsis of a truncated agent row and agent header has the colour of the text it cuts', async ({ page, minbox }) => {
-  const a = await startAgent(minbox, 'a-rather-long-agent-name')
-  await page.goto(minbox.url)
+  const a = await startAgent(minbox, 'a-rather-long-agent-name-that-goes-on-and-on-and-on')
+  // A row of the agent list (the phone's Agents tab, 320 wide): the grey meta is cut, not the name.
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto(minbox.url + '/#v=agents')
   const row = page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`)
   await expect(row).toBeVisible()
-  // The grey meta ("Claude Code") is what overflows the 236px sidebar, not the name.
-  const meta = row.locator('.v-nm small')
-  expect(await meta.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
   const found = await cuts(row)
   expect(found.length).toBeGreaterThan(0)
   for (const c of found) expect(c.own, `ellipsis colour of “${c.text}”`).toBe(c.last)

@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
-import { api, openHelp, startAgent, type Agent } from './v3'
+import { api, openHelp, startAgent, type Agent, openAgent } from './v3'
 
 /** SWITCHER_SHOTS=<dir>: screenshots of the lists (light and dark). */
 async function shot(page: Page, name: string) {
@@ -21,7 +21,7 @@ async function shot(page: Page, name: string) {
 }
 
 const stream = (page: Page) => page.getByTestId('stream-view')
-const open = (page: Page, a: Agent) => page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).click()
+const open = (page: Page, a: Agent) => openAgent(page, a.name)
 
 /** Counts every time a list shows (a quick flip must show none). */
 async function watchFlashes(page: Page) {
@@ -126,7 +126,7 @@ test('tasks: ⌥Q on All agents opens the chosen task there, not on its agent’
   const t2 = await task(b, 'Restyle the login page')
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto(minbox.url)
-  await page.getByTestId('all-agents-row').click()
+  await page.getByTestId('nav-tasks').click()
   const view = page.getByTestId('all-agents-view')
   await expect(view).toBeVisible()
   const pick = (id: string) => page.locator(`[data-testid="agent-task"][data-task="${id}"]`).first().click()

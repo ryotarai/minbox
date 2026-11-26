@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { openAgent } from './v3'
 import { BIN, createSession, createShellSession, expect, expectTerminal, runOnTerminal, showTerminal, test, TEST_DEVICE_NAME, typeInTerminal } from './fixtures'
 
 // Every browser pairs its key first: one that reaches minbox over the network
@@ -126,7 +127,8 @@ test('a paired remote browser signs in again by itself after the server forgets 
   await expect(page.getByTestId('pair-request-banner')).toBeVisible({ timeout: 10_000 })
   await page.getByTestId('pair-request-banner').getByRole('button', { name: 'Review' }).click()
   await page.getByTestId('device-request').getByTestId('device-accept').click()
-  await phone.getByTestId('agent-row').filter({ hasText: 'home' }).click({ timeout: 15_000 })
+  await expect(phone.getByTestId('sidebar')).toBeVisible({ timeout: 15_000 })
+  await openAgent(phone, 'home')
   await showTerminal(phone)
   await expect(phone.getByTestId('terminal-session-name')).toHaveText('home', { timeout: 15_000 })
   await typeInTerminal(phone, 'echo before-$((1+1))')

@@ -188,7 +188,7 @@ test('new since you looked: a divider, the stream opens at it; mark unread from 
   await page.locator(`[data-testid="v3-message"][data-message-id="${r.id}"]`).getByTestId('msg-menu').click()
   await page.getByTestId('message-unread').click()
   await expect(page.getByTestId('inbox')).toBeVisible()
-  await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).getByTestId('agent-unread')).toHaveText('1')
+  await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((s: any) => s.id === a.id)?.unread).toBe(1)
 })
 
 test('a long stream opens at the newest message; scrolled up, a new message shows a pill (no jump); older messages load on scroll-up in place', async ({ page, minbox }) => {

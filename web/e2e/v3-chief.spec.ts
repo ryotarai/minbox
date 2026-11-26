@@ -33,8 +33,11 @@ test('Chief starts from the sidebar, has its own row and stream, and stops', asy
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
   await expect(page.getByTestId('agent-name')).toContainText('Chief')
   await expectNoChiefControls(page)
-  await expect(page.getByTestId("agents")).not.toContainText("Chief")
-  await expect(page.getByTestId('agents')).toContainText('worker')
+  await expect(row).toHaveClass(/\bsel\b/)
+  // Tasks counts the agents without Chief.
+  await page.getByTestId('nav-tasks').click()
+  await expect(page.getByTestId('all-agents-view')).toContainText('1 agent')
+  await expect(row).not.toHaveClass(/\bsel\b/)
   // The projects list leaves Chief's folder out.
   const projects = await api(m, 'GET', '/api/projects')
   expect(projects.map((p: any) => p.id)).not.toContain(chief.project_id)

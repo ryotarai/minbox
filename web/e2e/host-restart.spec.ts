@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process'
 import { connect, type Socket } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createSession, expect, expectTerminal, terminalText, test } from './fixtures'
+import { createSession, expect, expectTerminal, selectSession, terminalText, test } from './fixtures'
 import type { Host, Session } from '../src/api'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
@@ -65,7 +65,7 @@ test('restart the local host from Settings: the session resumes in a new host, a
   expect(kept?.status).not.toBe('ended')
   expect(minbox.log).toContain(`spawn session=${kept!.id} resume=true`)
   await page.goto(minbox.url)
-  await page.getByText('keeper').first().click()
+  await selectSession(page, 'keeper')
   await expect.poll(() => terminalText(page), { timeout: 20_000 }).toMatch(/fake-claude (new|resume) session=[\s\S]*ready>/)
 
   // A new session starts in the new host.

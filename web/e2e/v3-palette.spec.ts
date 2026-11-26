@@ -97,13 +97,13 @@ test('> shows only actions; New agent opens the dialog; # @ ! filter tasks, agen
   await expect(items(page)).toHaveCount(2)
   expect(await items(page).evaluateAll((els) => els.every((e) => e.getAttribute('data-kind') === 'project'))).toBe(true)
   await expect(page.getByTestId('palette-hint')).toBeVisible()
-  // ! picks a project: its heading in the agent list unfolds and flashes (nothing is scoped: both agents stay).
+  // ! picks a project: on a desktop its row in Settings › Projects (the sidebar has no agent list) flashes
+  // (the phone's Agents tab: its heading, see v3-project-headings).
   await page.getByTestId('palette-input').fill('!proj2')
   await page.keyboard.press('Enter')
-  const g = page.getByTestId('agent-group').filter({ has: page.getByTestId('agent-group-name').getByText('proj2', { exact: true }) })
-  await expect(g).toHaveClass(/flash/)
-  await expect(g.getByTestId('agent-row')).toContainText('beta')
-  await expect(page.getByTestId('agent-row')).toHaveCount(2)
+  const g = page.getByTestId('settings-project').filter({ hasText: 'proj2' })
+  await expect(g).toHaveClass(/v-flash/)
+  await expect(page.getByTestId('settings-project')).toHaveCount(2)
 })
 
 test('arrows and Ctrl+N/P move, Enter on no result does nothing, Esc closes without reaching the terminal', async ({ page, minbox }) => {
@@ -246,12 +246,12 @@ test('sidebar: Quick actions sits at the foot, directly above Settings, icons on
   const sidebar = page.getByTestId('sidebar')
   const qa = sidebar.getByTestId('open-palette')
   const settings = sidebar.getByTestId('open-settings')
-  // In the foot, after the agents, before Settings (DOM order).
+  // In the foot, after the main group (Inbox, Tasks, Search, Chief), before Settings (DOM order).
   await expect(sidebar.getByTestId('sidebar-foot').getByTestId('open-palette')).toHaveCount(1)
   const order = await sidebar.evaluate((el) =>
-    [...el.querySelectorAll('[data-testid="nav-search"], [data-testid="agents"], [data-testid="open-palette"], [data-testid="open-settings"]')].map((e) => e.getAttribute('data-testid')),
+    [...el.querySelectorAll('[data-testid="nav-tasks"], [data-testid="nav-search"], [data-testid="nav-chief"], [data-testid="open-palette"], [data-testid="open-settings"]')].map((e) => e.getAttribute('data-testid')),
   )
-  expect(order).toEqual(['nav-search', 'agents', 'open-palette', 'open-settings'])
+  expect(order).toEqual(['nav-tasks', 'nav-search', 'nav-chief', 'open-palette', 'open-settings'])
   // Directly above Settings, at the bottom of the sidebar; its icon on Inbox's and Settings' vertical line.
   const q = (await qa.boundingBox())!
   const s = (await settings.boundingBox())!

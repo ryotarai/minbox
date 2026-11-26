@@ -1,9 +1,13 @@
 // Agents (sessions) in v3, as main had them (restart.spec, v2.spec's session menu, threads-first's
 // session list, session-kinds' shells, mod-connection's phone badge): the agent header's actions
 // (menu: rename, set as main, restart, stop, archive, delete; Resume), the agents list grouped by
-// project with the row menu, the New agent dialog (kind, folder, host), plain shells listed.
+// project with the row menu (the phone's Agents tab: the desktop sidebar has no agent list), the New
+// agent dialog (kind, folder, host), plain shells listed.
 import { createSession, createShellSession, expect, expectTerminal, terminalText, test, typeInTerminal } from './fixtures'
-import { api, runAction, startAgent } from './v3'
+import { api, openAgent, runAction, startAgent } from './v3'
+
+const PHONE = { width: 390, height: 844 }
+const archivedOf = async (m: Parameters<typeof api>[0], name: string) => !!(await api(m, 'GET', '/api/sessions')).find((s: any) => s.name === name)?.archived_at
 
 const row = (page: import('@playwright/test').Page, name: string) => page.getByTestId('agent-row').filter({ has: page.locator('.v-nm', { hasText: name }) })
 
@@ -45,7 +49,6 @@ test('stop ends the agent; Resume in its header starts it again; archive (with U
   await page.getByTestId('agent-menu').click()
   await page.getByTestId('menu-stop').click()
   await expect(page.getByTestId('agent-state')).toHaveAttribute('data-state', 'ended', { timeout: 15_000 })
-  await expect(row(page, 'stopper')).toContainText('ended')
   await page.getByTestId('agent-resume').click()
   await expect(page.getByTestId('agent-state')).not.toHaveAttribute('data-state', 'ended', { timeout: 15_000 })
   await expect(page.getByTestId('agent-resume')).toHaveCount(0)
@@ -57,31 +60,28 @@ test('stop ends the agent; Resume in its header starts it again; archive (with U
   await expect(page.getByTestId('agent-state')).toHaveAttribute('data-state', 'ended', { timeout: 15_000 })
   await page.getByTestId('agent-menu').click()
   await page.getByTestId('menu-archive').click()
-  await expect(row(page, 'stopper')).toHaveCount(0)
+  await expect.poll(() => archivedOf(minbox, 'stopper')).toBe(true)
   await page.getByTestId('nav-inbox').click()
   await page.getByTestId('undo').click()
-  await expect(row(page, 'stopper')).toHaveCount(1)
+  await expect.poll(() => archivedOf(minbox, 'stopper')).toBe(false)
 
   // Delete asks first.
-  await row(page, 'stopper').click()
+  await openAgent(page, 'stopper')
   await page.getByTestId('agent-menu').click()
   await page.getByTestId('menu-delete').click()
   await expect(page.getByRole('dialog')).toContainText('stopper')
 })
 
-test('rename from the menu, by double-clicking the row, and from the palette; no agent is "main"; the row menu', async ({ page, minbox }) => {
+test('rename from the menu and from the row menu (the Agents tab); no agent is "main"', async ({ page, minbox }) => {
   const one = await startAgent(minbox, 'one')
   const two = await startAgent(minbox, 'two')
   await page.goto(minbox.url + `/#v=agent&s=${two.id}`)
-  await expect(row(page, 'one')).not.toContainText('main')
-  await expect(row(page, 'two')).not.toContainText('main')
 
   await page.getByTestId('agent-menu').click()
   await page.getByTestId('menu-rename').click()
   await page.getByTestId('rename-input').fill('second')
   await page.getByTestId('rename-input').press('Enter')
   await expect(page.getByTestId('agent-name')).toContainText('second')
-  await expect(row(page, 'second')).toHaveCount(1)
 
   // The menu has no "Set as main" any more.
   await page.getByTestId('agent-menu').click()
@@ -90,14 +90,14 @@ test('rename from the menu, by double-clicking the row, and from the palette; no
   await page.keyboard.press('Escape')
   expect((await api(minbox, 'GET', '/api/sessions')).find((s: any) => s.id === two.id)).not.toHaveProperty('is_main')
 
-  // Double-click the row.
-  await row(page, 'one').dblclick()
-  await page.getByTestId('rename-input').fill('first')
-  await page.getByTestId('rename-input').press('Enter')
-  await expect(row(page, 'first')).toHaveCount(1)
-
-  // Right-click: the same menu at the row.
-  await row(page, 'first').click({ button: 'right' })
+  // The rows: the phone's Agents tab (no "main" there either).
+  await page.setViewportSize(PHONE)
+  await page.goto(minbox.url + '/#v=agents')
+  await expect(row(page, 'one')).not.toContainText('main')
+  await expect(row(page, 'second')).toHaveCount(1)
+  await expect(row(page, 'second')).not.toContainText('main')
+  // Right-click (a long press on touch): the same menu at the row.
+  await row(page, 'one').click({ button: 'right' })
   await expect(page.getByTestId('session-context-menu')).toBeVisible()
   await page.getByTestId('session-context-menu').getByTestId('menu-rename').click()
   await page.getByTestId('rename-input').fill('uno')
@@ -105,18 +105,19 @@ test('rename from the menu, by double-clicking the row, and from the palette; no
   await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((s: any) => s.id === one.id).name).toBe('uno')
 })
 
-test('the agents are grouped under their project heading, each with its ＋', async ({ page, minbox }) => {
+test('the agents are grouped under their project heading, each with its ＋ (the Agents tab)', async ({ page, minbox }) => {
   await startAgent(minbox, 'api-agent', 'api')
   await startAgent(minbox, 'web-agent', 'web')
-  await page.goto(minbox.url)
+  await page.setViewportSize(PHONE)
+  await page.goto(minbox.url + '/#v=agents')
   const groups = page.getByTestId('agent-group')
   await expect(groups).toHaveCount(2)
   await expect(page.getByTestId('agent-group-name')).toHaveCount(2)
   await expect(groups.filter({ hasText: 'api-agent' }).getByTestId('agent-group-name')).toHaveText('api')
   await expect(groups.filter({ hasText: 'web-agent' }).getByTestId('agent-group-name')).toHaveText('web')
-  // Each project's heading has its ＋: the New agent dialog in that project (AGENTS' own ＋ lets one pick).
+  // Each project's heading has its ＋: the New agent dialog in that project (the header's ＋ lets one pick).
   await expect(page.getByTestId('sidebar-new')).toHaveCount(0)
-  await expect(page.getByTestId('sidebar-new-agent')).toHaveCount(1)
+  await expect(page.getByTestId('sidebar-new-agent')).toHaveCount(0)
   const plusWeb = groups.filter({ hasText: 'web-agent' }).getByTestId('project-new-agent')
   await expect(plusWeb).toHaveAttribute('aria-label', 'New agent in web')
   // Always shown: visible right after load, with no hover or focus.
@@ -171,15 +172,20 @@ test('New agent: the full dialog (folder, name) from the sidebar starts an agent
   await expect(page.getByTestId('new-session-project')).toBeVisible()
 })
 
-test('a plain shell an older build left is listed under Shells and opens on its terminal', async ({ page, minbox }) => {
+test('a plain shell an older build left is listed under Shells (the Agents tab) and opens on its terminal', async ({ page, minbox }) => {
   await page.goto(minbox.url)
   await createShellSession(page, minbox, 'oldshell')
-  await page.goto(minbox.url)
+  const size = page.viewportSize()!
+  await page.setViewportSize(PHONE)
+  await page.goto(minbox.url + '/#v=agents')
   const shells = page.getByTestId('shell-group')
   await expect(shells).toBeVisible()
   await expect(shells.getByTestId('agent-row')).toContainText('oldshell')
   await expect(shells.getByTestId('agent-row')).toContainText('shell')
-  await shells.getByTestId('agent-row').click()
+  // A desktop opens it from ⌘K.
+  await page.setViewportSize(size)
+  await page.goto(minbox.url)
+  await openAgent(page, 'oldshell')
   await expect(page.getByTestId('terminal-session-name')).toHaveText('oldshell')
   await typeInTerminal(page, 'echo from-the-shell')
   await expectTerminal(page, /^from-the-shell$/m)

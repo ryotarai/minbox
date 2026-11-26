@@ -1,6 +1,6 @@
 // A running agent that loaded an older minbox mod or older instructions than a restart would give it
 // (internal/server/stale.go): a banner under its header with Restart and Dismiss for this version
-// (no mark on its sidebar row: the sidebar shows no stale state). The change here is the person's prompt setting (prompt_extra): it is
+// (no mark on its row in the phone's Agents tab: the agent list shows no stale state). The change here is the person's prompt setting (prompt_extra): it is
 // part of the instructions an agent gets at its start, so a running agent has the older text until
 // it restarts, the same as after a minbox upgrade with new prompts or a new mod.
 import { execFileSync } from 'node:child_process'
@@ -8,7 +8,7 @@ import { mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { api, startAgent } from './v3'
+import { api, openAgent, startAgent } from './v3'
 
 /** STALE_SHOTS=<dir> saves screenshots of the banner there. */
 async function snap(page: Page, name: string) {
@@ -23,11 +23,11 @@ const staleOf = async (m: Parameters<typeof api>[0], id: string) => (await api(m
 test('a stale agent shows the banner (no sidebar mark); Restart resumes it and clears it', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
-  await page.getByTestId('agent-row').filter({ hasText: 'api' }).click()
+  await openAgent(page, 'api')
   const stream = page.getByTestId('stream-view')
   await expect(stream.getByTestId('agent-name')).toHaveText('api')
   const banner = page.getByTestId('stale-agent-banner')
-  const mark = page.getByTestId('agent-row').filter({ hasText: 'api' }).getByTestId('agent-stale-mark')
+  const mark = page.getByTestId('agent-stale-mark')
   // A freshly started agent is not stale.
   await page.waitForTimeout(500)
   await expect(banner).toHaveCount(0)
@@ -39,7 +39,7 @@ test('a stale agent shows the banner (no sidebar mark); Restart resumes it and c
   await expect(banner).toHaveAttribute('data-reasons', 'prompt')
   await expect(banner).toContainText('Restart it to pick up the changes')
   await expect(banner).not.toContainText(/session/i)
-  await expect(mark).toHaveCount(0) // the banner only: no mark on the sidebar row
+  await expect(mark).toHaveCount(0) // the banner only: no mark anywhere
   await snap(page, 'desktop')
 
   // Restart: the agent resumes its conversation (the same restart as the menu's) and is current.
@@ -56,9 +56,9 @@ test('Dismiss hides the notice for this version of the agent, across reloads', a
   const a = await startAgent(minbox, 'api')
   await api(minbox, 'PUT', '/api/settings', { prompt_extra: 'be brief' })
   await page.goto(minbox.url)
-  await page.getByTestId('agent-row').filter({ hasText: 'api' }).click()
+  await openAgent(page, 'api')
   const banner = page.getByTestId('stale-agent-banner')
-  const mark = page.getByTestId('agent-row').filter({ hasText: 'api' }).getByTestId('agent-stale-mark')
+  const mark = page.getByTestId('agent-stale-mark')
   await expect(banner).toBeVisible()
   await page.getByTestId('stale-agent-dismiss').click()
   await expect(banner).toHaveCount(0)
@@ -79,13 +79,13 @@ test('an agent with nothing recorded shows the banner; Dismiss holds across relo
   if (!db) throw new Error('no database in ' + minbox.dataDir)
   execFileSync('sqlite3', [join(minbox.dataDir, db)], { input: `.timeout 5000\nUPDATE sessions SET run_plugin='', run_prompt='' WHERE id='${a.id}';\n` })
   await page.goto(minbox.url)
-  await page.getByTestId('agent-row').filter({ hasText: 'api' }).click()
+  await openAgent(page, 'api')
   const banner = page.getByTestId('stale-agent-banner')
-  const mark = page.getByTestId('agent-row').filter({ hasText: 'api' }).getByTestId('agent-stale-mark')
+  const mark = page.getByTestId('agent-stale-mark')
   await expect(banner).toBeVisible()
   await expect(banner).toHaveAttribute('data-reasons', 'unknown')
   await expect(banner).toContainText('started by an older minbox')
-  await expect(mark).toHaveCount(0) // the banner only: no mark on the sidebar row
+  await expect(mark).toHaveCount(0) // the banner only: no mark anywhere
   await snap(page, 'desktop-unknown')
 
   // Dismiss: the key (run_version "unrecorded") is stable, so it holds across a reload.

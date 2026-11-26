@@ -173,9 +173,8 @@ test('the Inbox shows each open request as a card (blocking in Needs you, the ot
   await expect(cards.nth(3).getByTestId('inbox-request-card-title')).toHaveText('echo cache-ready')
   // The task is here only for its requests: no card of its own.
   await expect(page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)).toHaveCount(0)
-  // Badges: the Inbox's and the agent's.
+  // The Inbox's badge (the agent's is on its row in the phone's Agents tab).
   await expect(page.getByTestId('inbox-badge-requests')).toHaveText('5')
-  await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).getByTestId('agent-requests')).toHaveText('5')
   // A click selects that request (#k=<task>&r=<request>): its task on the right, that request open in its
   // requests (the recommendation picked), the reply box under them.
   const id0 = (await q.getAttribute('data-request'))!

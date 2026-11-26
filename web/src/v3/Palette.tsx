@@ -234,10 +234,10 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
         leading: p.icon ? <ProjectIcon icon={p.icon} size={16} /> : undefined,
         waiting: (stats.get(p.id)?.needsYou ?? 0) > 0,
         run: () => {
-          // The agent list: the phone's Agents tab; from Settings, Slack or My issues the Board's sidebar
-          // (a tablet's folded sidebar opens: see V3App).
+          // The phone: its heading in the Agents tab. Desktop and tablet (no agent list in the sidebar): its
+          // row in Settings › Projects, with the project's menu.
           if (isPhone) navigate({ view: 'agents', tab: 'inbox' }, { push: route.view !== 'agents' })
-          else if (route.view === 'settings' || route.view === 'issues' || route.view === 'slack') navigate({ view: 'main' }, { push: true })
+          else navigate({ view: 'settings', ss: 'projects' }, { push: !(route.view === 'settings' && route.ss === 'projects') })
           revealProject(p.id)
         },
       })),

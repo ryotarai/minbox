@@ -165,6 +165,20 @@ export async function runAction(page: Page, query: string, id: string) {
   await expect(page.getByTestId('palette')).toHaveCount(0)
 }
 
+/** Desktop and tablet: opens an agent's page by its name from ⌘K (@ agents): the sidebar has no agent
+ *  list (an agent also opens from its tasks in Tasks, Search, or a ref link). */
+export async function openAgent(page: Page, name: string) {
+  // Right after a load the app may not listen for the key yet: press it until the palette shows.
+  await expect(async () => {
+    if (!(await page.getByTestId('palette-input').isVisible())) await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+k`)
+    await expect(page.getByTestId('palette-input')).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
+  await page.getByTestId('palette-input').fill('@' + name)
+  const exact = new RegExp('^' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$')
+  await page.locator('[data-testid="palette-item"][data-kind="agent"]').filter({ has: page.locator('span.truncate', { hasText: exact }) }).first().click()
+  await expect(page.getByTestId('palette')).toHaveCount(0)
+}
+
 /** Opens the keyboard help through ⌘K › Show keyboard shortcuts (it has no key by default). */
 export async function openHelp(page: Page) {
   await runAction(page, 'keyboard shortcuts', 'shortcuts')

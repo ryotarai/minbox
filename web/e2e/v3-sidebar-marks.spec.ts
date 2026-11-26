@@ -1,8 +1,8 @@
-// The sidebar's marks, one meaning per colour: amber = needs you, blue = unread or working, "!" = stuck.
+// The agent list's marks (the phone's Agents tab; the desktop sidebar has no agent list), one meaning per colour: amber = needs you, blue = unread or working, "!" = stuck.
 // A project heading: [icon if set] name … [amber needs-you count] [+], with no identity colour square and
 // no status dot; folded, the agents' unread summed as a blue count. An agent row: [status dot] name kind
 // … [!] [blue unread], with no stale ("restart needed") mark. Every mark says what it means in a tooltip.
-// SIDEBAR_SHOTS=<dir> saves light and dark screenshots of the sidebar.
+// SIDEBAR_SHOTS=<dir> saves light and dark screenshots of the list.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -13,7 +13,7 @@ async function snap(page: Page, name: string) {
   const dir = process.env.SIDEBAR_SHOTS
   if (!dir) return
   mkdirSync(dir, { recursive: true })
-  await page.getByTestId('sidebar').screenshot({ path: join(dir, name + '.png') })
+  await page.getByTestId('agents-view').screenshot({ path: join(dir, name + '.png') })
 }
 
 test('project headings and agent rows show only the needed marks', async ({ page, stuckMinbox: m }) => {
@@ -27,7 +27,8 @@ test('project headings and agent rows show only the needed marks', async ({ page
   // Stale for api: the instructions changed after its start (the banner only, no sidebar mark).
   await api(m, 'PUT', '/api/settings', { prompt_extra: 'be brief' })
 
-  await page.goto(m.url)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(m.url + '/#v=agents')
   const head = page.locator(`[data-testid="agent-group-head"][data-project="${a.project_id}"]`)
   await expect(head).toHaveCount(1)
   // No identity colour square, no status dot.
@@ -81,7 +82,7 @@ test('project headings and agent rows show only the needed marks', async ({ page
   const rowBg = await page.evaluate(() => {
     const el = document.createElement('span')
     el.className = 'v-badge u'
-    document.querySelector('[data-testid="agents"]')!.appendChild(el)
+    document.querySelector('[data-testid="agents-view"]')!.appendChild(el)
     const bg = getComputedStyle(el).backgroundColor
     el.remove()
     return bg

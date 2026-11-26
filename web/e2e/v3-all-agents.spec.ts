@@ -1,4 +1,4 @@
-// All agents, at the top of the agents list: laid out as an agent's page. The Tasks pane lists every
+// All agents (the sidebar's Tasks; on a phone the Tasks tab and the top of the agents list): laid out as an agent's page. The Tasks pane lists every
 // agent's tasks (the agent list's sections: OPEN TASKS, RECENTLY DONE, DONE THIS WEEK; unread bold),
 // each row with a small badge naming its agent. Beside it: "Select a task" (no message box) until a
 // task is picked; then that task as in an agent's page (card, checklist, messages, its message box
@@ -44,14 +44,11 @@ test('All agents: the agent page’s panes; every agent’s tasks in the Tasks p
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url + '/')
 
-  // At the top of the agents list, styled like its rows.
-  const agents = page.getByTestId('sidebar').getByTestId('agents')
-  const row = agents.getByTestId('all-agents-row')
+  // The sidebar's Tasks, second in its main group (no agent list there).
+  const row = page.getByTestId('sidebar').getByTestId('nav-tasks')
   await expect(row).toBeVisible()
-  await expect(agents.locator('button').first()).toHaveAttribute('data-testid', 'all-agents-row')
-  await expect(row).toHaveClass(/\bv-ag\b/)
-  await expect(row).toContainText('All agents')
-  await expect(row).toContainText('2 open tasks')
+  await expect(row).toHaveText('Tasks')
+  await expect(page.getByTestId('sidebar').getByTestId('all-agents-row')).toHaveCount(0)
   await row.click()
   await expect(page).toHaveURL(/#v=alltasks$/)
   await expect(row).toHaveClass(/\bsel\b/)

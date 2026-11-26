@@ -1,4 +1,5 @@
 import { createSession, expect, expectTerminal, terminalText, test, typeInTerminal } from './fixtures'
+import { runAction } from './v3'
 
 // Pi as a second coding agent (docs/agents.md), driven by the fake pi (e2e/fake-pi.py): the New
 // session dialog offers the installed agents, a Pi session gets Pi's command line and tool names,
@@ -41,9 +42,9 @@ test('a Pi session reports status and its messages; the person’s messages from
   await page.getByTestId('composer-send').click()
   await expectTerminal(page, '<<< inbox')
   await expectTerminal(page, 'Please also update the README')
-  // The session title the agent sets shows up in the agents list.
+  // The session title the agent sets shows up on the agent's name in its header.
   await typeInTerminal(page, 'title Choose the database')
-  await expect(page.getByTestId('agent-row').filter({ hasText: 'pi-flow' })).toContainText('Choose the database')
+  await expect(page.getByTestId('stream-view').getByTestId('agent-name')).toHaveAttribute('title', 'Choose the database')
 
   // working / idle reach the session status; while working, the person's message goes into the
   // running turn at once (Pi steers it in).
@@ -58,7 +59,7 @@ test('a Pi session reports status and its messages; the person’s messages from
 
 test('New agent offers the installed agents; picking Pi starts a Pi agent', async ({ page, piMinbox }) => {
   await page.goto(piMinbox.url)
-  await page.getByTestId('project-new-agent').or(page.getByTestId('first-agent')).first().click()
+  await runAction(page, 'new agent', 'new-agent')
   await expect(page.getByTestId('new-session-agent-option')).toHaveCount(2)
   await page.getByTestId('new-session-cwd').fill(piMinbox.dataDir)
   await page.locator('[data-testid="new-session-agent-option"][data-agent="pi"]').click()
@@ -95,7 +96,7 @@ test('with only Pi installed there is no picker, Pi is the default, and nothing 
   await page.goto(piOnlyMinbox.url)
   // The dialog: no agent choice, and the button names the only agent.
   const form = page.getByTestId('new-session-cwd').or(page.getByTestId('new-session-project'))
-  await page.getByTestId('project-new-agent').or(page.getByTestId('first-agent')).first().click()
+  await runAction(page, 'new agent', 'new-agent')
   await expect(form).toBeVisible()
   await expect(page.getByTestId('new-session-start')).toContainText('Start Pi')
   await expect(page.getByTestId('new-session-agent')).toHaveCount(0)

@@ -1,6 +1,6 @@
-// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues) and the phone's
-// Agents tab. There is no project list or project scope: the agent list is the one place to go, and
-// projects are its headings. Each heading folds (remembered in this browser; folded, it sums its
+// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: Inbox, Tasks, Search,
+// Chief; no agent list) and the phone's Agents tab. There is no project list or project scope: on the
+// phone the agent list is the one place to go, and projects are its headings. Each heading folds (remembered in this browser; folded, it sums its
 // needs-you and unread counts), carries the project's icon and status dot, a ＋ (a new agent in it) and
 // a … (the project menu, also on right-click / long press / Shift+F10). A mouse drags a heading to
 // reorder the projects; touch (no handle) uses Move up / Move down in its menu. The order is saved on
@@ -25,7 +25,6 @@ import { StuckMark } from './StuckAgent'
 import { agentTasks } from './AgentTasks'
 import { BackButton, agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
-import { RenameAgentDialog } from './AgentActions'
 import { attentionCounts, useInboxOverrides } from './inboxState'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board, type BoardTask } from './data'
@@ -89,7 +88,7 @@ export function SidebarButton() {
   )
   if (!open) return null
   return (
-    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Inbox, Search and the agents" onClick={open}>
+    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Inbox, Tasks, Search and Chief" onClick={open}>
       <IconMenu size={18} />
     </button>
   )
@@ -97,23 +96,21 @@ export function SidebarButton() {
 
 // ---- the sidebar ----
 
-/** The sidebar: Inbox, Search, Slack, My issues; the agents under their projects; Quick actions (its key as
- *  bound now), then Settings and Decide at the foot. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
-export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { view: string; board: Board | null; selAgent: string | null; onRename?: (s: Session) => void; onNewAgent?: (projectId?: string) => void }) {
-  const { setOverlay, projects } = useApp()
+/** The sidebar: Inbox, Tasks (every agent's tasks, #v=alltasks), Search, Slack, My issues, Chief; Quick actions
+ *  (its key as bound now), then Settings and Decide at the foot. No agent list: an agent opens from its
+ *  tasks (Tasks), Search, ⌘K or a ref link; New agent is in ⌘K. With no agent and no project yet, a way to
+ *  start the first one. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
+export function SidebarNav({ view, board, selAgent }: { view: string; board: Board | null; selAgent: string | null }) {
+  const { setOverlay, projects, navigate } = useApp()
   const nav = useNav()
   const screens = useScreenEntries()
   const globals = useGlobalEntries()
   const { agents, shells } = useAgentLists()
-  const counts = board?.agents ?? {}
-  const tasks = board?.tasks ?? []
   // The Inbox's badges: Needs you (amber) and unread To read (blue), every project's.
   useInboxOverrides()
   const att = attentionCounts(board)
-  const newAgent = onNewAgent ?? ((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid }))
-  const [renaming, setRenaming] = useState<Session | null>(null)
-  const rename = onRename ?? setRenaming
   const onInbox = view === 'inbox'
+  const onTasks = view === 'alltasks'
   useShortcuts() // the Quick actions key, re-read when it is rebound
   return (
     <>
@@ -134,6 +131,16 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
           <RequestsBadge n={att.requests} testid="inbox-badge-requests" />
         </span>
       </button>
+      <button
+        type="button"
+        className={'v-sb-item' + (onTasks ? ' sel' : '')}
+        data-testid="nav-tasks"
+        aria-current={onTasks || undefined}
+        title={"Every agent's tasks in one list" + (shortcutLabel('all-agents') ? ` (${shortcutLabel('all-agents')})` : '')}
+        onClick={() => navigate({ view: 'alltasks', s: null, k: null, m: null, tab: 'inbox' }, { push: !onTasks })}
+      >
+        <IconTasks size={15} /> Tasks
+      </button>
       <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
         <IconSearch /> Search{' '}
         {shortcutLabel('search') && (
@@ -148,17 +155,7 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
         </button>
       ))}
       <ChiefRow sel={view === 'agent' ? selAgent : null} />
-      <div className="v-sb-h">
-        AGENTS
-        <button type="button" className="v-proj-new" style={{ marginLeft: 'auto' }} data-testid="sidebar-new-agent" aria-label="New agent" title="New agent (pick a project or a folder)" onClick={() => newAgent()}>
-          <IconPlus size={14} strokeWidth={2} aria-hidden />
-        </button>
-      </div>
-      <div className="v-agents" data-testid="agents">
-        {agents.length > 0 && <AllAgentsRow agents={agents} tasks={tasks} sel={view === 'alltasks'} counts={counts} />}
-        <AgentGroups agents={agents} shells={shells} sel={view === 'agent' ? selAgent : null} counts={counts} onRename={rename} onNewAgent={newAgent} />
-        {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={newAgent} />}
-      </div>
+      <div className="v-sb-fill">{agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
       <div className="v-sb-foot" data-testid="sidebar-foot">
         <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
           <IconCommand /> Quick actions{' '}
@@ -174,7 +171,6 @@ export function SidebarNav({ view, board, selAgent, onRename, onNewAgent }: { vi
           ))}
         </div>
       </div>
-      {renaming && !onRename && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
     </>
   )
 }

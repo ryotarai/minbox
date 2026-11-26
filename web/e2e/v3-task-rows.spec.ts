@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { agentReply, api, say, startAgent, taskNamed } from './v3'
+import { agentReply, api, openAgent, say, startAgent, taskNamed } from './v3'
 
 /** TASK_ROWS_SHOTS=<dir>: screenshots of the view (for review). */
 async function snap(page: Page, name: string) {
@@ -65,12 +65,12 @@ test('a task title shows that task in the agent page, the Tasks pane kept and th
   const t2 = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Update the login screen copy', session_id: a.id })
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto(minbox.url)
-  await page.locator(`[data-testid="agents"] [data-session="${a.id}"], [data-testid="agents"] button:has-text("api")`).first().click()
+  await openAgent(page, 'api')
   await expect(conv(page)).toBeVisible()
   const row = (id: string) => page.getByTestId('tasks-pane').locator(`[data-testid="agent-task"][data-task="${id}"]`)
   const detail = page.getByTestId('agent-task-detail')
 
-  // A title: that task (header, messages, reply box) in the page; the pane and the agents list stay.
+  // A title: that task (header, messages, reply box) in the page; the pane and the sidebar stay.
   await row(t1.id).click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${t1.id}`))
   await expect(detail.getByTestId('task-title')).toHaveText('Fix the gauge reading')

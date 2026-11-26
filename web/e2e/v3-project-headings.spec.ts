@@ -1,13 +1,23 @@
-// No project list: the agent list is the navigation and projects are its headings (web/src/v3/AgentNav.tsx).
-// Each heading folds (kept in this browser), has ＋ (New agent in it) and … (the project menu), and drags to
-// reorder (kept on the server). Every live project is a heading, one with no agents too. The Inbox and
-// Search have their own project chips; ⇧N picks a project in the dialog. Phone: ⋯ on the Agents tab.
+// No project list: the agent list (the phone's Agents tab; the desktop sidebar has none) is the navigation and
+// projects are its headings (web/src/v3/AgentNav.tsx). Each heading folds (kept in this browser), has ＋ (New
+// agent in it) and … (the project menu), and drags to reorder with a mouse (kept on the server). Every live
+// project is a heading, one with no agents too. The Inbox and Search have their own project chips; ⇧N picks
+// a project in the dialog. Phone: ⋯ on the Agents tab. A narrow window (390 wide) shows the phone layout.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
 import { FAKE_USER_TOKEN } from './fake-slack-user'
-import { api, runAction, startAgent } from './v3'
+import { api, openAgent, runAction, startAgent } from './v3'
+
+const NARROW = { width: 390, height: 844 }
+
+/** The Agents tab, in a narrow window with a mouse (it drags the headings). */
+async function agentsTab(page: Page, m: Minbox) {
+  await page.setViewportSize(NARROW)
+  await page.goto(m.url + '/#v=agents')
+  await expect(page.getByTestId('agents-view')).toBeVisible()
+}
 
 const SHOTS = process.env.PROJECT_LIST_SHOTS // a folder: screenshots for review
 
@@ -40,7 +50,7 @@ async function expectFlush(page: Page, projectId: string, topLevel: ReturnType<P
 async function expectDividers(page: Page) {
   const widths = await page.getByTestId('agent-group').evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).borderTopWidth)))
   expect(widths.length).toBeGreaterThanOrEqual(2)
-  expect(widths[0], 'no line right under AGENTS').toBe(0)
+  expect(widths[0], 'no line right under All agents').toBe(0)
   for (const w of widths.slice(1)) expect(w, 'consecutive projects are not separated').toBeGreaterThan(0)
 }
 
@@ -59,10 +69,9 @@ async function three(m: Minbox) {
   return { a, d, e }
 }
 
-test('desktop: no rail; every project is a heading with ＋ and …; rename from the menu; an empty project shows; folding is kept', async ({ page, minbox }) => {
+test('Agents tab: no rail; every project is a heading with ＋ and …; rename from the menu; an empty project shows; folding is kept', async ({ page, minbox }) => {
   const { a, d, e } = await three(minbox)
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('sidebar')).toBeVisible()
+  await agentsTab(page, minbox)
   await expect(page.getByTestId('rail-column')).toHaveCount(0)
   await expect(page.getByTestId('project-rail')).toHaveCount(0)
   // Every project, with its ＋ and ….
@@ -98,7 +107,7 @@ test('desktop: no rail; every project is a heading with ＋ and …; rename from
   await expect(group(page, d.project_id)).toHaveAttribute('data-collapsed', 'true')
   await expect(group(page, d.project_id).getByTestId('agent-row')).toHaveCount(0)
   await expect(heading(page, d.project_id).getByTestId('project-fold')).toHaveAttribute('aria-expanded', 'false')
-  await shot(page, 'desktop-collapsed')
+  await shot(page, 'narrow-collapsed')
   await page.reload()
   await expect(heading(page, a.project_id)).toBeVisible()
   await expect(group(page, d.project_id)).toHaveAttribute('data-collapsed', 'true')
@@ -111,12 +120,12 @@ test('desktop: no rail; every project is a heading with ＋ and …; rename from
   await heading(page, d.project_id).hover()
   await heading(page, d.project_id).getByTestId('project-menu').click()
   await expect(page.getByTestId('project-rename')).toBeVisible()
-  await shot(page, 'desktop-heading-menu')
+  await shot(page, 'narrow-heading-menu')
 })
 
-test('desktop: drag a heading below another; the order is kept after a reload; Move up from the menu', async ({ page, minbox }) => {
+test('Agents tab with a mouse: drag a heading below another; the order is kept after a reload; Move up from the menu', async ({ page, minbox }) => {
   const { a, d, e } = await three(minbox)
-  await page.goto(minbox.url)
+  await agentsTab(page, minbox)
   await expect(heading(page, e.id)).toBeVisible()
   const before = await headingNames(page)
   expect(before).toHaveLength(3)
@@ -176,8 +185,6 @@ test('the Inbox and Search have their own project chips; Inbox cards name their 
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText('Write the docs index')
   await shot(page, 'desktop-inbox-chips')
-  // The sidebar is not scoped: every project's agents stay listed.
-  await expect(page.getByTestId('agent-row')).toHaveCount(2)
   await chips.locator('[data-project=""]').click()
   await expect(rows).toHaveCount(2)
 
@@ -196,7 +203,7 @@ test('New message: a project picker in the dialog, the open agent\'s project by 
   await page.goto(minbox.url)
   await expect(page.getByTestId('inbox')).toBeVisible()
   // From an agent's page: that agent and its project.
-  await page.getByTestId('agent-row').filter({ hasText: 'docs-main' }).click()
+  await openAgent(page, 'docs-main')
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', d.id)
   await runAction(page, 'new message', 'new-message')
   await expect(page.getByTestId('new-project')).toHaveValue(d.project_id)
@@ -220,9 +227,9 @@ test('New message: a project picker in the dialog, the open agent\'s project by 
   await expect(page.getByTestId('new-goal-agent')).toHaveValue(d.id)
 })
 
-test('⌘K ! a project unfolds its heading and scrolls to it', async ({ page, minbox }) => {
+test('Agents tab: ⌘K ! a project unfolds its heading and scrolls to it (a desktop: Settings › Projects, see v3-sidebar-tasks)', async ({ page, minbox }) => {
   const { d } = await three(minbox)
-  await page.goto(minbox.url)
+  await agentsTab(page, minbox)
   await heading(page, d.project_id).getByTestId('project-fold').click()
   await expect(group(page, d.project_id)).toHaveAttribute('data-collapsed', 'true')
   await page.keyboard.press('ControlOrMeta+k')
@@ -233,31 +240,27 @@ test('⌘K ! a project unfolds its heading and scrolls to it', async ({ page, mi
   await expect(group(page, d.project_id).getByTestId('agent-row')).toHaveCount(1)
 })
 
-test('desktop: headings and their agents flush left with Inbox / Search / AGENTS, a line between projects; folded and while dragging too', async ({ page, minbox }) => {
+test('Agents tab with a mouse: headings and their agents flush left with All agents, a line between projects; folded and while dragging too', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
-  await page.goto(minbox.url)
+  await agentsTab(page, minbox)
   await expect(heading(page, a.project_id)).toBeVisible()
-  const top = [page.getByTestId('nav-inbox').locator('svg').first(), page.getByTestId('nav-search').locator('svg').first(), page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
+  const top = [page.getByTestId('all-agents-row').locator('.v-ag-all-i')]
   await expectFlush(page, a.project_id, top)
   await expectFlush(page, d.project_id, top)
   await expectDividers(page)
-  // AGENTS (the top-level label) starts where the headings' chevrons do.
-  const label = (await page.locator('.v-sb-h').first().boundingBox())!
-  const chev = (await heading(page, a.project_id).locator('.v-pg-chev').boundingBox())!
-  expect(Math.abs(label.x + 14 - chev.x)).toBeLessThanOrEqual(2)
   // No drag handle (the heading itself drags); hovering moves nothing.
   const before = (await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!
   await heading(page, a.project_id).hover()
   await expect(page.getByTestId('project-drag-handle')).toHaveCount(0)
   await expect(page.locator('.v-pg-h .lucide-grip-vertical')).toHaveCount(0)
   expect((await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!.x).toBe(before.x)
-  await shot(page, 'desktop-flush')
+  await shot(page, 'narrow-flush')
   // Folded: the lines still separate the headings.
   await heading(page, d.project_id).getByTestId('project-fold').click()
   await expect(group(page, d.project_id)).toHaveAttribute('data-collapsed', 'true')
   await expectDividers(page)
-  await page.mouse.move(400, 600)
-  await shot(page, 'desktop-folded')
+  await page.mouse.move(200, 600)
+  await shot(page, 'narrow-folded')
   // Mid-drag.
   const fb = (await heading(page, a.project_id).getByTestId('agent-group-name').boundingBox())!
   const lb = (await page.getByTestId('agent-group-head').last().boundingBox())!
@@ -266,19 +269,20 @@ test('desktop: headings and their agents flush left with Inbox / Search / AGENTS
   await page.mouse.move(fb.x + fb.width / 2, fb.y + 20, { steps: 4 })
   await page.mouse.move(lb.x + 40, lb.y + lb.height + 6, { steps: 8 })
   await expect(page.getByTestId('agent-groups')).toHaveAttribute('data-dragging', /.+/)
-  await shot(page, 'desktop-dragging')
+  await shot(page, 'narrow-dragging')
   await page.mouse.up()
 })
 
 test.describe('tablet', () => {
   test.use({ viewport: { width: 1024, height: 768 } })
-  test('the ☰ is in the agent header; the sidebar lists the projects', async ({ page, minbox }) => {
+  test('the ☰ is in the agent header; the sidebar lists no projects', async ({ page, minbox }) => {
     const { a } = await three(minbox)
     await page.goto(minbox.url)
+    await expect(page.getByTestId('sidebar')).toBeVisible()
     await expect(page.getByTestId('rail-column')).toHaveCount(0)
-    await expect(page.getByTestId('agent-group-head')).toHaveCount(3)
+    await expect(page.getByTestId('agent-group-head')).toHaveCount(0)
     await shot(page, 'tablet-inbox')
-    await page.getByTestId('agent-row').filter({ hasText: 'api-main' }).click()
+    await openAgent(page, 'api-main')
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     const toggle = page.getByTestId('stream-view').getByTestId('sidebar-toggle')
     await expect(toggle).toBeVisible()

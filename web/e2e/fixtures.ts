@@ -581,9 +581,16 @@ c.commit()
   return id
 }
 
-/** Desktop: opens a session's (agent's) stream from the sidebar, with its terminal. */
+/** Desktop: opens a session's (agent's) stream from ⌘K (@ agents; the sidebar has no agent list), with its terminal. */
 export async function selectSession(page: Page, name: string) {
-  await page.getByTestId('agent-row').filter({ has: page.locator('.v-nm', { hasText: name }) }).first().click()
+  // Right after a load the app may not listen for the key yet: press it until the palette shows.
+  await expect(async () => {
+    if (!(await page.getByTestId('palette-input').isVisible())) await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+k`)
+    await expect(page.getByTestId('palette-input')).toBeVisible({ timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
+  await page.getByTestId('palette-input').fill('@' + name)
+  await page.locator('[data-testid="palette-item"][data-kind="agent"]').filter({ hasText: name }).first().click()
+  await expect(page.getByTestId('palette')).toHaveCount(0)
   await showTerminal(page)
   await expect(page.getByTestId('terminal-session-name')).toHaveText(name)
 }

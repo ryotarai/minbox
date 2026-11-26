@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chooseFolder, expect, expectTerminal, runOnTerminal, showTerminal, test, typeInTerminal } from './fixtures'
+import { runAction } from './v3'
 
 // A second machine's host (here: another `minbox host --listen` on this one),
 // added through the wizard, paired with `minbox pair accept`, then used.
@@ -109,7 +110,7 @@ test('Pi and OpenCode sessions on a remote host: per-host detection, the host’
   // New agent: the full dialog (kind, folder, host).
   const openNew = async () => {
     const form = page.getByTestId('new-session-cwd').or(page.getByTestId('new-session-project'))
-    await page.getByTestId('project-new-agent').or(page.getByTestId('first-agent')).first().click()
+    await runAction(page, 'new agent', 'new-agent')
     await expect(form).toBeVisible()
   }
   try {

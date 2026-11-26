@@ -72,7 +72,6 @@ test('New message to a new agent starts a session and its stream gets the messag
   const sessions = await api(minbox, 'GET', '/api/sessions')
   expect(sessions.map((s: any) => s.name).sort()).toEqual(['api', 'helper'])
   expect(sessions.find((s: any) => s.name === 'helper').id).not.toBe(main.id)
-  await expect(page.getByTestId('agent-row')).toHaveCount(2)
 })
 
 test('New message in a project: "Let minbox choose"; the helper picks the agent at send, or a new one', async ({ page, minbox }) => {

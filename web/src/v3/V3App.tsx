@@ -1,4 +1,4 @@
-// minbox v3's screens (docs/v3/usecases.md): the sidebar (Inbox, Search, the agents under their projects; AgentNav),
+// minbox v3's screens (docs/v3/usecases.md): the sidebar (Inbox, Tasks, Search, Chief; no agent list; AgentNav),
 // and the Inbox / an agent's stream (a task: selected in its agent's page) / Search. On a phone: one column with bottom tabs
 // Inbox · Tasks (All agents) · Agents · Chief; Search is a button on the Inbox's and Agents' headers. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -12,7 +12,7 @@ import { NotificationAsk } from '../components/Sidebar'
 import { V3Palette, type PaletteCtx } from './Palette'
 import { RenameAgentDialog } from './AgentActions'
 import { FLOAT_KINDS, MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
-import { defaultNewProject, rememberNewProject, useProjectReveal } from '../lib/projects'
+import { defaultNewProject, rememberNewProject } from '../lib/projects'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
@@ -450,15 +450,6 @@ export function V3App() {
     setSidebarOpener(sidebarFolded ? () => setSbOpen(true) : null)
     return () => setSidebarOpener(null)
   }, [sidebarFolded])
-  // ⌘K ! a project: its heading in the agent list, so a tablet's folded sidebar opens (the phone's palette
-  // goes to the Agents tab itself).
-  const reveal = useProjectReveal()
-  const revealSeen = useRef(reveal.n)
-  useEffect(() => {
-    if (reveal.n === revealSeen.current) return
-    revealSeen.current = reveal.n
-    if (sidebarFolded) setSbOpen(true)
-  }, [reveal.n]) // eslint-disable-line react-hooks/exhaustive-deps
   // Phone: the agent's sheet (its tasks, terminal, shell, files) is a history entry (#…&tab=tasks): back closes it.
   const sheet = isPhone && (view === 'agent' || view === 'alltasks') && route.tab === 'tasks'
   const wide = (view === 'agent' || view === 'alltasks') && (shownPanes.length > 0 || sheet)
@@ -498,7 +489,7 @@ export function V3App() {
           <ConnectionBanner />
           <PairRequestBanner />
           <NotificationAsk />
-          <SidebarNav view={view} board={board} selAgent={route.s} onRename={setRenaming} onNewAgent={newAgentIn} />
+          <SidebarNav view={view} board={board} selAgent={route.s} />
         </nav>
       )}
       {showSidebar && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
@@ -856,11 +847,11 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = (
     [
       [k('help'), 'This help'],
-      [k('palette'), 'Quick actions: go to a task, an agent or a project (its heading in the agent list), or run an action (> actions · @ agents · # tasks · ! projects)'],
+      [k('palette'), 'Quick actions: go to a task, an agent or a project (Settings › Projects; on a phone, its heading in the Agents tab), or run an action (> actions · @ agents · # tasks · ! projects)'],
       [both(k('new-message'), k('new-message-alt')), `New message: minbox picks the agent from what you write (${k('new-message') || 'the first key'} only where the browser lets it through: an installed app's window; ${k('new-message-alt') || 'the second key'} everywhere)`],
       [k('search'), 'Search'],
       [k('inbox'), 'Inbox'],
-      [k('all-agents'), 'All agents, on its first task'],
+      [k('all-agents'), 'Tasks (every agent’s tasks: All agents), on its first task'],
       ['J / K', 'Inbox: next / previous item (↓ / ↑ in the list; folded groups are skipped)'],
       ['O · Enter', "Inbox: the selected item's reply box (Esc there: back to the list)"],
       ['J / K', 'All agents: next / previous task'],
@@ -897,7 +888,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
             ))}
           </tbody>
         </table>
-        <p className="v-help-note">New agent: the ＋ beside a project&apos;s name in the agent list (or {k('palette')} › New agent). A project heading folds with a click, drags to reorder, and has the project&apos;s menu on … (or right-click, Shift+F10).</p>
+        <p className="v-help-note">New agent: {k('palette')} › New agent (on a phone, also the ＋ in the Agents tab). An agent opens from its tasks in Tasks, from Search, or with {k('palette')} @. A project&apos;s menu (rename, folder, icon, archive…) is in Settings › Projects.</p>
         <p className="v-help-note">
           <button
             type="button"

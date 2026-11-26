@@ -57,7 +57,6 @@
 .v-proj-new { margin-left: auto; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: 5px; background: none; color: var(--mb-subtle); cursor: pointer; padding: 0; }
 .v-proj-new:hover, .v-proj-new:focus-visible { background: var(--mb-rowsel); color: var(--mb-fg); }
 .v-proj-new:focus-visible { outline: 2px solid var(--mb-accent, currentColor); outline-offset: 1px; }
-.v-sb-h .v-proj-new { margin-left: 0; }
 @media (hover: none), (pointer: coarse) { .v-proj-new { width: 32px; height: 32px; margin-top: -6px; margin-bottom: -6px; } }
 .v-help-note { margin: 10px 0 0; font-size: 12px; color: var(--mb-subtle); }
 
@@ -70,9 +69,9 @@
 .v-sb-foot-row { display: flex; }
 .v-sb-foot-row .v-sb-item { width: auto; flex: 1; }
 
-/* A project heading in the agent list: fold, ＋, … and no drag handle (a mouse drags the heading itself;
+/* A project heading in the agent list (the phone's Agents tab): fold, ＋, … and no drag handle (a mouse drags the heading itself;
    touch reorders from its menu). Everything is flush left, no indent (it costs width): the heading's
-   chevron, its agents' dots, Board, Search and AGENTS all on one line at 14px. A thin line above each
+   chevron, its agents' dots and All agents' icon all on one line at 14px. A thin line above each
    project (and SHELLS) after the first tells the sections apart. */
 .v-pg-h { position: relative; padding: 8px 8px 2px 14px; gap: 2px; }
 .v-pg-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; border: 0; background: none; padding: 2px; margin-left: -2px; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; border-radius: 5px; cursor: default; }
@@ -91,6 +90,7 @@
 .v-pg.drop-before > .v-pg-h::before { position: absolute; left: 0; right: 0; top: 2px; }
 [data-dragging] .v-pg-h { cursor: grabbing; }
 .v-pg.flash > .v-pg-h { animation: v-pg-flash 1.6s ease-out; border-radius: 6px; }
+.v-flash { animation: v-pg-flash 1.6s ease-out; border-radius: 6px; }
 @keyframes v-pg-flash { 0%, 40% { background: var(--mb-rowsel); } 100% { background: transparent; } }
 @media (hover: none), (pointer: coarse) {
   .v-pg-more { opacity: 1; }

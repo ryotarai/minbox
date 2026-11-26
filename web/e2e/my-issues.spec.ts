@@ -37,8 +37,9 @@ test('desktop: entry above All projects only when connected; list, search, detai
   await expect(entry).toBeVisible()
   await expect(entry).toHaveAttribute('aria-label', 'My issues')
   const a = (await entry.boundingBox())!
-  const b = (await page.getByTestId('agents').boundingBox())!
+  const b = (await page.getByTestId('nav-chief').boundingBox())!
   expect(a.y).toBeLessThan(b.y)
+  expect(a.y).toBeGreaterThan((await page.getByTestId('nav-search').boundingBox())!.y)
 
   await entry.click()
   await expect(page).toHaveURL(/v=issues/)

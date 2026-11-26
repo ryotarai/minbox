@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, expectTerminal, test } from './fixtures'
-import { api, startAgent } from './v3'
+import { api, startAgent, openAgent, runAction } from './v3'
 
 // Fake values built at run time: never a real credential.
 const SECRET = ['fake', 'custom', 'agent', 'secret', String(4242)].join('-')
@@ -62,7 +62,7 @@ test('custom coding agents: create, edit and delete in Settings; New agent start
 
   // New agent: the custom agent is offered; the Advanced env field stays and is added on top.
   await page.getByTestId('settings-back').click()
-  await page.getByTestId('project-new-agent').first().click()
+  await runAction(page, 'new agent', 'new-agent')
   const dlg = page.getByRole('dialog', { name: 'New agent' })
   await expect(dlg).toBeVisible()
   const opt = dlg.getByTestId('new-session-custom-agent-option')
@@ -120,7 +120,7 @@ test('custom coding agents: create, edit and delete in Settings; New agent start
   await expect(row).toContainText('1 agent started from it')
 
   await page.getByTestId('settings-back').click()
-  await page.getByTestId('agent-row').filter({ hasText: 'custom-one' }).click()
+  await openAgent(page, 'custom-one')
   const banner = page.getByTestId('stale-agent-banner')
   await expect(banner).toBeVisible()
   await expect(banner).toHaveAttribute('data-reasons', 'custom_agent')
@@ -142,7 +142,7 @@ test('custom coding agents: create, edit and delete in Settings; New agent start
   await expect(page.getByTestId('custom-agent-empty')).toBeVisible()
   await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((x: any) => x.name === 'custom-one')?.custom_agent_deleted).toBe(true)
   await page.getByTestId('settings-back').click()
-  await page.getByTestId('project-new-agent').first().click()
+  await runAction(page, 'new agent', 'new-agent')
   await expect(page.getByRole('dialog', { name: 'New agent' })).toBeVisible()
   await expect(page.getByTestId('new-session-custom-agent-option')).toHaveCount(0)
   await expect(page.getByTestId('new-session-advanced')).toBeVisible()
@@ -207,7 +207,7 @@ test('custom coding agent executable: set in the editor, shown in the list, run 
 
   // Missing: New agent shows the server's message (no agent is created), and so does a restart.
   await page.getByTestId('settings-back').click()
-  await page.getByTestId('project-new-agent').first().click()
+  await runAction(page, 'new agent', 'new-agent')
   const dlg = page.getByRole('dialog', { name: 'New agent' })
   await dlg.getByTestId('new-session-custom-agent-option').click()
   await dlg.getByTestId('new-session-name').fill('never')

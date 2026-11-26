@@ -1,4 +1,4 @@
-// A project heading's yellow badge (the agent list) is the project's tasks whose status is needs_you: an
+// A project heading's yellow badge (the agent list: the phone's Agents tab, here in a narrow window) is the project's tasks whose status is needs_you: an
 // unanswered question on a working task never counts, and the badge follows a task's status live.
 // Folded, the heading also sums its agents' unread.
 import { test, expect } from './fixtures'
@@ -19,7 +19,8 @@ test('the heading badge counts needs_you tasks, not unanswered questions, and up
   expect(before.status).toBe('working')
   expect(before.open_questions).toBe(1)
 
-  await page.goto(minbox.url)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(minbox.url + '/#v=agents')
   const head = page.locator(`[data-testid="agent-group-head"][data-project="${a.project_id}"]`)
   await expect(head).toHaveCount(1)
   // An unanswered question alone: no yellow badge.

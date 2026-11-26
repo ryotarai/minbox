@@ -7,7 +7,7 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
-import { api, startAgent } from './v3'
+import { api, startAgent, openAgent } from './v3'
 
 const SECRET = 'fake-e2e-secret-0123'
 const NEW_SECRET = 'fake-e2e-new-secret-4567'
@@ -27,7 +27,7 @@ test('edit an agent’s environment variables: Save marks it stale, Save and res
   await expect.poll(() => readDump(dump), { timeout: 15_000 }).toEqual({ E2E_TOKEN: SECRET, E2E_GONE: 'bye', E2E_ENV_DUMP: dump })
 
   await page.goto(minbox.url)
-  await page.getByTestId('agent-row').filter({ hasText: 'envy' }).click()
+  await openAgent(page, 'envy')
   await expect(page.getByTestId('stream-view')).toBeVisible()
   await page.getByTestId('agent-menu').click()
   await expect(page.getByTestId('agent-info-env')).toContainText('E2E_ENV_DUMP, E2E_GONE, E2E_TOKEN')

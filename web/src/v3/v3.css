@@ -23,9 +23,7 @@
 .v-sb-item:hover { background: var(--mb-rowsel); }
 .v-sb-item.sel { background: var(--mb-rowsel); color: var(--mb-fg); font-weight: 500; }
 .v-sb-item .v-cnt { margin-left: auto; }
-.v-sb-h { padding: 14px 14px 4px; font-size: 11px; letter-spacing: .08em; font-weight: 600; color: var(--mb-subtle); display: flex; gap: 6px; align-items: center; }
-.v-sb-h span { margin-left: auto; color: var(--mb-faint); letter-spacing: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
-.v-agents { overflow: auto; flex: 1; }
+.v-sb-fill { overflow: auto; flex: 1; min-height: 0; }
 .v-ag { padding: 6px 14px; display: grid; grid-template-columns: 10px 1fr auto; gap: 1px 9px; align-items: center; cursor: pointer; border: 0; background: none; width: 100%; text-align: left; }
 .v-ag:hover, .v-ag.sel { background: var(--mb-rowsel); }
 .v-ag .v-nm { color: var(--mb-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

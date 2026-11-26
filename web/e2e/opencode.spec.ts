@@ -1,4 +1,5 @@
 import { createSession, expect, expectTerminal, terminalText, test, typeInTerminal } from './fixtures'
+import { runAction } from './v3'
 
 // OpenCode 2.x as the third coding agent (docs/opencode.md), driven by the fake opencode
 // (e2e/fake-opencode.py, no model, no real OpenCode): the dialog offers it, minbox creates the
@@ -44,7 +45,7 @@ test('an OpenCode session reports status, its messages and replies flow, a reply
   await expectTerminal(page, 'Go with it.')
 
   await typeInTerminal(page, 'title Choose the database')
-  await expect(page.getByTestId('agent-row').filter({ hasText: 'oc-flow' })).toContainText('Choose the database')
+  await expect(page.getByTestId('stream-view').getByTestId('agent-name')).toHaveAttribute('title', 'Choose the database')
 
   // Working: the person's reply goes into the running turn at once (steered), no Send now needed.
   await typeInTerminal(page, 'work')
@@ -87,7 +88,7 @@ test('with only OpenCode installed there is no picker and OpenCode is the defaul
   ])
   await page.goto(ocOnlyMinbox.url)
   const form = page.getByTestId('new-session-cwd').or(page.getByTestId('new-session-project'))
-  await page.getByTestId('project-new-agent').or(page.getByTestId('first-agent')).first().click()
+  await runAction(page, 'new agent', 'new-agent')
   await expect(form).toBeVisible()
   await expect(page.getByTestId('new-session-start')).toContainText('Start OpenCode')
   await expect(page.getByTestId('new-session-agent')).toHaveCount(0)

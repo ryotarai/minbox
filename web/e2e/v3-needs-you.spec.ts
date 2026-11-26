@@ -72,7 +72,6 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   await expect(page.getByTestId('needs-count')).toHaveText('0 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
   await expect(page).toHaveTitle('minbox')
-  await expect(page.locator(`[data-testid="agent-row"][data-session="${api.id}"] .v-dot`)).not.toHaveClass(/d-wait/)
 
   // The agent sets another task to needs you: that one (only) is in Needs you, and counts.
   await say(minbox, api, 'please update the deploy docs')
@@ -84,6 +83,5 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   await expect(page.getByTestId('needs-count')).toHaveText('1 need you')
   await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
   await expect(page).toHaveTitle('(1) minbox')
-  await expect(page.locator(`[data-testid="agent-row"][data-session="${api.id}"] .v-dot`)).toHaveClass(/d-wait/)
   if (process.env.NEEDS_YOU_SHOT) await page.screenshot({ path: process.env.NEEDS_YOU_SHOT })
 })

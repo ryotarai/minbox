@@ -6,7 +6,7 @@
 import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { expect, test } from './fixtures'
-import { api, startAgent } from './v3'
+import { api, openAgent, startAgent } from './v3'
 
 const box = async (page: Page, id: string) => (await page.getByTestId(id).boundingBox())!
 const noOverflow = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
@@ -29,7 +29,7 @@ test('the terminal pane stays open across agents and a reload; ⇧F shows the fi
   await expect(page.getByTestId('terminal-toggle')).toHaveAttribute('aria-pressed', 'false')
   await page.getByTestId('terminal-toggle').click()
   await expect(page.getByTestId('terminal-session-name')).toHaveText('alpha')
-  await page.getByTestId('agent-row').filter({ hasText: 'beta' }).click()
+  await openAgent(page, 'beta')
   await expect(page.getByTestId('terminal-session-name')).toHaveText('beta')
   await page.reload()
   await expect(page.getByTestId('terminal-session-name')).toHaveText('beta')
@@ -194,7 +194,7 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
     await expect(page.getByTestId('rail-column')).toHaveCount(0)
     await noOverflow(page)
 
-    await page.getByTestId('agent-row').click()
+    await openAgent(page, 'alpha')
     await expect(page.getByTestId('stream-view')).toBeVisible()
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     // The Tasks pane beside the stream (the stream keeps MIN_STREAM)...
@@ -254,7 +254,7 @@ test('from 1100px three columns: the sidebar stays beside an agent; resizing acr
 test("wider than a phone there is no Agents page beside the sidebar's agents: #v=agents shows the Inbox; narrowed to a phone it is the Agents tab again", async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   await startAgent(minbox, 'beta')
-  // A link to the Agents page on a tablet and on a desktop: the Inbox, the agents listed once (the sidebar's).
+  // A link to the Agents page on a tablet and on a desktop: the Inbox (the sidebar has no agent list; Tasks is there).
   for (const width of [900, 1400]) {
     await page.setViewportSize({ width, height: 800 })
     await page.goto(minbox.url + '/#v=agents')
@@ -263,7 +263,8 @@ test("wider than a phone there is no Agents page beside the sidebar's agents: #v
     await expect(page.getByTestId('agents-view')).toHaveCount(0)
     await expect(page.getByTestId('sidebar')).toBeVisible()
     await expect(page.getByTestId('nav-inbox')).toHaveClass(/sel/)
-    await expect(page.getByTestId('agent-row')).toHaveCount(2)
+    await expect(page.getByTestId('nav-tasks')).toBeVisible()
+    await expect(page.getByTestId('agent-row')).toHaveCount(0)
   }
   // A phone (a foldable, folded): the Agents tab, then an agent.
   await page.setViewportSize({ width: 390, height: 800 })
@@ -278,7 +279,7 @@ test("wider than a phone there is no Agents page beside the sidebar's agents: #v
   await page.getByTestId('back').click()
   await expect(page.getByTestId('inbox')).toBeVisible()
   await expect(page.getByTestId('agents-view')).toHaveCount(0)
-  await expect(page.getByTestId('agent-row')).toHaveCount(2)
+  await expect(page.getByTestId('agent-row')).toHaveCount(0)
   // Folded again: the same place is the phone's Agents tab.
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(page.getByTestId('agents-view')).toBeVisible()

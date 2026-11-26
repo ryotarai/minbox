@@ -2,7 +2,7 @@
 // is about, ⋯ → Put in a task…, the agent's open tasks beside it, and its terminal one key away. Older
 // threads read as segments of the stream (divider with their subject).
 import { test, expect } from './fixtures'
-import { agentReply, api, say, seedOldThread, shot, startAgent, taskOn, taskNamed } from './v3'
+import { agentReply, api, say, seedOldThread, shot, startAgent, taskOn, taskNamed, openAgent } from './v3'
 
 test('agent stream: task links, put a message in a new task, the terminal beside the stream', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
@@ -13,7 +13,7 @@ test('agent stream: task links, put a message in a new task, the terminal beside
   await agentReply(minbox, a, /Sure — noted/)
 
   await page.goto(minbox.url)
-  await page.getByTestId('agent-row').filter({ hasText: 'api' }).click()
+  await openAgent(page, 'api')
   const stream = page.getByTestId('stream-view')
   await expect(stream.getByTestId('agent-name')).toHaveText('api')
   await expect(stream.getByTestId('v3-message')).toHaveCount(4)

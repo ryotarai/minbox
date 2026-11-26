@@ -1,4 +1,4 @@
-// All agents (#v=alltasks, the top of the agents list): laid out as an agent's page. The Tasks pane
+// All agents (#v=alltasks: the sidebar's Tasks, the phone's Tasks tab, the top of its agents list): laid out as an agent's page. The Tasks pane
 // lists every agent's tasks, each naming its agent (see AllTasksPane); beside it, where an agent's
 // stream would be, the task picked there (#v=alltasks&k=…): its card, checklist and messages, as in an
 // agent's page, its reply going to the task's agent. With a task picked the header is that agent's, as
@@ -89,8 +89,8 @@ export function AllAgentsView({
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
-            {/* A task picked: the agent's header alone, no ‹ nor "All agents ›" (the sidebar's All agents
-                row is there; Esc or the task's row again goes back to "Select a task"). A phone has no
+            {/* A task picked: the agent's header alone, no ‹ nor "All agents ›" (the sidebar's Tasks is
+                there; Esc or the task's row again goes back to "Select a task"). A phone has no
                 sidebar: its ‹ stays, the way back. */}
             {(isPhone || !detail) && <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />}
             {!sess && (

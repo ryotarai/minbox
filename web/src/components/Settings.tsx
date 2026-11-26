@@ -20,7 +20,7 @@ import { IntegrationsSection } from './Integrations'
 import { CustomAgentsSection } from './CustomAgents'
 import { KeyboardSection } from './KeyboardSettings'
 import { ProjectIcon, ProjectMenu, RenameProject } from './ProjectMenu'
-import { shortDir } from '../lib/projects'
+import { shortDir, useProjectReveal } from '../lib/projects'
 import { IconMore } from './icons'
 
 const NAV: { id: string; label: string }[] = [
@@ -426,13 +426,27 @@ function Archived() {
   )
 }
 
-/** Settings › Projects: every live project with its menu (as on its heading in the agent list), and the
- *  archived ones to restore. A project is made by starting an agent in a folder (New agent), not here. */
+/** The last ⌘K `!` project shown here (so a later visit does not flash it again). */
+let revealSeen = 0
+
+/** Settings › Projects: every live project with its menu (as on its heading in the phone's agent list), and
+ *  the archived ones to restore. A project is made by starting an agent in a folder (New agent), not here.
+ *  ⌘K `!` a project on a desktop or tablet comes here: its row scrolls into view and flashes. */
 function ProjectsSection() {
   const { projects, reloadProjects, reloadSessions, error } = useApp()
   const [archived, setArchived] = useState<Project[] | null>(null)
   const [menu, setMenu] = useState<{ project: Project; el: HTMLElement } | null>(null)
   const [renaming, setRenaming] = useState<Project | null>(null)
+  const reveal = useProjectReveal()
+  const [flash, setFlash] = useState('')
+  useEffect(() => {
+    if (!reveal.id || reveal.n === revealSeen) return
+    revealSeen = reveal.n
+    setFlash(reveal.id)
+    requestAnimationFrame(() => document.querySelector(`[data-testid="settings-project"][data-project="${CSS.escape(reveal.id)}"]`)?.scrollIntoView({ block: 'nearest' }))
+    const t = setTimeout(() => setFlash(''), 1600)
+    return () => clearTimeout(t)
+  }, [reveal.n]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let live = true
     api
@@ -446,10 +460,10 @@ function ProjectsSection() {
   return (
     <>
       <Group title={`Projects (${projects?.length ?? '…'})`}>
-        <span className="text-[12.5px] text-subtle">A project is a folder on a host. It is made when you start an agent in a new folder (New agent › a folder), and listed as a heading in the agent list.</span>
+        <span className="text-[12.5px] text-subtle">A project is a folder on a host. It is made when you start an agent in a new folder (New agent › a folder), and listed as a heading in the phone's agent list.</span>
         {projects?.length === 0 && <span className="text-[13px] text-subtle">No projects yet.</span>}
         {projects?.map((p) => (
-          <div key={p.id} data-testid="settings-project" data-project={p.id}>
+          <div key={p.id} data-testid="settings-project" data-project={p.id} className={flash === p.id ? 'v-flash' : undefined}>
             <Row label={p.name} desc={`${shortDir(p.dir, 60)}${p.host_id !== 'local' ? ` · ${p.host_name ?? p.host_id}` : ''} · ${p.live_sessions} running`}>
               {p.icon && (
                 <span className="flex shrink-0 rounded-[6px]">
