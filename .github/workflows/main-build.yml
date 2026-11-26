@@ -63,3 +63,5 @@ jobs:
             dist/release/checksums.txt
           if-no-files-found: error
           retention-days: 14
+          # The tarballs are already gzipped: skip zip compression of the artifact.
+          compression-level: 0
