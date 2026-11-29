@@ -38,6 +38,44 @@ export function resetViewport(force = false) {
   void document.documentElement.offsetHeight
 }
 
+/** How far the visual viewport (what is on the screen) is off the layout viewport (what body, pinned
+ *  with position: fixed, is laid out in), in CSS px; null when they agree. iOS can resume a home-screen
+ *  app with the two out of step (the layout viewport shorter, or offset), which shows as a band of page
+ *  background with the app squeezed under it. */
+export function viewportGap(): { top: number; left: number; width: number; height: number } | null {
+  const vv = window.visualViewport
+  if (!vv || Math.abs(vv.scale - 1) > 0.01) return null
+  const de = document.documentElement
+  const lw = de.clientWidth || window.innerWidth
+  const lh = de.clientHeight || window.innerHeight
+  const off = Math.abs(vv.offsetTop) > 1 || Math.abs(vv.offsetLeft) > 1
+  const size = Math.abs(vv.width - lw) > 1 || Math.abs(vv.height - lh) > 1
+  if (!off && !size) return null
+  return { top: vv.offsetTop, left: vv.offsetLeft, width: vv.width, height: vv.height }
+}
+
+const APP_VARS = ['--app-top', '--app-left', '--app-width', '--app-height'] as const
+
+/** Pins body to the visual viewport when the layout viewport is out of step with it (index.css reads
+ *  --app-*), and lets it follow the layout viewport again when they agree. Never while a text field has
+ *  focus: then the keyboard shrinks the visual viewport on purpose and iOS places the composer. */
+export function syncAppBox() {
+  const de = document.documentElement
+  const gap = typing() ? null : viewportGap()
+  if (!gap) {
+    if (de.hasAttribute('data-viewport-fix')) {
+      for (const v of APP_VARS) de.style.removeProperty(v)
+      de.removeAttribute('data-viewport-fix')
+    }
+    return
+  }
+  de.style.setProperty('--app-top', `${gap.top}px`)
+  de.style.setProperty('--app-left', `${gap.left}px`)
+  de.style.setProperty('--app-width', `${gap.width}px`)
+  de.style.setProperty('--app-height', `${gap.height}px`)
+  de.setAttribute('data-viewport-fix', '')
+}
+
 let installed = false
 
 /** Installs the listeners once (main.tsx). */
@@ -49,9 +87,13 @@ export function installViewportReset() {
   const settle = (force = false) => {
     for (const t of timers) clearTimeout(t)
     timers = []
-    resetViewport(force)
-    requestAnimationFrame(() => resetViewport(force))
-    for (const ms of [120, 400, 1000]) timers.push(setTimeout(() => resetViewport(force), ms))
+    const run = () => {
+      resetViewport(force)
+      syncAppBox()
+    }
+    run()
+    requestAnimationFrame(run)
+    for (const ms of [120, 400, 1000]) timers.push(setTimeout(run, ms))
   }
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') settle()
@@ -69,11 +111,16 @@ export function installViewportReset() {
   // The keyboard went away (the visual viewport is back to the full height): undo any pan it left.
   vv?.addEventListener('resize', () => {
     if (vv.height >= window.innerHeight - 1) settle()
+    else syncAppBox()
   })
+  vv?.addEventListener('scroll', () => syncAppBox())
+  document.addEventListener('focusin', () => syncAppBox())
   // Blurring a text field (the keyboard closes): iOS may leave the page panned.
   document.addEventListener('focusout', () => {
     setTimeout(() => {
-      if (!typing() && viewportShifted()) settle()
+      if (typing()) return
+      if (viewportShifted()) settle()
+      else syncAppBox()
     }, 50)
   })
 }

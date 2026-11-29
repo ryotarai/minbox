@@ -459,7 +459,30 @@ html {
 }
 body {
   position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  /* --app-* are set only while iOS has the layout viewport out of step with the screen (the visual
+     viewport): body then follows the visual viewport instead (lib/viewport.ts syncAppBox). */
+  top: var(--app-top, 0px);
+  left: var(--app-left, 0px);
+  right: auto;
+  bottom: auto;
+  width: var(--app-width, 100%);
+  height: var(--app-height, 100%);
+}
+
+/* Settings › About › Viewport diagnostics (lib/viewportDebug.ts): live numbers in a corner, never in
+   the way of a tap. */
+#mb-vpdebug {
+  position: fixed;
+  left: 4px;
+  top: 4px;
+  z-index: 2147483647;
+  pointer-events: none;
+  max-width: min(360px, calc(100vw - 8px));
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgb(0 0 0 / 0.72);
+  color: #7CFC9A;
+  font: 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre;
+  overflow: hidden;
 }

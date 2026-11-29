@@ -22,6 +22,7 @@ import { KeyboardSection } from './KeyboardSettings'
 import { ProjectIcon, ProjectMenu, RenameProject } from './ProjectMenu'
 import { shortDir, useProjectReveal } from '../lib/projects'
 import { IconMore } from './icons'
+import { setViewportDebug, viewportDebugOn } from '../lib/viewportDebug'
 
 const NAV: { id: string; label: string }[] = [
   { id: 'general', label: 'General' },
@@ -583,6 +584,7 @@ function StorageSection() {
 
 function AboutSection({ about }: { about: About | null }) {
   const { navigate } = useApp()
+  const [vpDebug, setVpDebug] = useState(viewportDebugOn)
   if (!about) return <span className="text-[13px] text-subtle">Loading…</span>
   return (
     <Group title="minbox">
@@ -602,6 +604,18 @@ function AboutSection({ about }: { about: About | null }) {
         <Button size="sm" onClick={() => navigate({ ss: 'keyboard' })}>
           Settings › Keyboard
         </Button>
+      </Row>
+      <Row label="Viewport diagnostics" desc="Shows the screen and viewport sizes in the top-left corner, on this device only. Turn it on and take a screenshot when the layout looks off.">
+        <span data-testid="viewport-debug-switch" className="contents">
+          <Switch
+            label="Viewport diagnostics"
+            on={vpDebug}
+            onChange={(v) => {
+              setViewportDebug(v)
+              setVpDebug(v)
+            }}
+          />
+        </span>
       </Row>
     </Group>
   )

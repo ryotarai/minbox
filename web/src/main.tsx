@@ -6,11 +6,13 @@ import { registerServiceWorker } from './lib/push'
 import { blockPageZoom } from './lib/noZoom'
 import { AppErrorBoundary, TestCrashProbe } from './components/CrashScreen'
 import { installViewportReset } from './lib/viewport'
+import { installViewportDebug } from './lib/viewportDebug'
 import { crashInfo, installGlobalCrashHandlers, reportCrash, showStaticCrash, watchEmptyRoot } from './lib/crash'
 
 installGlobalCrashHandlers()
 blockPageZoom()
 installViewportReset()
+installViewportDebug()
 
 const el = document.getElementById('root')!
 try {
