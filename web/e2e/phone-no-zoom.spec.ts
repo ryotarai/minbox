@@ -14,6 +14,9 @@ test('viewport meta forbids zoom and keeps viewport-fit / interactive-widget', a
   for (const p of ['width=device-width', 'initial-scale=1', 'maximum-scale=1', 'user-scalable=no', 'viewport-fit=cover', 'interactive-widget=resizes-content']) expect(parts).toContain(p)
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).touchAction)).toBe('manipulation')
   expect(await page.evaluate(() => getComputedStyle(document.body).touchAction)).toBe('manipulation')
+  // No status-bar-style meta: iOS lays out the standalone web view frame by its default (iPhone Duo experiment).
+  await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveCount(0)
+  await expect(page.locator('meta[name="apple-mobile-web-app-capable"]')).toHaveCount(1)
 })
 
 test('pinch gestures and two-finger moves are cancelled; one-finger moves are not', async ({ page, minbox: m }) => {
