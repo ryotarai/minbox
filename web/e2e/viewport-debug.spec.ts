@@ -108,9 +108,22 @@ test('Settings › About turns the viewport diagnostics on; they stay on after a
   await expect(page.getByTestId('viewport-debug')).toHaveCount(0)
 })
 
+test('html and body both carry the app background in dark and light (iOS paints it into the status-bar rail)', async ({ page, minbox }) => {
+  await page.goto(minbox.url)
+  await expect(page.getByTestId('v3-app')).toBeVisible()
+  const bgs = () =>
+    page.evaluate(() => [getComputedStyle(document.documentElement).backgroundColor, getComputedStyle(document.body).backgroundColor])
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'))
+  expect(await bgs()).toEqual(['rgb(11, 11, 13)', 'rgb(11, 11, 13)'])
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'))
+  expect(await bgs()).toEqual(['rgb(243, 243, 245)', 'rgb(243, 243, 245)'])
+})
+
 test('#debug=viewport in the URL shows the diagnostics', async ({ page, minbox }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${minbox.url}/#debug=viewport`)
   await expect(page.getByTestId('viewport-debug')).toBeVisible()
   await expect(page.getByTestId('viewport-debug')).toContainText('inner 390x844')
+  await expect(page.getByTestId('viewport-debug')).toContainText(/rail w -?\d+ h -?\d+/)
+  await expect(page.getByTestId('viewport-debug')).toContainText(/bg html rgb/)
 })

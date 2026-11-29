@@ -468,6 +468,14 @@ body {
   width: var(--app-width, 100%);
   height: var(--app-height, 100%);
 }
+/* Both carry the app's background (dark and light: --mb-bg follows [data-theme]). iOS paints the page
+   background into what lies outside the web content (the iPhone Duo's status-bar rail on the side in
+   landscape): with only html coloured and body pinned (position: fixed) and transparent, that rail came
+   out white. */
+html,
+body {
+  background-color: var(--mb-bg);
+}
 
 /* Settings › About › Viewport diagnostics (lib/viewportDebug.ts): live numbers in a corner, never in
    the way of a tap. */

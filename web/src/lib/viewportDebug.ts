@@ -90,6 +90,9 @@ export function viewportReport(): string {
     `inner ${window.innerWidth}x${window.innerHeight}  client ${de.clientWidth}x${de.clientHeight}`,
     vv ? `vv ${n(vv.width)}x${n(vv.height)} off ${n(vv.offsetLeft)},${n(vv.offsetTop)} page ${n(vv.pageLeft)},${n(vv.pageTop)} s${n(vv.scale)}` : 'vv -',
     `screen ${screen.width}x${screen.height} avail ${screen.availWidth}x${screen.availHeight}`,
+    // The space the system keeps outside the web content (the iPhone Duo's status-bar rail).
+    `rail w ${screen.width - window.innerWidth} h ${screen.height - window.innerHeight}`,
+    `bg html ${getComputedStyle(de).backgroundColor} body ${getComputedStyle(document.body).backgroundColor}`,
     `orient ${so?.type ?? '-'} ${so?.angle ?? legacyAngle ?? '-'}  dpr ${n(window.devicePixelRatio)}`,
     `safe t r b l ${insets()}`,
     `root ${rect(document.getElementById('root'))}`,
