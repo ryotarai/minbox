@@ -257,7 +257,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
 
         {detail && <VersionLine d={detail} version={version} sender={sender} onVersion={setVersion} />}
 
-        <div ref={bodyRef} className={cx('relative min-h-0 flex-1 overflow-auto', phone ? 'px-3 py-3 [touch-action:pan-x_pan-y_pinch-zoom]' : 'px-7 py-[18px]')} data-testid="attachment-body">
+        <div ref={bodyRef} className={cx('relative min-h-0 flex-1 overflow-auto', phone ? 'px-3 py-3' : 'px-7 py-[18px]')} data-testid="attachment-body">
           <ViewerBoundary key={`${attachmentId}:${version}`} label="This file failed to show.">
           {!detail || !t ? (
             <div className="text-[13px] text-subtle">Loading…</div>

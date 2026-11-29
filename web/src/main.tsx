@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App'
 import { registerServiceWorker } from './lib/push'
+import { blockPageZoom } from './lib/noZoom'
 import { AppErrorBoundary, TestCrashProbe } from './components/CrashScreen'
 import { crashInfo, installGlobalCrashHandlers, reportCrash, showStaticCrash, watchEmptyRoot } from './lib/crash'
 
 installGlobalCrashHandlers()
+blockPageZoom()
 
 const el = document.getElementById('root')!
 try {

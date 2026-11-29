@@ -159,12 +159,15 @@ body,
   margin: 0;
 }
 html {
+  /* No double-tap zoom (pinch is blocked in lib/noZoom.ts); panning and long-press stay. */
+  touch-action: manipulation;
   background: var(--mb-bg);
   color: var(--mb-fg);
   font-family: var(--font-sans);
   -webkit-text-size-adjust: 100%;
 }
 body {
+  touch-action: manipulation;
   overflow: hidden;
   overscroll-behavior: none;
 }
@@ -227,10 +230,15 @@ kbd {
   font-family: var(--font-mono);
 }
 
-/* Phone: inputs at 16px keep iOS from zooming. */
+/* Phone: text fields at 16px keep iOS from zooming on focus (maximum-scale=1 in index.html also
+   stops it; this holds if a browser ignores that). Tablets keep the app's text size and rely on the
+   viewport meta. */
 @media (max-width: 767px) {
   input,
-  textarea {
+  textarea,
+  select,
+  [contenteditable=''],
+  [contenteditable='true'] {
     font-size: 16px !important;
   }
 }
