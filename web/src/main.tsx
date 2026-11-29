@@ -5,10 +5,12 @@ import { App } from './App'
 import { registerServiceWorker } from './lib/push'
 import { blockPageZoom } from './lib/noZoom'
 import { AppErrorBoundary, TestCrashProbe } from './components/CrashScreen'
+import { installViewportReset } from './lib/viewport'
 import { crashInfo, installGlobalCrashHandlers, reportCrash, showStaticCrash, watchEmptyRoot } from './lib/crash'
 
 installGlobalCrashHandlers()
 blockPageZoom()
+installViewportReset()
 
 const el = document.getElementById('root')!
 try {

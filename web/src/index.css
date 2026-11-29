@@ -449,3 +449,17 @@ kbd {
 
 /* Lucide icons (components/icons.tsx): sit on the text line beside words, never shrink in a flex row. */
 svg.lucide { display: inline-block; flex: none; vertical-align: -0.125em; }
+
+/* The page never scrolls or moves: body is pinned to the viewport (as the bottom bar is), so a
+   document scroll iOS leaves behind (the keyboard, a resume from another app, a turn) cannot shift
+   the app down or leave a band of empty page; lists and panes scroll inside it. lib/viewport.ts puts
+   any leftover scroll back to 0 when the app is shown again. */
+html {
+  overflow: hidden;
+}
+body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
