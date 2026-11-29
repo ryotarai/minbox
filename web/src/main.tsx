@@ -7,12 +7,14 @@ import { blockPageZoom } from './lib/noZoom'
 import { AppErrorBoundary, TestCrashProbe } from './components/CrashScreen'
 import { installViewportReset } from './lib/viewport'
 import { installViewportDebug } from './lib/viewportDebug'
+import { installDuoBandFix } from './lib/duoBandFix'
 import { crashInfo, installGlobalCrashHandlers, reportCrash, showStaticCrash, watchEmptyRoot } from './lib/crash'
 
 installGlobalCrashHandlers()
 blockPageZoom()
 installViewportReset()
 installViewportDebug()
+installDuoBandFix()
 
 const el = document.getElementById('root')!
 try {

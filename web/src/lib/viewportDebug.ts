@@ -104,8 +104,19 @@ function insets(): string {
   return [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map((v) => n(parseFloat(v))).join(' ')
 }
 
-function log(name: string) {
-  record(name)
+/** An event of another module (lib/duoBandFix.ts) in the log and the overlay's event list, with a
+ *  snapshot of the numbers and `extra` beside them. Nothing is sent when the log is off. */
+export function logViewportEvent(name: string, extra?: Record<string, unknown>) {
+  log(name, extra)
+}
+
+/** Sends the buffered log now (before a reload, which drops what is not sent). */
+export function flushViewportLog() {
+  flush()
+}
+
+function log(name: string, extra?: Record<string, unknown>) {
+  record(name, extra)
   const d = new Date()
   const t = `${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}.${String(d.getMilliseconds()).padStart(3, '0')}`
   events.unshift(`${t} ${name} ${window.innerWidth}x${window.innerHeight}`)
@@ -279,11 +290,11 @@ function snapshot(): Record<string, unknown> {
   }
 }
 
-/** Buffers a snapshot for the log, if the log is on. */
-function record(event: string) {
+/** Buffers a snapshot for the log, if the log is on; `extra` goes in the entry's data beside it. */
+function record(event: string, extra?: Record<string, unknown>) {
   if (!viewportLogOn()) return
   try {
-    buffer.push({ t: Date.now(), event, data: snapshot() })
+    buffer.push({ t: Date.now(), event, data: extra ? { ...snapshot(), ...extra } : snapshot() })
   } catch {
     return
   }

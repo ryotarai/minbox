@@ -22,6 +22,7 @@ import { KeyboardSection } from './KeyboardSettings'
 import { ProjectIcon, ProjectMenu, RenameProject } from './ProjectMenu'
 import { shortDir, useProjectReveal } from '../lib/projects'
 import { IconMore } from './icons'
+import { duoBandFixOn, duoBandReloadOn, setDuoBandFix, setDuoBandReload } from '../lib/duoBandFix'
 import { setViewportDebug, setViewportLog, subscribeViewportLog, viewportDebugOn, viewportLogOn, viewportLogStats } from '../lib/viewportDebug'
 
 const NAV: { id: string; label: string }[] = [
@@ -587,6 +588,8 @@ function AboutSection({ about }: { about: About | null }) {
   const [vpDebug, setVpDebug] = useState(viewportDebugOn)
   const [vpLog, setVpLog] = useState(viewportLogOn)
   const vpStats = useSyncExternalStore(subscribeViewportLog, viewportLogStats)
+  const [duoFix, setDuoFix] = useState(duoBandFixOn)
+  const [duoReload, setDuoReload] = useState(duoBandReloadOn)
   if (!about) return <span className="text-[13px] text-subtle">Loading…</span>
   return (
     <Group title="minbox">
@@ -638,6 +641,32 @@ function AboutSection({ about }: { about: About | null }) {
             }}
           />
         </span>
+      </Row>
+      <Row
+        label="iPhone Duo landscape fix (experimental)"
+        desc="In the home-screen app in landscape, when iOS leaves a blank band above or below the page after a resume or a turn, tries to make it lay the page out at full size again. Does nothing on other devices or in a browser."
+      >
+        <Switch
+          label="iPhone Duo landscape fix (experimental)"
+          on={duoFix}
+          onChange={(v) => {
+            setDuoBandFix(v)
+            setDuoFix(v)
+          }}
+        />
+      </Row>
+      <Row
+        label="iPhone Duo landscape fix: allow reload"
+        desc="When nothing else removes the band, reloads the page (at most once every 30 seconds, never while you are typing or a text field holds text)."
+      >
+        <Switch
+          label="iPhone Duo landscape fix: allow reload"
+          on={duoReload}
+          onChange={(v) => {
+            setDuoBandReload(v)
+            setDuoReload(v)
+          }}
+        />
       </Row>
     </Group>
   )
