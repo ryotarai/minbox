@@ -51,6 +51,7 @@ and `usecases.md` for what the screens do with them.
 | POST | `/api/v3/read` | `{message_ids}` → `{marked}`. |
 | POST | `/api/v3/unread` | `{message_ids}` → `{marked}`: "Mark unread from here" (agent messages count as new again). |
 | GET | `/api/v3/search?q=&project=` | `{tasks, messages: [{id, session_id, thread_id, author, text, created_at, tasks}]}`. |
+| POST | `/api/client-log` | `{kind, session?, entries: [{t (ms epoch), event, data?: {}}]}` → `{logged}`: a paired browser's diagnostic log (Settings › About › Viewport diagnostics sends kind `viewport`, `session` a per-page-load id). Each entry is one server log line `msg="client-log" kind=… session=… device=… ua=… entry={compact JSON}` and one line in `<data dir>/logs/client-log.jsonl` (0600; rotated to `.1` at 5 MB). Caps: body 64 KB (413), 200 entries (413), kind `[a-z0-9_-]{1,32}`, event 64 chars, session 64 chars, data an object (400 otherwise; over 4 KB compact it is replaced by `{truncated, bytes}`). 10 batches per 10 s per device (429). |
 
 SSE: `tasks` (any task, message–task link or read change) besides the older `thread`, `threads`, `sessions`.
 

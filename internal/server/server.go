@@ -169,6 +169,9 @@ type Server struct {
 	runCmdTimeout time.Duration
 	// clientErrs rate-limits the browser's error reports (clienterrors.go).
 	clientErrs clientErrLimiter
+	// Client diagnostic logs (clientlog.go): per-client rate limit, the JSONL file's writer.
+	clientLogs    clientLogLimiter
+	clientLogFile clientLogFile
 
 	// binary is this server's build (termhost.BinaryID), to tell an outdated host.
 	binary string
@@ -457,6 +460,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/v3/push/subscriptions/{id}", s.pushUnsubscribe)
 	mux.HandleFunc("POST /api/v3/push/subscriptions/{id}/test", s.pushTest)
 	mux.HandleFunc("POST /api/v3/client-errors", s.clientError)
+	mux.HandleFunc("POST /api/client-log", s.clientLog)
 	mux.HandleFunc("GET /api/storage", s.storage)
 	mux.HandleFunc("POST /api/storage/clear-scratch", s.clearScratch)
 	mux.HandleFunc("GET /api/about", s.about)

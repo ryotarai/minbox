@@ -3,6 +3,9 @@
 // Settings › About › Viewport diagnostics (kept in localStorage, so it works in the standalone app
 // where there is no address bar) or with #debug=viewport in the URL. It never takes a tap
 // (pointer-events: none, index.css #mb-vpdebug); the person screenshots it.
+// While it is on, every event below is also recorded as a snapshot of the numbers and sent to the
+// server's log (POST /api/client-log, kind "viewport"; the server writes <data dir>/logs/client-log.jsonl),
+// so the sequence of events on the device can be read without screenshots.
 import { viewportGap } from './viewport'
 
 const KEY = 'minbox.debug.viewport'
@@ -33,7 +36,10 @@ export function setViewportDebug(on: boolean) {
     // ignore
   }
   if (on) show()
-  else hide()
+  else {
+    flush()
+    hide()
+  }
 }
 
 const n = (v: number | undefined | null) => (v == null || Number.isNaN(v) ? '-' : String(Math.round(v * 10) / 10))
@@ -58,6 +64,7 @@ function insets(): string {
 }
 
 function log(name: string) {
+  record(name)
   const d = new Date()
   const t = `${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}.${String(d.getMilliseconds()).padStart(3, '0')}`
   events.unshift(`${t} ${name} ${window.innerWidth}x${window.innerHeight}`)
@@ -68,11 +75,23 @@ function log(name: string) {
 function listen() {
   if (listening) return
   listening = true
-  document.addEventListener('visibilitychange', () => log(`vis:${document.visibilityState}`))
+  document.addEventListener('visibilitychange', () => {
+    const name = `vis:${document.visibilityState}`
+    log(name)
+    later(name)
+    if (document.visibilityState === 'hidden') flush()
+  })
   window.addEventListener('pageshow', (e) => log(`pageshow${(e as PageTransitionEvent).persisted ? '(bf)' : ''}`))
+  window.addEventListener('pagehide', () => {
+    record('pagehide')
+    flush()
+  })
   window.addEventListener('focus', () => log('focus'))
   window.addEventListener('resize', () => log('resize'))
-  window.addEventListener('orientationchange', () => log('orientationchange'))
+  window.addEventListener('orientationchange', () => {
+    log('orientationchange')
+    later('orientationchange')
+  })
   window.visualViewport?.addEventListener('resize', () => log('vv:resize'))
   window.visualViewport?.addEventListener('scroll', () => log('vv:scroll'))
 }
@@ -100,6 +119,7 @@ export function viewportReport(): string {
     `body ${rect(document.body)}`,
     `scroll ${n(window.scrollX)},${n(window.scrollY)} se ${n(document.scrollingElement?.scrollTop)}`,
     `standalone ${standalone ? 'yes' : 'no'}  fix ${gap ? `top ${n(gap.top)} h ${n(gap.height)}` : 'off'}`,
+    `log: on, ${sent} sent${failed ? `, ${failed} failed` : ''}`,
     ...events,
   ].join('\n')
 }
@@ -137,4 +157,122 @@ export function installViewportDebug() {
   window.addEventListener('hashchange', () => {
     if (viewportDebugOn()) show()
   })
+}
+
+// The diagnostic log: snapshots buffered here, sent every 2 s and when the page is hidden.
+
+type Entry = { t: number; event: string; data: Record<string, unknown> }
+
+const LOG_URL = '/api/client-log'
+const FLUSH_MS = 2000
+const BATCH = 40 // entries per request (~25 KB): keepalive requests share a 64 KB budget
+const MAX_BATCHES = 2 // requests per flush (the server takes 10 per 10 s)
+const MAX_BUFFER = 400 // entries kept unsent; older ones are dropped
+const LATER_MS = [120, 400, 1000, 2000] // iOS settles the viewport over a few frames after a resume or a turn
+
+/** This page load's id, to tell loads apart in the log. */
+const pageId = (() => {
+  try {
+    return crypto.randomUUID().slice(0, 8)
+  } catch {
+    return Math.random().toString(36).slice(2, 10)
+  }
+})()
+
+let buffer: Entry[] = []
+let sent = 0
+let failed = 0
+let flushTimer: ReturnType<typeof setInterval> | null = null
+const laterTimers: Record<string, ReturnType<typeof setTimeout>[]> = {}
+
+const num = (v: number | undefined | null) => (v == null || Number.isNaN(v) ? null : Math.round(v * 10) / 10)
+const rectOf = (el: Element | null) => {
+  if (!el) return null
+  const r = el.getBoundingClientRect()
+  return { x: num(r.left), y: num(r.top), w: num(r.width), h: num(r.height) }
+}
+
+/** The numbers of the overlay, as data. */
+function snapshot(): Record<string, unknown> {
+  const vv = window.visualViewport
+  const so = screen.orientation as ScreenOrientation | undefined
+  const de = document.documentElement
+  const gap = viewportGap()
+  const standalone =
+    window.matchMedia?.('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true
+  const legacyAngle = (window as unknown as { orientation?: number }).orientation
+  const [st, sr, sb, sl] = insets().split(' ').map((v) => (v === '-' ? null : Number(v)))
+  return {
+    inner: [window.innerWidth, window.innerHeight],
+    outer: [window.outerWidth, window.outerHeight],
+    client: [de.clientWidth, de.clientHeight],
+    vv: vv
+      ? { w: num(vv.width), h: num(vv.height), top: num(vv.offsetTop), left: num(vv.offsetLeft), pageTop: num(vv.pageTop), scale: num(vv.scale) }
+      : null,
+    screen: [screen.width, screen.height],
+    avail: [screen.availWidth, screen.availHeight],
+    orient: { type: so?.type ?? null, angle: so?.angle ?? legacyAngle ?? null },
+    dpr: num(window.devicePixelRatio),
+    safe: { t: st, r: sr, b: sb, l: sl },
+    root: rectOf(document.getElementById('root')),
+    html: rectOf(de),
+    body: rectOf(document.body),
+    standalone,
+    fix: de.hasAttribute('data-viewport-fix') ? { top: num(gap?.top), h: num(gap?.height) } : null,
+    vis: document.visibilityState,
+  }
+}
+
+/** Buffers a snapshot for the log, if the diagnostics are on. */
+function record(event: string) {
+  if (!viewportDebugOn()) return
+  try {
+    buffer.push({ t: Date.now(), event, data: snapshot() })
+  } catch {
+    return
+  }
+  if (buffer.length > MAX_BUFFER) buffer = buffer.slice(-MAX_BUFFER)
+  if (!flushTimer) flushTimer = setInterval(() => flush(), FLUSH_MS)
+}
+
+/** Snapshots a little after an event (each event restarts its own). */
+function later(event: string) {
+  if (!viewportDebugOn()) return
+  for (const t of laterTimers[event] ?? []) clearTimeout(t)
+  laterTimers[event] = LATER_MS.map((ms) => setTimeout(() => record(`${event}+${ms}`), ms))
+}
+
+/** Sends what is buffered, at most MAX_BATCHES requests (the rest goes with the next flush). */
+function flush() {
+  if (!buffer.length) {
+    if (flushTimer && !viewportDebugOn()) {
+      clearInterval(flushTimer)
+      flushTimer = null
+    }
+    return
+  }
+  for (let i = 0; i < MAX_BATCHES && buffer.length; i++) {
+    const entries = buffer.slice(0, BATCH)
+    buffer = buffer.slice(BATCH)
+    try {
+      void fetch(LOG_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        keepalive: true,
+        body: JSON.stringify({ kind: 'viewport', session: pageId, entries }),
+      })
+        .then((r) => {
+          if (r.ok) sent += entries.length
+          else failed += entries.length
+          render()
+        })
+        .catch(() => {
+          failed += entries.length
+          render()
+        })
+    } catch {
+      failed += entries.length
+    }
+  }
 }
