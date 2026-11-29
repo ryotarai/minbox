@@ -41,20 +41,23 @@ export function resetViewport(force = false) {
 /** How far the visual viewport (what is on the screen) is off the layout viewport (what body, pinned
  *  with position: fixed, is laid out in), in CSS px; null when they agree. iOS can resume a home-screen
  *  app with the two out of step (the layout viewport shorter, or offset), which shows as a band of page
- *  background with the app squeezed under it. */
-export function viewportGap(): { top: number; left: number; width: number; height: number } | null {
+ *  background with the app squeezed under it.
+ *  Only that case counts, and only vertically (what the screenshots show): the same width, and the
+ *  visual viewport taller than the layout viewport or reaching above it. A visual viewport smaller than
+ *  the layout viewport (the keyboard, even with no field focused), panned down inside it, or of another
+ *  width (mid-turn, or values not settled yet) is left alone. */
+export function viewportGap(): { top: number; height: number } | null {
   const vv = window.visualViewport
   if (!vv || Math.abs(vv.scale - 1) > 0.01) return null
   const de = document.documentElement
   const lw = de.clientWidth || window.innerWidth
   const lh = de.clientHeight || window.innerHeight
-  const off = Math.abs(vv.offsetTop) > 1 || Math.abs(vv.offsetLeft) > 1
-  const size = Math.abs(vv.width - lw) > 1 || Math.abs(vv.height - lh) > 1
-  if (!off && !size) return null
-  return { top: vv.offsetTop, left: vv.offsetLeft, width: vv.width, height: vv.height }
+  if (Math.abs(vv.width - lw) > 1) return null
+  if (vv.offsetTop >= -1 && vv.height <= lh + 1) return null
+  return { top: vv.offsetTop, height: vv.height }
 }
 
-const APP_VARS = ['--app-top', '--app-left', '--app-width', '--app-height'] as const
+const APP_VARS = ['--app-top', '--app-height'] as const
 
 /** Pins body to the visual viewport when the layout viewport is out of step with it (index.css reads
  *  --app-*), and lets it follow the layout viewport again when they agree. Never while a text field has
@@ -70,8 +73,6 @@ export function syncAppBox() {
     return
   }
   de.style.setProperty('--app-top', `${gap.top}px`)
-  de.style.setProperty('--app-left', `${gap.left}px`)
-  de.style.setProperty('--app-width', `${gap.width}px`)
   de.style.setProperty('--app-height', `${gap.height}px`)
   de.setAttribute('data-viewport-fix', '')
 }

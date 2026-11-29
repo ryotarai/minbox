@@ -99,7 +99,7 @@ export function viewportReport(): string {
     `html ${rect(de)}`,
     `body ${rect(document.body)}`,
     `scroll ${n(window.scrollX)},${n(window.scrollY)} se ${n(document.scrollingElement?.scrollTop)}`,
-    `standalone ${standalone ? 'yes' : 'no'}  fix ${gap ? `${n(gap.left)},${n(gap.top)} ${n(gap.width)}x${n(gap.height)}` : 'off'}`,
+    `standalone ${standalone ? 'yes' : 'no'}  fix ${gap ? `top ${n(gap.top)} h ${n(gap.height)}` : 'off'}`,
     ...events,
   ].join('\n')
 }

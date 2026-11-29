@@ -68,6 +68,17 @@ test('a stale layout viewport on resume: body follows the visual viewport, and b
   await page.evaluate(() => window.dispatchEvent(new Event('resize')))
   await expect.poll(() => box(page, 'body')).toEqual([0, 700])
   await expect(page.locator('html')).not.toHaveAttribute('data-viewport-fix', '')
+
+  // A keyboard-like shrink (smaller, at the top, same width), even with no field focused: left alone.
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, 'height', { configurable: true, get: () => 200 })
+    window.visualViewport!.dispatchEvent(new Event('resize'))
+  })
+  await resume(page)
+  await page.waitForTimeout(300)
+  expect(await box(page, 'body')).toEqual([0, 700])
+  await expect(page.locator('html')).not.toHaveAttribute('data-viewport-fix', '')
+  await staleViewport(page, 0)
 })
 
 test('Settings › About turns the viewport diagnostics on; they stay on after a reload and never take a tap', async ({ page, minbox }) => {
@@ -96,7 +107,7 @@ test('Settings › About turns the viewport diagnostics on; they stay on after a
   await staleViewport(page, 82)
   await resume(page)
   await expect(overlay).toContainText(/\d\d:\d\d\.\d{3} pageshow\(bf\)/)
-  await expect(overlay).toContainText(/fix 0,-82 1300x782/)
+  await expect(overlay).toContainText('fix top -82 h 782')
   await staleViewport(page, 0)
 
   await page.reload()

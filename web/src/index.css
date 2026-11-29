@@ -459,13 +459,13 @@ html {
 }
 body {
   position: fixed;
-  /* --app-* are set only while iOS has the layout viewport out of step with the screen (the visual
-     viewport): body then follows the visual viewport instead (lib/viewport.ts syncAppBox). */
+  /* --app-top/--app-height are set only while iOS has the layout viewport shorter than or below the
+     screen (the visual viewport): body then follows the visual viewport (lib/viewport.ts syncAppBox). */
   top: var(--app-top, 0px);
-  left: var(--app-left, 0px);
+  left: 0;
   right: auto;
   bottom: auto;
-  width: var(--app-width, 100%);
+  width: 100%;
   height: var(--app-height, 100%);
 }
 /* Both carry the app's background (dark and light: --mb-bg follows [data-theme]). iOS paints the page
