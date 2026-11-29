@@ -1,14 +1,19 @@
-// Viewport diagnostics: live viewport numbers in a corner of the screen, for a device we cannot
-// reproduce on (the iOS home-screen app resuming with a blank band at the top). Turned on from
-// Settings › About › Viewport diagnostics (kept in localStorage, so it works in the standalone app
-// where there is no address bar) or with #debug=viewport in the URL. It never takes a tap
-// (pointer-events: none, index.css #mb-vpdebug); the person screenshots it.
-// While it is on, every event below is also recorded as a snapshot of the numbers and sent to the
-// server's log (POST /api/client-log, kind "viewport"; the server writes <data dir>/logs/client-log.jsonl),
-// so the sequence of events on the device can be read without screenshots.
+// Viewport diagnostics, for a device we cannot reproduce on (the iOS home-screen app resuming with a
+// blank band at the top). Two independent switches in Settings › About (kept in localStorage, so they
+// work in the standalone app where there is no address bar):
+// - the overlay: live viewport numbers in a corner of the screen (or #debug=viewport in the URL). It
+//   never takes a tap (pointer-events: none, index.css #mb-vpdebug); the person screenshots it.
+// - the log: every event below is recorded as a snapshot of the numbers and sent to the server's log
+//   (POST /api/client-log, kind "viewport"; the server writes <data dir>/logs/client-log.jsonl), so the
+//   sequence of events on the device can be read without screenshots (or #debug=viewportlog). It needs
+//   no overlay.
 import { viewportGap } from './viewport'
 
 const KEY = 'minbox.debug.viewport'
+const LOG_KEY = 'minbox.debug.viewportLog'
+// Before the two switches, the overlay switch also sent the log; whoever had it on keeps the log and
+// loses the overlay, once (so the overlay can be turned back on).
+const MIGRATED_KEY = 'minbox.debug.viewportLogMigrated'
 const BOX_ID = 'mb-vpdebug'
 const MAX_EVENTS = 6
 
@@ -24,7 +29,43 @@ export function viewportDebugOn(): boolean {
   } catch {
     // storage blocked: only the URL turns it on
   }
-  return /(^|[#&])debug=viewport\b/.test(location.hash.slice(1))
+  return /(^|[#&])debug=viewport(?![\w])/.test(location.hash.slice(1))
+}
+
+export function viewportLogOn(): boolean {
+  try {
+    if (localStorage.getItem(LOG_KEY) === '1') return true
+  } catch {
+    // storage blocked: only the URL turns it on
+  }
+  return /(^|[#&])debug=viewportlog(?![\w])/.test(location.hash.slice(1))
+}
+
+/** Settings' switch: sends the log now and on later visits, or stops. */
+export function setViewportLog(on: boolean) {
+  try {
+    if (on) localStorage.setItem(LOG_KEY, '1')
+    else localStorage.removeItem(LOG_KEY)
+  } catch {
+    // ignore
+  }
+  if (!on) buffer = []
+  render()
+  notify()
+}
+
+/** The one-time move from the single switch (overlay + log) to two. */
+function migrate() {
+  try {
+    if (localStorage.getItem(MIGRATED_KEY)) return
+    if (localStorage.getItem(LOG_KEY) == null && localStorage.getItem(KEY) === '1') {
+      localStorage.setItem(LOG_KEY, '1')
+      localStorage.removeItem(KEY)
+    }
+    localStorage.setItem(MIGRATED_KEY, '1')
+  } catch {
+    // storage blocked: nothing to move
+  }
 }
 
 /** Settings' switch: turns the overlay on or off now and for later visits. */
@@ -119,7 +160,7 @@ export function viewportReport(): string {
     `body ${rect(document.body)}`,
     `scroll ${n(window.scrollX)},${n(window.scrollY)} se ${n(document.scrollingElement?.scrollTop)}`,
     `standalone ${standalone ? 'yes' : 'no'}  fix ${gap ? `top ${n(gap.top)} h ${n(gap.height)}` : 'off'}`,
-    `log: on, ${sent} sent${failed ? `, ${failed} failed` : ''}`,
+    viewportLogOn() ? `log: on, ${sent} sent${failed ? `, ${failed} failed` : ''}` : 'log: off',
     ...events,
   ].join('\n')
 }
@@ -152,6 +193,7 @@ function hide() {
 
 /** main.tsx: records resume/resize events from the start and shows the overlay if it is on. */
 export function installViewportDebug() {
+  migrate()
   listen()
   if (viewportDebugOn()) show()
   window.addEventListener('hashchange', () => {
@@ -184,6 +226,20 @@ let sent = 0
 let failed = 0
 let flushTimer: ReturnType<typeof setInterval> | null = null
 const laterTimers: Record<string, ReturnType<typeof setTimeout>[]> = {}
+const watchers = new Set<() => void>()
+let stats = { sent: 0, failed: 0 }
+
+function notify() {
+  if (stats.sent !== sent || stats.failed !== failed) stats = { sent, failed }
+  for (const w of watchers) w()
+}
+
+/** Settings' status line (useSyncExternalStore): entries sent and failed by this page load. */
+export function subscribeViewportLog(cb: () => void): () => void {
+  watchers.add(cb)
+  return () => watchers.delete(cb)
+}
+export const viewportLogStats = () => stats
 
 const num = (v: number | undefined | null) => (v == null || Number.isNaN(v) ? null : Math.round(v * 10) / 10)
 const rectOf = (el: Element | null) => {
@@ -223,9 +279,9 @@ function snapshot(): Record<string, unknown> {
   }
 }
 
-/** Buffers a snapshot for the log, if the diagnostics are on. */
+/** Buffers a snapshot for the log, if the log is on. */
 function record(event: string) {
-  if (!viewportDebugOn()) return
+  if (!viewportLogOn()) return
   try {
     buffer.push({ t: Date.now(), event, data: snapshot() })
   } catch {
@@ -237,7 +293,7 @@ function record(event: string) {
 
 /** Snapshots a little after an event (each event restarts its own). */
 function later(event: string) {
-  if (!viewportDebugOn()) return
+  if (!viewportLogOn()) return
   for (const t of laterTimers[event] ?? []) clearTimeout(t)
   laterTimers[event] = LATER_MS.map((ms) => setTimeout(() => record(`${event}+${ms}`), ms))
 }
@@ -245,7 +301,7 @@ function later(event: string) {
 /** Sends what is buffered, at most MAX_BATCHES requests (the rest goes with the next flush). */
 function flush() {
   if (!buffer.length) {
-    if (flushTimer && !viewportDebugOn()) {
+    if (flushTimer && !viewportLogOn()) {
       clearInterval(flushTimer)
       flushTimer = null
     }
@@ -266,10 +322,12 @@ function flush() {
           if (r.ok) sent += entries.length
           else failed += entries.length
           render()
+          notify()
         })
         .catch(() => {
           failed += entries.length
           render()
+          notify()
         })
     } catch {
       failed += entries.length

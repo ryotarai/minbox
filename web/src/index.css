@@ -477,7 +477,7 @@ body {
   background-color: var(--mb-bg);
 }
 
-/* Settings › About › Viewport diagnostics (lib/viewportDebug.ts): live numbers in a corner, never in
+/* Settings › About › Viewport diagnostics overlay (lib/viewportDebug.ts): live numbers in a corner, never in
    the way of a tap. */
 #mb-vpdebug {
   position: fixed;

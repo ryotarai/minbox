@@ -1,7 +1,7 @@
 // The iOS home-screen app resumed in landscape with a band of page background at the top and the app
 // squeezed under it, as if the layout viewport (what body is pinned to) were shorter than the screen
 // and anchored at its bottom. lib/viewport.ts syncAppBox pins body to the visual viewport when the two
-// disagree (not while a text field has focus); Settings › About › Viewport diagnostics (or
+// disagree (not while a text field has focus); Settings › About › Viewport diagnostics overlay (or
 // #debug=viewport) shows the live numbers in a corner for a screenshot from the device.
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -86,7 +86,7 @@ test('Settings › About turns the viewport diagnostics on; they stay on after a
   await page.goto(`${minbox.url}/#v=settings&ss=about`)
   const overlay = page.getByTestId('viewport-debug')
   await expect(overlay).toHaveCount(0)
-  const sw = page.getByRole('switch', { name: 'Viewport diagnostics' })
+  const sw = page.getByRole('switch', { name: 'Viewport diagnostics overlay', exact: true })
   await sw.click()
   await expect(sw).toHaveAttribute('aria-checked', 'true')
   await expect(overlay).toBeVisible()
@@ -95,6 +95,8 @@ test('Settings › About turns the viewport diagnostics on; they stay on after a
   await expect(overlay).toContainText(/safe t r b l \d/)
   await expect(overlay).toContainText(/root 0,0 1300x700/)
   await expect(overlay).toContainText('standalone no')
+  // The log is its own switch (viewport-log.spec.ts): off here.
+  await expect(overlay).toContainText('log: off')
   await expect(overlay).toHaveCSS('pointer-events', 'none')
   // A tap where it sits goes to the app underneath.
   const hit = await overlay.evaluate((el) => {
@@ -112,7 +114,7 @@ test('Settings › About turns the viewport diagnostics on; they stay on after a
 
   await page.reload()
   await expect(page.getByTestId('viewport-debug')).toBeVisible()
-  await page.getByRole('switch', { name: 'Viewport diagnostics' }).click()
+  await page.getByRole('switch', { name: 'Viewport diagnostics overlay', exact: true }).click()
   await expect(page.getByTestId('viewport-debug')).toHaveCount(0)
   await page.reload()
   await expect(page.getByTestId('settings')).toBeVisible()

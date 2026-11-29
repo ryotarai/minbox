@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from 'react'
+import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, type About, type AgentKind, type Project, type Session, type Storage, type Thread } from '../api'
 import { agentsSummary, installedAgents, useAgents } from '../lib/agents'
 import { hostAgentReasons } from './Hosts'
@@ -22,7 +22,7 @@ import { KeyboardSection } from './KeyboardSettings'
 import { ProjectIcon, ProjectMenu, RenameProject } from './ProjectMenu'
 import { shortDir, useProjectReveal } from '../lib/projects'
 import { IconMore } from './icons'
-import { setViewportDebug, viewportDebugOn } from '../lib/viewportDebug'
+import { setViewportDebug, setViewportLog, subscribeViewportLog, viewportDebugOn, viewportLogOn, viewportLogStats } from '../lib/viewportDebug'
 
 const NAV: { id: string; label: string }[] = [
   { id: 'general', label: 'General' },
@@ -585,6 +585,8 @@ function StorageSection() {
 function AboutSection({ about }: { about: About | null }) {
   const { navigate } = useApp()
   const [vpDebug, setVpDebug] = useState(viewportDebugOn)
+  const [vpLog, setVpLog] = useState(viewportLogOn)
+  const vpStats = useSyncExternalStore(subscribeViewportLog, viewportLogStats)
   if (!about) return <span className="text-[13px] text-subtle">Loading…</span>
   return (
     <Group title="minbox">
@@ -605,14 +607,34 @@ function AboutSection({ about }: { about: About | null }) {
           Settings › Keyboard
         </Button>
       </Row>
-      <Row label="Viewport diagnostics" desc="Shows the screen and viewport sizes in the top-left corner, on this device only. Turn it on and take a screenshot when the layout looks off.">
+      <Row label="Viewport diagnostics overlay" desc="Shows the screen and viewport sizes in the top-left corner, on this device only. Turn it on and take a screenshot when the layout looks off.">
         <span data-testid="viewport-debug-switch" className="contents">
           <Switch
-            label="Viewport diagnostics"
+            label="Viewport diagnostics overlay"
             on={vpDebug}
             onChange={(v) => {
               setViewportDebug(v)
               setVpDebug(v)
+            }}
+          />
+        </span>
+      </Row>
+      <Row
+        label="Send viewport log to server"
+        desc="Records the viewport sizes on every resume, resize and turn of this device and sends them to the server's log (logs/client-log.jsonl in the data directory). No overlay needed."
+      >
+        <span className="flex items-center gap-2">
+          {vpLog && (
+            <span data-testid="viewport-log-status" className="text-[12px] text-subtle">
+              {vpStats.sent} {vpStats.sent === 1 ? 'entry' : 'entries'} sent this session{vpStats.failed ? `, ${vpStats.failed} failed` : ''}
+            </span>
+          )}
+          <Switch
+            label="Send viewport log to server"
+            on={vpLog}
+            onChange={(v) => {
+              setViewportLog(v)
+              setVpLog(v)
             }}
           />
         </span>
