@@ -313,7 +313,17 @@ kbd {
   border: 1px solid var(--mb-line);
   padding: 0.6em 0.8em;
   border-radius: 8px;
+  max-width: 100%;
   overflow-x: auto;
+}
+/* Wide blocks (code, tables) scroll sideways inside their own box, never the page or the message
+   history around them (which is locked to vertical: v3.css .v-convwrap > .v-scroll). A box that
+   scrolls starts its own touch-action chain, so a sideways swipe on it pans it; at its end the swipe
+   stops there instead of passing to the history. */
+.md pre,
+.md table {
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
 }
 .md pre code {
   background: none;
@@ -326,11 +336,17 @@ kbd {
 }
 .md table {
   border-collapse: collapse;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
 }
+/* Cells wrap between words; a column narrower than its longest word makes the table scroll instead
+   of breaking the word letter by letter. */
 .md th,
 .md td {
   border: 1px solid var(--mb-linestrong);
   padding: 0.25em 0.5em;
+  overflow-wrap: normal;
 }
 .md hr {
   border-color: var(--mb-linestrong);
@@ -408,6 +424,7 @@ kbd {
 }
 .md img {
   max-width: 100%;
+  height: auto;
   border-radius: 6px;
 }
 .md .mb-inert-link {

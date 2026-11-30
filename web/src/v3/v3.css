@@ -366,6 +366,11 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-compact { align-self: stretch; max-width: 720px; display: flex; gap: 10px; align-items: center; border: 1px solid var(--mb-line); background: var(--mb-surface); border-radius: 9px; padding: 7px 12px; font-size: 12.5px; text-align: left; color: var(--mb-fg2); }
 .v-compact .v-cm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mb-muted); }
 .v-convwrap { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+/* The message history (an agent's stream, a task) scrolls up and down only: what is wider than the
+   column (code, tables, diagrams, live pages) scrolls inside its own box, and a sideways swipe on the
+   history moves nothing (owner, 2026-12-01). */
+.v-convwrap > .v-scroll { overflow-x: hidden; overflow-y: auto; overscroll-behavior-x: none; touch-action: pan-y; }
+.v-convwrap > .v-scroll > .v-conv { min-width: 0; max-width: 100%; }
 .v-convpill { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 2; height: 30px; padding: 0 14px; border-radius: 15px; border: 0; background: var(--mb-accent); color: #fff; font-size: 12.5px; font-weight: 600; box-shadow: var(--mb-shadow); white-space: nowrap; }
 /* The delivery line belongs to the person's bubble: right-aligned with it, just under it. Empty when the header says it all. */
 .v-delivery { align-self: flex-end; max-width: 720px; margin-top: -6px; }

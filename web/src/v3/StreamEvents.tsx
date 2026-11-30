@@ -49,7 +49,7 @@ export function StreamTaskEventLine({ ev }: { ev: StreamTaskEvent }) {
   // Right-click on the title: the task's menu (as on a message's task badge).
   const menu = useContextMenu()
   const title = (
-    <span className="v-task" {...menu.props} style={{ ...menu.props.style, ['--c' as string]: tagColor(ev.task_id), maxWidth: 360 }} title={ev.title}>
+    <span className="v-task" {...menu.props} style={{ ...menu.props.style, ['--c' as string]: tagColor(ev.task_id), maxWidth: 'min(360px, 100%)' }} title={ev.title}>
       {menu.at && <TaskMenu t={{ id: ev.task_id, title: ev.title }} at={menu.at} onClose={menu.close} onOpen={() => nav.task(ev.task_id)} testid="task-chip-menu" />}
       <button type="button" className="v-task-t" data-testid="stream-event-task" onClick={() => nav.task(ev.task_id)}>
         {goal && <IconGoal size={14} className="v-goal" />}

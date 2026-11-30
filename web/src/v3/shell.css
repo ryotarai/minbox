@@ -107,7 +107,7 @@
   .v-main.conv { overflow: hidden; }
   .v-main.conv > .v-col { flex: 1; min-height: 0; }
   .v-main.conv .v-convwrap { flex: 1; min-height: 0; }
-  .v-main.conv .v-scroll { overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .v-main.conv .v-scroll { overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
   .v-main.conv .v-composer { position: relative; bottom: auto; flex: none; }
 }
 
