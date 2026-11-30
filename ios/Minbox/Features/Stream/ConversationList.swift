@@ -26,12 +26,14 @@ struct ConversationList<Header: View, Footer: View>: View {
     @State private var flash: String?
     /// Older pages load by themselves only once the person has scrolled (never while the view lands).
     @State private var userScrolled = false
+    /// The rows on screen now.
+    @State private var visible: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppStore.self) private var store
 
     var body: some View {
         ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
                 header()
                 if hasMore {
                     Button {
@@ -76,6 +78,7 @@ struct ConversationList<Header: View, Footer: View>: View {
             }
             follow.scrolled(distanceFromBottom: new.distance)
         }
+        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in visible = Set(ids) }
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { userScrolled = true }
         }
@@ -103,6 +106,7 @@ struct ConversationList<Header: View, Footer: View>: View {
             .padding(.vertical, 6)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("New messages")
+            .accessibilityIdentifier("new-rule")
         case .streamEvent(let e):
             StreamEventLine(event: e) { actions.openTask(e.taskId) }
         case .taskEvent(let e):
@@ -172,9 +176,13 @@ struct ConversationList<Header: View, Footer: View>: View {
             Task { @MainActor in
                 // One layout pass first: the row must exist before it can be scrolled to.
                 await Task.yield()
-                position.scrollTo(id: id, anchor: id.hasPrefix("n-") ? .top : .center)
-                // Rows above measure themselves late: settle on it again.
-                try? await Task.sleep(for: .milliseconds(150))
+                // Lazy rows above it measure themselves as they come in, so the first jump can fall
+                // short: go again until the row is on screen (about 2 s at most).
+                for _ in 0..<15 {
+                    position.scrollTo(id: id, anchor: id.hasPrefix("n-") ? .top : .center)
+                    try? await Task.sleep(for: .milliseconds(140))
+                    if visible.contains(id) { break }
+                }
                 position.scrollTo(id: id, anchor: id.hasPrefix("n-") ? .top : .center)
                 if !id.hasPrefix("n-") {
                     flash = id

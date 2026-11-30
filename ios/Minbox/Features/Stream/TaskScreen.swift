@@ -115,7 +115,6 @@ struct TaskScreen: View {
         }
         .onDisappear { model.setVisible(false) }
         .onChange(of: phase) { _, p in model.setActive(p == .active) }
-        .accessibilityIdentifier("task-view")
     }
 
     private func actions(_ opener: RefOpener) -> ConversationActions {

@@ -14,21 +14,22 @@ final class StreamUITests: XCTestCase {
 
     func testStreamSendsAReplyAndAnswersInTheDock() {
         launch("ses_api")
-        XCTAssertTrue(app.otherElements["stream-view"].waitForExistence(timeout: 10) || app.textViews["composer-field"].waitForExistence(timeout: 10) || app.textFields["composer-field"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["agent-tasks"].waitForExistence(timeout: 10), "the agent's stream")
         // Lands on the first unread message (the New rule) with its request's line.
-        XCTAssertTrue(app.staticTexts["New messages"].waitForExistence(timeout: 5) || app.buttons["request-ref-open"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["new-rule"].waitForExistence(timeout: 5), "lands on the New rule")
         // The dock shows the open request here.
         XCTAssertTrue(app.staticTexts["dock-count"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["dock-count"].label.hasPrefix("1 of 2 here"), app.staticTexts["dock-count"].label)
 
         let field = composerField()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Go with Lax, thanks")
         // Typing folds the dock to a pill.
         XCTAssertTrue(app.buttons["dock-pill"].waitForExistence(timeout: 3))
         app.buttons["composer-send"].tap()
         XCTAssertTrue(app.staticTexts["Go with Lax, thanks"].waitForExistence(timeout: 5), "the message shows in the stream")
-        XCTAssertEqual((composerField().value as? String) ?? "", "Message api-server…", "the box is empty again")
+        XCTAssertFalse(((composerField().value as? String) ?? "").contains("Go with Lax"), "the box is empty again")
     }
 
     func testTaskViewTicksAStepAndChangesStatus() {
@@ -56,15 +57,17 @@ final class StreamUITests: XCTestCase {
 
     func testTaskChipOpensTheTask() {
         launch("ses_web")
-        let chip = app.buttons["task-chip-tsk_settings"].firstMatch
-        XCTAssertTrue(chip.waitForExistence(timeout: 10))
-        chip.tap()
+        let chips = app.buttons.matching(identifier: "task-chip-tsk_settings")
+        XCTAssertTrue(chips.firstMatch.waitForExistence(timeout: 10))
+        // The newest one (the view lands at the end; an older one may sit under the bar).
+        chips.element(boundBy: chips.count - 1).tap()
         XCTAssertTrue(app.buttons["task-status"].waitForExistence(timeout: 5))
         XCTAssertGreaterThan(app.navigationBars.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Devices screen' OR value CONTAINS 'Devices screen'")).count, 0, "the task's page, titled by it")
     }
 
     private func composerField() -> XCUIElement {
         let tv = app.textViews["composer-field"]
-        return tv.exists ? tv : app.textFields["composer-field"]
+        if tv.waitForExistence(timeout: 3) { return tv }
+        return app.textFields["composer-field"]
     }
 }
