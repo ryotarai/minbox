@@ -344,7 +344,7 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
     task_status: 'needs_you',
     body: 'Some choices.',
     requests: [
-      { kind: 'question', title: 'Which retry cap?', choices: [{ label: '5 tries', recommended: true }, { label: '10 tries' }] },
+      { kind: 'question', title: 'Which retry cap?', auto: true, recommended_reason: 'Five covers a minute of outage', choices: [{ label: '5 tries', recommended: true }, { label: '10 tries' }] },
       { kind: 'question', style: 'multi', title: 'Which queues?', choices: [{ label: 'email' }, { label: 'sms' }, { label: 'push' }] },
       { kind: 'question', style: 'text', title: 'What should the alert say?' },
       { kind: 'command', command: 'echo warm', description: 'Warm the cache' },
@@ -357,27 +357,19 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
   const text = reqs.find((x) => /alert/.test(x.title))
   const cmd = reqs.find((x) => x.kind === 'command')
   await mockCatchup(page, { status: 'fresh', bullets: [] })
-  // auto_at as auto-advance sets it (the server's countdown, mocked here): 4:12 left until it goes ahead.
-  let stopped = false
+  // auto-advance (the server's): minbox answers it with 5 tries 5 minutes after it was asked.
+  expect(cap.auto).toBe(true)
+  expect(cap.auto_at).toBeTruthy()
   const waits: any[] = []
-  await page.route(/\/api\/v3\/requests\?status=open/, async (route) => {
-    const res = await route.fetch()
-    const body = await res.json()
-    for (const x of body.requests)
-      if (x.id === cap.id) Object.assign(x, { auto: true, recommended_reason: 'Five covers a minute of outage', auto_at: stopped ? null : new Date(Date.now() + 252_000).toISOString(), auto_stopped: stopped })
-    await route.fulfill({ response: res, json: body })
-  })
-  await page.route(/\/api\/v3\/requests\/[^/]+\/wait$/, async (route) => {
-    waits.push({ url: route.request().url(), body: route.request().postDataJSON() })
-    stopped = true
-    await route.fulfill({ json: { request: { ...cap, auto_stopped: true, auto_at: null } } })
+  page.on('request', (rq) => {
+    if (/\/api\/v3\/requests\/[^/]+\/wait$/.test(rq.url())) waits.push({ url: rq.url(), body: rq.postDataJSON() })
   })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const acts = pane(page).getByTestId('cu-actions')
   const q = acts.locator(`[data-request="${cap.id}"]`)
   await expect(q.getByTestId('cu-recommended-reason')).toHaveText('Why: Five covers a minute of outage')
   await expect(q.getByTestId('cu-auto')).toContainText('Goes ahead with 5 tries in')
-  await expect(q.getByTestId('cu-countdown')).toHaveText(/^4:(1\d|0\d)$/)
+  await expect(q.getByTestId('cu-countdown')).toHaveText(/^4:[0-5]\d$/)
   const first = await q.getByTestId('cu-countdown').textContent()
   await expect(q.getByTestId('cu-countdown')).not.toHaveText(first!, { timeout: 3_000 })
   await shot(page, 'auto')
@@ -386,6 +378,8 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
   expect(waits[0].url).toContain(`/api/v3/requests/${cap.id}/wait`)
   expect(waits[0].body).toEqual({ version: cap.version })
   await expect(q).toBeVisible()
+  const after = (await api(minbox, 'GET', '/api/v3/requests?status=open')).requests.find((x: any) => x.id === cap.id)
+  expect(after).toMatchObject({ auto_stopped: true, auto_at: null, status: 'open' })
   // Multi: ticks, then Send.
   const m = acts.locator(`[data-request="${multi.id}"]`)
   await expect(m.getByTestId('cu-send')).toBeDisabled()
