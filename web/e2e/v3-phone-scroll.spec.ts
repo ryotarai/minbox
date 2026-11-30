@@ -68,6 +68,14 @@ async function agentReplies(m: Minbox, a: Agent, n: number) {
     .toBeGreaterThanOrEqual(n)
 }
 
+/** Everything the agent wrote read (so nothing is "new": with unread messages the view opens at the
+ *  first of them instead of the newest, docs/v3/usecases.md UC12). */
+async function readAll(m: Minbox, a: Agent) {
+  const s = await (await fetch(`${m.url}/api/v3/sessions/${a.id}/stream?limit=200`)).json()
+  const ids = s.messages.filter((x: any) => x.author === 'agent').map((x: any) => x.id)
+  await fetch(`${m.url}/api/v3/read`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message_ids: ids }) })
+}
+
 const scroller = (page: Page, view: 'stream-view' | 'agent-task-detail') => page.getByTestId(view).locator('.v-scroll').first()
 const gapToBottom = (page: Page, view: 'stream-view' | 'agent-task-detail') =>
   scroller(page, view).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)
@@ -84,6 +92,7 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   test.setTimeout(120_000)
   const a = await startAgent(minbox, 'api')
   await longStream(minbox, a, 9)
+  await readAll(minbox, a)
   await slowImages(page)
   // Read it once (so nothing is "new"), then come back from the Agents tab.
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
@@ -139,6 +148,7 @@ test('phone: a task opens at its newest message from the Home list, with late im
     })
     await agentReplies(minbox, a, i + 2)
   }
+  await readAll(minbox, a)
   await slowImages(page)
   await page.goto(minbox.url)
   // The Home tab (phone): the task's row opens it in its agent's page.

@@ -1,6 +1,6 @@
 // minbox v3 data: the Board, a task's view, an agent's stream (docs/v3/api.md), and the hooks that
 // keep them live (the server's tasks / thread events arrive as window "minbox:v3" events).
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { call, type Answer, type Message, type Question, type ReplyRequest, type RunCommand, type SuggestResult } from '../api'
 import type { StreamTaskEvent } from './StreamEvents'
 import type { Request } from './requestData'
@@ -215,28 +215,87 @@ export function useLive<T>(key: string | null, fetcher: () => Promise<T>): [T | 
   return [data, load, setData]
 }
 
-/** Marks the agent messages shown read (once each), while the page is visible: messages that arrive
- *  while it is hidden (another tab, a minimized window) stay unread until it shows again. */
-export function useMarkRead(messages: V3Message[] | undefined, active = true) {
+/** Where a view needs the person turned to it before it reads (Chief's floating panel: it comes back
+ *  open after a reload and sits beside whatever the person does). */
+export const READ_ON_ENGAGE = 'data-read-on-engage'
+
+/** How long a message stays on screen before it counts as read (a scroll past does not). */
+const READ_DWELL_MS = 400
+
+/** Whether a message's row is on screen in its scroller: at least half of it shows, or (a tall one)
+ *  it fills at least half of the scroller. */
+function onScreen(row: DOMRect, box: DOMRect): boolean {
+  const seen = Math.min(row.bottom, box.bottom) - Math.max(row.top, box.top)
+  return seen > 0 && seen >= Math.min(row.height, box.height) / 2
+}
+
+/** The person is looking at this page: shown (not another tab, not minimized) and focused (not a
+ *  window left open on another screen while they work elsewhere). */
+const pageLooked = () => document.visibilityState !== 'hidden' && document.hasFocus()
+
+/**
+ * The read rule (docs/v3/usecases.md UC12): an agent message becomes read only once the person sees it,
+ * that is when all of these hold for READ_DWELL_MS:
+ * - its view is the one shown (`active`: the agent's stream, not while a task shows in its place);
+ * - the page is visible and focused (a background tab, a minimized window, or a window left open on
+ *   another screen reads nothing; what came meanwhile is read once the person is back on it);
+ * - its row is on screen in the view's scroller (`box`), as onScreen says; one the view draws no row
+ *   for goes with the view;
+ * - in a view marked READ_ON_ENGAGE (Chief's floating panel), the pointer is over it or the focus in it.
+ * Nothing else reads: hovering a row, a hover card, Catch up, the Actions pane, answering a request,
+ * the phone's Now and dock, a fetch. Each message is sent once.
+ */
+export function useMarkRead(messages: V3Message[] | undefined, box: RefObject<HTMLElement | null>, active = true) {
   const sent = useRef(new Set<string>())
-  const [visible, setVisible] = useState(() => document.visibilityState !== 'hidden')
-  useEffect(() => {
-    const on = () => setVisible(document.visibilityState !== 'hidden')
-    document.addEventListener('visibilitychange', on)
-    return () => document.removeEventListener('visibilitychange', on)
-  }, [])
-  useEffect(() => {
-    if (!active || !messages || !visible) return
-    const ids = messages.filter((m) => m.author === 'agent' && !m.read_at && !m.pending && !sent.current.has(m.id)).map((m) => m.id)
+  const live = useRef({ messages, active })
+  live.current = { messages, active }
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const check = useCallback(() => {
+    const { messages, active } = live.current
+    const el = box.current
+    if (!active || !messages || !el || !pageLooked()) return
+    const engage = el.closest(`[${READ_ON_ENGAGE}]`)
+    if (engage && !engage.contains(document.activeElement) && !engage.matches(':hover')) return
+    const b = el.getBoundingClientRect()
+    if (b.height <= 0) return
+    const ids: string[] = []
+    for (const m of messages) {
+      if (m.author !== 'agent' || m.read_at || m.pending || sent.current.has(m.id)) continue
+      const r = el.querySelector(`[data-message-id="${CSS.escape(m.id)}"]`)?.getBoundingClientRect()
+      if (!r || r.height === 0 || onScreen(r, b)) ids.push(m.id)
+    }
     if (ids.length === 0) return
-    // Remembered once sent (a re-render that cancels the timer must not lose them).
-    const t = setTimeout(() => {
-      if (document.visibilityState === 'hidden') return
-      ids.forEach((id) => sent.current.add(id))
-      void v3.read(ids).catch(() => ids.forEach((id) => sent.current.delete(id)))
-    }, 400)
-    return () => clearTimeout(t)
-  }, [messages, active, visible])
+    ids.forEach((id) => sent.current.add(id))
+    void v3.read(ids).catch(() => ids.forEach((id) => sent.current.delete(id)))
+  }, [box])
+  // Checked once things have stayed still for the dwell: after the messages change, a scroll, the page
+  // shown or focused again, the pointer or the focus moving.
+  const later = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      timer.current = null
+      check()
+    }, READ_DWELL_MS)
+  }, [check])
+  useEffect(() => later(), [messages, active, later])
+  useEffect(() => {
+    const opts = { capture: true, passive: true }
+    document.addEventListener('scroll', later, opts)
+    document.addEventListener('visibilitychange', later)
+    document.addEventListener('focusin', later)
+    document.addEventListener('pointerover', later, opts)
+    window.addEventListener('focus', later)
+    window.addEventListener('resize', later)
+    return () => {
+      document.removeEventListener('scroll', later, opts)
+      document.removeEventListener('visibilitychange', later)
+      document.removeEventListener('focusin', later)
+      document.removeEventListener('pointerover', later, opts)
+      window.removeEventListener('focus', later)
+      window.removeEventListener('resize', later)
+      if (timer.current) clearTimeout(timer.current)
+    }
+  }, [later])
 }
 
 /** A task is read once the person has seen its agent messages: none about it is unread. */

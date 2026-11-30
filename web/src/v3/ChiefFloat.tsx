@@ -188,6 +188,9 @@ export function useChiefFloat({
           className="v-chieffloat"
           data-testid="chief-float-panel"
           data-task={state.task ?? undefined}
+          // READ_ON_ENGAGE: it reads only while the person is turned to it (the pointer over it or the
+          // focus in it): it comes back open after a reload and sits beside whatever they do (useMarkRead).
+          data-read-on-engage=""
           role="dialog"
           aria-label={'Chief: ' + title}
           onKeyDownCapture={(e) => {

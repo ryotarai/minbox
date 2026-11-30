@@ -101,8 +101,15 @@ is *about* one or more tasks (or none).
 
 ## UC12. Read state that just works
 - Messages are read when they are shown, in the stream **or** the task view; the Agents screen shows unread counts, sidebar task rows are bold while one of the task's messages is unread.
+- **The read rule** (`useMarkRead`, web/src/v3/data.ts): an agent message becomes read only once the person has seen it, that is when all of these hold for 0.4 s:
+  - it is in the view that shows (the agent's stream, or the task open in its agent's page; the stream reads nothing while a task shows in its place);
+  - its row is on screen in that view's scroller (at least half of it, or, a tall one, half the scroller). Opening an agent lands at its first unread message ("New") and reads what is on screen there; the messages below stay unread until scrolled to;
+  - the page is visible **and focused**: a background tab, a minimized window, or a window left open on another screen while the person works elsewhere reads nothing; what came meanwhile is read once they are back on it;
+  - in Chief's floating panel (it comes back open after a reload and sits beside whatever the person does), the pointer is over the panel or the focus in it.
+- **Nothing else reads**: hovering a row or its hover card, Catch up, the Actions pane and its pager, the phone's Now and answer dock, the sidebar, notifications, a fetch of any endpoint (no GET marks anything read; only `POST /api/v3/read`, and Chief's `got_it` when the person asks for it). Answering a request answers it (the task leaves Needs you); it does not read the message that asked it or the rest of the task: the person may answer from a one-line card without the task's messages ever on screen.
+- **What the person looks at stays listed**: the sidebar's filter (Working + Needs you + Unread by default) hides a task once it is read and nothing else keeps it (a done one), but not under the person's eyes: the open task stays listed (and selected) while it is open, and while an agent's stream is open each of its tasks the list showed meanwhile stays, under the heading and in the place it had. They go once the person opens something else (another task, another agent, another screen); one they set aside (Later) or set done by hand themselves goes at once. (The agent's Tasks pane keeps its own rule, `useStickyDone`.) The phone shows one screen at a time, so its Now and Agents lists are never beside an open task.
 - **Must not be required**: a "mark read" step per surface.
-- Spec: `v3-read-state.spec.ts`.
+- Spec: `v3-read-state.spec.ts`, `v3-read-rule.spec.ts`.
 
 ## UC13. Set a goal and let an agent run toward it
 - **Entry**: any message ("keep fixing until CI is green and the PR is approved"), as UC3. The agent decides it is a goal (`create_task {kind: "goal", criteria, autonomous}`).
