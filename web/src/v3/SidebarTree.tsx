@@ -3,8 +3,8 @@
 // Needs you / Working / Done · unread / Blocked / Done / Later headings) or Actions (every agent's
 // open requests: Questions, and To confirm: commands, actions, approvals). Row 2: what waits on the
 // person in a few words, the density (Compact: a line per task; Rich: two, the second "agent · doing
-// now") and the filter (which task states show; not in Actions). Grouping, density, filter and folds are
-// kept in this browser (the layout, lib/app.tsx).
+// now") and the filter (which task states show, and the order of the tasks; not in Actions). Grouping,
+// density, filter, order and folds are kept in this browser (the layout, lib/app.tsx).
 // A task's status has four names, the same everywhere: Needs you, Working, Blocked, Done (data.ts:
 // STATUS_LABEL). Unread is not a status but a mark on one (the ● and the heavier title); Later is where
 // the person set a task aside. What waits on the person is counted in one unit (needsYou.ts).
@@ -52,16 +52,34 @@ export const SB_STATES: { id: SbState; label: string; icon: string; tone: string
 export const SB_DEFAULT_FILTER: SbState[] = ['needs', 'working', 'unread']
 const ALL_STATES = SB_STATES.map((s) => s.id)
 
+/** The order of the tasks within an agent (Agent view) and within a heading (Status view); the agents
+ *  keep the person's own order (agentOrder.ts). Status is the order the sidebar always had: attention
+ *  first (Needs you, Done · unread, Working, Blocked, Later, Done), then the most recent. */
+export type SbSort = 'status' | 'updated' | 'newest' | 'oldest' | 'title'
+export const SB_SORTS: { id: SbSort; label: string }[] = [
+  { id: 'status', label: 'Status' },
+  { id: 'updated', label: 'Recently updated' },
+  { id: 'newest', label: 'Newest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'title', label: 'Title A–Z' },
+]
+export const SB_DEFAULT_SORT: SbSort = 'status'
+
 /** The sidebar's choices, kept in the layout (this browser). */
 export function useSidebarPrefs() {
   const { layout, setLayout } = useApp()
   const group: SbGroup = layout.v3SbGroup ?? 'agent'
   const density: SbDensity = layout.v3SbDensity ?? 'rich'
   const filter = new Set<SbState>(((layout.v3SbFilter as SbState[] | undefined) ?? SB_DEFAULT_FILTER).filter((x) => ALL_STATES.includes(x)))
+  const sort: SbSort = SB_SORTS.find((x) => x.id === layout.v3SbSort)?.id ?? SB_DEFAULT_SORT
   return {
     group,
     density,
     filter,
+    sort,
+    setSort: (o: SbSort) => setLayout({ v3SbSort: o }),
+    /** Reset to default: the filter and the order. */
+    reset: () => setLayout({ v3SbFilter: SB_DEFAULT_FILTER, v3SbSort: SB_DEFAULT_SORT }),
     setGroup: (g: SbGroup) => setLayout({ v3SbGroup: g }),
     setDensity: (d: SbDensity) => setLayout({ v3SbDensity: d }),
     setFilter: (f: SbState[]) => setLayout({ v3SbFilter: ALL_STATES.filter((x) => f.includes(x)) }),
@@ -100,6 +118,22 @@ export function wordOf(t: BoardTask, col: Col): { label: string; tone: string } 
 }
 /** Attention first: Needs you, Done · unread, Working, Blocked, Later, Done. */
 const COL_RANK: Record<Col, number> = { needs: 0, read: 1, work: 2, wait: 3, later: 4, done: 5 }
+
+const ms = (s: string | null | undefined) => (s ? Date.parse(s) || 0 : 0)
+const byTitle = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
+/** Rows in the chosen order, stable (equal rows keep the order they came in). Recently updated: the
+ *  task's last activity (its update or its newest message, the time a rich row shows). */
+function sortRows<R extends Row>(rows: R[], sort: SbSort): R[] {
+  const recent = (r: Row) => ms(r.t.last_activity ?? r.t.updated_at)
+  const cmp: Record<SbSort, (a: Row, z: Row) => number> = {
+    status: (a, z) => COL_RANK[a.col] - COL_RANK[z.col] || recent(z) - recent(a),
+    updated: (a, z) => recent(z) - recent(a),
+    newest: (a, z) => ms(z.t.created_at) - ms(a.t.created_at),
+    oldest: (a, z) => ms(a.t.created_at) - ms(z.t.created_at),
+    title: (a, z) => byTitle.compare(a.t.title, z.t.title) || recent(z) - recent(a),
+  }
+  return [...rows].sort(cmp[sort])
+}
 
 const isUnread = (t: BoardTask, col: Col) => col === 'read' || (t.unread ?? 0) > 0
 
@@ -216,10 +250,10 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
               data-testid="sb-filter"
               aria-haspopup="true"
               aria-expanded={!!filterEl}
-              aria-label={`Filter tasks: ${SB_STATES.filter((s) => filter.has(s.id))
+              aria-label={`Filter and sort tasks: ${SB_STATES.filter((s) => filter.has(s.id))
                 .map((s) => s.label)
-                .join(', ') || 'none'}`}
-              title="Filter tasks"
+                .join(', ') || 'none'}; sorted by ${SB_SORTS.find((x) => x.id === prefs.sort)!.label}`}
+              title="Filter and sort tasks"
               onClick={(e) => setFilterEl(filterEl ? null : e.currentTarget)}
             >
               <IconFilter size={12} aria-hidden />
@@ -229,23 +263,38 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
         </div>
       </div>
       <Popover anchor={filterEl} open={!!filterEl && group !== 'actions'} onClose={() => setFilterEl(null)} align="end" className="w-[200px]" testid="sb-filter-menu">
-        <div role="group" aria-label="Show tasks" className="sb-fmenu">
-          {SB_STATES.map((s, i) => (
-            <label key={s.id} className={'sb-fopt' + (s.mark && !SB_STATES[i - 1]?.mark ? ' sep' : '')}>
-              <input
-                type="checkbox"
-                data-testid={'sb-filter-' + s.id}
-                checked={filter.has(s.id)}
-                onChange={(e) => prefs.setFilter(e.target.checked ? [...filter, s.id] : [...filter].filter((x) => x !== s.id))}
-              />
-              <span aria-hidden="true" className={'sb-ic t-' + s.tone}>
-                {s.icon}
-              </span>
-              <span>{s.label}</span>
-            </label>
-          ))}
+        <div className="sb-fmenu">
+          <div role="group" aria-label="Show tasks">
+            {SB_STATES.map((s, i) => (
+              <label key={s.id} className={'sb-fopt' + (s.mark && !SB_STATES[i - 1]?.mark ? ' sep' : '')}>
+                <input
+                  type="checkbox"
+                  data-testid={'sb-filter-' + s.id}
+                  checked={filter.has(s.id)}
+                  onChange={(e) => prefs.setFilter(e.target.checked ? [...filter, s.id] : [...filter].filter((x) => x !== s.id))}
+                />
+                <span aria-hidden="true" className={'sb-ic t-' + s.tone}>
+                  {s.icon}
+                </span>
+                <span>{s.label}</span>
+              </label>
+            ))}
+          </div>
+          {/* The order of the tasks (not of the agents: theirs is the person's). Native radios: the arrow
+              keys move the choice, one Tab stop. Not counted in the button's number (that counts states). */}
+          <div role="radiogroup" aria-labelledby="sb-sort-head" className="sb-fsort" data-testid="sb-sort">
+            <div id="sb-sort-head" className="sb-fhead">
+              Sort tasks
+            </div>
+            {SB_SORTS.map((o) => (
+              <label key={o.id} className="sb-fopt">
+                <input type="radio" name="sb-sort" value={o.id} data-testid={'sb-sort-' + o.id} checked={prefs.sort === o.id} onChange={() => prefs.setSort(o.id)} />
+                <span>{o.label}</span>
+              </label>
+            ))}
+          </div>
           <div className="sb-ffoot">
-            <button type="button" data-testid="sb-filter-reset" onClick={() => prefs.setFilter(SB_DEFAULT_FILTER)}>
+            <button type="button" data-testid="sb-filter-reset" onClick={prefs.reset}>
               Reset to default
             </button>
             <button type="button" data-testid="sb-filter-all" onClick={() => prefs.setFilter(ALL_STATES)}>
@@ -339,7 +388,8 @@ function AgentView({ board }: { board: Board | null }) {
     // A row kept though the filter hides it now (useLookedAt) sorts where it was listed.
     const col = (r: Row) => (shown(r.t, r.col, prefs.filter) ? r.col : (kept(r) ?? r.col))
     return order.ordered.map((a) => {
-      const mine = (by.get(a.id) ?? []).sort((x, z) => COL_RANK[col(x)] - COL_RANK[col(z)] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
+      // Sorted as chosen, a kept row by the heading it was listed under.
+      const mine = sortRows((by.get(a.id) ?? []).map((r) => ({ ...r, col: col(r), row: r })), prefs.sort).map((x) => x.row)
       const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter) || !!kept(r))
       return { a, mine, visible }
     })
@@ -605,6 +655,11 @@ function StatusView({ board }: { board: Board | null }) {
     'week',
     (t) => under.get(t.id),
   )
+  // Status (the default): each heading's own order (taskState.ts: columns); else the chosen one, within
+  // each heading (a kept row stays under the heading it was listed under).
+  if (prefs.sort !== 'status') {
+    for (const c of Object.keys(cols) as Col[]) cols[c] = sortRows(cols[c].map((t) => ({ t, col: c })), prefs.sort).map((r) => r.t)
+  }
   const nameOf = (t: BoardTask) => {
     const id = taskOwner(t, sessions ?? [])
     const s = id ? sessions?.find((x) => x.id === id) : undefined
