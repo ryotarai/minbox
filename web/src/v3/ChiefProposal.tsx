@@ -1,8 +1,8 @@
 // Chief's proposals (internal/server/chiefpropose.go): Chief's answer to an agent's open request (an
 // action's Done, an approval's Approve, allowing a command…) waits on the person on that request's own
-// card — the Inbox row, the task's requests (also in the Inbox's detail) — as a "Chief proposes" line with Approve and
+// card — the task's requests — as a "Chief proposes" line with Approve and
 // Reject. Approved (from a paired browser), the answer goes to the request via Chief; rejected, the
-// request stays open. Several can be approved together from the Inbox, each shown first.
+// request stays open. Several can be approved together from the sidebar's Actions view, each shown first.
 import { useState } from 'react'
 import { useApp } from '../lib/app'
 import { Modal } from '../components/ui'
@@ -37,13 +37,13 @@ function resultText(results: ProposalResult[], approve: boolean): string {
 
 /** The "Chief proposes" line of an open request with Chief's answer waiting: what it would answer (a
  *  command's line too, unless compact; named: after the request's title, on a card of several), and
- *  Approve / Reject. Compact (the Inbox card): a command's
+ *  Approve / Reject. Compact: a command's
  *  proposal is approved in the drawer, where the whole command shows. */
 export function ChiefProposalBar({ r, compact, named, onDone }: { r: Request; compact?: boolean; named?: boolean; onDone?: () => void }) {
   const p = r.chief_proposal
   const { busy, decide } = useDecide(onDone)
   if (!p) return null
-  // Its buttons are its own; elsewhere a click on it is the card's (the Inbox row selects it).
+  // Its buttons are its own; elsewhere a click on it is the card's.
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   const canApprove = !compact || r.kind !== 'command'
   return (
@@ -83,7 +83,7 @@ export function ChiefProposalBar({ r, compact, named, onDone }: { r: Request; co
   )
 }
 
-/** The Inbox's "Approve Chief's answers (N)": a list of every waiting proposal (its request, the agent,
+/** "Approve Chief's answers (N)" (the sidebar's Actions view): a list of every waiting proposal (its request, the agent,
  *  what Chief would answer), then Approve all. */
 export function ChiefProposalsBatch({ reqs, agentName, onDone, phone }: { reqs: Request[]; agentName: (r: Request) => string; onDone: () => void; phone?: boolean }) {
   const [open, setOpen] = useState(false)

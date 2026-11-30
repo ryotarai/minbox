@@ -32,7 +32,6 @@ export type ShortcutId =
   | 'decide'
   | 'mark-read'
   | 'all-agents'
-  | 'inbox'
 
 export type Shortcut = {
   id: ShortcutId
@@ -73,9 +72,8 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'shell', label: "Agent's shell (show / hide)", anywhere: true, def: () => ({ code: 'Backquote', ctrl: true }) },
   { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
   { id: 'decide', label: 'Decision mode (when on)', def: none },
-  { id: 'mark-read', label: "Mark the agent's stream read (back to the Inbox)", def: none },
+  { id: 'mark-read', label: "Mark the agent's stream read", def: none },
   { id: 'all-agents', label: 'Open Agents (type to find one, ↓ / ↑ and Enter open it)', anywhere: true, def: () => nav('KeyA') },
-  { id: 'inbox', label: 'Open the Inbox', anywhere: true, def: () => nav('KeyI') },
 ]
 
 export const SHORTCUT_BY_ID = new Map(SHORTCUTS.map((s) => [s.id, s]))

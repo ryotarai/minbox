@@ -65,7 +65,7 @@ export type BoardTask = Task & {
   /** Its open requests, and how many of them block (they make it needs you). */
   requests?: number
   blocking_requests?: number
-  /** The Inbox's Later: when the person set it aside, and until when (absent: not in Later). */
+  /** Later: when the person set it aside, and until when (absent: not in Later). */
   later_at?: string | null
   later_until?: string | null
 }
@@ -148,7 +148,7 @@ export const v3 = {
   refLabels: (ids: string[]) => call<{ labels: Record<string, string> }>('GET', `/api/v3/refs/labels?ids=${encodeURIComponent(ids.join(','))}`),
   read: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/read', { message_ids: ids }),
   unread: (ids: string[]) => call<{ marked: number }>('POST', '/api/v3/unread', { message_ids: ids }),
-  /** The Inbox's Later: set a task or a request aside (until: when it comes back by itself), or bring it back. */
+  /** Later: set a task or a request aside (until: when it comes back by itself), or bring it back. */
   later: (kind: 'task' | 'request', id: string, until?: string) => call<unknown>('POST', '/api/v3/later', { kind, id, until }),
   unlater: (id: string) => call<{ cleared: boolean }>('DELETE', `/api/v3/later/${encodeURIComponent(id)}`),
   /** Allow or deny commands an agent message asks to run, by id (a paired browser only). */
@@ -158,7 +158,7 @@ export const v3 = {
   search: (qs: string, project: string) => call<SearchResult>('GET', '/api/v3/search' + q({ q: qs, project })),
 }
 
-/** Every project's tasks (/api/v3/board: the Inbox, the agents' task lists, the badges), live: again on
+/** Every project's tasks (/api/v3/board: the sidebar's list, the agents' task lists, the badges), live: again on
  *  v3 events and every 30 s while the page is visible. */
 export function useBoard(): [Board | null, () => void, (f: (b: Board | null) => Board | null) => void] {
   const [board, setBoard] = useState<Board | null>(null)

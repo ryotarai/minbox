@@ -1,5 +1,6 @@
 // The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: the agents and their
-// tasks, SidebarTree.tsx, then Inbox, Agents, Search, Slack, My issues) and the Agents screen (AgentsList: the phone's Agents tab,
+// tasks, SidebarTree.tsx, then Agents, Search, Slack, My issues), the phone's Home tab (PhoneHome: the same list as
+// the page) and the Agents screen (AgentsList: the phone's Agents tab,
 // and the sidebar's Agents row wider). There is no project list or project scope: the Agents screen is
 // the one place that lists the agents by project, and projects are its headings; typed into its filter, it is a
 // switcher (the matching agents in one list, ↓ / ↑ and Enter open one). Each heading folds (remembered in this browser; folded, it sums its
@@ -19,14 +20,13 @@ import { agentKindLabel } from '../lib/agents'
 import { setProjectCollapsed, statOf, useCollapsedProjects, useProjectReveal, useProjectStats } from '../lib/projects'
 import { SessionMenu } from '../components/Sidebar'
 import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
-import { ProjectBadges, ProjectIcon, needsYouText, unreadText, ProjectMenu, RenameProject } from '../components/ProjectMenu'
+import { ProjectBadges, ProjectIcon, unreadText, ProjectMenu, RenameProject } from '../components/ProjectMenu'
 import { MenuItem, Popover } from '../components/ui'
-import { IconAgent, IconBolt, IconChevronRight, IconCommand, IconInbox, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack } from '../components/icons'
+import { IconAgent, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
 import { StuckMark } from './StuckAgent'
 import { BackButton, agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
-import { attentionCounts, useInboxOverrides } from './inboxState'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board } from './data'
 import { clamp } from './layout'
@@ -37,7 +37,7 @@ export type Counts = Record<string, { unread: number; needs_you: number; request
 
 type Entry = { id: string; testid: string; label: string; title: string; icon: React.ComponentType<{ size?: number; className?: string }>; active: boolean; run: () => void }
 
-/** Slack and My issues (when connected): screens beside the Inbox and Search. */
+/** Slack and My issues (when connected): screens beside Agents and Search. */
 function useScreenEntries(): Entry[] {
   const { route, navigate } = useApp()
   const linear = useLinearStatus()
@@ -90,7 +90,7 @@ export function SidebarButton() {
   )
   if (!open) return null
   return (
-    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="Inbox, Agents, Search and Chief" onClick={open}>
+    <button type="button" className="v-sbbtn" data-testid="sidebar-toggle" aria-label="Show the sidebar" title="The sidebar: agents and tasks, Agents, Search" onClick={open}>
       <IconMenu size={18} />
     </button>
   )
@@ -99,7 +99,7 @@ export function SidebarButton() {
 // ---- the sidebar ----
 
 /** The sidebar, top to bottom: the list (SidebarTree: its view switch, then the agents with their tasks,
- *  the tasks by status, or the open requests), a spacer, then Inbox, Agents (the Agents screen, #v=agents:
+ *  the tasks by status, or the open requests), a spacer, then Agents (the Agents screen, #v=agents:
  *  every agent to pick from), Search, Slack, My issues at the bottom; Quick actions (its key as bound now),
  *  then Settings and Decide at the foot. Chief has no row (its float, the phone's tab, ⌘K). With no agent
  *  and no project yet, a way to start the first one instead of the list. `board` gives the tasks and
@@ -110,10 +110,6 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
   const screens = useScreenEntries()
   const globals = useGlobalEntries()
   const { agents, shells } = useAgentLists()
-  // The Inbox's badges: Needs you (amber) and unread To read (blue), every project's.
-  useInboxOverrides()
-  const att = attentionCounts(board)
-  const onInbox = view === 'inbox'
   const onAgents = view === 'agents'
   useShortcuts() // the Quick actions key, re-read when it is rebound
   const none = agents.length === 0 && shells.length === 0
@@ -123,22 +119,6 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
       {!none && <SidebarTree board={board} />}
       <div className="sb-fill">{none && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
       <div className="sb-bottom" data-testid="sidebar-nav">
-        <button type="button" className={'v-sb-item' + (onInbox ? ' sel' : '')} data-testid="nav-inbox" onClick={nav.inbox}>
-          <IconInbox /> Inbox{' '}
-          <span className="v-cnt">
-            {att.needs > 0 && (
-              <span className="v-badge w" data-testid="inbox-badge-needs" title={needsYouText(att.needs)}>
-                {att.needs}
-              </span>
-            )}
-            {att.read > 0 && (
-              <span className="v-badge u" data-testid="inbox-badge-read" title={att.read === 1 ? '1 unread finished-work report' : `${att.read} unread finished-work reports`}>
-                {att.read}
-              </span>
-            )}
-            <RequestsBadge n={att.requests} testid="inbox-badge-requests" />
-          </span>
-        </button>
         <button
           type="button"
           className={'v-sb-item' + (onAgents ? ' sel' : '')}
@@ -180,6 +160,55 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
         </div>
       </div>
     </>
+  )
+}
+
+/**
+ * The agent the home address opens (desktop and tablet): the first one the sidebar's Agent view lists,
+ * attention first (open requests or tasks waiting on the person, then unread messages), else the most
+ * recently active. null: no agent (the Agents screen instead).
+ */
+export function homeAgent(agents: Session[], board: Board | null): string | null {
+  const counts = board?.agents ?? {}
+  const rank = (a: Session) => {
+    const c = counts[a.id]
+    return (c?.needs_you ?? 0) > 0 || (c?.requests ?? 0) > 0 ? 0 : (c?.unread ?? 0) > 0 ? 1 : 2
+  }
+  let best: Session | null = null
+  for (const a of agents) if (!best || rank(a) < rank(best)) best = a
+  return best?.id ?? null
+}
+
+/**
+ * The phone's Home tab: the sidebar's list (SidebarTree: Agent / Status / Actions, its density and filter)
+ * as the page, under a header with New message, Search and Quick actions. With no agent yet, a way to
+ * start the first one.
+ */
+export function PhoneHome({ board }: { board: Board | null }) {
+  const { setOverlay, projects } = useApp()
+  const nav = useNav()
+  const { agents, shells } = useAgentLists()
+  const col = useRef<HTMLDivElement>(null)
+  usePullToRefresh(col)
+  const none = agents.length === 0 && shells.length === 0
+  return (
+    <div className="v-col v-home" data-testid="phone-home" ref={col}>
+      <div className="v-head">
+        <div className="v-r1">
+          <h1>Home</h1>
+          <button type="button" className="v-btn" data-testid="new-message" onClick={() => setOverlay({ kind: 'v3-new' } as never)}>
+            <IconPlus size={14} /> New
+          </button>
+          <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
+            <IconSearch size={14} />
+          </button>
+          <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
+            <IconCommand size={14} />
+          </button>
+        </div>
+      </div>
+      <div className="v-scroll v-home-scroll">{none ? <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} /> : <SidebarTree board={board} />}</div>
+    </div>
   )
 }
 

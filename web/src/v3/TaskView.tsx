@@ -2,8 +2,8 @@
 // in time order with the events between them; "show context" opens the untagged messages around them.
 // The reply goes to the agent most recently active on it (switchable) and carries the task's tag.
 // The one task picked has the page's only reply box: its quieter "Send without task" (⇧⌘↵) sends to
-// the agent's stream untagged (the agent whose page it is; in the Inbox, the task's agent).
-// It is the one task picked in the agent's page (#v=agent&s=…&k=…) or in the Inbox: a card with its
+// the agent's stream untagged (the agent whose page it is; elsewhere, the task's agent).
+// It is the one task picked in the agent's page (#v=agent&s=…&k=…) or in Chief's panel: a card with its
 // title, status, agents and checklist above the conversation.
 // (There is no task page of its own any more: every link to a task opens its agent's page with it.)
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -50,7 +50,7 @@ export function TaskView({
   home?: string
   /** Without the task's card (Chief's floating panel: its header names the task). */
   bare?: boolean
-  /** An open request of the task to show in its requests once they are here (the Inbox's request row). */
+  /** An open request of the task to show in its requests once they are here (a link to the request: #r=…). */
   reveal?: string | null
   /** The Catch up / Actions pane shows beside it: no answer bar here (see StreamView). */
   actionsPane?: boolean
@@ -125,7 +125,7 @@ export function TaskView({
     }
   }, [d, awayKey]) // eslint-disable-line react-hooks/exhaustive-deps
   useMarkRead(d?.messages)
-  // The request picked (the Inbox's request row): its page in the requests (tray or pane) once loaded.
+  // The request linked (#r=…): its page in the requests (tray or pane) once loaded.
   const revealed = useRef<string | null>(null)
   const hasReveal = !!reveal && !!d?.requests?.some((r) => r.id === reveal)
   useEffect(() => {
@@ -213,7 +213,7 @@ export function TaskView({
     markUnreadFrom(d.messages, m)
       .then(() => {
         toast('Marked unread')
-        nav.board()
+        nav.home()
       })
       .catch(error)
   const lastUser = [...d.messages].reverse().find((m) => m.author === 'user' && m.kind !== 'note' && m.kind !== 'command' && m.kind !== 'run_result' && m.kind !== 'idle_nudge' && m.kind !== 'chief_digest' && m.kind !== 'prompt_update')
@@ -346,7 +346,7 @@ export function TaskView({
         {lineHead}
         {lineHead && <TaskBar t={t} reload={reload} askTo={askTo} onAsk={askStatus} foldAll={foldAll} onFoldAll={() => setFoldAll(!foldAll)} />}
         {!bare && !lineHead && head}
-        {/* The Inbox: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
+        {/* Outside its agent's page: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
         <RequestSplit reqs={d?.requests ?? []} off={actionsPane}>
         <div className="v-convwrap v-flatwrap">

@@ -148,7 +148,6 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: [shortcutLabel('new-message'), shortcutLabel('new-message-alt')].filter(Boolean).join(' · ') })
     act('new-goal', 'New goal', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined, 'goal'), { keywords: 'goal outcome criteria done when autonomous run keep going objective' })
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })
-    act('inbox', 'Open Inbox', () => go({ view: 'main', k: null, s: null, m: null }), { keywords: 'home board tasks questions needs you reports', shortcut: shortcutLabel('inbox') })
     act('all-agents', 'Open Agents', () => (ctx.openAgents ? ctx.openAgents() : go({ view: 'agents', s: null, k: null, m: null, tab: 'inbox' })), { keywords: 'agents sessions list switch pick find all', shortcut: shortcutLabel('all-agents') })
     if (ctx.openChief) act('chief-panel', 'Open Chief panel', ctx.openChief, { keywords: 'chief ask operator float panel bottom bar' })
     act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })

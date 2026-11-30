@@ -1,7 +1,7 @@
-// The person's side of requests (requests.ts): the tray above an agent's composer, the Inbox's
-// pager for a request of no task (the Inbox shows each open request as a row: InboxRequestCards.tsx), the short line a message keeps in the history, and the badges.
+// The person's side of requests (requests.ts): the tray above an agent's composer, the short line a
+// message keeps in the history, and the badges.
 //
-// The tray (and the Inbox's pager) shows one request at a time, with a pager ‹ 2/3 › in
+// The tray shows one request at a time, with a pager ‹ 2/3 › in
 // its header line. Questions, actions and approvals are answered in place as drafts, and one Send sends
 // them; a command is allowed or denied at once; Skip closes a request at once. A pick on a pick-one
 // question (or Accept recommended, Approve/Reject, Done/Can't on the last open action) moves on to the
@@ -174,7 +174,7 @@ function usePager(reqs: Request[], onSent?: (n: number) => void) {
       return i >= 0
     },
     send,
-    /** The keys, on the whole tray (or Inbox group): ←/→ page, 1–9 pick, ⌘↵ send; not while typing. */
+    /** The keys, on the whole tray: ←/→ page, 1–9 pick, ⌘↵ send; not while typing. */
     keys: (e: React.KeyboardEvent) => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && drafted.length) {
         e.preventDefault()
@@ -929,20 +929,6 @@ export function RequestTray({ sessionId, reqs, phone, alone = false }: { session
         )}
       </div>
       {!closed && <RequestPage p={p} phone={phone} testid="request-tray-list" />}
-    </div>
-  )
-}
-
-/** A task's open requests one at a time (the Inbox's detail, for a request of no task): the pager, then the current one. */
-export function RequestPager({ reqs, phone, testid, onSent }: { reqs: Request[]; phone?: boolean; testid: string; onSent?: (n: number) => void }) {
-  const p = usePager(reqs, onSent)
-  return (
-    <div className="rq-group" data-testid={testid} onKeyDown={p.keys}>
-      <div className="rq-group-h">
-        <PagerNav p={p} />
-        <PageMeta p={p} showTask={false} />
-      </div>
-      <RequestPage p={p} phone={phone} testid={testid + '-page'} />
     </div>
   )
 }

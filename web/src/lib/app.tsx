@@ -15,7 +15,7 @@ import { checkForUpdate, reloadApp } from './reload'
 
 // ---- route: the URL hash ----
 
-/** v3: main is the Inbox; task, agent (a stream), agents (the Agents screen: pick an agent) and search. */
+/** v3: main is the home address (a phone's Home tab; elsewhere it opens an agent, V3App); task, agent (a stream), agents (the Agents screen: pick an agent) and search. */
 export type View = 'main' | 'settings' | 'tasks' | 'review' | 'inbox' | 'issues' | 'slack' | 'task' | 'agent' | 'agents' | 'search'
 export type Route = {
   /** Selected session. */
@@ -45,7 +45,7 @@ function readRoute(hash = location.hash): Route {
   const p = new URLSearchParams(hash.replace(/^[^#]*#?/, ''))
   // The Board became Topics, then Tasks: an old link opens Tasks (Root rewrites the hash).
   const v = p.get('v')
-  // All agents (the Tasks screen, #v=alltasks) is gone: its links open the Inbox, a task in it selected
+  // All agents (the Tasks screen, #v=alltasks) is gone: its links open the home address, a task in it opened
   // there (V3App rewrites the hash).
   const view = ((v === 'board' || v === 'topics' ? 'tasks' : v === 'alltasks' ? 'main' : v) as View) || 'main'
   return {
@@ -74,7 +74,7 @@ function routeHash(r: Route): string {
   if (r.view === 'settings' && r.ss !== 'general') p.set('ss', r.ss)
   if (r.view === 'issues' && r.issue) p.set('issue', r.issue)
   if (r.view === 'slack' && r.slack) p.set('thread', r.slack)
-  // k on an agent: the task shown in its page (picked in its Tasks pane); on the Inbox: the task open in its drawer.
+  // k on an agent: the task shown in its page (picked in its Tasks pane); on the home address (an old Inbox link): the task to open in its agent's page.
   if ((r.view === 'task' || r.view === 'agent' || r.view === 'main') && r.k) p.set('k', r.k)
   if (r.m && (r.view === 'task' || r.view === 'agent')) p.set('m', r.m)
   const h = p.toString()
@@ -87,7 +87,7 @@ function routeHash(r: Route): string {
 // opened on, +1 per push) and the hash it was pushed from (from). The ‹ back control (and Esc) goes
 // back through the browser's history while the previous entry is the app's own (mb > 0), so the
 // button and the browser's back / swipe-back walk the same entries; on the first entry (a deep link,
-// a reload of one, a hash typed in) it replaces the entry with the fallback (the Board): no new
+// a reload of one, a hash typed in) it replaces the entry with the fallback (the Agents screen): no new
 // entry, and a browser back from there leaves the app instead of bouncing back.
 
 // base: the depth of the first entry of the current screen's run (an issue picked after another stays
@@ -105,7 +105,7 @@ function stampEntry() {
   if (typeof st.mb !== 'number') history.replaceState({ ...st, mb: 0, base: 0 }, '')
 }
 
-/** Where ‹ back leads from here: the previous in-app entry's route, or null (the fallback: the Board). */
+/** Where ‹ back leads from here: the previous in-app entry's route, or null (the fallback: the Agents screen). */
 export function backTarget(): Route | null {
   const st = histState()
   return (st.mb ?? 0) > 0 && st.from != null ? readRoute(st.from) : null
@@ -118,7 +118,7 @@ export function leaveTarget(): Route | null {
   return base > 0 && st.baseFrom != null ? readRoute(st.baseFrom) : null
 }
 
-/** The Board, with nothing selected. */
+/** The home address, with nothing selected (spread under a view to clear the rest of the route). */
 export const HOME: Partial<Route> = { view: 'main', s: null, t: null, f: null, k: null, m: null, r: null, issue: null, slack: null }
 
 export function threadLink(sessionId: string, threadId: string): string {
@@ -182,8 +182,6 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   /** v3: the agent's Tasks pane (between the agents list and the stream): its dragged width, and folded to a strip. */
   v3TasksW?: number
   v3TasksHidden?: boolean
-  /** v3: the Inbox's list (left of the selected item): its dragged width. */
-  v3InboxListW?: number
   /** v3 sidebar (SidebarTree): what it lists (agents with their tasks, tasks by status, open requests), its
    *  density, the task states shown, the agents folded or unfolded by hand (with whether they had no
    *  task shown then: a fold holds only while that stays so) and the status headings folded or opened. */
@@ -247,7 +245,7 @@ export type AppState = {
   route: Route
   navigate: (patch: Partial<Route>, opts?: { push?: boolean }) => void
   back: () => void
-  /** ‹ back (and Esc): the previous in-app entry (history.back()), else replace with fallback (the Board). */
+  /** ‹ back (and Esc): the previous in-app entry (history.back()), else replace with fallback (the Agents screen). */
   goBack: (fallback?: Partial<Route>, opts?: { leave?: boolean }) => void
   sessions: Session[] | null
   setSessions: React.Dispatch<React.SetStateAction<Session[] | null>>
@@ -339,9 +337,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (patch.s !== undefined && patch.s !== routeRef.current.s && patch.f === undefined) next.f = null
       // To an agent: its stream, unless a task of its page is named (a task view's k does not carry over).
       if (patch.view === 'agent' && patch.k === undefined) next.k = null
-      // To the Inbox from elsewhere: no drawer open (another view's task does not carry over).
+      // To the home address from elsewhere: no task (another view's task does not carry over).
       if (patch.view === 'main' && patch.k === undefined && routeRef.current.view !== 'main') next.k = null
-      // r is per view (a guided review's attachment, the Inbox drawer's request): it does not carry over.
+      // r is per view (a guided review's attachment, a linked request): it does not carry over.
       if (patch.view !== undefined && patch.view !== routeRef.current.view && patch.r === undefined) next.r = null
       const h = routeHash(next)
       // Where we are now: a push to the same place makes no second entry.
@@ -367,7 +365,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // leave: back past every entry of this screen (to the one it was opened from).
       const base = opts?.leave ? Math.min(depth, st.base ?? 0) : depth
       if (base > 0) history.go(base - depth - 1)
-      else navigate(fallback ?? HOME, { push: false })
+      else navigate(fallback ?? { ...HOME, view: 'agents', tab: 'inbox' }, { push: false })
     },
     [navigate],
   )

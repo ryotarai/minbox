@@ -79,3 +79,17 @@ button.sb-shead:hover { color: var(--mb-fg); background: color-mix(in srgb, var(
 .v-sidebar .sb-fill { flex: 1 1 0; min-height: 0; overflow: auto; }
 .v-sidebar .sb-bottom { flex: none; display: flex; flex-direction: column; padding-bottom: 2px; }
 .sb-none { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sb-batch:empty { display: none; }
+.sb-batch { padding: 2px 2px 6px; }
+
+/* The phone's Home tab (AgentNav.tsx: PhoneHome): the same list as the page, its rows sized for a finger. */
+.v-home-scroll { background: var(--mb-surface); }
+.v-home .sb-tree-wrap { padding-top: 6px; }
+.v-home .sb-tree { overflow: visible; padding: 2px 8px 12px; }
+.v-home .sb-seg > button { height: 32px; font-size: 13.5px; }
+.v-home .sb-seg.sm > button { height: 26px; font-size: 12px; padding: 0 8px; }
+.v-home .sb-filter { height: 28px; padding: 0 8px; font-size: 12.5px; }
+.v-home .sb-summary { font-size: 12.5px; }
+.v-home .sb-agent, .v-home .sb-aname { height: 40px; }
+.v-home .sb-aname { font-size: 15px; }
+.v-home .sb-task { min-height: 40px; font-size: 14.5px; padding-top: 6px; padding-bottom: 6px; }

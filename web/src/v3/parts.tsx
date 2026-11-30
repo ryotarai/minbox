@@ -41,11 +41,11 @@ import { ChiefDigestRow } from './ChiefDigest'
 import { MinboxEventRow, PromptUpdateRow, isMinboxNotice } from './MinboxEvent'
 
 export function useNav() {
-  const { navigate, sessions } = useApp()
+  const { navigate, sessions, isPhone } = useApp()
   return {
-    // The Inbox (home). board: its older name, kept for the callers that still say it.
-    inbox: () => navigate({ view: 'main', k: null, s: null, m: null, tab: 'inbox' }, { push: true }),
-    board: () => navigate({ view: 'main', k: null, s: null, m: null, tab: 'inbox' }, { push: true }),
+    // Away from an agent (after marking it unread, archiving it): a phone's Home tab (the sidebar's list),
+    // elsewhere the Agents screen (the sidebar stays beside it).
+    home: () => navigate(isPhone ? { view: 'main', k: null, s: null, m: null, tab: 'inbox' } : { view: 'agents', k: null, s: null, m: null, tab: 'inbox' }, { push: true }),
     // A task opens in its agent's page, selected there (see taskOwner). A task the Board has not listed
     // goes by #v=task&k=…, which V3App looks up and replaces with the agent's page.
     task: (id: string, m?: string) => {
@@ -85,9 +85,10 @@ export function taskOwner(t: OwnedTask, sessions: Session[]): string | null {
   return recent?.id ?? null
 }
 
-/** A route's name, for the ‹ back control ("‹ Inbox", "‹ Fix the gauge", "‹ api"). */
+/** A route's name, for the ‹ back control ("‹ Agents", "‹ Fix the gauge", "‹ api"). null: nowhere to go
+ *  back to in the app, where ‹ leads to the Agents screen (lib/app: goBack). */
 export function routeLabel(r: Route | null, tasks: { id: string; title: string }[], byId: Map<string, Session>): string {
-  if (!r) return 'Inbox'
+  if (!r) return 'Agents'
   switch (r.view) {
     case 'agent':
       // A task selected in the agent's page: the task's title.
@@ -103,7 +104,8 @@ export function routeLabel(r: Route | null, tasks: { id: string; title: string }
     case 'slack':
       return 'Slack'
     default:
-      return r.s ? (byId.get(r.s)?.name ?? 'Agent') : 'Inbox'
+      // The home address: the phone's Home tab (elsewhere it opens an agent, or Agents).
+      return r.s ? (byId.get(r.s)?.name ?? 'Agent') : 'Home'
   }
 }
 
@@ -112,9 +114,9 @@ const AGENTS_TAB: Partial<Route> = { ...HOME, view: 'agents', tab: 'inbox' }
 
 /**
  * ‹ back, at the start of a view's header: to where the person came from in the app (as the
- * browser's back would), or to the Board when the view was opened directly (a link, a reload).
+ * browser's back would), or to the Agents screen when the view was opened directly (a link, a reload).
  * It names where it leads; Esc does the same on a keyboard.
- * On a phone a bottom tab's root (Board, Agents, Search) has none: the tabs are how to move between
+ * On a phone a bottom tab's root (Home, Agents, Search) has none: the tabs are how to move between
  * them. A page under the Agents tab (an agent) opened directly goes back to that tab.
  */
 export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; title: string }[]; fallback?: Partial<Route> }) {
@@ -126,7 +128,7 @@ export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; tit
   const to = backTarget()
   const label = fallback && !to ? routeLabel({ ...route, ...fallback }, tasks, byId) : routeLabel(to, tasks, byId)
   return (
-    <button type="button" className="v-back" data-testid="back" data-to={to ? to.view : fallback ? (fallback.view ?? route.view) : 'inbox'} aria-label={`Back to ${label}`} title={`Back to ${label} (Esc)`} onClick={() => goBack(fallback)}>
+    <button type="button" className="v-back" data-testid="back" data-to={to ? to.view : fallback ? (fallback.view ?? route.view) : 'agents'} aria-label={`Back to ${label}`} title={`Back to ${label} (Esc)`} onClick={() => goBack(fallback)}>
       <IconBack size={16} />
       <span className="v-back-l">{label}</span>
     </button>

@@ -5,7 +5,7 @@
 // person in a few words, the density (Compact: a line per task; Rich: two, the second "agent · doing
 // now") and the filter (which task states show; not in Actions). Grouping, density, filter and folds are
 // kept in this browser (the layout, lib/app.tsx).
-// A task's state is its Inbox column (inboxState.ts: columnOf), so a task is in the same place here and
+// A task's state is its column (taskState.ts: columnOf), so a task is in the same place here and
 // there. The row of the open agent (its stream) or of the open task is the selected one.
 import { useEffect, useMemo, useState } from 'react'
 import type { Session } from '../api'
@@ -16,13 +16,14 @@ import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
 import IconCompose from 'lucide-react/icons/square-pen'
 import { leaves, standing, type Board, type BoardTask } from './data'
-import { attentionCounts, columnOf, columns, type Col } from './inboxState'
+import { attentionCounts, columnOf, columns, useTaskStateOverrides, type Col } from './taskState'
 import { taskOwner, useNav } from './parts'
 import { TaskMenu } from './TaskMenu'
 import { gotItAnswer, useOpenActions, type OpenActions } from './openActions'
 import { openRef } from './refs'
 import { autoAtMs, type Request } from './requestData'
 import { useAgentLists } from './AgentNav'
+import { ChiefProposalsBatch } from './ChiefProposal'
 import { needsYouText, unreadText } from '../components/ProjectMenu'
 import './sidebar.css'
 
@@ -108,6 +109,8 @@ type Row = { t: BoardTask; col: Col }
 /** The view switch and the list. board: V3App's (or the standalone sidebar's). */
 export function SidebarTree({ board }: { board: Board | null }) {
   const { group } = useSidebarPrefs()
+  // A task set aside (its menu's Later) moves at once.
+  useTaskStateOverrides()
   const att = attentionCounts(board)
   if (group === 'actions') return <ActionsMode />
   const marks: Mark[] = [
@@ -234,8 +237,9 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
   )
 }
 
-/** The tasks the lists show (their Inbox column; not shown: done and read before this week). */
+/** The tasks the lists show (their column; not shown: done and read before this week). */
 function useRows(board: Board | null): Row[] {
+  const later = useTaskStateOverrides()
   return useMemo(() => {
     const now = Date.now()
     const out: Row[] = []
@@ -244,7 +248,7 @@ function useRows(board: Board | null): Row[] {
       if (col) out.push({ t, col })
     }
     return out
-  }, [board])
+  }, [board, later])
 }
 
 /** The open agent and the open task (in its agent's page): their rows are the selected ones. */
@@ -436,13 +440,14 @@ function StatusView({ board }: { board: Board | null }) {
   const prefs = useSidebarPrefs()
   const sel = useSelection()
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
+  const later = useTaskStateOverrides()
   const cols = useMemo(() => {
     const tasks = (board?.tasks ?? []).filter((t) => {
       const c = columnOf(t)
       return c && shown(t, c, prefs.filter)
     })
     return columns(tasks, Date.now(), 'week')
-  }, [board, prefs.filter]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [board, prefs.filter, later]) // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = (t: BoardTask) => {
     const id = taskOwner(t, sessions ?? [])
     const s = id ? sessions?.find((x) => x.id === id) : undefined
@@ -473,9 +478,10 @@ function StatusView({ board }: { board: Board | null }) {
 
 // ---- Actions view ----
 
-/** Actions view: every agent's open requests, Questions then To confirm (Got it answers from here). */
+/** Actions view: every agent's open requests, Questions then To confirm (Got it answers from here); with
+ *  two or more of Chief's proposed answers waiting, a button to review and approve them together. */
 function ActionsView({ actions }: { actions: OpenActions }) {
-  const { sessions } = useApp()
+  const { sessions, isPhone } = useApp()
   const nameOf = (r: Request) => {
     const s = sessions?.find((x) => x.id === r.session_id)
     return s ? (s.role === 'chief' ? 'Chief' : s.name) : ''
@@ -489,6 +495,9 @@ function ActionsView({ actions }: { actions: OpenActions }) {
     )
   return (
     <>
+      <div className="sb-batch">
+        <ChiefProposalsBatch reqs={actions.requests} agentName={nameOf} onDone={actions.reload} phone={isPhone} />
+      </div>
       {actions.questions.length > 0 && (
         <div className="sb-sgroup" data-testid="sb-actions-questions">
           <div className="sb-shead static">Questions · {actions.questions.length}</div>

@@ -1,13 +1,15 @@
-// A task's right-click menu, the same wherever a task shows: the Inbox's rows, an agent's Tasks
+// A task's right-click menu, the same wherever a task shows: the sidebar's rows, an agent's Tasks
 // pane's rows, the task view's header, search results, and a task's chips (a message's task badge,
 // the stream's task lines). Where only a reference to the task is at hand (a chip), it has Open and
-// the copy items; with the task itself also rename, done / reopen, make it a goal and a goal's run.
+// the copy items; with the task itself also rename, done / reopen, Later (set it aside until something
+// new happens on it; Move back), make it a goal and a goal's run.
 import { useApp } from '../lib/app'
 import { shortcutLabel } from '../lib/shortcuts'
 import { Kbd, MenuItem, MenuSep, Popover, type MenuAt } from '../components/ui'
 import { copyText } from '../components/ContextMenu'
 import { IconGoal } from '../components/icons'
-import { v3, type Task } from './data'
+import { v3, type BoardTask, type Task } from './data'
+import { laterOf, setLaterLocal } from './taskState'
 
 /** Asks the app to rename a task in its dialog (detail: the task), as E on the Board's focused row. */
 export const RENAME_TASK_DIALOG_EVENT = 'minbox:rename-task-dialog'
@@ -23,7 +25,7 @@ export function messageLink(sessionId: string, messageId: string): string {
 }
 
 /** What the menu needs: a reference (id, title), or the task with its status and kind. */
-export type MenuTask = Pick<Task, 'id' | 'title'> & Partial<Pick<Task, 'status' | 'kind' | 'auto'>>
+export type MenuTask = Pick<Task, 'id' | 'title'> & Partial<Pick<Task, 'status' | 'kind' | 'auto'>> & Partial<Pick<BoardTask, 'later_at' | 'later_until'>>
 
 export function TaskMenu({
   t,
@@ -65,6 +67,22 @@ export function TaskMenu({
       .catch(error)
   const full = t.status !== undefined
   const goal = t.kind === 'goal'
+  // Later (the board's tasks carry it; the sidebar's Later group): moves at once, the server follows.
+  const canLater = full && t.status !== 'done'
+  const inLater = canLater && !!laterOf(t.id, t)
+  const later = (on: boolean) => {
+    setLaterLocal(t.id, t, on ? new Date().toISOString() : null)
+    ;(on ? v3.later('task', t.id) : v3.unlater(t.id))
+      .then(() => {
+        if (on) toast('Moved to Later — back when anything new happens', { action: 'Undo', undo: true, onAction: () => later(false) })
+        else toast('Moved back from Later')
+        onChanged?.()
+      })
+      .catch((e) => {
+        setLaterLocal(t.id, t, on ? null : (t.later_at ?? null), on ? null : (t.later_until ?? null))
+        error(e)
+      })
+  }
   const run = t.auto?.state ?? ''
   return (
     <Popover anchor={null} at={at} open={!!at} onClose={onClose} testid={testid} className="w-[240px]">
@@ -90,6 +108,11 @@ export function TaskMenu({
           <MenuItem testid="menu-done-task" onClick={pick(() => done(v3.patchTask(t.id, { status: t.status === 'done' ? 'working' : 'done' })))}>
             {t.status === 'done' ? 'Reopen' : 'Mark done'}
           </MenuItem>
+          {canLater && (
+            <MenuItem testid={inLater ? 'menu-move-back' : 'menu-later'} onClick={pick(() => later(!inLater))}>
+              {inLater ? 'Move back from Later' : 'Later'}
+            </MenuItem>
+          )}
           {!goal && (
             <MenuItem testid="menu-make-goal" onClick={pick(() => done(v3.patchTask(t.id, { kind: 'goal' }), 'Made it a goal · add its criteria on the goal'))}>
               <IconGoal size={14} /> Make it a goal

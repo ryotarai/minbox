@@ -152,7 +152,7 @@ export function StreamView({
     }
     wasShown.current = streamShown
   })
-  // Mark the conversation read (it moves to Quiet; its questions close), back to the Board: the key
+  // Mark the conversation read (it moves to Quiet; its questions close): the key
   // picked for it in Settings › Keyboard (none by default).
   useHotkeys(
     {
@@ -163,7 +163,6 @@ export function StreamView({
           .markRead(th)
           .then(() => {
             toast('Marked read', { action: 'Move back', undo: true, onAction: () => api.unmarkRead(th).catch(error) })
-            nav.board()
           })
           .catch(error)
       },
@@ -245,7 +244,7 @@ export function StreamView({
     markUnreadFrom(msgs, m)
       .then(() => {
         toast('Marked unread')
-        nav.board()
+        nav.home()
       })
       .catch(error)
   const archive = () => {
@@ -300,6 +299,7 @@ export function StreamView({
                 key={detail}
                 id={detail}
                 highlight={highlight}
+                reveal={route.r}
                 tasks={tasks}
                 onOpenAttachment={onOpenAttachment}
                 home={id}
@@ -343,7 +343,7 @@ export function StreamView({
               </div>
               {thread && <LinearBar thread={thread} phone={isPhone} />}
               {thread && <ThreadNotices thread={thread} target={null} />}
-              {thread && <ThreadMoreMenu thread={thread} anchor={moreAnchor} onClose={() => setMoreAnchor(null)} onArchive={archive} onBack={nav.board} openQuestions={openQs} onShell={side && sess.kind !== 'shell' && sess.status !== 'ended' ? () => side.show('shell') : undefined} />}
+              {thread && <ThreadMoreMenu thread={thread} anchor={moreAnchor} onClose={() => setMoreAnchor(null)} onArchive={archive} onBack={nav.home} openQuestions={openQs} onShell={side && sess.kind !== 'shell' && sess.status !== 'ended' ? () => side.show('shell') : undefined} />}
               {showArtifacts && (
                 <ArtifactsGrid
                   messages={msgs}

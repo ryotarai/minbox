@@ -1,8 +1,9 @@
-// minbox v3's screens (docs/v3/usecases.md): the sidebar (Inbox, Agents, Search, Chief; no agent list; AgentNav),
-// and the Inbox (every task; the selected one's agent's terminal / shell / files beside it) / the Agents
-// screen (pick an agent) / an agent's stream (a task: selected in its agent's page) / Search. On a phone:
-// one column with bottom tabs Inbox · Agents · Chief; Search is a button on the Inbox's and Agents'
-// headers. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by
+// minbox v3's screens (docs/v3/usecases.md): the sidebar (its list of agents and tasks, SidebarTree; then
+// Agents, Search; AgentNav), and an agent's stream (a task: selected in its agent's page) / the Agents
+// screen (pick an agent) / Search. There is no Inbox: the home address (#, view main) opens the agent that
+// most needs the person (see homeAgent), or the Agents screen with no agent. On a phone: one column with
+// bottom tabs Home (the sidebar's list as the page) · Agents · Chief; Search is a button on the Home and
+// Agents headers. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by
 // default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
@@ -19,14 +20,12 @@ import { defaultNewProject, rememberNewProject } from '../lib/projects'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
-import { InboxView, inboxAgentId } from './Inbox'
-import { attentionCounts, useInboxOverrides } from './inboxState'
+import { attentionCounts, useTaskStateOverrides } from './taskState'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
 import { TasksPane } from './AgentTasks'
 import { CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
-import { AgentsList, SidebarNav, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
-import { TaskAgentPanes } from './AgentPanes'
+import { AgentsList, PhoneHome, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { Switcher } from './Switcher'
@@ -41,7 +40,7 @@ import { ComposeFileTiles, clearFiles, fileInputHandlers, uploadIds, useComposeF
 import { IconPaperclip } from '../components/icons'
 // The phone's bottom tabs: Lucide icons, one module each (not the barrel), so only these ship. Chief's is
 // the sidebar's (Sparkles).
-import IconTabInbox from 'lucide-react/icons/inbox'
+import IconTabHome from 'lucide-react/icons/list-todo'
 import IconTabAgents from 'lucide-react/icons/bot'
 import IconTabChief from 'lucide-react/icons/sparkles'
 import { ChiefDialog, useChief } from './Chief'
@@ -80,8 +79,6 @@ export function V3App() {
   const app = useApp()
   const { route, isPhone, isTablet, overlay, setOverlay, sessions, settings, layout, setLayout } = app
   const [board, reloadBoard, setBoard] = useBoard()
-  // The Inbox's own project filter (its chips; this page only, not a scope of anything else).
-  const [inboxProject, setInboxProject] = useState('')
   const [renamingTask, setRenamingTask] = useState<Task | null>(null)
   // A task's menu (the Tasks pane, search) renames in the same dialog.
   useEffect(() => {
@@ -100,18 +97,16 @@ export function V3App() {
   // Every live agent, most recently active first (plain shells an older build left are listed apart, in AgentNav).
   const { agents } = useAgentLists()
   // The Agents screen (#v=agents) is the phone's bottom tab and the sidebar's Agents row: every agent to
-  // pick from. The Board is gone: its links (#v=board) land on the Inbox (App.tsx), as do All agents'
-  // (#v=alltasks, the Tasks screen: lib/app reads it as the Inbox, a task in it selected there).
+  // pick from. The Inbox is gone, as are the Board and the Tasks screen: their links (#v=board, #v=inbox,
+  // #v=alltasks) are the home address (App.tsx, lib/app), with a task named (k) that task in its agent's page.
   // #v=task&k=… (the task page is gone: old links, bookmarks, notifications) is on its way to the task's
-  // agent (see the redirect below).
-  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : route.view === 'search' ? 'search' : 'inbox'
+  // agent (see the redirect below). home: the phone's Home tab (the sidebar's list); elsewhere on its way
+  // to the agent that most needs the person (see the landing below).
+  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : route.view === 'search' ? 'search' : 'home'
   const byId = useSessionsById()
-  // The Inbox with an item selected (desktop and tablet): its agent (see inboxAgentId), whose terminal,
-  // shell and files the detail bar's buttons show beside the Inbox.
-  const inboxAgent = view === 'inbox' && !isPhone ? inboxAgentId(board, route, byId) : null
-  const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : inboxAgent ? byId.get(inboxAgent) : undefined
-  // The view has an agent's panes (terminal | shell | files): an agent's page, or the Inbox on an item.
-  const agentPanes = view === 'agent' || (view === 'inbox' && !!current)
+  const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : undefined
+  // The view has an agent's panes (terminal | shell | files): an agent's page.
+  const agentPanes = view === 'agent'
   const side = useSidePanes(current)
   // The agent's terminal, its shell and its files each float over the content from the right (the
   // default; hidden again on a press or focus elsewhere), or are docked as panes (their header's pin
@@ -130,12 +125,13 @@ export function V3App() {
   const sideOpen = side.open.filter((p) => !floating(p))
   useEffect(() => setSbOpen(false), [view, route.s, route.k])
   useEffect(() => setTasksOver(false), [view, route.s])
-  // The Tasks screen (All agents) is gone: an old #v=alltasks link shows the Inbox (lib/app), and its
-  // address says so (the entry replaced).
+  // The Tasks screen (All agents) and the Inbox are gone: an old #v=alltasks link, or a home address
+  // naming a task (the Inbox's selected one), opens the task in its agent's page (the task redirect
+  // below); without a task the home address lands as below. The entry is replaced.
   useEffect(() => {
-    if (/(^#|&)v=alltasks(&|$)/.test(location.hash)) app.navigate({ view: 'main', s: null, k: route.k, m: null, tab: 'inbox' }, { push: false })
+    if (/(^#|&)v=alltasks(&|$)/.test(location.hash) || (route.view === 'main' && route.k)) app.navigate({ view: route.k ? 'task' : 'main', s: null, k: route.k, m: null, tab: 'inbox' }, { push: false })
   }, [route]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Task columns are gone: an old #v=columns link lands on the Inbox, and the tasks once checked into
+  // Task columns are gone: an old #v=columns link lands on the home address, and the tasks once checked into
   // an agent's columns (kept in this browser) are forgotten.
   useEffect(() => {
     if (/(^#|&)v=columns(&|$)/.test(location.hash)) app.navigate({ view: 'main', k: null, s: null, m: null }, { push: false })
@@ -156,9 +152,7 @@ export function V3App() {
   // A tablet's default is narrower, so the stream keeps its room beside it.
   const tasksW = clamp(layout.v3TasksW ?? (isTablet ? 232 : 260), 200, 480)
   // The sidebar beside them (a tablet's only when the header's ☰ brought it back).
-  const sbShownW = !isPhone && (!isTablet || sbOpen || view === 'inbox') ? clamp(layout.v3SidebarW ?? 236, 200, 480) : 0
-  // Beside the Inbox the panes leave its list its width (and the detail MIN_STREAM).
-  const inboxListW = view === 'inbox' && !isPhone ? Math.round(clamp(layout.v3InboxListW ?? (isTablet ? 320 : 400), 280, 640)) + 1 : 0
+  const sbShownW = !isPhone && (!isTablet || sbOpen || view === 'home') ? clamp(layout.v3SidebarW ?? 236, 200, 480) : 0
   // The agent's side panes (terminal | shell | files after the stream), each its own width. When the stream
   // would get narrower than MIN_STREAM beside them, the Tasks pane folds to its strip first; still too
   // narrow, the panes squeeze toward MIN_PANE and the ones opened longest ago stop showing (fitPanes).
@@ -175,7 +169,7 @@ export function V3App() {
   const cuTarget: CatchupTarget | null =
     !isPhone && !isTablet && view === 'agent' && !!current && current.kind !== 'shell' && cuRoom >= 0 ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
   const cuSpace = cuTarget ? CATCHUP_W + 1 : 0
-  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - cuSpace - inboxListW - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
+  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - cuSpace - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
   const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
   const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - cuSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
@@ -211,9 +205,9 @@ export function V3App() {
     resize: dragFloat(k),
     setMode: (m) => setFloatMode(k, m),
   })
-  // The Inbox's Needs you plus its unread To read (every project): the badge, the phone's tab, the tab
-  // title and the favicon count the same cards (inbox.ts).
-  useInboxOverrides()
+  // Needs you plus unread To read (every project's tasks): the sidebar's summary, the phone's Home tab,
+  // the tab title and the favicon count the same tasks (taskState.ts).
+  useTaskStateOverrides()
   const att = attentionCounts(board)
   const attention = att.needs + att.read
   const unread = board ? Object.values(board.agents).reduce((n, a) => n + a.unread, 0) : 0
@@ -230,7 +224,7 @@ export function V3App() {
     [],
   )
   // The task page is gone: #v=task&k=<task> becomes its agent's page with the task selected
-  // (#s=<agent>&v=agent&k=<task>, replacing the entry). With no agent for it (see taskOwner): the Inbox.
+  // (#s=<agent>&v=agent&k=<task>, replacing the entry). With no agent for it (see taskOwner): home.
   const sessionsRef = useRef(sessions)
   sessionsRef.current = sessions
   const boardRef = useRef(board)
@@ -245,8 +239,7 @@ export function V3App() {
       const s = t ? taskOwner(t, sessionsRef.current ?? []) : null
       if (s) return app.navigate({ view: 'agent', s, k, m, tab: 'inbox' }, { push: false })
       app.navigate({ view: 'main', s: null, k: null, m: null, tab: 'inbox' }, { push: false })
-      if (!t) return app.toast('That task is gone')
-      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`[data-testid="inbox-card"][data-task="${k}"]`)?.scrollIntoView({ block: 'nearest' })))
+      app.toast(t ? 'No agent has that task' : 'That task is gone')
     }
     const known = boardRef.current?.tasks.find((x) => x.id === k)
     if (known) go(known)
@@ -259,12 +252,19 @@ export function V3App() {
     }
   }, [route.view, route.k, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
   // A linked id opened directly (a new tab, a reload): #v=agent&m=<message> without its agent, #r=<request>
-  // without its task. Looked up and replaced with where it is (lib/refLinks.ts, refs.ts); an open request
-  // of no task (Chief's own card) resolves to the same route, its Inbox row selected.
+  // without its task. Looked up and replaced with where it is (lib/refLinks.ts, refs.ts).
   const unresolved = route.view === 'agent' && !route.s && route.m ? route.m : route.view === 'main' && !route.k && route.r ? route.r : null
   useEffect(() => {
     if (unresolved && sessions !== null) void openRef(unresolved, app, false)
   }, [unresolved, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The home address (#, a reload of it, the ‹ of a screen opened directly) on a desktop or tablet: the
+  // agent that most needs the person, as the sidebar's Agent view lists them first (homeAgent), else the
+  // Agents screen; the entry replaced. Once the agents and the tasks are loaded. A phone stays: its Home tab.
+  useEffect(() => {
+    if (isPhone || view !== 'home' || route.k || route.r || sessions === null || board === null) return
+    const s = homeAgent(agents, board)
+    app.navigate(s ? { view: 'agent', s, k: null, m: null, tab: 'inbox' } : { view: 'agents', s: null, k: null, m: null, tab: 'inbox' }, { push: false })
+  }, [isPhone, view, route.view, route.k, route.r, sessions === null, board === null]) // eslint-disable-line react-hooks/exhaustive-deps
   const openNew = useCallback((to?: string, mode?: NewMode) => setOverlay({ kind: 'v3-new', to, mode } as never), [setOverlay])
   // New agent: in the open agent's project by default (the dialog lets the person pick another, or a folder).
   const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: current?.project_id || undefined }), [setOverlay, current?.project_id])
@@ -284,8 +284,8 @@ export function V3App() {
       if (typing) return
       // A file open (its viewer's Esc leaves full screen, then closes it), or a menu that took the key.
       if (route.f || e.defaultPrevented || document.querySelector('[data-testid="attachment-viewer"]')) return
-      // Back to where the person came from (as the header's ‹ does), else the Inbox.
-      if (view !== 'inbox') {
+      // Back to where the person came from (as the header's ‹ does), else the Agents screen.
+      if (view !== 'home') {
         e.preventDefault()
         app.goBack(view === 'agent' && route.k ? { k: null } : undefined)
       }
@@ -306,7 +306,7 @@ export function V3App() {
     const hit = (id: ShortcutId) => matches(id, e)
     // F2 (or the key picked for it): rename the open task (in place).
     if ((plainKey && !e.shiftKey && e.key === 'F2') || hit('rename')) {
-      if ((view === 'agent' || view === 'inbox') && route.k) {
+      if (view === 'agent' && route.k) {
         e.preventDefault()
         window.dispatchEvent(new Event(RENAME_TASK_EVENT))
         return
@@ -359,14 +359,13 @@ export function V3App() {
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [])
-  // The Agents screen (the keys in its filter) and the Inbox: also from a text box (the reply box, a
-  // search field), caught before it sees the key (their default keys, ⌃⌥A / ⌃⌥I on a Mac, type nothing;
-  // ⌥A alone is the box's: "å"). Not in a terminal: there ⌥ is Meta (ESC a) for the program in it.
+  // The Agents screen (the keys in its filter): also from a text box (the reply box, a search field),
+  // caught before it sees the key (its default key, ⌃⌥A on a Mac, types nothing; ⌥A alone is the box's:
+  // "å"). Not in a terminal: there ⌥ is Meta (ESC a) for the program in it.
   const navKeysRef = useRef<(e: KeyboardEvent) => void>(() => {})
   navKeysRef.current = (e: KeyboardEvent) => {
     if (e.isComposing || e.keyCode === 229 || overlay) return
-    const id = matches('all-agents', e) ? 'all-agents' : matches('inbox', e) ? 'inbox' : null
-    if (!id) return
+    if (!matches('all-agents', e)) return
     const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement
     if (t?.closest?.('.xterm, [data-testid="terminal"]')) return
     e.preventDefault()
@@ -374,8 +373,7 @@ export function V3App() {
     if (e.repeat) return
     // Out of the text box, so the list's j / k (off while typing) take the next keys.
     if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur()
-    if (id === 'all-agents') goAgents()
-    else nav.inbox()
+    goAgents()
   }
   useEffect(() => {
     const on = (e: KeyboardEvent) => navKeysRef.current(e)
@@ -442,18 +440,13 @@ export function V3App() {
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget} onOpenAttachment={onOpenAttachment} />
   else if (view === 'search') main = <SearchView />
   else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} onNewAgent={newAgentIn} onRename={setRenaming} />
-  else
-    main = (
-      <>
-        <InboxView board={board} reload={reloadBoard} project={inboxProject} setProject={setInboxProject} onOpenAttachment={onOpenAttachment} side={current ? sideCtl : undefined} />
-        {current && <TaskAgentPanes sess={current} side={sideCtl} draftKey={route.k ? 'v3:task:' + route.k : ''} />}
-      </>
-    )
+  else if (isPhone) main = <PhoneHome board={board} />
+  else main = <div className="v-empty" data-testid="home-redirect" />
   const viewerSess = byId.get(viewerSession ?? route.s ?? '')
   // A viewer pushed on top of the view goes back (no duplicate entry of the view stays behind).
   const closeViewer = () => (history.state?.viewer ? history.back() : app.navigate({ f: null }, { push: false }))
   // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again).
-  const showSidebar = !isPhone && (!isTablet || view === 'inbox' || view === 'search' || view === 'agents' || sbOpen)
+  const showSidebar = !isPhone && (!isTablet || view === 'home' || view === 'search' || view === 'agents' || sbOpen)
   const sidebarFolded = isTablet && !showSidebar
   useEffect(() => {
     setSidebarOpener(sidebarFolded ? () => setSbOpen(true) : null)
@@ -476,8 +469,7 @@ export function V3App() {
     return (dx: number, start: number) => {
       const now = document.querySelector<HTMLElement>(`.v-main > [data-side-pane="${p}"]`)?.offsetWidth ?? start
       const col = document.querySelector<HTMLElement>('.v-main > .v-col')?.offsetWidth ?? MIN_STREAM
-      // The Inbox keeps its list and MIN_STREAM of its detail.
-      const w = clamp(start + -dx / zoom, MIN_PANE, Math.max(MIN_PANE, now + col - MIN_STREAM - inboxListW))
+      const w = clamp(start + -dx / zoom, MIN_PANE, Math.max(MIN_PANE, now + col - MIN_STREAM))
       // The others keep the widths they show now (squeezed ones too), so only this one moves.
       const others = Object.fromEntries(shownPanes.filter((q) => q !== p).map((q) => [q, fitted.widths[q]]))
       setLayout({ v3PaneW: { ...layout.v3PaneW, ...others, [p]: Math.round(w) } })
@@ -520,7 +512,7 @@ export function V3App() {
         <div className="v-tabs" data-testid="phone-tabs">
           {(
             [
-              ['inbox', IconTabInbox, 'Inbox', attention, 'w'],
+              ['home', IconTabHome, 'Home', attention, 'w'],
               ['agents', IconTabAgents, 'Agents', unread, 'u'],
             ] as const
           ).map(([v, I, l, c, k]) => (
@@ -528,8 +520,8 @@ export function V3App() {
               type="button"
               key={v}
               data-testid={'tab-' + v}
-              className={view === v || (v === 'agents' && view === 'agent' && !onChief) || (v === 'inbox' && view === 'task') ? 'on' : ''}
-              onClick={() => (v === 'inbox' ? nav.inbox() : nav.agents())}
+              className={view === v || (v === 'agents' && view === 'agent' && !onChief) || (v === 'home' && view === 'task') ? 'on' : ''}
+              onClick={() => (v === 'home' ? nav.home() : nav.agents())}
             >
               <I size={22} strokeWidth={1.75} aria-hidden />
               {l}
@@ -859,24 +851,20 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('palette'), 'Quick actions: go to a task, an agent or a project (Settings › Projects; on a phone, its heading in the Agents tab), or run an action (> actions · @ agents · # tasks · ! projects)'],
       [both(k('new-message'), k('new-message-alt')), `New message: minbox picks the agent from what you write (${k('new-message') || 'the first key'} only where the browser lets it through: an installed app's window; ${k('new-message-alt') || 'the second key'} everywhere)`],
       [k('search'), 'Search'],
-      [k('inbox'), 'Inbox'],
       [k('all-agents'), 'Agents: find an agent (type, ↓ / ↑, Enter opens its page)'],
-      ['J / K', 'Inbox: next / previous item (↓ / ↑ in the list; folded groups and folds are skipped)'],
-      ['O · Enter', "Inbox: the selected item's reply box (Esc there: back to the list)"],
-      ['⇧F10', 'Inbox: the row’s menu (rename, done, its agent…; also a right-click or a long press)'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],
       [both(k('rename'), 'F2'), 'Rename the open task'],
       [k('undo'), 'Undo the last action (done, archive)'],
       [k('next-unread'), 'Next agent with unread messages'],
       [k('reply'), 'Reply: quote the selected text, or focus the reply box'],
       ['R with text selected', 'Reply quoting it (the selected text in a message)'],
-      [k('terminal'), 'Terminal of the agent (show / hide; it stands beside the shell and the files; in the Inbox, the selected task’s agent)'],
+      [k('terminal'), 'Terminal of the agent (show / hide; it stands beside the shell and the files)'],
       [k('tasks-pane'), 'Tasks pane of the agent (show / fold); check tasks there to see them side by side'],
       [k('shell'), 'Shell of the agent (show / hide)'],
       [sw, 'Recent tasks of every agent: tap to flip to the previous one; hold and press again for older ones (⇧ back), release to open, Esc to stay'],
       [k('files'), 'Files of the agent (show / hide)'],
       [k('decide'), 'Decision mode (when on in Settings)'],
-      ['Esc', 'Close / back (where you came from, else the Inbox)'],
+      ['Esc', 'Close / back (where you came from, else the Agents screen)'],
     ] as [string, string][]
   ).filter(([key]) => key)
   return (
@@ -895,7 +883,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
             ))}
           </tbody>
         </table>
-        <p className="v-help-note">New agent: {k('palette')} › New agent, or the ＋ on the Agents screen. An agent opens from Agents, from its task in the Inbox (its name in the bar, or its terminal there), from Search, or with {k('palette')} @. A project&apos;s menu (rename, folder, icon, archive…) is in Settings › Projects. Tasks done before this week are in Search.</p>
+        <p className="v-help-note">New agent: {k('palette')} › New agent, or the ＋ on the Agents screen. An agent opens from the sidebar (its name, or one of its tasks), from Agents, from Search, or with {k('palette')} @. A project&apos;s menu (rename, folder, icon, archive…) is in Settings › Projects. Tasks done before this week are in Search.</p>
         <p className="v-help-note">
           <button
             type="button"
@@ -908,7 +896,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
           >
             Change the keys
           </button>{' '}
-          in Settings › Keyboard. Apart from R on selected text and the moves in a list (J / K, O and ⇧L in the Inbox), there are no single-key shortcuts
+          in Settings › Keyboard. Apart from R on selected text, there are no single-key shortcuts
 : the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
         </p>
         <p className="v-help-note">

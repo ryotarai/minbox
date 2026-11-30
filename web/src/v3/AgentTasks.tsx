@@ -1,14 +1,14 @@
 // An agent's tasks, on its page: its open ones (each with where it stands), the ones done today (muted, a
 // line each), its quiet ones (read, nothing new for 24 hours) and the rest done this week, folded. Done
-// today / this week and quiet are the Inbox's rules (inboxState.ts: isDoneIn, isQuiet), so a task is in
-// the same place in both. A done task with an unread agent message about it stays among the open ones (its
+// today / this week and quiet are the shared rules (taskState.ts: isDoneIn, isQuiet), so a task is in
+// the same place here and in the sidebar. A done task with an unread agent message about it stays among the open ones (its
 // status says Done) so it is not missed; once read it moves to the done ones only when it is no longer
 // looked at (see useStickyDone), never under the person's click.
 // On a desktop or tablet they are a pane of their own between the sidebar and the stream (its width
 // dragged and kept, folded to a strip with ⇧T); on a phone they are the first tab of the agent's sheet
 // ("Tasks N ›"). A task picked by its row shows in place of the stream, with the page's one message box
 // (which can also send to the agent without the task); the row again closes it. Every agent's tasks
-// together are the Inbox's.
+// together are in the sidebar (SidebarTree.tsx).
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { ago, standing, STATUS_LABEL, unreadCls, type BoardTask } from './data'
@@ -17,7 +17,7 @@ import { IconCheck, IconFoldLeft, IconGoal, IconTasks } from '../components/icon
 import { useListContextMenu } from '../components/ContextMenu'
 import { TaskMenu } from './TaskMenu'
 import { keyHint } from '../lib/shortcuts'
-import { doneAt, isDoneIn, isQuiet } from './inboxState'
+import { doneAt, isDoneIn, isQuiet } from './taskState'
 
 /** The tasks an agent works on: open first, then done. */
 export function agentTasks(tasks: BoardTask[], sessionId: string) {

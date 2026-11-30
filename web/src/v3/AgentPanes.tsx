@@ -1,7 +1,7 @@
-// An agent's panes, shared by its page (StreamView) and the Inbox with a task selected (the task's
-// agent): the header's terminal / shell / files buttons, and the panes themselves (side by side after
+// An agent's panes, on its page (StreamView):
+// the header's terminal / shell / files buttons, and the panes themselves (side by side after
 // the stream on a desktop or tablet; on a phone one at a time, the agent's sheet with its Tasks tab).
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { Session } from '../api'
 import { useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
@@ -17,13 +17,12 @@ import { UsageLimits } from './UsageLimits'
 import { Resizer, type PaneKind, type SidePane } from './layout'
 import { PaneFloat } from './PaneFloat'
 import type { SideCtl } from './StreamView'
-import { useLive, v3, type Stream } from './data'
 
 const STATE_TITLE: Record<string, string> = { 'in a turn': 'Working', ended: 'Ended', starting: 'Starting', idle: 'Idle' }
 
 /** The header's agent: its state, its name (right-click: its ⋯ menu), its kind and host, its actions.
  *  onOpen: a task is shown in place of the stream; the name is a plain link to the agent's stream. */
-export function AgentHeadline({ sess, onOpen, compact = false }: { sess: Session; onOpen?: () => void; /** A line in another header (the Inbox's detail bar): no usage limits. */ compact?: boolean }) {
+export function AgentHeadline({ sess, onOpen, compact = false }: { sess: Session; onOpen?: () => void; /** A line in another header: no usage limits. */ compact?: boolean }) {
   const { sessions } = useApp()
   // Right-click on the agent's name in the header: its ⋯ menu.
   const nameMenu = useContextMenu()
@@ -205,20 +204,4 @@ export function AgentSidePanes({
       )}
     </>
   )
-}
-
-/**
- * The selected task's agent's panes beside the Inbox (desktop and tablet): its terminal, shell and files,
- * docked after the Inbox or floating over it, as on the agent's page. The agent's stream thread is
- * fetched for the Files pane (its tree refreshes when the stream moves) while the files show (floating,
- * from the first time they show on: hidden, the float keeps its tree).
- */
-export function TaskAgentPanes({ sess, side, draftKey }: { sess: Session; side: SideCtl; draftKey: string }) {
-  const filesShown = side.shown.includes('files') || side.floats.files.open
-  const [filesFloated, setFilesFloated] = useState<string | null>(null)
-  useEffect(() => {
-    if (side.floats.files.open) setFilesFloated(sess.id)
-  }, [sess.id, side.floats.files.open])
-  const [stream] = useLive<Stream>(filesShown || (side.floats.files.float && filesFloated === sess.id) ? sess.id : null, () => v3.stream(sess.id))
-  return <AgentSidePanes sess={sess} side={side} sheet={false} closeLabel="Back to the Inbox" closeTitle="Back" threadId={stream?.stream_thread_id} draftKey={draftKey} tasksList={null} />
 }

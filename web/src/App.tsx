@@ -26,7 +26,7 @@ export function App() {
 function Root() {
   const { route, navigate, overlay, setOverlay, undoLast, settings } = useApp()
 
-  // Older links: the All inbox, Topics, Board and Tasks pages are the Inbox now.
+  // Older links: the All inbox, Inbox, Topics, Board and Tasks pages are the home address now.
   useEffect(() => {
     if ((route.view as string) === 'inbox' || route.view === 'tasks') navigate({ view: 'main' }, { push: false })
   }, [route.view, navigate])

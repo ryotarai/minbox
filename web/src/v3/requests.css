@@ -1,10 +1,10 @@
-/* Requests (Requests.tsx): the tray above an agent's composer, the Inbox's Requests section, the short
+/* Requests (Requests.tsx): the tray above an agent's composer, the short
    line in the history, the badges. Colours are the theme's (light and dark).
    The tray is a dense panel: one header line (Requests, the pager, the current request's kind and
    task), then the current request with no card of its own, its actions on one row. */
 
 /* The header line: Requests [n] ‹ 2/3 › ••• · Question · not blocking · task */
-.rq-tray-h, .rq-group-h { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--mb-fg2); white-space: nowrap; }
+.rq-tray-h { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12.5px; color: var(--mb-fg2); white-space: nowrap; }
 .rq-tray-h { padding: 4px 8px 4px 4px; min-height: 34px; }
 .rq-tg { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 4px 6px; border-radius: 6px; color: var(--mb-fg2); cursor: pointer; flex: none; font-size: 12.5px; }
 .rq-tg:hover { background: var(--mb-raised); }
@@ -142,11 +142,6 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 .rq-rail:hover { background: var(--mb-raised); color: var(--mb-fg); }
 .rq-rail-t { writing-mode: vertical-rl; font-size: 12px; font-weight: 600; letter-spacing: .03em; }
 
-/* The Inbox's Requests section: above the columns; each agent's requests one at a time, side by side. */
-.rq-group { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--mb-line); border-radius: 9px; max-height: 40vh; overflow: hidden; }
-.rq-group-h { padding: 4px 8px 4px 12px; min-height: 32px; }
-.rq-group .rq-body { padding-left: 12px; }
-
 /* The short line in the history. */
 .rq-ref { margin-top: 6px; font-size: 12.5px; color: var(--mb-subtle); display: flex; flex-direction: column; gap: 4px; }
 .rq-ref-l { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
@@ -176,7 +171,6 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
   .v-app .rq-ab, .rq-ab { height: 32px; }
   .rq-bar .rq-send { height: 32px; }
   .rq-other { min-height: 36px; }
-  .rq-group { max-height: none; }
 }
 .rq-chief { font-size: 11px; font-weight: 600; padding: 0 6px; border-radius: 6px; background: var(--mb-accent); color: var(--mb-onaccent); margin-left: 6px; }
 /* Request text (Chief's confirmations above all): a long line wraps, nothing hides off to the side. */
