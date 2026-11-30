@@ -9,7 +9,8 @@
 .sb-seg.sm { flex: none; }
 .sb-seg.sm > button { height: 20px; font-size: 10.5px; padding: 0 4px; }
 .sb-row2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.sb-summary { flex: 1 1 auto; min-width: 0; font-size: 11px; line-height: 13px; color: var(--mb-faint); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.sb-summary { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; font-size: 11px; color: var(--mb-subtle); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sb-mark { flex: none; font-variant-numeric: tabular-nums; }
 .sb-filter { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: var(--mb-subtle); font-size: 11px; }
 .sb-filter:hover, .sb-filter[aria-expanded='true'] { background: var(--mb-rowsel); color: var(--mb-fg); }
 .sb-filter.on { color: var(--mb-work); background: color-mix(in srgb, var(--mb-work) 14%, transparent); }
@@ -77,3 +78,4 @@ button.sb-shead:hover { color: var(--mb-fg); background: color-mix(in srgb, var(
 /* the sidebar around it: the list scrolls, Agents / Search sit at the bottom */
 .v-sidebar .sb-fill { flex: 1 1 0; min-height: 0; overflow: auto; }
 .v-sidebar .sb-bottom { flex: none; display: flex; flex-direction: column; padding-bottom: 2px; }
+.sb-none { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

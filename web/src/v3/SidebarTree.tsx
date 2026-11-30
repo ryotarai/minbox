@@ -110,8 +110,11 @@ export function SidebarTree({ board }: { board: Board | null }) {
   const { group } = useSidebarPrefs()
   const att = attentionCounts(board)
   if (group === 'actions') return <ActionsMode />
-  const summary = [att.needs && `${att.needs} needs you`, att.read && `${att.read} to read`].filter(Boolean).join(' · ') || 'Nothing waits on you'
-  return <Frame summary={summary}>{group === 'agent' ? <AgentView board={board} /> : <StatusView board={board} />}</Frame>
+  const marks: Mark[] = [
+    { n: att.needs, icon: '?', tone: 'wait', label: 'needs you' },
+    { n: att.read, icon: '●', tone: 'work', label: 'to read' },
+  ]
+  return <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : <StatusView board={board} />}</Frame>
 }
 
 /** The Actions view owns the open requests (loaded only while it shows): its summary and its list. */
@@ -119,16 +122,24 @@ function ActionsMode() {
   const actions = useOpenActions()
   const q = actions.questions.length
   const c = actions.confirms.length
-  const summary = [q && `${q} ${q === 1 ? 'question' : 'questions'}`, c && `${c} to confirm`].filter(Boolean).join(' · ') || 'Nothing to answer'
+  const marks: Mark[] = [
+    { n: q, icon: '?', tone: 'wait', label: q === 1 ? 'question' : 'questions' },
+    { n: c, icon: '✓', tone: 'subtle', label: 'to confirm' },
+  ]
   return (
-    <Frame summary={summary}>
+    <Frame marks={marks} none="Nothing to answer">
       <ActionsView actions={actions} />
     </Frame>
   )
 }
 
 /** The switch's two rows, the filter's menu, and the list under them. */
-function Frame({ summary, children }: { summary: string; children: React.ReactNode }) {
+/** A count in the summary: shown as its icon and number (one line at any sidebar width), said in full in its title. */
+type Mark = { n: number; icon: string; tone: string; label: string }
+
+function Frame({ marks, none, children }: { marks: Mark[]; none: string; children: React.ReactNode }) {
+  const on = marks.filter((m) => m.n > 0)
+  const summary = on.map((m) => `${m.n} ${m.label}`).join(' · ') || none
   const prefs = useSidebarPrefs()
   const { group, density, filter } = prefs
   const [filterEl, setFilterEl] = useState<HTMLElement | null>(null)
@@ -150,8 +161,14 @@ function Frame({ summary, children }: { summary: string; children: React.ReactNo
           ))}
         </div>
         <div className="sb-row2">
-          <span className="sb-summary" data-testid="sb-summary" title={summary}>
-            {summary}
+          <span className="sb-summary" data-testid="sb-summary" title={summary} aria-label={summary} data-text={summary}>
+            {on.length
+              ? on.map((m) => (
+                  <span key={m.label} className="sb-mark" aria-hidden="true">
+                    <span className={'t-' + m.tone}>{m.icon}</span> {m.n}
+                  </span>
+                ))
+              : <span className="sb-none" aria-hidden="true">{none}</span>}
           </span>
           <div className="sb-seg sm" role="radiogroup" aria-label="Density" data-testid="sb-density">
             {(

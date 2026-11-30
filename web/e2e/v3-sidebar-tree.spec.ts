@@ -54,7 +54,22 @@ test('the switch: Agent × Rich by default; grouping and density are kept across
   await page.goto(minbox.url)
   await expect(pick(page, 'sb-group', 'agent')).toHaveAttribute('aria-checked', 'true')
   await expect(pick(page, 'sb-density', 'rich')).toHaveAttribute('aria-checked', 'true')
-  await expect(sb(page).getByTestId('sb-summary')).toHaveText('1 needs you · 1 to read')
+  const summary = sb(page).getByTestId('sb-summary')
+  await expect(summary).toHaveAttribute('title', '1 needs you · 1 to read')
+  // One line, beside Compact | Rich and the filter, also at the narrowest sidebar.
+  for (const w of [236, 200]) {
+    await page.evaluate((w) => {
+      const l = JSON.parse(localStorage.getItem('minbox:layout') ?? '{}')
+      localStorage.setItem('minbox:layout', JSON.stringify({ ...l, v3SidebarW: w }))
+    }, w)
+    await page.reload()
+    await expect(summary).toHaveText('? 1● 1')
+    const box = (await summary.boundingBox())!
+    expect(box.height).toBeLessThanOrEqual(16)
+    expect(await summary.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+    const f = (await sb(page).getByTestId('sb-filter').boundingBox())!
+    expect(Math.abs(f.y + f.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(3)
+  }
   await pick(page, 'sb-group', 'status').click()
   await pick(page, 'sb-density', 'compact').click()
   await expect(sb(page).getByTestId('sb-status-group').first()).toBeVisible()
@@ -222,7 +237,7 @@ test('Actions view: every open request, Questions and To confirm; Got it answers
   const cf = sb(page).getByTestId('sb-actions-confirm')
   await expect(qs.getByTestId('sb-action')).toHaveCount(2)
   await expect(cf.getByTestId('sb-action')).toHaveCount(3)
-  await expect(sb(page).getByTestId('sb-summary')).toHaveText('2 questions · 3 to confirm')
+  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '2 questions · 3 to confirm')
   // No countdown without auto_at.
   await expect(qs.getByTestId('sb-action-countdown')).toHaveCount(0)
   // A question has no Got it; a command opens its card instead.
@@ -255,7 +270,7 @@ test('Actions view: a request answered elsewhere leaves the list on its own', as
   await api(minbox, 'POST', '/api/v3/requests/answer', { answers: [{ id: r.question.id, selected: ['SQLite'] }] })
   await expect(row(r.question.id)).toHaveCount(0, { timeout: 5_000 })
   await expect(row(r.region.id)).toBeVisible()
-  await expect(sb(page).getByTestId('sb-summary')).toHaveText('1 question · 3 to confirm')
+  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '1 question · 3 to confirm')
 })
 
 test('selection: the open agent\'s row, or the open task\'s; the Agents row only on the Agents screen', async ({ page, minbox }) => {
