@@ -144,9 +144,13 @@ export function ReplyHelpPanel({
   /** ⌘↵ in an answer field: send the reply. */
   onSubmit: () => void
 }) {
-  const [collapsed, setCollapsedState] = useState(() => localStorage.getItem(COLLAPSED) === '1')
+  // Desktop and tablet: open unless the person collapsed it before (remembered). The phone: starts
+  // collapsed to the header line, so the stream keeps its room; an expand there holds for this panel
+  // and is not remembered, and it does not touch the desktop preference.
+  const [collapsed, setCollapsedState] = useState(() => !!phone || localStorage.getItem(COLLAPSED) === '1')
   const setCollapsed = (v: boolean) => {
     setCollapsedState(v)
+    if (phone) return
     if (v) localStorage.setItem(COLLAPSED, '1')
     else localStorage.removeItem(COLLAPSED)
   }
@@ -176,7 +180,7 @@ export function ReplyHelpPanel({
               data-testid="reply-qa-toggle"
               aria-expanded={!collapsed}
               onClick={() => setCollapsed(!collapsed)}
-              className={cx('flex min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[12px] text-subtle hover:text-fg', phone && 'min-h-8')}
+              className={cx('flex min-w-0 flex-1 items-center gap-1.5 border-0 bg-transparent p-0 text-left text-[12px] text-subtle hover:text-fg', phone && '-my-1.5 min-h-11')}
             >
               {collapsed ? <IconChevronRight size={14} /> : <IconChevronDown size={14} />}
               <IconSparkle size={14} />
@@ -192,7 +196,7 @@ export function ReplyHelpPanel({
               aria-label="Dismiss the questions"
               title="Dismiss"
               onClick={help.dismiss}
-              className={cx('flex shrink-0 items-center justify-center rounded border-0 bg-transparent p-0 text-subtle hover:bg-raised hover:text-fg', phone ? 'h-8 w-8' : 'h-6 w-6')}
+              className={cx('flex shrink-0 items-center justify-center rounded border-0 bg-transparent p-0 text-subtle hover:bg-raised hover:text-fg', phone ? '-my-1.5 -mr-1.5 h-11 w-11' : 'h-6 w-6')}
             >
               <IconClose size={14} />
             </button>
