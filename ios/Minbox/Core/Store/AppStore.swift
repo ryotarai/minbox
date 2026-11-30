@@ -1,0 +1,342 @@
+import Foundation
+import Observation
+
+// The app's live state for one signed-in server: projects, agents, the Board and the open requests,
+// kept current by the server's events while the app is in the foreground (and refetched whole on every
+// (re)connect and every return to the foreground: the server keeps no replay). Screens read it and call
+// its actions; nothing else talks to the service. Answers name the version they saw; a 409 reloads and
+// says "This changed — refreshed" (CatchupPane.tsx useChangedNote), as the web does.
+
+enum ConnectionState: Equatable, Sendable {
+    /// Not started yet, or connecting the first time.
+    case connecting
+    /// Events are arriving.
+    case live
+    /// Lost; trying again.
+    case reconnecting
+    /// The app is in the background (nothing streams).
+    case paused
+}
+
+/// The outcome of an answer, for the card that sent it.
+enum AnswerOutcome: Equatable, Sendable {
+    case sent
+    /// The request changed or closed meanwhile: the list was reloaded and says so.
+    case conflict
+    case failed(String)
+}
+
+@MainActor
+@Observable
+final class AppStore {
+    let service: MinboxService
+    let serverLabel: String
+
+    private(set) var projects: [Project] = []
+    private(set) var sessions: [Session] = []
+    private(set) var board: Board?
+    /// Every agent's open requests; nil until the first load.
+    private(set) var openRequests: [AgentRequest]?
+    private(set) var connection: ConnectionState = .connecting
+    /// "This changed — refreshed": an answer refused as stale (409), the list loaded again (for 4 s).
+    private(set) var changedNote: String?
+    /// A short confirmation ("Answered: Lax"), shown for 2.5 s.
+    private(set) var toast: String?
+    /// An answer or a decision that did not go (shown as an alert).
+    var errorMessage: String?
+    /// The last load that failed (cleared by the next one that works).
+    private(set) var loadError: String?
+    /// The server no longer knows this device: the app goes back to pairing.
+    var onUnpaired: (@MainActor () -> Void)?
+
+    @ObservationIgnored private var liveTask: Task<Void, Never>?
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private var debounced: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var noteTask: Task<Void, Never>?
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    /// How long a debounced reload waits for more events (several arrive together).
+    @ObservationIgnored var debounce: Duration = .milliseconds(120)
+
+    init(service: MinboxService, serverLabel: String) {
+        self.service = service
+        self.serverLabel = serverLabel
+    }
+
+    // MARK: - Lifecycle
+
+    /// The app came to the foreground: stream events and load everything.
+    func start() {
+        guard liveTask == nil else { return }
+        connection = .connecting
+        let events = service.events()
+        liveTask = Task { [weak self] in
+            for await ev in events {
+                guard let self else { return }
+                await self.handle(ev)
+            }
+        }
+        // The open requests are also polled every 30 s (as the web does), in case an event was missed.
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard let self, !Task.isCancelled else { return }
+                await self.reloadRequests()
+            }
+        }
+        Task { await refreshAll() }
+    }
+
+    /// The app went to the background: stop streaming (iOS would end the connection anyway).
+    func stop() {
+        liveTask?.cancel()
+        liveTask = nil
+        pollTask?.cancel()
+        pollTask = nil
+        debounced.values.forEach { $0.cancel() }
+        debounced.removeAll()
+        connection = .paused
+    }
+
+    func refreshAll() async {
+        async let p: Void = reloadProjects()
+        async let s: Void = reloadSessions()
+        async let b: Void = reloadBoard()
+        async let r: Void = reloadRequests()
+        _ = await (p, s, b, r)
+    }
+
+    func handle(_ ev: LiveEvent) async {
+        switch ev {
+        case .connected:
+            connection = .live
+            await refreshAll()
+        case .disconnected:
+            connection = .reconnecting
+        case .unpaired:
+            connection = .reconnecting
+            onUnpaired?()
+        case .event(let e):
+            route(e)
+        }
+    }
+
+    /// Which resources an event invalidates.
+    nonisolated static func resources(for type: String) -> [String] {
+        switch type {
+        case "requests": ["requests", "board"]
+        case "tasks", "thread", "threads": ["board"]
+        case "sessions": ["sessions", "board"]
+        case "projects": ["projects"]
+        default: []
+        }
+    }
+
+    private func route(_ e: ServerEvent) {
+        for r in Self.resources(for: e.type) { schedule(r) }
+    }
+
+    private func schedule(_ resource: String) {
+        debounced[resource]?.cancel()
+        debounced[resource] = Task { [weak self, debounce] in
+            try? await Task.sleep(for: debounce)
+            guard let self, !Task.isCancelled else { return }
+            self.debounced[resource] = nil
+            switch resource {
+            case "requests": await self.reloadRequests()
+            case "board": await self.reloadBoard()
+            case "sessions": await self.reloadSessions()
+            case "projects": await self.reloadProjects()
+            default: break
+            }
+        }
+    }
+
+    // MARK: - Loads
+
+    func reloadProjects() async { await load { self.projects = try await self.service.projects() } }
+    func reloadSessions() async { await load { self.sessions = try await self.service.sessions() } }
+    func reloadBoard() async { await load { self.board = try await self.service.board(project: "") } }
+    func reloadRequests() async { await load { self.openRequests = try await self.service.openRequests() } }
+
+    private func load(_ f: @MainActor () async throws -> Void) async {
+        do {
+            try await f()
+            loadError = nil
+        } catch is CancellationError {
+        } catch APIError.deviceNotPaired {
+            onUnpaired?()
+        } catch {
+            loadError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Derived state (the web's taskState.ts / needsYou.ts / PhoneNow.tsx)
+
+    /// The requests the counts and Now read: the open requests list, else the Board's.
+    var liveRequests: [AgentRequest] { (openRequests ?? board?.requests ?? []).filter(\.isOpen) }
+
+    /// The open requests waiting on the person, in the order Now lists them: the ones counting down to an
+    /// automatic answer first (soonest first), then the newest. Those set aside (Later) are left out.
+    func nowRequests(now: Date = .now) -> [AgentRequest] {
+        Self.nowOrder(liveRequests.filter { TaskState.laterOf(at: $0.laterAt, until: $0.laterUntil, now: now) == nil })
+    }
+
+    nonisolated static func nowOrder(_ list: [AgentRequest]) -> [AgentRequest] {
+        list.sorted { a, b in
+            let x = a.autoAnswersAt, y = b.autoAnswersAt
+            if x != nil || y != nil { return (x ?? .distantFuture) < (y ?? .distantFuture) }
+            return (a.createdAt ?? .distantPast) > (b.createdAt ?? .distantPast)
+        }
+    }
+
+    /// Tasks set to Needs you with nothing to answer (a task with an open request counts by it).
+    func needsTasks(now: Date = .now) -> [BoardTask] {
+        let asking = Set((openRequests ?? []).filter(\.isOpen).map(\.taskId) + (board?.requests ?? []).filter(\.isOpen).map(\.taskId))
+        return (board?.tasks ?? [])
+            .filter { TaskState.column($0, now: now) == .needs && !asking.contains($0.id) }
+            .sorted { ($0.statusAt ?? $0.lastActivity ?? .distantPast) > ($1.statusAt ?? $1.lastActivity ?? .distantPast) }
+    }
+
+    /// Needs you, in its one unit: in all, per agent (a task under the agent that shows it), per task.
+    func needsYou(now: Date = .now) -> NeedsYouTally {
+        let sessions = self.sessions
+        return NeedsYou.of(board: board ?? Board(), requests: liveRequests, now: now) { TaskState.owner($0, sessions: sessions) }
+    }
+
+    /// The live agents (not Chief, not plain terminals), most recently active first.
+    var agents: [Session] {
+        sessions.filter { $0.isLive && !$0.isChief && !$0.isShell }
+            .sorted { ($0.lastActivity ?? $0.updatedAt ?? .distantPast) > ($1.lastActivity ?? $1.updatedAt ?? .distantPast) }
+    }
+
+    var chief: Session? { sessions.first { $0.isChief && $0.isLive } }
+
+    func session(_ id: String) -> Session? { sessions.first { $0.id == id } }
+    func task(_ id: String) -> BoardTask? { board?.tasks.first { $0.id == id } }
+    func project(_ id: String) -> Project? { projects.first { $0.id == id } }
+
+    /// The tasks of the given columns, attention first then most recent (SidebarTree TaskRows).
+    func tasks(in columns: Set<TaskColumn>, now: Date = .now) -> [(task: BoardTask, column: TaskColumn)] {
+        (board?.tasks ?? []).compactMap { t in TaskState.column(t, now: now).map { (t, $0) } }
+            .filter { columns.contains($0.1) }
+            .sorted { $0.1.rank != $1.1.rank ? $0.1.rank < $1.1.rank : ($0.0.lastActivity ?? .distantPast) > ($1.0.lastActivity ?? .distantPast) }
+    }
+
+    /// Each agent with its tasks (attention first: needs you, then unread, then most recent), as the
+    /// sidebar's Agent view. Chief is left out (it has its own tab).
+    func agentTree(now: Date = .now) -> [AgentNode] {
+        let rows = tasks(in: Set(TaskColumn.allCases), now: now)
+        var by: [String: [(task: BoardTask, column: TaskColumn)]] = [:]
+        for r in rows {
+            guard let o = TaskState.owner(r.task, sessions: sessions) else { continue }
+            by[o, default: []].append(r)
+        }
+        let ny = needsYou(now: now).byAgent
+        // Chief has its own tab: it is not one among the agents.
+        let nodes = agents.enumerated().map { i, a in
+            let mine = by[a.id] ?? []
+            let needs = (ny[a.id]?.total ?? 0) > 0 || mine.contains { $0.column == .needs }
+            let unread = (board?.agents[a.id]?.unread ?? 0) > 0 || mine.contains { $0.column == .read }
+            return AgentNode(agent: a, tasks: mine.map { TaskRow(task: $0.task, column: $0.column) }, needsYou: ny[a.id] ?? .none,
+                             unread: board?.agents[a.id]?.unread ?? 0, rank: needs ? 0 : unread ? 1 : 2, order: i)
+        }
+        return nodes.sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.order < $1.order }
+    }
+
+    // MARK: - Actions
+
+    /// Sends answers; reloads either way. A 409 shows "This changed — refreshed".
+    @discardableResult
+    func submit(_ answers: [RequestAnswer], words: String = "", toast: String? = nil) async -> AnswerOutcome {
+        do {
+            try await service.answer(answers, words: words)
+            if let toast { showToast(toast) }
+            await afterAnswer()
+            return .sent
+        } catch {
+            return await failure(error)
+        }
+    }
+
+    /// "Wait for me": stops an auto question's countdown.
+    @discardableResult
+    func waitForMe(_ r: AgentRequest) async -> AnswerOutcome {
+        do {
+            try await service.waitForMe(requestId: r.id, version: r.version)
+            await afterAnswer()
+            return .sent
+        } catch {
+            return await failure(error)
+        }
+    }
+
+    /// Allows or denies a command (on its message); a note follows as the person's message on its task.
+    @discardableResult
+    func decide(command r: AgentRequest, allow: Bool, note: String) async -> AnswerOutcome {
+        do {
+            try await service.decideCommands(messageId: r.messageId, allow: allow ? [r.commandId] : [], deny: allow ? [] : [r.commandId])
+            if !note.isEmpty { try await service.send(sessionId: r.sessionId, words: note, taskId: r.taskId, thread: r.threadId) }
+            showToast(allow ? "Answered: Allowed" : "Answered: Denied")
+            await afterAnswer()
+            return .sent
+        } catch {
+            return await failure(error)
+        }
+    }
+
+    private func afterAnswer() async {
+        async let r: Void = reloadRequests()
+        async let b: Void = reloadBoard()
+        _ = await (r, b)
+    }
+
+    private func failure(_ error: Error) async -> AnswerOutcome {
+        if case APIError.conflict = error {
+            await changed()
+            return .conflict
+        }
+        if case APIError.deviceNotPaired = error { onUnpaired?() }
+        let m = error.localizedDescription
+        errorMessage = m
+        return .failed(m)
+    }
+
+    /// An answer was refused as stale: reload, and say so for 4 s.
+    func changed() async {
+        changedNote = "This changed — refreshed"
+        noteTask?.cancel()
+        noteTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            self?.changedNote = nil
+        }
+        await afterAnswer()
+    }
+
+    func showToast(_ s: String) {
+        toast = s
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
+        }
+    }
+}
+
+/// An agent and its tasks in the Agents list.
+struct AgentNode: Identifiable, Hashable {
+    var agent: Session
+    var tasks: [TaskRow]
+    var needsYou: NeedsYouCount
+    var unread: Int
+    var rank: Int
+    var order: Int
+    var id: String { agent.id }
+}
+
+struct TaskRow: Identifiable, Hashable {
+    var task: BoardTask
+    var column: TaskColumn
+    var id: String { task.id }
+}
