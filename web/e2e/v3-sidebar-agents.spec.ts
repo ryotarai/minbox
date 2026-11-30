@@ -75,7 +75,8 @@ test('desktop: no project list in the sidebar; Agents opens the Agents screen an
 })
 
 test('desktop with nothing yet: the sidebar offers the first agent (and the introduction), still with no agent list', async ({ page, minbox }) => {
-  await page.goto(minbox.url)
+  // (The home address opens the Agents screen, which offers it itself: the sidebar does beside Search.)
+  await page.goto(minbox.url + '/#v=search')
   const sb = page.getByTestId('sidebar')
   await expect(sb.getByTestId('first-agent')).toBeVisible()
   await expect(sb.getByTestId('no-agents-introduction')).toBeVisible()

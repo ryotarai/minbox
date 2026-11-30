@@ -83,7 +83,8 @@ test('Skip on an :::actions block skips the open items and tells the agent', asy
 test('Decision mode: Skip sends the skip to the agent', async ({ page, minbox }) => {
   const { a, t, q } = await asked(minbox)
   await api(minbox, 'PUT', '/api/settings', { decision_mode: true })
-  await page.goto(`${minbox.url}/`)
+  // The Agents screen keeps the sidebar beside it at this width (on an agent it folds away).
+  await page.goto(`${minbox.url}/#v=agents`)
   await page.getByTestId('open-decide').click()
   await expect(page.getByTestId('decide')).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Decide' }).getByText('Which region should it deploy to?')).toBeVisible()

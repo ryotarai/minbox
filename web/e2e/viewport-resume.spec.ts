@@ -73,6 +73,9 @@ test('desktop: a leftover scroll is undone on resume, on pageshow and after the 
   await page.setViewportSize({ width: 1400, height: 980 })
   await page.goto(minbox.url)
   await expect(page.getByTestId('v3-app')).toBeVisible()
+  // The home address with no agent: the Agents screen, its filter focused; out of it (no keyboard up).
+  await expect(page.getByTestId('agents-filter')).toBeFocused()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   // As if the platform ignored the pinned body (iOS resumed with a stale layout): unpin it and scroll.
   await page.addStyleTag({ content: 'body { position: static !important; overflow: visible !important } html { overflow: visible !important }' })
   await addOverflow(page)
