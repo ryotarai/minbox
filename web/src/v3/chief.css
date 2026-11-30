@@ -44,6 +44,8 @@
 .v-bbar .v-iconbtn { height: 22px; min-width: 22px; }
 .v-chieffloat { position: fixed; right: 12px; bottom: calc(var(--v-bbar-h) + 8px); z-index: 40; width: min(420px, calc(100vw - 24px)); height: min(70vh, calc(100vh - var(--v-bbar-h) - 24px)); display: flex; flex-direction: column; border: 1px solid var(--mb-line2); border-radius: 12px; background: var(--mb-bg); box-shadow: var(--mb-shadow); overflow: hidden; }
 .v-chieffloat-head { flex: none; display: flex; align-items: center; gap: 2px; padding: 8px 8px 8px 14px; border-bottom: 1px solid var(--mb-line); }
+/* On one of Chief's tasks: ‹ back to its whole conversation leads the header. */
+.v-chieffloat-head.has-back { padding-left: 6px; gap: 4px; }
 .v-chieffloat-tt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: 13.5px; color: var(--mb-fg); }
 .v-chieffloat-body { flex: 1 1 auto; min-height: 0; display: flex; }
 .v-chieffloat-body .v-colcell { min-width: 0; }

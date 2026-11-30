@@ -2,6 +2,7 @@
 // subscribing / unsubscribing with the server (internal/server/push.go).
 
 import { api, type PushEvents } from '../api'
+import { openChiefTask } from '../v3/chiefRoute'
 
 /** What stands between this browser and push notifications, or 'ready' / 'enabled' state. */
 export type PushSupport =
@@ -46,6 +47,9 @@ export function registerServiceWorker(): Promise<ServiceWorkerRegistration | nul
     if (d?.type !== 'minbox:navigate' || !d.url) return
     const u = new URL(d.url, location.origin)
     if (u.origin !== location.origin) return
+    // A task of Chief's (#v=task&k=…) while Chief's floating panel is at hand: there, the view staying.
+    const h = new URLSearchParams(u.hash.replace(/^#/, ''))
+    if (u.pathname === location.pathname && h.get('v') === 'task' && h.get('k') && openChiefTask(h.get('k')!)) return
     if (u.pathname === location.pathname && u.search === location.search) location.hash = u.hash
     else location.assign(u.href)
   })

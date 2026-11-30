@@ -38,6 +38,7 @@ import {
   type V3Message,
 } from './data'
 import { ChiefDigestRow } from './ChiefDigest'
+import { openChiefTask } from './chiefRoute'
 import { MinboxEventRow, PromptUpdateRow, isMinboxNotice } from './MinboxEvent'
 
 export function useNav() {
@@ -51,6 +52,8 @@ export function useNav() {
     task: (id: string, m?: string) => {
       const t = knownTasks.get(id)
       const s = t && sessions ? taskOwner(t, sessions) : null
+      // A task of Chief's, while its floating panel is at hand: there (chiefRoute.ts).
+      if (openChiefTask(id, s)) return
       navigate(s ? { view: 'agent', s, k: id, m: m ?? null, tab: 'inbox' } : { view: 'task', k: id, m: m ?? null, tab: 'inbox' }, { push: true })
     },
     agent: (id: string, m?: string) => navigate({ view: 'agent', s: id, m: m ?? null, tab: 'inbox' }, { push: true }),

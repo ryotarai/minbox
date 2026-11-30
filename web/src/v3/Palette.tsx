@@ -18,6 +18,7 @@ import { Kbd, Modal, cx } from '../components/ui'
 import { v3, STATUS_LABEL, type BoardTask } from './data'
 import type { PaneKind } from './layout'
 import { taskOwner } from './parts'
+import { openChiefTask } from './chiefRoute'
 import { useOpenOnboarding } from './Onboarding'
 import { reloadApp } from '../lib/reload'
 
@@ -253,6 +254,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
           run: () => {
             remember({ k: 'task', id: t.id })
             const s = sessions ? taskOwner(t, sessions) : null
+            if (openChiefTask(t.id, s)) return
             navigate(s ? { view: 'agent', s, k: t.id, m: null, tab: 'inbox' } : { view: 'task', k: t.id, m: null }, { push: true })
           },
         }
