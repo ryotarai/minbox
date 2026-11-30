@@ -738,7 +738,7 @@ function useReveal(p: Pager, on: boolean, show: () => void) {
  * The stream (or task) column with the requests pane on its right, when the pane is chosen, the window
  * is wide and the column has room; else just the column (and its tray). The column's width is measured
  * here, outside the pane, so showing the pane does not change whether it fits. */
-export function RequestSplit({ reqs, children }: { reqs: Request[]; children: ReactNode }) {
+export function RequestSplit({ reqs, children, off = false }: { reqs: Request[]; children: ReactNode; /** No pane of requests (the Catch up / Actions pane answers them). */ off?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [room, setRoom] = useState(true)
   useLayoutEffect(() => {
@@ -751,7 +751,7 @@ export function RequestSplit({ reqs, children }: { reqs: Request[]; children: Re
     return () => ro.disconnect()
   }, [])
   const pl = useRequestsPlace()
-  const right = pl.right && room
+  const right = pl.right && room && !off
   return (
     <SplitRoom.Provider value={room}>
       <div ref={box} className="rq-split" data-testid="request-split" data-right={right ? 'true' : 'false'}>
@@ -867,7 +867,7 @@ function RequestSide({ reqs }: { reqs: Request[] }) {
 }
 
 /** The tray at the bottom of an agent's stream, above the composer: its open requests, one at a time. */
-export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; reqs: Request[]; phone?: boolean }) {
+export function RequestTray({ sessionId, reqs, phone, alone = false }: { sessionId: string; reqs: Request[]; phone?: boolean; /** Shown wherever the requests' place is (the Catch up / Actions pane answers the open ones; this keeps the running commands). */ alone?: boolean }) {
   const [closed, setClosed] = useState(() => {
     try {
       return localStorage.getItem(trayKey(sessionId)) === 'closed'
@@ -887,12 +887,12 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
       /* ignore */
     }
   }
-  useReveal(p, !pl.right, () => {
+  useReveal(p, !pl.right && !alone, () => {
     toggle(false)
     setFlash(true)
     setTimeout(() => setFlash(false), 1600)
   })
-  if (reqs.length === 0 || pl.right) return null
+  if (reqs.length === 0 || (pl.right && !alone)) return null
   // Open ones count; commands still running stay (their Stop is here) without counting.
   const open = reqs.filter((r) => r.status === 'open')
   const running = reqs.length - open.length
@@ -921,7 +921,7 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
             <PageMeta p={p} />
           </>
         )}
-        {pl.wide && (
+        {pl.wide && !alone && (
           <>
             <span className="rq-sp" />
             <PlaceToggle to="right" />

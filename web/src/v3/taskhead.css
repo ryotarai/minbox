@@ -1,0 +1,23 @@
+/* A task in its agent's page (not on a phone, TaskView.tsx): one header line "agent › task", then the
+   thin bar (status, checklist progress, now, Ask status, Fold all, ⋯), never wrapping. */
+.v-taskhead .v-r1 { gap: 8px; white-space: nowrap; min-width: 0; }
+.v-app .v-th-agent { flex: 0 1 auto; min-width: 0; max-width: 38%; display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--mb-subtle); font-size: 16px; font-weight: 600; }
+.v-app .v-th-agent:hover { color: var(--mb-fg); }
+.v-th-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.v-th-sep { flex: none; color: var(--mb-faint); font-size: 16px; }
+.v-head.v-taskhead .v-r1 > h2 { flex: 0 1 auto; min-width: 3em; }
+.v-taskhead .v-r1 > .v-rename { margin-left: -4px; }
+.v-th-tg { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.v-taskbar { flex: none; display: flex; align-items: center; gap: 10px; height: 38px; box-sizing: border-box; padding: 0 12px 0 18px; border-bottom: 1px solid var(--mb-line); background: var(--mb-bg); white-space: nowrap; overflow: hidden; min-width: 0; }
+.v-taskbar > * { flex: none; }
+.v-taskbar .v-tb-status { height: 24px; }
+.v-app .v-tb-prog { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 1px solid var(--mb-line); border-radius: 6px; background: transparent; color: var(--mb-subtle); font-size: 12px; }
+.v-app .v-tb-prog:hover, .v-app .v-tb-prog[aria-expanded='true'] { color: var(--mb-fg); background: var(--mb-rowsel); }
+.v-tb-prog .v-bar { width: 56px; }
+.v-tb-prog .v-cnt2 { color: var(--mb-fg2); }
+.v-taskbar .v-tb-now { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--mb-subtle); }
+.v-app .v-taskbar .v-askstatus { color: var(--mb-subtle); background: transparent; border: 0; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; height: 26px; padding: 0 6px; border-radius: 6px; }
+.v-app .v-taskbar .v-askstatus:hover:not(:disabled) { color: var(--mb-fg); background: var(--mb-rowsel); }
+.v-taskbar .v-pill, .v-taskbar .v-run-reason { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.v-tb-steps { flex: none; max-height: 40vh; overflow: auto; padding: 8px 18px; border-bottom: 1px solid var(--mb-line); background: var(--mb-surface); }
+.v-tb-steps .v-taskcheck { width: auto; max-width: none; }

@@ -24,6 +24,7 @@ import { attentionCounts, useInboxOverrides } from './inboxState'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
 import { TasksPane } from './AgentTasks'
+import { CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
 import { AgentsList, SidebarNav, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
 import { TaskAgentPanes } from './AgentPanes'
 import { useOpenOnboarding } from './Onboarding'
@@ -150,7 +151,8 @@ export function V3App() {
   // with side panes open) a strip that unfolds over the stream.
   const zoom = useZoom()
   const winW = useWindowWidth() / zoom
-  const hasTasks = !isPhone && view === 'agent' && !!current && current.kind !== 'shell'
+  // A desktop has none: the sidebar lists the agent's tasks (and the Catch up / Actions pane is there).
+  const hasTasks = isTablet && view === 'agent' && !!current && current.kind !== 'shell'
   // A tablet's default is narrower, so the stream keeps its room beside it.
   const tasksW = clamp(layout.v3TasksW ?? (isTablet ? 232 : 260), 200, 480)
   // The sidebar beside them (a tablet's only when the header's ☰ brought it back).
@@ -166,10 +168,15 @@ export function V3App() {
   const tasksShown = tasksCompact ? tasksOver : !layout.v3TasksHidden
   const showTasks = useCallback((show: boolean) => (tasksCompact ? setTasksOver(show) : setLayout({ v3TasksHidden: !show })), [tasksCompact, setLayout])
   const tasksSpace = !hasTasks ? 0 : tasksShown && !tasksCompact ? tasksW : 34
-  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - inboxListW - MIN_STREAM - 2 * sideOpen.length)
+  // The Catch up / Actions pane (desktop, an agent's page: its stream, or a task in it), between the
+  // sidebar and the conversation, while the conversation keeps its room beside it.
+  const cuTarget: CatchupTarget | null =
+    !isPhone && !isTablet && view === 'agent' && !!current && current.kind !== 'shell' && winW - sbShownW - CATCHUP_W >= MIN_CONV ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
+  const cuSpace = cuTarget ? CATCHUP_W + 1 : 0
+  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - cuSpace - inboxListW - MIN_STREAM - 2 * sideOpen.length)
   const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
-  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
+  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - cuSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
   // Which panes float now (the callbacks below change with it).
   const floatsNow = FLOAT_KINDS.filter(floating).join(' ')
   const hideFloat = (k: FloatKind) => setOver((o) => (o === k ? null : o))
@@ -430,7 +437,7 @@ export function V3App() {
     floats: { terminal: floatCtl('terminal'), shell: floatCtl('shell'), files: floatCtl('files') },
   }
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
-  else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} onOpenAttachment={onOpenAttachment} />
+  else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget} onOpenAttachment={onOpenAttachment} />
   else if (view === 'search') main = <SearchView />
   else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} onNewAgent={newAgentIn} onRename={setRenaming} />
   else
@@ -494,6 +501,7 @@ export function V3App() {
         </nav>
       )}
       {showSidebar && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
+      {cuTarget && <CatchupPane target={cuTarget} name={cuTarget.kind === 'task' ? (board?.tasks.find((t) => t.id === cuTarget.id)?.title ?? '') : (current?.name ?? '')} />}
       {hasTasks && view === 'agent' && <TasksPane tasks={board?.tasks ?? []} sessionId={route.s!} shown={tasksShown} overlay={tasksCompact} onToggle={showTasks} />}
       {hasTasks && tasksShown && !tasksCompact && <Resizer testid="tasks-resizer" className="v-rz-tasks" measure={() => document.querySelector<HTMLElement>('.v-tasks')?.offsetWidth ?? tasksW} onDrag={dragTasks} />}
       {isPhone && (

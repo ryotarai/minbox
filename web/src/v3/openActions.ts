@@ -48,7 +48,7 @@ export function useOpenActions(): OpenActions {
       const label = gotItAnswer(r)
       if (!label) return false
       try {
-        await requestsApi.answer([{ id: r.id, selected: [label] }])
+        await requestsApi.answer([{ id: r.id, selected: [label], version: r.version }])
       } finally {
         reload()
       }

@@ -74,8 +74,17 @@ export const requestsApi = {
     return call<{ requests: Request[] }>('GET', '/api/v3/requests' + (p.toString() ? '?' + p.toString() : ''))
   },
   answer: (answers: RequestAnswer[], words = '') => call<{ messages: unknown[] }>('POST', '/api/v3/requests/answer', { answers, words }),
+  /** "Wait for me": stops an auto question's countdown (409 when it changed since `version`). */
+  wait: (id: string, version?: number) => call<{ request: Request }>('POST', `/api/v3/requests/${encodeURIComponent(id)}/wait`, { version }),
   /** Approves (from a paired browser) or rejects Chief's proposals, each once. */
   decideProposals: (ids: string[], approve: boolean) => call<{ results: ProposalResult[] }>('POST', '/api/chief/proposals', { ids, approve }),
+}
+
+/** When an open auto question answers itself (ms since the epoch), or null: none, stopped, closed. */
+export function autoAtMs(r: Pick<Request, 'auto_at' | 'auto_stopped' | 'status'>): number | null {
+  if (r.auto_stopped || r.status !== 'open' || r.auto_at == null || r.auto_at === '') return null
+  const ms = typeof r.auto_at === 'number' ? r.auto_at : Date.parse(r.auto_at)
+  return Number.isFinite(ms) ? ms : null
 }
 
 /** A request as its question (the cards answer questions). */

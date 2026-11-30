@@ -6,8 +6,8 @@
 // It is the one task picked in the agent's page (#v=agent&s=…&k=…) or in the Inbox: a card with its
 // title, status, agents and checklist above the conversation.
 // (There is no task page of its own any more: every link to a task opens its agent's page with it.)
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { Attachment } from '../api'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import type { Attachment, Session } from '../api'
 import { useApp } from '../lib/app'
 import { updateReplyDraft } from '../lib/drafts'
 import { leaves, short, standing, useLive, useMarkRead, v3, hhmm, STATUS_LABEL, type BoardTask, type TaskDetail, type TaskRef, type TaskStatus, type V3Message } from './data'
@@ -17,7 +17,7 @@ import { Composer, type Outgoing } from './Composer'
 import { RequestSplit, RequestTray } from './Requests'
 import { revealRequest } from './requestData'
 import { isPhoneWidth } from '../lib/app'
-import { NewPill, markUnreadFrom, useFirstNew, useFollow } from './conversation'
+import { CompactRow, NewPill, markUnreadFrom, useFirstNew, useFollow } from './conversation'
 import { QuoteBubble } from './quote'
 import { CriteriaEditor } from './Criteria'
 import { RENAME_TASK_EVENT, TaskTitle } from './RenameTask'
@@ -25,7 +25,10 @@ import { TaskMenu } from './TaskMenu'
 import { useContextMenu } from '../components/ContextMenu'
 import { StuckAgentBanners } from './StuckAgent'
 import { DeliveryLine } from '../components/ThreadView'
-import { IconArrowRight, IconAskStatus, IconCheck, IconChevronDown, IconPencil } from '../components/icons'
+import { IconArrowRight, IconAskStatus, IconCheck, IconChevronDown, IconChevronRight, IconFold, IconMore, IconPencil, IconUnfold } from '../components/icons'
+import { MenuItem, MenuSep, Popover, type MenuAt } from '../components/ui'
+import { SidebarButton } from './AgentNav'
+import './taskhead.css'
 import { DayDivider, flatLayout, reactions } from './flatRows'
 
 export function TaskView({
@@ -36,6 +39,8 @@ export function TaskView({
   home,
   bare = false,
   reveal = null,
+  actionsPane = false,
+  agentHead,
 }: {
   id: string
   highlight: string | null
@@ -47,6 +52,11 @@ export function TaskView({
   bare?: boolean
   /** An open request of the task to show in its requests once they are here (the Inbox's request row). */
   reveal?: string | null
+  /** The Catch up / Actions pane shows beside it: no answer bar here (see StreamView). */
+  actionsPane?: boolean
+  /** In its agent's page (not on a phone): the one-line header "agent › task" with the agent's pane
+   *  buttons, and the thin bar (status, checklist, now, Ask status, Fold all, ⋯) for the task's card. */
+  agentHead?: { sess: Session; toggles: ReactNode; back: ReactNode }
 }) {
   const { error, sessions, toast } = useApp()
   const byId = useSessionsById()
@@ -68,6 +78,8 @@ export function TaskView({
   const [where, setWhere] = useState<Record<string, { tasks: TaskRef[]; answered: boolean } | null>>({})
   // Right-click on the card's title row: the task's menu (rename in place, done, goal, copy…).
   const headMenu = useContextMenu({ longPress: false })
+  const [menuAt, setMenuAt] = useState<MenuAt | null>(null)
+  const [foldAll, setFoldAll] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     setTo(null)
@@ -75,6 +87,7 @@ export function TaskView({
     setPending([])
     setSent([])
     setWhere({})
+    setFoldAll(false)
   }, [id])
   const away = d ? sent.filter((x) => !d.messages.some((m) => m.id === x.m.id)) : []
   // Filed: in a task the agent (or a rule) put it in, or in the task it was sent about once the agent has
@@ -301,13 +314,41 @@ export function TaskView({
       <TaskChecklist t={t} reload={reload} />
     </div>
   )
+  const askStatus = () => send({ words: ASK_STATUS, to: askTo, tasks: [t.id], uploads: [] })
+  const menu = (at: MenuAt | null, close: () => void) =>
+    at && <TaskMenu t={t} at={at} onClose={close} onRename={() => window.dispatchEvent(new Event(RENAME_TASK_EVENT))} onChanged={reload} testid="task-head-menu" />
+  // In the agent's page: one line, "agent › task", the task's menu, the agent's pane buttons.
+  const lineHead = agentHead && (
+    <div className="v-head v-taskhead" data-testid="task-head">
+      <div className="v-r1" data-testid="task-card-title" {...headMenu.props}>
+        {menu(headMenu.at, headMenu.close)}
+        {menu(menuAt, () => setMenuAt(null))}
+        <SidebarButton />
+        {agentHead.back}
+        <button type="button" className="v-th-agent" data-testid="agent-open-stream" title={`Open ${agentHead.sess.name}'s stream`} onClick={() => nav.agent(agentHead.sess.id)}>
+          <span className={'v-dot ' + (agentHead.sess.status === 'working' ? 'd-work v-live' : agentHead.sess.status === 'ended' ? 'd-done' : 'd-idle')} aria-hidden="true" />
+          <span className="v-th-name">{agentHead.sess.name}</span>
+        </button>
+        <span className="v-th-sep" aria-hidden="true">
+          ›
+        </span>
+        <TaskTitle t={t} goal={t.kind === 'goal'} onShow={(title) => setD((x) => (x ? { ...x, task: { ...x.task, title } } : x))} onSaved={reload} />
+        <button type="button" className="v-iconbtn" data-testid="task-menu" aria-label="Task menu" title="Rename, done, goal, copy…" onClick={(e) => setMenuAt({ el: e.currentTarget })}>
+          <IconMore size={15} />
+        </button>
+        <span className="v-th-tg">{agentHead.toggles}</span>
+      </div>
+    </div>
+  )
   return (
     <>
       <div className="v-col v-column" data-testid="task-column" data-task={t.id} data-detail data-quote-scope="">
-        {!bare && head}
+        {lineHead}
+        {lineHead && <TaskBar t={t} reload={reload} askTo={askTo} onAsk={askStatus} foldAll={foldAll} onFoldAll={() => setFoldAll(!foldAll)} />}
+        {!bare && !lineHead && head}
         {/* The Inbox: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
-        <RequestSplit reqs={d?.requests ?? []}>
+        <RequestSplit reqs={d?.requests ?? []} off={actionsPane}>
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div className="v-scroll" data-scroll={'task-' + id} ref={scroller} data-quote-box onScroll={follow.onScroll}>
@@ -388,6 +429,10 @@ export function TaskView({
                 }
                 const { group, repeat } = lay.next(m)
                 const i = mainMsgs.indexOf(m)
+                if (foldAll && i < mainMsgs.length - 1) {
+                  out.push(<CompactRow key={m.id} m={m} name={agentName(byId, m.session_id)} onClick={() => setFoldAll(false)} />)
+                  return <Fragment key={m.id}>{out}</Fragment>
+                }
                 out.push(
                   <MessageView key={m.id} m={m} tasks={tasks} inTask={t.id} showAgent={mixed} provisional={provisional.has(m.id)} onRetry={m.failed ? () => retry(m) : undefined} latest={m === lastUser} questionNear={nearQ.has(m.id)} unread={m.author === 'agent' && !m.read_at} highlight={highlight === m.id} onOpenAttachment={onOpenAttachment} onChanged={reload} onUnread={markUnread} flat={{ group, chip: !repeat, thumbs: rx.thumbs(i), done: rx.done(m) }} />,
                 )
@@ -401,11 +446,11 @@ export function TaskView({
                 }
                 return <Fragment key={m.id}>{out}</Fragment>
               })}
-              {t.status === 'working' && <WorkingLine after={askTo && <AskStatus key={t.id} onAsk={() => send({ words: ASK_STATUS, to: askTo, tasks: [t.id], uploads: [] })} />} />}
+              {t.status === 'working' && <WorkingLine after={!lineHead && askTo && <AskStatus key={t.id} onAsk={askStatus} />} />}
             </div>
           </div>
         </div>
-        <RequestTray sessionId={'task:' + t.id} reqs={d?.requests ?? []} phone={isPhoneWidth()} />
+        <RequestTray sessionId={'task:' + t.id} reqs={(d?.requests ?? []).filter((r) => !actionsPane || r.status !== 'open')} phone={isPhoneWidth()} alone={actionsPane} />
         <Composer
           testid="task-composer"
           toId={toId}
@@ -424,6 +469,105 @@ export function TaskView({
         </RequestSplit>
       </div>
       <QuoteBubble box={scroller} />
+    </>
+  )
+}
+
+/**
+ * The thin bar above a task's conversation in its agent's page (one line, never wrapping): its status
+ * (set here), its checklist's progress (a click unfolds the steps under the bar), what it is doing now,
+ * Ask status, Fold all, and ⋯ (Later).
+ */
+function TaskBar({ t, reload, askTo, onAsk, foldAll, onFoldAll }: { t: TaskDetail['task']; reload: () => void; askTo: string; onAsk: () => Promise<void>; foldAll: boolean; onFoldAll: () => void }) {
+  const { error, toast } = useApp()
+  const [steps, setSteps] = useState(false)
+  const [more, setMore] = useState<HTMLElement | null>(null)
+  useEffect(() => setSteps(false), [t.id])
+  const goal = t.kind === 'goal'
+  const items = goal ? t.criteria : leaves(t.steps)
+  const done = items.filter((x) => x.done).length
+  const st = standing(t)
+  const later = !!t.later_at && !(t.later_until && Date.parse(t.later_until) <= Date.now())
+  const setLater = (until?: Date) => {
+    setMore(null)
+    v3.later('task', t.id, until?.toISOString())
+      .then(() => {
+        reload()
+        toast(`“${short(t.title, 40)}” moved to Later — back when anything new happens`, { action: 'Undo', undo: true, onAction: () => void v3.unlater(t.id).then(reload).catch(error) })
+      })
+      .catch(error)
+  }
+  const tomorrow = () => {
+    const d = new Date()
+    d.setDate(d.getDate() + 1)
+    d.setHours(9, 0, 0, 0)
+    return d
+  }
+  return (
+    <>
+      <div className="v-taskbar" data-testid="task-bar">
+        <select className="v-chip v-tb-status" aria-label="Status" data-testid="task-status" data-status={t.status} value={t.status} onChange={(e) => v3.patchTask(t.id, { status: e.target.value as TaskStatus }).then(reload).catch(error)}>
+          {(['working', 'needs_you', 'blocked', 'done'] as const).map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        {(items.length > 0 || goal) && (
+          <button type="button" className="v-tb-prog" data-testid="task-progress" aria-expanded={steps} aria-label={`${steps ? 'Hide' : 'Show'} the ${goal ? 'criteria' : 'checklist'}: ${done} of ${items.length} done`} title={`${steps ? 'Hide' : 'Show'} the ${goal ? 'criteria' : 'checklist'}`} onClick={() => setSteps(!steps)}>
+            {steps ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
+            {items.length > 0 ? <Bar t={t} /> : <span>Done when</span>}
+          </button>
+        )}
+        {goal && <GoalRun t={t} reload={reload} />}
+        <span className="v-tb-now" data-testid="column-subtitle" data-from={st?.from ?? ''} title={st?.text}>
+          {st ? (st.from === 'step' ? 'now: ' : '') + st.text : ''}
+        </span>
+        {askTo && <AskStatus key={t.id} onAsk={onAsk} label="Ask status" />}
+        <button type="button" className="v-iconbtn" data-testid="fold-all" aria-pressed={foldAll} aria-label={foldAll ? 'Unfold all' : 'Fold all'} title={foldAll ? 'Unfold all' : 'Fold all'} onClick={onFoldAll}>
+          {foldAll ? <IconUnfold size={14} /> : <IconFold size={14} />}
+        </button>
+        <button type="button" className="v-iconbtn" data-testid="task-bar-more" aria-label="More task actions" title="Later…" aria-expanded={!!more} onClick={(e) => setMore(more ? null : e.currentTarget)}>
+          <IconMore size={14} />
+        </button>
+        <Popover anchor={more} open={!!more} onClose={() => setMore(null)} testid="task-bar-menu" className="w-[220px]">
+          {later ? (
+            <MenuItem
+              testid="menu-unlater"
+              onClick={() => {
+                setMore(null)
+                v3.unlater(t.id).then(reload).catch(error)
+              }}
+            >
+              Back from Later
+            </MenuItem>
+          ) : (
+            <>
+              <MenuItem testid="menu-later" onClick={() => setLater()}>
+                Later
+              </MenuItem>
+              <MenuItem testid="menu-later-tomorrow" onClick={() => setLater(tomorrow())}>
+                Later until tomorrow 9:00
+              </MenuItem>
+            </>
+          )}
+          <MenuSep />
+          <MenuItem
+            testid="menu-bar-done"
+            onClick={() => {
+              setMore(null)
+              v3.patchTask(t.id, { status: t.status === 'done' ? 'working' : 'done' }).then(reload).catch(error)
+            }}
+          >
+            {t.status === 'done' ? 'Reopen' : 'Mark done'}
+          </MenuItem>
+        </Popover>
+      </div>
+      {steps && (
+        <div className="v-tb-steps" data-testid="task-steps">
+          <TaskChecklist t={t} reload={reload} />
+        </div>
+      )}
     </>
   )
 }
@@ -530,7 +674,7 @@ const ASK_STATUS = `What's the status of this task? Reply with a short Markdown 
 
 /** Beside the working line: asks the agent where the task stands (a person message about the task, sent as
  *  the composer sends one, its draft untouched). "Sent" for a few seconds after, disabled meanwhile. */
-function AskStatus({ onAsk }: { onAsk: () => Promise<void> }) {
+function AskStatus({ onAsk, label = 'Ask for status' }: { onAsk: () => Promise<void>; label?: string }) {
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -547,7 +691,7 @@ function AskStatus({ onAsk }: { onAsk: () => Promise<void> }) {
   return (
     <button type="button" className="v-btn sm v-askstatus" data-testid="ask-status" data-state={state} disabled={state !== 'idle'} title="Ask the agent for a short status report on this task" onClick={ask}>
       {state === 'sent' ? <IconCheck size={12} /> : <IconAskStatus size={12} />}
-      {state === 'sent' ? 'Sent' : 'Ask for status'}
+      {state === 'sent' ? 'Sent' : label}
     </button>
   )
 }

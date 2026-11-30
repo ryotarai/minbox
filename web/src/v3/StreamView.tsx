@@ -61,6 +61,7 @@ export function StreamView({
   narrow = false,
   sheet = false,
   panel,
+  actionsPane = false,
   onOpenAttachment,
 }: {
   id: string
@@ -75,9 +76,14 @@ export function StreamView({
   /** Chief's floating panel (ChiefFloat): the stream (or, with task, that task) with no header and no
    *  side panes, its task its own (not the route's). */
   panel?: { task: string | null }
+  /** The Catch up / Actions pane shows beside it: the requests are answered there, not in an answer
+   *  bar here (a command still running keeps its Stop in the tray). */
+  actionsPane?: boolean
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
-  const { error, isPhone, toast, route, navigate } = useApp()
+  const { error, isPhone, isTablet, toast, route, navigate } = useApp()
+  // A desktop has no ‹ in its headers (the sidebar is always there; Esc still goes back).
+  const backBtn = isPhone || isTablet
   // A task picked by its row in the Tasks pane, or opened from anywhere else (#v=agent&s=…&k=…): that
   // one task in place of the stream (on a phone too).
   const detail = panel ? panel.task : route.view === 'agent' && route.k ? route.k : null
@@ -177,7 +183,7 @@ export function StreamView({
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
-            <BackButton tasks={tasks} />
+            {backBtn && <BackButton tasks={tasks} />}
           </div>
         </div>
         <div className="v-empty">This agent is gone. Pick another one on the left.</div>
@@ -267,11 +273,12 @@ export function StreamView({
   return (
     <>
       <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid={panel ? 'chief-float-stream' : 'stream-view'} data-session={id} data-detail={detail ?? undefined}>
-        {!panel && side && (
+        {/* A task (not on a phone): its own one-line header, "agent › task" (TaskView). */}
+        {!panel && side && !(detail && !isPhone) && (
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
-            <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />
+            {backBtn && <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />}
             <AgentHeadline sess={sess} onOpen={detail ? () => nav.agent(sess.id) : undefined} />
             {isPhone && (
               <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open), terminal, shell and files`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
@@ -289,11 +296,21 @@ export function StreamView({
         {detail ? (
           <div className="v-colsone" data-testid="agent-task-detail">
             <div className="v-colcell">
-              <TaskView key={detail} id={detail} highlight={highlight} tasks={tasks} onOpenAttachment={onOpenAttachment} home={id} bare={!!panel} />
+              <TaskView
+                key={detail}
+                id={detail}
+                highlight={highlight}
+                tasks={tasks}
+                onOpenAttachment={onOpenAttachment}
+                home={id}
+                bare={!!panel}
+                actionsPane={actionsPane}
+                agentHead={!panel && side && !isPhone ? { sess, toggles: <AgentPaneToggles sess={sess} side={side} />, back: backBtn ? <BackButton tasks={tasks} fallback={{ k: null }} /> : null } : undefined}
+              />
             </div>
           </div>
         ) : (
-        <RequestSplit reqs={s?.requests ?? []}>
+        <RequestSplit reqs={s?.requests ?? []} off={actionsPane}>
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div
@@ -403,7 +420,7 @@ export function StreamView({
             </div>
           </div>
         </div>
-        <RequestTray sessionId={id} reqs={s?.requests ?? []} phone={isPhone} />
+        <RequestTray sessionId={id} reqs={(s?.requests ?? []).filter((r) => !actionsPane || r.status !== 'open')} phone={isPhone} alone={actionsPane} />
         <Composer
           toId={id}
           toOptions={[sess]}

@@ -30,7 +30,7 @@ export function SearchView() {
   const [project, setProject] = useState('')
   const byId = useSessionsById()
   const nav = useNav()
-  const { goBack, toast } = useApp()
+  const { goBack, toast, isPhone, isTablet } = useApp()
   const [q, setQ] = useState('')
   const [res, setRes] = useState<SearchResult | null>(null)
   // A change made from a result's menu (done, renamed…) shows: the search runs again.
@@ -56,7 +56,7 @@ export function SearchView() {
     <div className="v-col" data-testid="search-view">
       <div className="v-head">
         <div className="v-r1">
-          <BackButton />
+          {(isPhone || isTablet) && <BackButton />}
           <h1>Search</h1>
         </div>
         <ProjectChips value={project} onChange={setProject} testid="search-project-chips" />

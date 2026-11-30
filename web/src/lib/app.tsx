@@ -470,6 +470,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (ev.type === 'topics') setTopicsVersion((v) => v + 1)
         if (ev.type === 'tasks' || ev.type === 'thread' || ev.type === 'threads' || ev.type === 'requests') window.dispatchEvent(new Event('minbox:v3'))
         if (ev.type === 'requests') window.dispatchEvent(new Event('minbox:requests'))
+        if (ev.type === 'catchup') window.dispatchEvent(new CustomEvent('minbox:catchup', { detail: { session_id: ev.session_id ?? '', thread_id: ev.thread_id ?? '' } }))
         if (ev.type === 'settings') loadSettings()
         if (ev.type === 'hosts') reloadHosts()
         if (ev.type === 'notifications') window.dispatchEvent(new Event('minbox:notifications'))

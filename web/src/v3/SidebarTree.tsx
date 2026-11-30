@@ -21,7 +21,7 @@ import { taskOwner, useNav } from './parts'
 import { TaskMenu } from './TaskMenu'
 import { gotItAnswer, useOpenActions, type OpenActions } from './openActions'
 import { openRef } from './refs'
-import type { Request } from './requestData'
+import { autoAtMs, type Request } from './requestData'
 import { useAgentLists } from './AgentNav'
 import { needsYouText, unreadText } from '../components/ProjectMenu'
 import './sidebar.css'
@@ -525,7 +525,7 @@ function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?
             {r.kind === 'question' ? '?' : r.kind === 'command' ? '$' : r.kind === 'approval' ? '✓' : '!'}
           </span>
           <span className="sb-tt">{r.title || r.command || kindLabel}</span>
-          {r.kind === 'question' && <AutoCountdown at={r.auto_at} />}
+          {r.kind === 'question' && <AutoCountdown at={autoAtMs(r)} />}
         </span>
         {density === 'rich' && sub && (
           <span className="sb-l2">
@@ -560,7 +560,7 @@ function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?
 }
 
 /** A question that answers itself (auto_at): the time left. Nothing without one. */
-function AutoCountdown({ at }: { at?: string | null }) {
+function AutoCountdown({ at }: { at: number | null }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (!at) return
@@ -568,7 +568,7 @@ function AutoCountdown({ at }: { at?: string | null }) {
     return () => clearInterval(iv)
   }, [at])
   if (!at) return null
-  const s = Math.max(0, Math.round((Date.parse(at) - now) / 1000))
+  const s = Math.max(0, Math.round((at - now) / 1000))
   return (
     <span className="sb-note" data-testid="sb-action-countdown" title="Answers itself with the recommended choice then">
       {s >= 60 ? `${Math.floor(s / 60)}m` : `${s}s`}
