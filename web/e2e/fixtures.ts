@@ -269,7 +269,8 @@ export class Minbox {
 
   /** Kills the terminal host and everything in it, as an OS restart would. */
   killHost() {
-    const pids = execSync(`ps -axo pid=,command=`)
+    // A busy machine lists more than execSync's 1 MB default (ENOBUFS): room for it.
+    const pids = execSync(`ps -axo pid=,command=`, { maxBuffer: 64 * 1024 * 1024 })
       .toString()
       .split('\n')
       .filter((l) => l.includes('host start') && l.includes(this.dataDir))

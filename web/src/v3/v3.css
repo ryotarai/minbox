@@ -363,6 +363,30 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
 .v-pchip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--mb-chip); font-size: 12px; color: var(--mb-fg2); }
 .v-pchip button { border: 0; background: none; color: var(--mb-subtle); padding: 0 2px; }
+.v-chips .v-picks-chip { cursor: pointer; max-width: none; font: inherit; font-size: 12px; }
+.v-chips .v-picks-chip:hover, .v-chips .v-picks-chip.on { background: var(--mb-rowsel); color: var(--mb-fg); }
+.v-picks-chip .v-picks-caret { color: var(--mb-subtle); transition: transform 160ms cubic-bezier(.16, 1, .3, 1); }
+.v-picks-chip.on .v-picks-caret { transform: rotate(180deg); }
+@media (prefers-reduced-motion: reduce) { .v-picks-chip .v-picks-caret { transition: none; } }
+/* The picked answers, over the chip: each question over its answer, Remove on the right, Clear all under them. */
+.v-picks-pop { width: min(340px, calc(100vw - 32px)); padding: 6px; }
+.v-picks-head { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px 8px; }
+.v-picks-head b { font-size: 13px; font-weight: 650; color: var(--mb-fg); }
+.v-picks-head span { font-size: 11.5px; color: var(--mb-subtle); }
+.v-picks-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.v-picks-row { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 8px; border-radius: 6px; }
+.v-picks-row:hover { background: var(--mb-rowhover); }
+.v-picks-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.v-picks-q { font-size: 12px; color: var(--mb-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.v-picks-a { font-size: 13px; font-weight: 600; color: var(--mb-fg); overflow-wrap: anywhere; }
+.v-picks-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border: 0; border-radius: 6px; background: none; color: var(--mb-subtle); cursor: pointer; }
+.v-picks-x:hover, .v-picks-x:focus-visible { background: var(--mb-rowsel); color: var(--mb-fg); }
+.v-picks-foot { display: flex; justify-content: flex-end; padding: 6px 4px 2px; }
+.v-picks-clear { height: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: none; font-size: 12.5px; color: var(--mb-fg2); cursor: pointer; }
+.v-picks-clear:hover, .v-picks-clear:focus-visible { background: var(--mb-rowsel); color: var(--mb-fg); }
+.v-picks-x:focus-visible, .v-picks-clear:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: -2px; }
+.v-picks.phone .v-picks-x { width: 44px; height: 44px; }
+.v-picks.phone .v-picks-clear { height: 44px; padding: 0 14px; font-size: 13px; }
 .v-menuitem { display: flex; width: 100%; height: 44px; align-items: center; gap: 12px; border: 0; background: none; border-radius: 6px; padding: 0 12px; text-align: left; font-size: 14px; color: var(--mb-fg); }
 .v-menuitem:hover { background: var(--mb-rowsel); }
 .v-thumb { border: 0; background: none; color: var(--mb-faint); padding: 0 3px; opacity: 0; display: inline-flex; align-items: center; }

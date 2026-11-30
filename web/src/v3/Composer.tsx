@@ -16,11 +16,12 @@ import { SketchButton } from '../components/Sketch'
 import { useMentions } from '../components/Mentions'
 import { commandOf } from '../components/CommandMessage'
 import { ReplyHelpPanel, useReplyHelp, withReplyHelp } from '../components/ReplyHelp'
-import { IconCheck, IconClose, IconComment, IconExpand, IconPaperclip, IconPlus, IconSketch } from '../components/icons'
+import { IconClose, IconComment, IconExpand, IconPaperclip, IconPlus, IconSketch } from '../components/icons'
 import { Popover } from '../components/ui'
 import { v3, type Task, type V3Message } from './data'
 import { SendKey, TaskChip, TaskPicker, agentHint, clearAnswers, draftedAnswers, openQuestions, useAnswersVersion } from './parts'
 import { useQuoteTarget } from './quote'
+import { PicksChip } from './PicksChip'
 
 /** What the composer sends: the words, the recipient, more tasks it is about, the uploaded files,
  *  the answers that go with the words, the viewer's comments, and where an ended agent's reply goes. */
@@ -330,10 +331,7 @@ export function Composer({
       {(picksCount > 0 || annos.length > 0) && (
         <div className="v-chips">
           {picksCount > 0 && (
-            <span className="v-pchip" data-testid="picks-chip" title={cmd ? 'A command goes alone: the answers wait for the next message' : 'The picked answers go with Send'}>
-              <IconCheck size={12} /> {plural(picksCount, 'pick')}
-              {actionsDone > 0 ? ` · ${actionsDone} done` : ''}
-            </span>
+            <PicksChip picked={picked} actionsDone={actionsDone} phone={isPhone} title={cmd ? 'A command goes alone: the answers wait for the next message' : 'The picked answers go with Send: show them'} />
           )}
           {annos.length > 0 && (
             <span className="v-pchip" data-testid="annotations-chip">
