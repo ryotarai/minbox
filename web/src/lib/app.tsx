@@ -271,6 +271,8 @@ export type AppState = {
 }
 
 const Ctx = createContext<AppState | null>(null)
+/** The context itself, for a provider with a fixed AppState (the design-system previews, .design-sync/mock). */
+export const AppContext = Ctx
 
 export function useApp(): AppState {
   const v = useContext(Ctx)

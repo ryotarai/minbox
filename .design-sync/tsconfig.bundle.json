@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "mermaid": ["mock/no-diagrams.ts"],
+      "@viz-js/viz": ["mock/no-diagrams.ts"]
+    }
+  }
+}

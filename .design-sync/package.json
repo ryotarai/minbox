@@ -1,0 +1,7 @@
+{
+  "name": "minbox-web",
+  "private": true,
+  "description": "design-sync package shell for the minbox web UI (web/src). Not an npm package: entry.ts re-exports the components, build.sh generates its .d.ts and the compiled stylesheet into .cache/build.",
+  "module": "entry.ts",
+  "types": ".cache/build/types/index.d.ts"
+}

@@ -1,0 +1,229 @@
+{
+  "shape": "package",
+  "pkg": "minbox-web",
+  "globalName": "Minbox",
+  "buildCmd": "sh .design-sync/build.sh",
+  "entry": ".design-sync/entry.ts",
+  "srcDir": "../web/src",
+  "tsconfig": "tsconfig.bundle.json",
+  "cssEntry": ".cache/build/minbox.css",
+  "extraEntries": [
+    "./mock/preview-app.tsx"
+  ],
+  "provider": {
+    "component": "PreviewAppProvider"
+  },
+  "componentSrcMap": {
+    "Button": "../web/src/components/ui.tsx",
+    "IconButton": "../web/src/components/ui.tsx",
+    "DownloadLink": "../web/src/components/ui.tsx",
+    "Kbd": "../web/src/components/ui.tsx",
+    "EndedTag": "../web/src/components/ui.tsx",
+    "ThreadStatusBadge": "../web/src/components/ui.tsx",
+    "Popover": "../web/src/components/ui.tsx",
+    "MenuItem": "../web/src/components/ui.tsx",
+    "MenuSep": "../web/src/components/ui.tsx",
+    "MenuLabel": "../web/src/components/ui.tsx",
+    "Modal": "../web/src/components/ui.tsx",
+    "Switch": "../web/src/components/ui.tsx",
+    "Segmented": "../web/src/components/ui.tsx",
+    "Skeleton": "../web/src/components/ui.tsx",
+    "SectionLabel": "../web/src/components/ui.tsx",
+    "AgentTag": "../web/src/components/ui.tsx",
+    "HostTag": "../web/src/components/ui.tsx",
+    "ProsCons": "../web/src/components/ProsCons.tsx",
+    "ChoicesProsCons": "../web/src/components/ProsCons.tsx",
+    "Icons": "../web/src/components/icons.tsx",
+    "TaskChip": "../web/src/v3/parts.tsx",
+    "TaskBadge": "../web/src/v3/parts.tsx",
+    "WorkingLine": "../web/src/v3/parts.tsx",
+    "StatusDot": "../web/src/v3/parts.tsx",
+    "Bar": "../web/src/v3/parts.tsx",
+    "Steps": "../web/src/v3/parts.tsx",
+    "SendKey": "../web/src/v3/parts.tsx",
+    "AnswerBar": "../web/src/v3/parts.tsx",
+    "MessageView": "../web/src/v3/parts.tsx",
+    "QuestionBlock": "../web/src/v3/parts.tsx",
+    "ActionBlock": "../web/src/v3/parts.tsx",
+    "TaskLinks": "../web/src/v3/parts.tsx",
+    "BackButton": "../web/src/v3/parts.tsx",
+    "ProjectChips": "../web/src/v3/parts.tsx",
+    "TaskPicker": "../web/src/v3/parts.tsx",
+    "IconInbox": null,
+    "IconSearch": null,
+    "IconPlus": null,
+    "IconSparkle": null,
+    "IconChevronRight": null,
+    "IconChevronDown": null,
+    "IconChevronUp": null,
+    "IconBack": null,
+    "IconSettings": null,
+    "IconCheck": null,
+    "IconCopy": null,
+    "IconDownload": null,
+    "IconWrapText": null,
+    "IconGrid": null,
+    "IconFold": null,
+    "IconUnfold": null,
+    "IconMore": null,
+    "IconMoreV": null,
+    "IconFork": null,
+    "IconArchive": null,
+    "IconSend": null,
+    "IconArrowUp": null,
+    "IconImage": null,
+    "IconTerminal": null,
+    "IconShell": null,
+    "IconAgent": null,
+    "IconClose": null,
+    "IconPaperclip": null,
+    "IconSketch": null,
+    "IconPencil": null,
+    "IconBoard": null,
+    "IconTasks": null,
+    "IconFiles": null,
+    "IconBolt": null,
+    "IconPin": null,
+    "IconPinOff": null,
+    "IconExpand": null,
+    "IconSelect": null,
+    "IconPen": null,
+    "IconComment": null,
+    "IconPanelRight": null,
+    "IconPanelBottom": null,
+    "IconAskStatus": null,
+    "IconThumb": null,
+    "IconRefresh": null,
+    "IconUndo": null,
+    "IconLink": null,
+    "IconMenu": null,
+    "IconGoal": null,
+    "IconExternal": null,
+    "IconCheckSquare": null,
+    "IconSquare": null,
+    "IconRadioOn": null,
+    "IconRadioOff": null,
+    "IconArrowDown": null,
+    "IconArrowLeft": null,
+    "IconArrowRight": null,
+    "IconEraser": null,
+    "IconArrow": null,
+    "IconRedo": null,
+    "IconUndoStep": null,
+    "IconFoldLeft": null,
+    "IconAt": null,
+    "IconHash": null,
+    "IconCommand": null,
+    "IconFileCode": null,
+    "IconFile": null,
+    "IconFileText": null,
+    "IconPlay": null,
+    "IconStop": null,
+    "IconDiagram": null,
+    "IconInfo": null,
+    "IconWarning": null,
+    "IconKey": null,
+    "IconPackage": null,
+    "IconClock": null,
+    "IconReply": null,
+    "IconMarkUnread": null,
+    "IconReact": null,
+    "IconLine": null,
+    "IconRect": null,
+    "IconEllipse": null,
+    "IconText": null,
+    "IconCheckCheck": null,
+    "IconReview": null,
+    "IconClaude": null,
+    "IconOpenCode": null,
+    "IconPi": null,
+    "IconAgentKind": null,
+    "IconLinear": null,
+    "IconSlack": null
+  },
+  "dtsPropsFor": {
+    "Button": "/** primary: amber accent (the one main action); outline (default): bordered; ghost: borderless fg2; quiet: borderless muted; danger: red fill. */ variant?: \"primary\" | \"outline\" | \"ghost\" | \"danger\" | \"quiet\"; /** sm 30px, md 36px (default), lg 40px tall. */ size?: \"sm\" | \"md\" | \"lg\"; onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; title?: string; type?: \"button\" | \"submit\" | \"reset\"; \"aria-label\"?: string; \"aria-pressed\"?: boolean; className?: string; style?: React.CSSProperties; children?: React.ReactNode; ref?: React.Ref<HTMLButtonElement>",
+    "IconButton": "/** Square side in px (default 32). Put an Icon* inside (16px in toolbars, 14px in dense rows). */ size?: number; onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void; disabled?: boolean; title?: string; type?: \"button\" | \"submit\" | \"reset\"; \"aria-label\"?: string; \"aria-pressed\"?: boolean; className?: string; style?: React.CSSProperties; children?: React.ReactNode; ref?: React.Ref<HTMLButtonElement>",
+    "DownloadLink": "/** A same-origin URL to download. */ href: string; /** The file name to save as. */ name: string; /** Square side in px (default 32). */ size?: number; /** The download icon size in px (default 16). */ iconSize?: number; className?: string; title?: string",
+    "Segmented": "value: string; options: { value: string; label: React.ReactNode }[]; onChange: (v: string) => void; /** sm 26px, md 30px (default), lg 38px and full width. */ size?: \"sm\" | \"md\" | \"lg\"; testidPrefix?: string",
+    "Popover": "/** The element it is anchored to (a ref's current); null renders nothing. */ anchor: HTMLElement | null; open: boolean; onClose: () => void; children: React.ReactNode; align?: \"start\" | \"end\"; side?: \"bottom\" | \"top\" | \"right\"; className?: string; /** Open as a context menu at a pointer position: { el, x?, y? } (viewport px); anchor is then ignored. */ at?: { el: HTMLElement; x?: number; y?: number } | null; testid?: string",
+    "Icons": "/** Not a component: the namespace of every Icon* component (Icons.IconCheck is Minbox.IconCheck). Each Icon* takes size?: number (px, default 16), strokeWidth?: number, className?: string, and renders in currentColor. */ [iconName: string]: unknown"
+  },
+  "overrides": {
+    "Popover": {
+      "cardMode": "single",
+      "viewport": "640x340"
+    },
+    "Modal": {
+      "cardMode": "single",
+      "viewport": "720x460"
+    },
+    "DownloadLink": {
+      "cardMode": "column"
+    },
+    "Icons": {
+      "cardMode": "column"
+    },
+    "ProsCons": {
+      "cardMode": "column"
+    },
+    "Segmented": {
+      "cardMode": "column"
+    },
+    "Skeleton": {
+      "cardMode": "column"
+    },
+    "Switch": {
+      "cardMode": "column"
+    },
+    "ThreadStatusBadge": {
+      "cardMode": "column"
+    },
+    "Steps": {
+      "cardMode": "column"
+    },
+    "ActionBlock": {
+      "cardMode": "column"
+    },
+    "AnswerBar": {
+      "cardMode": "column"
+    },
+    "BackButton": {
+      "cardMode": "column"
+    },
+    "ProjectChips": {
+      "cardMode": "column"
+    },
+    "QuestionBlock": {
+      "cardMode": "column"
+    },
+    "AgentTag": {
+      "cardMode": "column"
+    },
+    "Button": {
+      "cardMode": "column"
+    },
+    "HostTag": {
+      "cardMode": "column"
+    },
+    "IconButton": {
+      "cardMode": "column"
+    },
+    "Kbd": {
+      "cardMode": "column"
+    },
+    "MessageView": {
+      "cardMode": "column"
+    },
+    "TaskChip": {
+      "cardMode": "column"
+    },
+    "TaskPicker": {
+      "cardMode": "column"
+    },
+    "WorkingLine": {
+      "cardMode": "column"
+    }
+  },
+  "readmeHeader": ".design-sync/conventions.md"
+}
