@@ -48,6 +48,7 @@ import { CHIEF_FLOAT_EVENT, useChiefFloat } from './ChiefFloat'
 import { BottomBar } from './BottomBar'
 import { openRef } from './refs'
 import './v3.css'
+import './shimmer'
 import './shell.css'
 
 /** The phone's rightmost tab: Chief's stream in one tap, or (never started) the Chief dialog to start it,

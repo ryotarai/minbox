@@ -201,12 +201,19 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-typing { color: var(--mb-faint); font-size: 12px; font-style: italic; display: flex; align-items: center; gap: 7px; }
 .v-typing .v-dot { width: 6px; height: 6px; }
 .v-typing .v-askstatus { font-style: normal; color: var(--mb-subtle); font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
-/* A soft band of the working blue sweeps across the words; the dots of the ellipsis bounce in turn. */
-.v-typing-t {
-  background: linear-gradient(90deg, var(--mb-faint) 0%, var(--mb-faint) 40%, var(--mb-work) 50%, var(--mb-faint) 60%, var(--mb-faint) 100%);
-  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: v-shimmer 2.2s linear infinite; padding-right: 1px;
+/* The Working shimmer, shared: a lighter band sweeps left to right through text clipped to a gradient
+   (--shimmer-base, --shimmer-hi). Only background-position animates. shimmer.ts pins every v-shimmer
+   to the document timeline, so all of them sweep in unison. .shimmer-work: the Working status word
+   (Working Blue, a lighter blue band); .v-typing-t: "Working on this" (faint, a working-blue band). */
+.shimmer-work, .v-typing-t {
+  background: linear-gradient(90deg, var(--shimmer-base) calc(50% - var(--shimmer-band, 10%)), var(--shimmer-hi) 50%, var(--shimmer-base) calc(50% + var(--shimmer-band, 10%)));
+  background-size: var(--shimmer-size, 250%) 100%; -webkit-background-clip: text; background-clip: text;
+  /* text-fill, not color: a row's tone class (.t-work) sets color and must not paint over the band. */
+  color: var(--shimmer-base); -webkit-text-fill-color: transparent;
+  animation: v-shimmer 2.2s linear infinite;
 }
+.shimmer-work { --shimmer-base: var(--mb-work); --shimmer-hi: var(--mb-work-hi); --shimmer-band: 11%; --shimmer-size: 300%; }
+.v-typing-t { --shimmer-base: var(--mb-faint); --shimmer-hi: var(--mb-work); padding-right: 1px; }
 .v-ell { display: inline-flex; }
 .v-ell i { font-style: normal; display: inline-block; animation: v-ell 1.2s ease-in-out infinite; }
 .v-ell i:nth-child(2) { animation-delay: .15s; }
@@ -214,7 +221,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 @keyframes v-shimmer { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
 @keyframes v-ell { 0%, 60%, 100% { transform: translateY(0); opacity: .45; } 30% { transform: translateY(-3px); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .v-typing-t { animation: none; background: none; color: var(--mb-faint); }
+  .shimmer-work, .v-typing-t { animation: none; background: none; -webkit-text-fill-color: var(--shimmer-base); }
   .v-ell i { animation: none; opacity: 1; }
 }
 .v-composer { margin: 0 18px 14px; border: 1px solid var(--mb-line2); background: var(--mb-surface); border-radius: 10px; padding: 8px 12px; }
