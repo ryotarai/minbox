@@ -555,7 +555,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 	s.v3TagPersonMessage(ctx, th.SessionID, msg.ID, req.TaskIDs, m.AnswersFor)
 	if m.AnswersFor != "" {
 		// The answered questions' requests close; their tasks may need the person no more.
-		if rs, err := s.store.AnswerRequests(ctx, m.AnswersFor, answers, msg.ID); err != nil {
+		if rs, err := s.store.AnswerRequestsClaimed(ctx, m.AnswersFor, answers, msg.ID, claimedOf(ctx)); err != nil {
 			log.Printf("requests of %s: %v", m.AnswersFor, err)
 		} else {
 			s.syncRequestTasks(ctx, rs)

@@ -144,6 +144,8 @@ type requestPlan struct {
 	keep     map[string]bool
 	notes    []string
 	news     []store.Request
+	// edits: kept requests whose content the agent restated (in place, version + 1).
+	edits []store.Request
 	// newQs: the new requests' questions (Key = the request's id), cmds: their commands, cmdReqs the
 	// requests of cmds (same order).
 	newQs   []question.Question
@@ -182,6 +184,13 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 				continue
 			}
 			p.keep[id] = true
+			e, err := planRequestEdit(i, r, it)
+			if err != nil {
+				return nil, err
+			}
+			if e != nil {
+				p.edits = append(p.edits, *e)
+			}
 			continue
 		}
 		kind := strings.ToLower(strings.TrimSpace(it.Kind))
@@ -212,64 +221,11 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 		default:
 			return nil, fmt.Errorf("requests[%d]: kind must be question, command, action or approval", i)
 		}
-		if title == "" {
-			return nil, fmt.Errorf("requests[%d]: title is required (the question, or the thing to do)", i)
+		q, err := requestQuestion(i, kind, id, it)
+		if err != nil {
+			return nil, err
 		}
-		q := question.Question{Key: id, Prompt: title, Context: body, Stopped: trimRunes(it.Stopped, 300), HoldsUp: it.HoldsUp}
-		switch kind {
-		case store.RequestAction:
-			q.Kind = question.Action
-			q.Choices = []question.Choice{{Label: question.ActionDone}, {Label: question.ActionCannot}}
-		case store.RequestApproval:
-			q.Kind = question.Single
-			q.Choices = []question.Choice{{Label: store.ApprovalApprove}, {Label: store.ApprovalReject}}
-		default:
-			style := strings.ToLower(strings.TrimSpace(it.Style))
-			if it.Multi {
-				style = question.Multi
-			}
-			switch style {
-			case "", "single", "one":
-				q.Kind = question.Single
-			case "multi", "multiple", "many":
-				q.Kind = question.Multi
-			case "text", "free", "free_text":
-				q.Kind = question.Text
-			default:
-				return nil, fmt.Errorf("requests[%d]: style must be single, multi or text", i)
-			}
-			if len(it.Choices) > maxRequestChoices {
-				return nil, fmt.Errorf("requests[%d]: at most %d choices", i, maxRequestChoices)
-			}
-			if q.Kind != question.Text && len(it.Choices) < 2 {
-				return nil, fmt.Errorf("requests[%d]: a %s question needs at least 2 choices (or style text for a free answer)", i, q.Kind)
-			}
-			rec := strings.TrimSpace(it.Recommended)
-			seen := map[string]bool{}
-			for _, c := range it.Choices {
-				l := trimRunes(c.Label, 200)
-				if l == "" || seen[l] {
-					continue
-				}
-				seen[l] = true
-				ch := question.Choice{Label: l, Description: trimRunes(c.Description, 500), Recommended: c.Recommended || (rec != "" && strings.EqualFold(rec, l)),
-					Pros: choicePoints(c.Pros), Cons: choicePoints(c.Cons)}
-				q.Choices = append(q.Choices, ch)
-			}
-			if rec != "" && !seen[rec] {
-				found := false
-				for _, c := range q.Choices {
-					found = found || strings.EqualFold(c.Label, rec)
-				}
-				if !found {
-					q.RecommendedText = trimRunes(rec, 400)
-				}
-			}
-		}
-		r := store.RequestFromQuestion(id, q)
-		if kind == store.RequestApproval {
-			r.Kind, r.Style = store.RequestApproval, question.Single
-		}
+		r := requestOfQuestion(id, kind, q)
 		r.Blocking = blocking
 		if n := requestMaterialNote(kind, q); n != "" {
 			p.notes = append(p.notes, n)
@@ -294,6 +250,156 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 		}
 	}
 	return p, nil
+}
+
+// requestQuestion is an agent's question, action or approval (kind) as its message's question (key).
+func requestQuestion(i int, kind, key string, it requestItem) (question.Question, error) {
+	title := trimRunes(firstNonEmpty(it.Title, it.Prompt), maxRequestTitle)
+	body := trimRunes(firstNonEmpty(it.Body, it.Context), maxRequestBody)
+	if title == "" {
+		return question.Question{}, fmt.Errorf("requests[%d]: title is required (the question, or the thing to do)", i)
+	}
+	q := question.Question{Key: key, Prompt: title, Context: body, Stopped: trimRunes(it.Stopped, 300), HoldsUp: it.HoldsUp}
+	switch kind {
+	case store.RequestAction:
+		q.Kind = question.Action
+		q.Choices = []question.Choice{{Label: question.ActionDone}, {Label: question.ActionCannot}}
+	case store.RequestApproval:
+		q.Kind = question.Single
+		q.Choices = []question.Choice{{Label: store.ApprovalApprove}, {Label: store.ApprovalReject}}
+	default:
+		style := strings.ToLower(strings.TrimSpace(it.Style))
+		if it.Multi {
+			style = question.Multi
+		}
+		switch style {
+		case "", "single", "one":
+			q.Kind = question.Single
+		case "multi", "multiple", "many":
+			q.Kind = question.Multi
+		case "text", "free", "free_text":
+			q.Kind = question.Text
+		default:
+			return question.Question{}, fmt.Errorf("requests[%d]: style must be single, multi or text", i)
+		}
+		if len(it.Choices) > maxRequestChoices {
+			return question.Question{}, fmt.Errorf("requests[%d]: at most %d choices", i, maxRequestChoices)
+		}
+		if q.Kind != question.Text && len(it.Choices) < 2 {
+			return question.Question{}, fmt.Errorf("requests[%d]: a %s question needs at least 2 choices (or style text for a free answer)", i, q.Kind)
+		}
+		rec := strings.TrimSpace(it.Recommended)
+		seen := map[string]bool{}
+		for _, c := range it.Choices {
+			l := trimRunes(c.Label, 200)
+			if l == "" || seen[l] {
+				continue
+			}
+			seen[l] = true
+			ch := question.Choice{Label: l, Description: trimRunes(c.Description, 500), Recommended: c.Recommended || (rec != "" && strings.EqualFold(rec, l)),
+				Pros: choicePoints(c.Pros), Cons: choicePoints(c.Cons)}
+			q.Choices = append(q.Choices, ch)
+		}
+		if rec != "" && !seen[rec] {
+			found := false
+			for _, c := range q.Choices {
+				found = found || strings.EqualFold(c.Label, rec)
+			}
+			if !found {
+				q.RecommendedText = trimRunes(rec, 400)
+			}
+		}
+	}
+	return q, nil
+}
+
+// requestOfQuestion is a new request of an agent's question (not stored yet).
+func requestOfQuestion(id, kind string, q question.Question) store.Request {
+	r := store.RequestFromQuestion(id, q)
+	if kind == store.RequestApproval {
+		r.Kind, r.Style = store.RequestApproval, question.Single
+	}
+	return r
+}
+
+// planRequestEdit is an entry with the id of an open request and content of its own: the request
+// with that content in place of its own (only what the entry gives changes), or nil when the entry
+// keeps it as it is. Its kind, and a command's command, cannot change.
+func planRequestEdit(i int, r *store.Request, it requestItem) (*store.Request, error) {
+	given := it.Title != "" || it.Prompt != "" || it.Body != "" || it.Context != "" || it.Choices != nil || it.Style != "" || it.Multi ||
+		it.Recommended != "" || it.Blocking != nil || it.Stopped != "" || it.HoldsUp != nil || it.Command != ""
+	if !given {
+		return nil, nil
+	}
+	if k := strings.ToLower(strings.TrimSpace(it.Kind)); k != "" && k != r.Kind {
+		return nil, fmt.Errorf("requests[%d]: %s is a %s and stays one (leave it out to withdraw it, and make a new one)", i, r.ID, r.Kind)
+	}
+	e := *r
+	e.Run = nil
+	if it.Blocking != nil {
+		e.Blocking = *it.Blocking
+	}
+	if r.Kind == store.RequestCommand {
+		if it.Command != "" && strings.TrimSpace(it.Command) != r.Command {
+			return nil, fmt.Errorf("requests[%d]: the command of %s cannot change (leave it out to withdraw it, and make a new one)", i, r.ID)
+		}
+		if title := trimRunes(firstNonEmpty(it.Title, it.Prompt), maxRequestTitle); title != "" {
+			e.Title = title
+		}
+		if body := trimRunes(firstNonEmpty(it.Body, it.Context), maxRequestBody); body != "" {
+			e.Body = body
+		}
+	} else {
+		// The stored content, with what the entry gives over it.
+		m := requestItem{Title: r.Title, Body: r.Body, Style: r.Style, Stopped: r.Meta.Stopped, HoldsUp: r.Meta.HoldsUp}
+		if r.Kind == store.RequestQuestion {
+			m.Recommended = r.Recommended
+			for _, c := range r.Choices {
+				m.Choices = append(m.Choices, requestChoice{Label: c.Label, Description: c.Description, Recommended: c.Recommended, Pros: c.Pros, Cons: c.Cons})
+			}
+		}
+		if t := firstNonEmpty(it.Title, it.Prompt); t != "" {
+			m.Title = t
+		}
+		if b := firstNonEmpty(it.Body, it.Context); b != "" {
+			m.Body = b
+		}
+		if it.Style != "" || it.Multi {
+			m.Style, m.Multi = it.Style, it.Multi
+		}
+		if it.Choices != nil {
+			m.Choices, m.Recommended = it.Choices, it.Recommended
+		} else if it.Recommended != "" {
+			m.Recommended = it.Recommended
+			for j := range m.Choices {
+				m.Choices[j].Recommended = false
+			}
+		}
+		if it.Stopped != "" {
+			m.Stopped = it.Stopped
+		}
+		if it.HoldsUp != nil {
+			m.HoldsUp = it.HoldsUp
+		}
+		q, err := requestQuestion(i, r.Kind, r.Key, m)
+		if err != nil {
+			return nil, err
+		}
+		n := requestOfQuestion(r.ID, r.Kind, q)
+		e.Style, e.Title, e.Body, e.Choices, e.Recommended, e.Multi = n.Style, n.Title, n.Body, n.Choices, n.Recommended, n.Multi
+		e.Meta.Stopped, e.Meta.HoldsUp = n.Meta.Stopped, n.Meta.HoldsUp
+	}
+	if e.Style == r.Style && e.Title == r.Title && e.Body == r.Body && e.Recommended == r.Recommended && e.Blocking == r.Blocking &&
+		jsonEqual(e.Choices, r.Choices) && jsonEqual(e.Meta, r.Meta) {
+		return nil, nil
+	}
+	return &e, nil
+}
+
+func jsonEqual(a, b any) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return bytes.Equal(x, y)
 }
 
 // requestRows are the requests of a stored agent message: one per question (a new one's from the plan,
@@ -349,7 +455,9 @@ type requestOutcome struct {
 	Open      []store.Request `json:"open"`
 	Created   []string        `json:"created"`
 	Withdrawn []store.Request `json:"withdrawn"`
-	Notes     []string        `json:"notes,omitempty"`
+	// Updated: kept requests whose content the agent restated (their version went up).
+	Updated []string `json:"updated,omitempty"`
+	Notes   []string `json:"notes,omitempty"`
 }
 
 // applyRequests stores a message's requests and, when the agent stated its set (p.declared), withdraws
@@ -365,6 +473,17 @@ func (s *Server) applyRequests(ctx context.Context, sess *store.Session, taskID 
 				out.Created = append(out.Created, r.ID)
 			}
 		}
+	}
+	for _, e := range p.edits {
+		cur, err := s.store.ReplaceRequestContent(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		if cur == nil {
+			out.Notes = append(out.Notes, e.ID+" is no longer open: its new content was not applied")
+			continue
+		}
+		out.Updated = append(out.Updated, e.ID)
 	}
 	if p.declared {
 		if taskID == "" {
@@ -541,9 +660,12 @@ func (s *Server) syncMessagesTasks(ctx context.Context, messageIDs []string, old
 	for _, t := range oldTasks {
 		if t != "" {
 			s.syncNeedsYou(ctx, t, "", false)
+			s.hub.publish(Event{Type: "requests", TaskID: t})
 		}
 	}
 	s.syncRequestTasks(ctx, rs)
+	// Their task is their message's: the views that list them by task refetch.
+	s.publishRequests(rs)
 }
 
 // ---- the agent's side ----
@@ -651,13 +773,33 @@ type requestAnswer struct {
 	Text     string   `json:"text"`
 	Note     string   `json:"note"`
 	Skipped  bool     `json:"skipped"`
+	// Version: the request's version the person saw (0: any). A request changed since, or no longer
+	// open, is refused (409, writeRequestConflict).
+	Version int `json:"version"`
 }
 
-// POST /api/v3/requests/answer {answers: [{id, selected?, other?, text?, note?, skipped?}], words?,
-// task_id?}: the person answers open requests (questions, actions, approvals; a command is allowed or
-// denied with POST /api/v3/messages/{id}/commands). The answers go to the agent as the person's
-// message, one per agent message the requests came with (as the answers under a message always did);
-// words go with the first.
+// writeRequestConflict refuses an answer to a request that is no longer open or changed since the
+// version the person answered: 409 with the request's status and version, so the client refetches.
+func writeRequestConflict(w http.ResponseWriter, c *store.RequestConflict) {
+	writeJSON(w, 409, map[string]any{"error": c.Error(), "code": "request_conflict", "request_id": c.ID, "status": c.Status, "version": c.Version})
+}
+
+// claimedKey carries the ids of requests v3AnswerRequests claimed into reply (their answers' message).
+type claimedKey struct{}
+
+func claimedOf(ctx context.Context) []string {
+	ids, _ := ctx.Value(claimedKey{}).([]string)
+	return ids
+}
+
+// POST /api/v3/requests/answer {answers: [{id, selected?, other?, text?, note?, skipped?, version?}],
+// words?, task_id?}: the person answers open requests (questions, actions, approvals; a command is
+// allowed or denied with POST /api/v3/messages/{id}/commands). The answers go to the agent as the
+// person's message, one per agent message the requests came with (as the answers under a message
+// always did); words go with the first. The requests are claimed first, all or none, with one
+// conditioned UPDATE each (store.ClaimRequests): a request no longer open, or not at the version an
+// answer names, refuses the whole call with 409 {error, code: request_conflict, request_id, status,
+// version}, and of two answers to one request only one goes to the agent.
 func (s *Server) v3AnswerRequests(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Answers []requestAnswer `json:"answers"`
@@ -679,6 +821,7 @@ func (s *Server) v3AnswerRequests(w http.ResponseWriter, r *http.Request) {
 	var groups []*group
 	byMsg := map[string]*group{}
 	seen := map[string]bool{}
+	var claims []store.RequestClaim
 	for _, a := range req.Answers {
 		if seen[a.ID] {
 			httpError(w, 400, "request "+a.ID+" answered twice")
@@ -694,8 +837,8 @@ func (s *Server) v3AnswerRequests(w http.ResponseWriter, r *http.Request) {
 			httpError(w, 400, "request "+a.ID+" is a command: allow or deny it")
 			return
 		}
-		if rq.Status != store.RequestOpen {
-			httpError(w, 409, "request "+a.ID+" is already "+rq.Status)
+		if rq.Status != store.RequestOpen || (a.Version != 0 && a.Version != rq.Version) {
+			writeRequestConflict(w, &store.RequestConflict{ID: rq.ID, Status: rq.Status, Version: rq.Version})
 			return
 		}
 		if rq.MessageID == "" || rq.Key == "" {
@@ -708,8 +851,32 @@ func (s *Server) v3AnswerRequests(w http.ResponseWriter, r *http.Request) {
 			byMsg[rq.MessageID] = g
 			groups = append(groups, g)
 		}
-		g.answers = append(g.answers, question.Answer{Key: rq.Key, Selected: a.Selected, Other: a.Other, Text: a.Text, Note: a.Note, Skipped: a.Skipped})
+		qa := question.Answer{Key: rq.Key, Selected: a.Selected, Other: a.Other, Text: a.Text, Note: a.Note, Skipped: a.Skipped}
+		g.answers = append(g.answers, qa)
+		if !qa.Empty() {
+			claims = append(claims, store.RequestClaim{ID: rq.ID, Version: a.Version, Answer: qa})
+		}
 	}
+	claimed, conflict, err := s.store.ClaimRequests(ctx, claims)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if conflict != nil {
+		writeRequestConflict(w, conflict)
+		return
+	}
+	var claimedIDs []string
+	for _, c := range claimed {
+		claimedIDs = append(claimedIDs, c.ID)
+	}
+	// What reply did not answer with a message (it refused, or left an answer out) is open again.
+	defer func() {
+		if err := s.store.ReleaseClaims(context.WithoutCancel(ctx), claimedIDs); err != nil {
+			log.Printf("requests: releasing claims: %v", err)
+		}
+	}()
+	ctx = context.WithValue(ctx, claimedKey{}, claimedIDs)
 	var sent []json.RawMessage
 	for i, g := range groups {
 		words := ""
@@ -805,6 +972,13 @@ func requestsText(v any) string {
 			ws[i] = jtext(jget(r, "id")) + " \"" + cut(squashAny(jget(r, "title")), 80) + "\""
 		}
 		lines = append(lines, "Withdrawn (open, but not in the set you sent; the person no longer sees them): "+strings.Join(ws, ", ")+".")
+	}
+	if up := jarr(jget(rq, "updated")); len(up) > 0 {
+		us := make([]string, len(up))
+		for i, id := range up {
+			us[i] = jtext(id)
+		}
+		lines = append(lines, "Updated in place (the person sees the new content): "+strings.Join(us, ", ")+".")
 	}
 	for _, n := range jarr(jget(rq, "notes")) {
 		lines = append(lines, "Note: "+jtext(n)+".")

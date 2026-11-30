@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -48,7 +49,8 @@ CREATE TABLE IF NOT EXISTS requests (
   answer_message_id TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   answered_at INTEGER,
-  closed_at INTEGER
+  closed_at INTEGER,
+  version INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS requests_task ON requests(task_id, status);
 CREATE INDEX IF NOT EXISTS requests_session ON requests(session_id, status);
@@ -57,6 +59,13 @@ CREATE INDEX IF NOT EXISTS requests_thread ON requests(thread_id);
 CREATE UNIQUE INDEX IF NOT EXISTS requests_message_key ON requests(message_id, key) WHERE key != '';
 CREATE UNIQUE INDEX IF NOT EXISTS requests_command ON requests(command_id) WHERE command_id != '';
 `
+
+// requestAddedColumns: version, bumped on every change of the row (its content replaced by the agent,
+// answered, skipped, withdrawn, expired, moved): a client answers the version it showed, and a stale
+// one is refused (ClaimRequests, DecideCommandRequests).
+var requestAddedColumns = []struct{ table, column, def string }{
+	{"requests", "version", "INTEGER NOT NULL DEFAULT 1"},
+}
 
 // Request kinds.
 const (
@@ -130,6 +139,8 @@ type Request struct {
 	CreatedAt   time.Time        `json:"created_at"`
 	AnsweredAt  *time.Time       `json:"answered_at,omitempty"`
 	ClosedAt    *time.Time       `json:"closed_at,omitempty"`
+	// Version: 1 when made, +1 on every change of the row.
+	Version int `json:"version"`
 	// Run (a command, filled by ListRequests): its state and result.
 	Run *RunCommand `json:"run,omitempty"`
 }
@@ -166,13 +177,16 @@ func RequestFromQuestion(id string, q question.Question) Request {
 
 const requestCols = `id, kind, style, task_id, session_id, project_id, thread_id, message_id, key, title, body, choices, recommended, meta, command_id, command, cwd, blocking, status, answer, note, source, answer_message_id, created_at, answered_at, closed_at`
 
+// requestSelectCols: requestCols (what an insert writes) and the version.
+const requestSelectCols = requestCols + `, version`
+
 func scanRequest(row interface{ Scan(...any) error }) (*Request, error) {
 	var r Request
 	var choices, meta, answer string
 	var created int64
 	var answered, closed sql.NullInt64
 	if err := row.Scan(&r.ID, &r.Kind, &r.Style, &r.TaskID, &r.SessionID, &r.ProjectID, &r.ThreadID, &r.MessageID, &r.Key, &r.Title, &r.Body, &choices, &r.Recommended, &meta,
-		&r.CommandID, &r.Command, &r.Cwd, &r.Blocking, &r.Status, &answer, &r.Note, &r.Source, &r.AnswerMsgID, &created, &answered, &closed); err != nil {
+		&r.CommandID, &r.Command, &r.Cwd, &r.Blocking, &r.Status, &answer, &r.Note, &r.Source, &r.AnswerMsgID, &created, &answered, &closed, &r.Version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -202,10 +216,10 @@ func answerJSON(a *question.Answer) string {
 }
 
 // insertRequest stores a request (one already there for the same message question or command is
-// kept: the insert is idempotent).
+// kept: the insert is idempotent). It answers whether the row was made.
 func insertRequest(ctx context.Context, x interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
-}, r *Request, now time.Time) error {
+}, r *Request, now time.Time) (bool, error) {
 	if r.ID == "" {
 		r.ID = NewID("req")
 	}
@@ -218,6 +232,7 @@ func insertRequest(ctx context.Context, x interface {
 	if r.CreatedAt.IsZero() {
 		r.CreatedAt = now
 	}
+	r.Version = 1
 	meta, _ := json.Marshal(r.Meta)
 	var answered, closed any
 	if r.AnsweredAt != nil {
@@ -226,10 +241,35 @@ func insertRequest(ctx context.Context, x interface {
 	if r.ClosedAt != nil {
 		closed = ms(*r.ClosedAt)
 	}
-	_, err := x.ExecContext(ctx, `INSERT OR IGNORE INTO requests(`+requestCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := x.ExecContext(ctx, `INSERT OR IGNORE INTO requests(`+requestCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.ID, r.Kind, r.Style, r.TaskID, r.SessionID, r.ProjectID, r.ThreadID, r.MessageID, r.Key, r.Title, r.Body, jsonOf(r.Choices), r.Recommended, string(meta),
 		r.CommandID, r.Command, r.Cwd, r.Blocking, r.Status, answerJSON(r.Answer), r.Note, r.Source, r.AnswerMsgID, ms(r.CreatedAt), answered, closed)
-	return err
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// OnRequestsChange sets what is called after requests were made or changed (made, content replaced,
+// answered, skipped, withdrawn, expired, moved), with the requests as they are now. Set it once,
+// before the store is used.
+func (s *Store) OnRequestsChange(f func([]Request)) { s.onRequestsChange = f }
+
+func (s *Store) requestsChanged(rs []Request) {
+	if s.onRequestsChange != nil && len(rs) > 0 {
+		s.onRequestsChange(rs)
+	}
+}
+
+// requestsChangedIDs calls onRequestsChange with the requests of ids, read now.
+func (s *Store) requestsChangedIDs(ctx context.Context, ids []string) {
+	if s.onRequestsChange == nil || len(ids) == 0 {
+		return
+	}
+	if rs, err := s.ListRequests(ctx, RequestQuery{IDs: ids}); err == nil {
+		s.requestsChanged(rs)
+	}
 }
 
 // AddRequests stores requests.
@@ -240,12 +280,21 @@ func (s *Store) AddRequests(ctx context.Context, rs []Request) error {
 	}
 	defer tx.Rollback()
 	now := s.now()
+	var made []Request
 	for i := range rs {
-		if err := insertRequest(ctx, tx, &rs[i], now); err != nil {
+		ok, err := insertRequest(ctx, tx, &rs[i], now)
+		if err != nil {
 			return err
 		}
+		if ok {
+			made = append(made, rs[i])
+		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	s.requestsChanged(made)
+	return nil
 }
 
 // RequestQuery filters ListRequests; empty fields do not filter.
@@ -303,7 +352,7 @@ func (s *Store) ListRequests(ctx context.Context, q RequestQuery) ([]Request, er
 	if len(where) > 0 {
 		w = strings.Join(where, " AND ")
 	}
-	cols := strings.Replace(prefixCols("r.", requestCols), "r.task_id", requestTask, 1)
+	cols := strings.Replace(prefixCols("r.", requestSelectCols), "r.task_id", requestTask, 1)
 	rows, err := s.db.QueryContext(ctx, `SELECT `+cols+` FROM requests r WHERE `+w+` ORDER BY r.created_at, r.rowid`, args...)
 	if err != nil {
 		return nil, err
@@ -373,9 +422,131 @@ func (s *Store) GetRequest(ctx context.Context, id string) (*Request, error) {
 	return &rs[0], nil
 }
 
+// RequestConflict is why a versioned answer was refused: the request as it is now (no longer open,
+// or changed since the version the person answered).
+type RequestConflict struct {
+	ID      string `json:"request_id"`
+	Status  string `json:"status"`
+	Version int    `json:"version"`
+}
+
+func (c *RequestConflict) Error() string {
+	if c.Status != RequestOpen {
+		return "request " + c.ID + " is already " + c.Status
+	}
+	return "request " + c.ID + " changed since you saw it (now version " + strconv.Itoa(c.Version) + ")"
+}
+
+// requestConflict reads a request's state for a refused change.
+func requestConflict(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}, where string, arg any) (*RequestConflict, error) {
+	c := &RequestConflict{}
+	err := q.QueryRowContext(ctx, `SELECT id, status, version FROM requests WHERE `+where, arg).Scan(&c.ID, &c.Status, &c.Version)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return c, err
+}
+
+// RequestClaim is the person's answer to one open request, by id. Version 0: any version.
+type RequestClaim struct {
+	ID      string
+	Version int
+	Answer  question.Answer
+}
+
+// ClaimRequests records the person's answers on open requests (answered, or skipped), all or none:
+// each must still be open and, when its claim names a version, at that version, else nothing changes
+// and the conflict says how the request is now. The change is one UPDATE per request conditioned on
+// status and version, so of two answers to the same request only one wins. The claimed requests have
+// no answer_message_id yet: AnswerRequestsClaimed sets it when the answers' message is stored, and
+// ReleaseClaims opens them again when it never was.
+func (s *Store) ClaimRequests(ctx context.Context, claims []RequestClaim) ([]Request, *RequestConflict, error) {
+	if len(claims) == 0 {
+		return nil, nil, nil
+	}
+	now := s.now()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	var ids []string
+	for _, c := range claims {
+		st := RequestAnswered
+		if c.Answer.Skipped {
+			st = RequestSkipped
+		}
+		a := c.Answer
+		var id string
+		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, note=?, answer_message_id='', answered_at=?, closed_at=?, version=version+1
+		  WHERE id=? AND status=? AND (?=0 OR version=?) RETURNING id`,
+			st, answerJSON(&a), strings.TrimSpace(a.Note), ms(now), ms(now), c.ID, RequestOpen, c.Version, c.Version).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			conflict, err := requestConflict(ctx, tx, `id=?`, c.ID)
+			if err != nil {
+				return nil, nil, err
+			}
+			return nil, conflict, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	rs, err := s.ListRequests(ctx, RequestQuery{IDs: ids})
+	if err != nil {
+		return nil, nil, err
+	}
+	s.requestsChanged(rs)
+	return rs, nil, nil
+}
+
+// ReleaseClaims opens again the claimed requests of ids whose answers' message was never stored.
+func (s *Store) ReleaseClaims(ctx context.Context, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	args := []any{RequestOpen}
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	args = append(args, RequestAnswered, RequestSkipped)
+	rows, err := s.db.QueryContext(ctx, `UPDATE requests SET status=?, answer='', note='', answered_at=NULL, closed_at=NULL, version=version+1
+	  WHERE id IN (`+placeholders(len(ids))+`) AND status IN (?,?) AND answer_message_id='' AND kind!='command' RETURNING id`, args...)
+	if err != nil {
+		return err
+	}
+	var opened []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		opened = append(opened, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.requestsChangedIDs(ctx, opened)
+	return nil
+}
+
 // AnswerRequests records the person's answers to questions of a message (by key) on its open
 // requests: answered, or skipped. It answers the requests it changed.
 func (s *Store) AnswerRequests(ctx context.Context, messageID string, answers []question.Answer, answerMsgID string) ([]Request, error) {
+	return s.AnswerRequestsClaimed(ctx, messageID, answers, answerMsgID, nil)
+}
+
+// AnswerRequestsClaimed is AnswerRequests that also takes the requests of claimed (ClaimRequests,
+// their answers' message not stored yet): their answers are set again, with the message.
+func (s *Store) AnswerRequestsClaimed(ctx context.Context, messageID string, answers []question.Answer, answerMsgID string, claimed []string) ([]Request, error) {
 	if len(answers) == 0 {
 		return nil, nil
 	}
@@ -386,6 +557,15 @@ func (s *Store) AnswerRequests(ctx context.Context, messageID string, answers []
 		return nil, err
 	}
 	defer tx.Rollback()
+	claimCond := ""
+	var claimArgs []any
+	if len(claimed) > 0 {
+		claimCond = ` OR (answer_message_id='' AND status IN (?,?) AND id IN (` + placeholders(len(claimed)) + `))`
+		claimArgs = append(claimArgs, RequestAnswered, RequestSkipped)
+		for _, id := range claimed {
+			claimArgs = append(claimArgs, id)
+		}
+	}
 	for _, a := range answers {
 		if a.Empty() {
 			continue
@@ -396,8 +576,9 @@ func (s *Store) AnswerRequests(ctx context.Context, messageID string, answers []
 		}
 		a := a
 		var id string
-		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, note=?, answer_message_id=?, answered_at=?, closed_at=? WHERE message_id=? AND key=? AND status=? RETURNING id`,
-			st, answerJSON(&a), strings.TrimSpace(a.Note), answerMsgID, ms(now), ms(now), messageID, a.Key, RequestOpen).Scan(&id)
+		args := append([]any{st, answerJSON(&a), strings.TrimSpace(a.Note), answerMsgID, ms(now), ms(now), messageID, a.Key, RequestOpen}, claimArgs...)
+		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, note=?, answer_message_id=?, answered_at=?, closed_at=?, version=version+1
+		  WHERE message_id=? AND key=? AND (status=?`+claimCond+`) RETURNING id`, args...).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -412,28 +593,85 @@ func (s *Store) AnswerRequests(ctx context.Context, messageID string, answers []
 	if len(changed) == 0 {
 		return nil, nil
 	}
-	return s.ListRequests(ctx, RequestQuery{IDs: changed})
+	rs, err := s.ListRequests(ctx, RequestQuery{IDs: changed})
+	if err != nil {
+		return nil, err
+	}
+	s.requestsChanged(rs)
+	return rs, nil
 }
 
 // DecideCommandRequest records the person's Allow or Deny of a command on its open request; it
 // answers the request when it changed.
 func (s *Store) DecideCommandRequest(ctx context.Context, commandID string, allow bool) (*Request, error) {
-	label := "Deny"
-	if allow {
-		label = "Allow"
-	}
-	now := s.now()
-	a := question.Answer{Selected: []string{label}}
-	var id string
-	err := s.db.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, answered_at=?, closed_at=? WHERE command_id=? AND status=? RETURNING id`,
-		RequestAnswered, answerJSON(&a), ms(now), ms(now), commandID, RequestOpen).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	rs, _, err := s.DecideCommandRequests(ctx, []CommandDecision{{CommandID: commandID, Allow: allow}})
+	if err != nil || len(rs) == 0 {
 		return nil, err
 	}
-	return s.GetRequest(ctx, id)
+	return &rs[0], nil
+}
+
+// CommandDecision is the person's Allow or Deny of a command, on its request. Version 0: any version
+// (and a request no longer open is left as it is); else the request must be open at that version.
+type CommandDecision struct {
+	CommandID string
+	Allow     bool
+	Version   int
+}
+
+// DecideCommandRequests records Allow or Deny on the open requests of commands, all or none: a
+// decision with a version whose request is no longer open, or at another version, changes nothing and
+// answers the conflict. It answers the requests it changed.
+func (s *Store) DecideCommandRequests(ctx context.Context, ds []CommandDecision) ([]Request, *RequestConflict, error) {
+	if len(ds) == 0 {
+		return nil, nil, nil
+	}
+	now := s.now()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	var ids []string
+	for _, d := range ds {
+		label := "Deny"
+		if d.Allow {
+			label = "Allow"
+		}
+		a := question.Answer{Selected: []string{label}}
+		var id string
+		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, answered_at=?, closed_at=?, version=version+1 WHERE command_id=? AND status=? AND (?=0 OR version=?) RETURNING id`,
+			RequestAnswered, answerJSON(&a), ms(now), ms(now), d.CommandID, RequestOpen, d.Version, d.Version).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			if d.Version == 0 {
+				continue
+			}
+			conflict, err := requestConflict(ctx, tx, `command_id=?`, d.CommandID)
+			if errors.Is(err, ErrNotFound) {
+				return nil, &RequestConflict{ID: d.CommandID, Status: RequestExpired}, nil
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			return nil, conflict, nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil, nil
+	}
+	rs, err := s.ListRequests(ctx, RequestQuery{IDs: ids})
+	if err != nil {
+		return nil, nil, err
+	}
+	s.requestsChanged(rs)
+	return rs, nil, nil
 }
 
 // CloseRequests closes open requests (status withdrawn or expired); a command's pending run is
@@ -452,7 +690,7 @@ func (s *Store) CloseRequests(ctx context.Context, ids []string, status string) 
 	var closed []string
 	for _, id := range ids {
 		var cmd string
-		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, closed_at=? WHERE id=? AND status=? RETURNING command_id`, status, ms(now), id, RequestOpen).Scan(&cmd)
+		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, closed_at=?, version=version+1 WHERE id=? AND status=? RETURNING command_id`, status, ms(now), id, RequestOpen).Scan(&cmd)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -473,12 +711,88 @@ func (s *Store) CloseRequests(ctx context.Context, ids []string, status string) 
 	if len(closed) == 0 {
 		return nil, nil
 	}
-	return s.ListRequests(ctx, RequestQuery{IDs: closed})
+	rs, err := s.ListRequests(ctx, RequestQuery{IDs: closed})
+	if err != nil {
+		return nil, err
+	}
+	s.requestsChanged(rs)
+	return rs, nil
+}
+
+// ReplaceRequestContent replaces an open request's content with r's (title, body, style, choices,
+// recommendation, meta, blocking): the agent restated it. Its question on its message changes with
+// it, so an answer is checked against what the person saw. It answers the request as it is now, or
+// nil when it is no longer open.
+func (s *Store) ReplaceRequestContent(ctx context.Context, r Request) (*Request, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	meta, _ := json.Marshal(r.Meta)
+	var messageID, key string
+	err = tx.QueryRowContext(ctx, `UPDATE requests SET style=?, title=?, body=?, choices=?, recommended=?, meta=?, blocking=?, version=version+1
+	  WHERE id=? AND status=? RETURNING message_id, key`,
+		r.Style, r.Title, r.Body, jsonOf(r.Choices), r.Recommended, string(meta), r.Blocking, r.ID, RequestOpen).Scan(&messageID, &key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if messageID != "" && key != "" {
+		var qs string
+		err := tx.QueryRowContext(ctx, `SELECT questions FROM messages WHERE id=?`, messageID).Scan(&qs)
+		switch {
+		case err == nil:
+			var list []question.Question
+			if json.Unmarshal([]byte(qs), &list) == nil {
+				r.Key = key
+				for i := range list {
+					if list[i].Key == key {
+						list[i] = r.Question()
+					}
+				}
+				if _, err := tx.ExecContext(ctx, `UPDATE messages SET questions=? WHERE id=?`, jsonOf(list), messageID); err != nil {
+					return nil, err
+				}
+			}
+		case !errors.Is(err, sql.ErrNoRows):
+			return nil, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	cur, err := s.GetRequest(ctx, r.ID)
+	if err != nil {
+		return nil, err
+	}
+	s.requestsChanged([]Request{*cur})
+	return cur, nil
 }
 
 // SetRequestsTask puts the open and answered requests of a message in a task (the message moved).
 func (s *Store) SetRequestsTask(ctx context.Context, messageID, taskID string) error {
-	return s.exec(ctx, `UPDATE requests SET task_id=? WHERE message_id=?`, taskID, messageID)
+	rows, err := s.db.QueryContext(ctx, `UPDATE requests SET task_id=?, version=version+1 WHERE message_id=? AND task_id!=? RETURNING id`, taskID, messageID, taskID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.requestsChangedIDs(ctx, ids)
+	return nil
 }
 
 // BlockingRequests lists the open blocking requests of a task, oldest first.

@@ -6,13 +6,18 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/ryotarai/minbox/internal/store"
 )
 
 // Event tells the browser what changed, so it reloads that part.
 type Event struct {
-	Type      string `json:"type"` // "sessions" | "threads" | "thread" | "projects" | ...
+	Type      string `json:"type"` // "sessions" | "threads" | "thread" | "projects" | "requests" | ...
 	SessionID string `json:"session_id,omitempty"`
 	ThreadID  string `json:"thread_id,omitempty"`
+	// TaskID, ProjectID: "requests" (requests of that task and project changed).
+	TaskID    string `json:"task_id,omitempty"`
+	ProjectID string `json:"project_id,omitempty"`
 	URL       string `json:"url,omitempty"` // "open": a page Claude opens in the person's browser
 }
 
@@ -75,5 +80,18 @@ func (h *hub) serveSSE(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, "data: {\"type\":\"ping\"}\n\n") // a real event: the page watches for it
 		}
 		flusher.Flush()
+	}
+}
+
+// publishRequests tells the browsers that requests were made or changed: one "requests" event per
+// session, task and project among them.
+func (s *Server) publishRequests(rs []store.Request) {
+	seen := map[Event]bool{}
+	for _, r := range rs {
+		ev := Event{Type: "requests", SessionID: r.SessionID, TaskID: r.TaskID, ProjectID: r.ProjectID}
+		if !seen[ev] {
+			seen[ev] = true
+			s.hub.publish(ev)
+		}
 	}
 }

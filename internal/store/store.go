@@ -373,6 +373,8 @@ type Store struct {
 	now func() time.Time
 	// onTaskChange is called after UpdateTask changed a task's title or status (nil: nothing).
 	onTaskChange func(old, cur Task)
+	// onRequestsChange is called after requests were made or changed (requests.go; nil: nothing).
+	onRequestsChange func([]Request)
 	// onSourceTask is called after a task took a message with a source (msgsources.go; nil: nothing).
 	onSourceTask func(src MessageSource, t Task)
 }
@@ -606,6 +608,9 @@ func migrate(db *sql.DB) error {
 		return err
 	}
 	if _, err := db.Exec(requestSchema); err != nil {
+		return fmt.Errorf("requests: %w", err)
+	}
+	if err := addColumns(db, requestAddedColumns); err != nil {
 		return fmt.Errorf("requests: %w", err)
 	}
 	if _, err := db.Exec(pushSchema); err != nil {

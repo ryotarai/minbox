@@ -971,7 +971,7 @@ export type About = {
   data_dir: string
 }
 
-export type ServerEvent = { type: 'sessions' | 'threads' | 'thread' | 'topics' | 'tasks' | 'settings' | 'hosts' | 'devices' | 'projects' | 'notifications' | 'custom_agents' | 'linear' | 'slack' | 'open' | 'usage' | 'chief' | 'chief_audit'; session_id?: string; thread_id?: string; url?: string }
+export type ServerEvent = { type: 'sessions' | 'threads' | 'thread' | 'topics' | 'tasks' | 'settings' | 'hosts' | 'devices' | 'projects' | 'notifications' | 'custom_agents' | 'linear' | 'slack' | 'open' | 'usage' | 'chief' | 'chief_audit' | 'requests'; session_id?: string; thread_id?: string; task_id?: string; project_id?: string; url?: string }
 
 export class ApiError extends Error {
   constructor(

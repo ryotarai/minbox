@@ -175,12 +175,16 @@ func runCommandSpecs(reqs []runCommandReq, sessCwd, home string) ([]store.RunCom
 // POST /api/v3/messages/{id}/commands {allow: [ids], deny: [ids]}: the person decides on commands an
 // agent message asks to run. Only a paired browser may: the agent's token reaches /api/agent/ alone.
 // The ids name the message's commands; each is decided once (a second decision of the same command
-// changes nothing), and what runs is the stored command, never text from the request.
+// changes nothing), and what runs is the stored command, never text from the request. versions
+// ({command id: request version}, optional) names the version of a command's request the person saw:
+// a request no longer open or at another version refuses the whole call (409, writeRequestConflict)
+// before anything is decided.
 func (s *Server) decideRunCommands(w http.ResponseWriter, r *http.Request) {
 	t := trustOf(r)
 	var req struct {
-		Allow []string `json:"allow"`
-		Deny  []string `json:"deny"`
+		Allow    []string       `json:"allow"`
+		Deny     []string       `json:"deny"`
+		Versions map[string]int `json:"versions"`
 	}
 	if !decode(w, r, &req) {
 		return
@@ -240,6 +244,26 @@ func (s *Server) decideRunCommands(w http.ResponseWriter, r *http.Request) {
 		httpError(w, 409, "this agent is archived: its commands can no longer run")
 		return
 	}
+	// The requests first, all or none (a versioned one must be open at its version): the decided
+	// commands' requests are answered; their tasks may need the person no more.
+	var ds []store.CommandDecision
+	for _, set := range []struct {
+		ids   []string
+		allow bool
+	}{{req.Deny, false}, {req.Allow, true}} {
+		for _, x := range set.ids {
+			ds = append(ds, store.CommandDecision{CommandID: x, Allow: set.allow, Version: req.Versions[x]})
+		}
+	}
+	decided, conflict, err := s.store.DecideCommandRequests(ctx, ds)
+	if err != nil {
+		storeError(w, err)
+		return
+	}
+	if conflict != nil {
+		writeRequestConflict(w, conflict)
+		return
+	}
 	changed := false
 	for _, x := range req.Deny {
 		ok, err := s.store.DecideRunCommand(ctx, id, x, false, by)
@@ -256,18 +280,6 @@ func (s *Server) decideRunCommands(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		changed = changed || ok
-	}
-	// The decided commands' requests are answered; their tasks may need the person no more.
-	var decided []store.Request
-	for _, set := range []struct {
-		ids   []string
-		allow bool
-	}{{req.Deny, false}, {req.Allow, true}} {
-		for _, x := range set.ids {
-			if rq, err := s.store.DecideCommandRequest(ctx, x, set.allow); err == nil && rq != nil {
-				decided = append(decided, *rq)
-			}
-		}
 	}
 	s.syncRequestTasks(ctx, decided)
 	if changed {

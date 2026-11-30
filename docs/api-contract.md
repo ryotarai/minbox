@@ -414,6 +414,32 @@ SSE event types: `sessions`, `threads`, `thread`, `topics`, `settings`.
   of which has pros or cons, the tool result adds a note (`Note: request "<title>" was made, but …`) asking for
   the decision material next time.
 
+### Requests: version, versioned answers, `requests` events
+
+- Every request has `version` (column `requests.version INTEGER NOT NULL DEFAULT 1`, added by migration; old rows
+  are 1). It is 1 when made and goes up by one on every change of the row: content restated by the agent, answered,
+  skipped, withdrawn, expired, moved to another task (`SetRequestsTask`), a claim and its release (below). It is in
+  the request JSON wherever requests are returned (`GET /api/v3/requests`, the stream's and board's `requests`,
+  `send_message` / `update_task` results, `GET /api/agent/requests`).
+- Restating in place: an entry of `requests` with the `id` of an open request plus content of its own (`title`,
+  `body`, `choices`, `style`, `recommended`, `blocking`, `stopped`, `holds_up`) replaces that content (only what the
+  entry gives; the message's `questions` entry follows, so answers are checked against it). The same content echoed
+  changes nothing. The kind, and a command's command, cannot change (400). The result lists `requests.updated`
+  (ids) and the tool text says "Updated in place".
+- `POST /api/v3/requests/answer`: each answer may carry `version`. The answered requests are claimed first, all or
+  none, in one transaction of `UPDATE … WHERE id=? AND status='open' AND (version=? when given)`
+  (`store.ClaimRequests`), then the answers' message is posted (reply); claimed requests whose message was never
+  stored are opened again (`ReleaseClaims`, +1). A request no longer open, or at another version than the answer
+  names, refuses the whole call with 409 `{error, code: "request_conflict", request_id, status, version}` (the
+  client refetches); of two concurrent answers to one request exactly one goes to the agent. Without `version` the
+  behaviour is as before (409 for a request no longer open, now with the same body).
+- `POST /api/v3/messages/{id}/commands` takes `versions: {<command id>: <request version>}` (optional). Versioned
+  decisions are checked the same way before anything is decided (409 as above); without versions a second decision
+  changes nothing (200), as before.
+- SSE (`GET /api/events`): every made or changed request publishes `{type: "requests", session_id, task_id,
+  project_id}` (one per distinct session/task/project; `Store.OnRequestsChange`), besides the `thread` / `tasks`
+  events as before. A message moved to another task publishes `requests` for its requests and the old task.
+
 ## Task tools (the agent keeps the Tasks board)
 
 Tools `create_task`, `update_task`, `list_tasks` (Claude: `mcp__minbox__*`, loaded up front; Pi and OpenCode:

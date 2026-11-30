@@ -39,6 +39,9 @@ export type Request = {
   later_until?: string | null
   answered_at?: string
   closed_at?: string
+  /** 1 when made, +1 on every change (restated by the agent, answered, skipped, withdrawn, expired,
+   *  moved). An answer that names it is refused (409) when the request changed or closed since. */
+  version?: number
   /** A command: its run (state, exit code, output). */
   run?: RunCommand
   /** The views' copy: its task's title. */
@@ -53,7 +56,7 @@ export type ChiefProposal = { id: string; answer: string; hidden?: boolean; comm
 export type ProposalResult = { id: string; request_id?: string; state: string; result: string }
 
 /** The person's answer to one request, by id. */
-export type RequestAnswer = Omit<Answer, 'key'> & { id: string }
+export type RequestAnswer = Omit<Answer, 'key'> & { id: string; version?: number }
 
 export const requestsApi = {
   list: (q: { session?: string; project?: string; task?: string; status?: string }) => {

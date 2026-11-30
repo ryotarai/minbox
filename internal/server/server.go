@@ -271,6 +271,9 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	st.OnTaskChange(func(_, cur store.Task) { s.notifyTaskChanged(cur) })
 	// A task that takes a message sent from Slack or Linear is announced (streampost.go).
 	st.OnSourceTask(func(src store.MessageSource, t store.Task) { s.sourceTaskTaken(src, t) })
+	// Every made or changed request is told to the browsers (SSE "requests"): the views that list open
+	// requests refetch them, so they never show one that is gone.
+	st.OnRequestsChange(s.publishRequests)
 	s.watchStartup()
 	if err := st.FailRunningCommands(context.Background()); err != nil {
 		log.Printf("commands: %v", err)
