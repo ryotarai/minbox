@@ -6,7 +6,7 @@
 import { mkdirSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { api, runAction, say, startAgent, type Agent } from './v3'
+import { api, asAgent, runAction, say, startAgent, type Agent } from './v3'
 
 async function chiefAgent(m: { url: string }): Promise<Agent> {
   let st: any = null
@@ -159,6 +159,78 @@ test("Chief at hand: chips of its recent tasks in the bottom bar open its conver
   await expect(page.getByTestId('chief-float-title')).toHaveText('Chief')
 })
 
+test("switching Chief's tasks stays in its floating panel: chips, task links in it and in the main view; ‹ back to all of Chief", async ({ page, minbox: m }) => {
+  const worker = await startAgent(m, 'worker')
+  await api(m, 'POST', '/api/chief/start')
+  const chief = await chiefAgent(m)
+  const login = await chiefTask(m, chief, 'Check the login page')
+  const notes = await chiefTask(m, chief, 'Write the release notes')
+  await say(m, chief, 'How is the login page doing?', [login])
+  await expect.poll(async () => (await api(m, 'GET', `/api/v3/tasks/${login}`)).messages.some((x: any) => x.author === 'agent'), { timeout: 20_000 }).toBe(true)
+  // The worker's stream links Chief's task (an id in its text: lib/refLinks).
+  const linked = await asAgent(m, worker, 'POST', '/api/agent/messages', { body: `Chief tracks this in ${notes}.`, task_status: 'done' })
+
+  await page.goto(`${m.url}/#v=agent&s=${worker.id}`)
+  const stream = page.getByTestId('stream-view')
+  await expect(stream).toHaveAttribute('data-session', worker.id)
+  const panel = page.getByTestId('chief-float-panel')
+  const title = page.getByTestId('chief-float-title')
+  const hash = () => page.evaluate(() => location.hash)
+  const before = await hash()
+
+  // Ask Chief: the whole stream; a task badge in it switches the panel to that task, the main view staying.
+  await page.getByTestId('chief-float-ask').click()
+  await expect(panel).not.toHaveAttribute('data-task', /.+/)
+  await expect(page.getByTestId('chief-float-back')).toHaveCount(0)
+  await panel.locator(`[data-testid="task-badge"][data-task="${login}"] .v-task-t`).first().click()
+  await expect(panel).toHaveAttribute('data-task', login)
+  await expect(title).toHaveText('Check the login page')
+  await expect(panel.getByText(/Noted for “Check the login page”/)).toBeVisible()
+  expect(await hash()).toBe(before)
+  await expect(stream).toHaveAttribute('data-session', worker.id)
+  await expect(stream).not.toHaveAttribute('data-detail', /.+/)
+  await shotTo(page, 'chief-float-task')
+
+  // A chip switches to another of Chief's tasks, in the panel too.
+  await page.locator(`[data-testid="chief-float-chip"][data-task="${notes}"]`).click()
+  await expect(panel).toHaveAttribute('data-task', notes)
+  await expect(title).toHaveText('Write the release notes')
+  expect(await hash()).toBe(before)
+
+  // ‹ goes back to all of Chief.
+  await page.getByTestId('chief-float-back').click()
+  await expect(panel).not.toHaveAttribute('data-task', /.+/)
+  await expect(title).toHaveText('Chief')
+  await expect(panel.getByTestId('chief-float-stream')).toHaveAttribute('data-session', chief.id)
+  await expect(page.getByTestId('chief-float-back')).toHaveCount(0)
+
+  // Minimized: a link to Chief's task in the main view opens the panel on it; the main view stays.
+  await page.getByTestId('chief-float-min').click()
+  await expect(panel).toHaveCount(0)
+  const msg = page.locator(`[data-testid="v3-message"][data-message-id="${linked.message_id}"]`)
+  await msg.locator(`a[data-ref="${notes}"]`).first().click()
+  await expect(panel).toBeVisible()
+  await expect(panel).toHaveAttribute('data-task', notes)
+  expect(await hash()).toBe(before)
+  await expect(stream).toHaveAttribute('data-session', worker.id)
+  await shotTo(page, 'chief-float-linked')
+
+  // The palette's task search opens Chief's task there as well.
+  await page.getByTestId('chief-float-back').click()
+  await expect(panel).not.toHaveAttribute('data-task', /.+/)
+  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+k`)
+  await page.getByTestId('palette-input').fill('Check the login')
+  await page.locator('[data-testid="palette-item"]', { hasText: 'Check the login page' }).first().click()
+  await expect(panel).toHaveAttribute('data-task', login)
+  expect(await hash()).toBe(before)
+
+  // Expand still opens Chief's page at the task (full screen).
+  await page.getByTestId('chief-float-expand').click()
+  await expect(stream).toHaveAttribute('data-session', chief.id)
+  await expect(stream).toHaveAttribute('data-detail', login)
+  await expect(panel).toHaveCount(0)
+})
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
   test('there is no bottom bar: Chief is its tab', async ({ page, minbox: m }) => {
@@ -169,6 +241,22 @@ test.describe('on a phone', () => {
     await page.goto(m.url)
     await expect(page.getByTestId('tab-chief')).toBeVisible()
     await expect(page.getByTestId('bottom-bar')).toHaveCount(0)
+    await expect(page.getByTestId('chief-float-panel')).toHaveCount(0)
+  })
+
+  test("a task of Chief's opens in its Chief tab, not the Agents stack", async ({ page, minbox: m }) => {
+    await api(m, 'POST', '/api/chief/start')
+    const chief = await chiefAgent(m)
+    const login = await chiefTask(m, chief, 'Check the login page')
+    await say(m, chief, 'How is the login page doing?', [login])
+    await expect.poll(async () => (await api(m, 'GET', `/api/v3/tasks/${login}`)).messages.some((x: any) => x.author === 'agent'), { timeout: 20_000 }).toBe(true)
+    await page.goto(m.url)
+    await page.getByTestId('tab-chief').click()
+    const stream = page.getByTestId('stream-view')
+    await expect(stream).toHaveAttribute('data-session', chief.id)
+    await stream.locator(`[data-testid="task-badge"][data-task="${login}"] .v-task-t`).first().click()
+    await expect(stream).toHaveAttribute('data-detail', login)
+    await expect(page.getByTestId('tab-chief')).toHaveClass(/\bon\b/)
     await expect(page.getByTestId('chief-float-panel')).toHaveCount(0)
   })
 })

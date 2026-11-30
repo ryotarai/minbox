@@ -5,17 +5,21 @@
 // (StreamView / TaskView in their panel modes), so it reads, answers and sends as they do. Minimize folds
 // it back to the bar (as it was), expand opens Chief's page at that task, close lets it go. Neither the
 // items nor the panel show while Chief's own page is the view (the bar stays). Whether it is open and its task are kept in this browser.
+// Switching Chief's tasks stays in the panel: a task of Chief's opened from anywhere (a chip, a task link
+// in the panel or in the main view, the palette, a notification) shows in it, the main view staying where
+// it is (chiefRoute.ts); its ‹ goes back to Chief's whole conversation.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Attachment } from '../api'
 import { useApp } from '../lib/app'
-import { IconClose, IconSparkle } from '../components/icons'
+import { IconBack, IconClose, IconSparkle } from '../components/icons'
 import IconMinimize from 'lucide-react/icons/minus'
 import IconExpandFull from 'lucide-react/icons/maximize-2'
 import IconHistory from 'lucide-react/icons/history'
 import { agentTasks } from './AgentTasks'
 import { useChief } from './Chief'
 import type { BoardTask, V3Message } from './data'
-import { useNav } from './parts'
+import { setChiefTaskHandler } from './chiefRoute'
+import { taskOwner, useNav } from './parts'
 import { StreamView } from './StreamView'
 import './chief.css'
 
@@ -63,7 +67,7 @@ export function useChiefFloat({
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }): { available: boolean; items: ReactNode; panel: ReactNode } {
   const [st] = useChief()
-  const { navigate, toast } = useApp()
+  const { navigate, toast, sessions } = useApp()
   const nav = useNav()
   const [state, setStateRaw] = useState<FloatState>(readState)
   const setState = useCallback((f: (s: FloatState) => FloatState) => {
@@ -93,6 +97,24 @@ export function useChiefFloat({
   }, [open, toast])
   const shown = !!chief && !hidden
   const panelOpen = shown && state.open
+  // While the panel is at hand, a task of Chief's opened from anywhere opens here (chiefRoute.ts): the
+  // panel shows it (unfolded if it was minimized), the main view stays.
+  const known = useRef({ tasks, sessions })
+  known.current = { tasks, sessions }
+  useEffect(() => {
+    if (!shown || !chief) return
+    setChiefTaskHandler((task, session) => {
+      if (session) {
+        if (session !== chief) return false
+      } else {
+        const t = known.current.tasks.find((x) => x.id === task)
+        if (!t || taskOwner(t, known.current.sessions ?? []) !== chief) return false
+      }
+      open(task)
+      return true
+    })
+    return () => setChiefTaskHandler(null)
+  }, [shown, chief, open])
   useEffect(() => {
     if (!panelOpen || !focusSoon.current) return
     let n = 0
@@ -178,7 +200,12 @@ export function useChiefFloat({
             minimize()
           }}
         >
-          <div className="v-chieffloat-head">
+          <div className={'v-chieffloat-head' + (state.task ? ' has-back' : '')}>
+            {state.task && (
+              <button type="button" className="v-iconbtn" data-testid="chief-float-back" aria-label="Back to all of Chief" title="All of Chief: its whole conversation" onClick={() => open(null)}>
+                <IconBack size={15} aria-hidden />
+              </button>
+            )}
             <span className="v-chieffloat-tt" data-testid="chief-float-title" title={title}>
               {title}
             </span>

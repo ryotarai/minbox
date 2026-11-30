@@ -11,6 +11,7 @@ import { useApp } from '../lib/app'
 import { holdHeld, matchesIgnoringShift, shortcutLabel } from '../lib/shortcuts'
 import type { BoardTask } from './data'
 import { StatusDot, statusLabel, taskOwner, useNav } from './parts'
+import { openChiefTask } from './chiefRoute'
 
 const SHOWN = 5
 const KEEP = 30
@@ -117,7 +118,7 @@ export function Switcher({ view, tasks }: { view: string; tasks: BoardTask[] }) 
       items.push({
         key: x.id,
         label: title,
-        go: () => (owner ? navigate({ view: 'agent', s: owner, k: x.id, m: null, tab: 'inbox' }, { push: true }) : nav.task(x.id)),
+        go: () => (openChiefTask(x.id, owner) ? undefined : owner ? navigate({ view: 'agent', s: owner, k: x.id, m: null, tab: 'inbox' }, { push: true }) : nav.task(x.id)),
         render: <TaskLine title={title} t={t} agent={owner ? byId.get(owner)!.name : undefined} />,
       })
     }
