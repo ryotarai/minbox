@@ -8,6 +8,27 @@ marked.setOptions({ gfm: true, breaks: false })
 marked.use({ tokenizer: { del: (src) => (src.startsWith('~~') ? false : undefined) } })
 
 /**
+ * Where a bare URL ends in CJK writing: GFM's literal autolink runs to the next white space or <,
+ * so "https://x/pull/15（ブランチ）" linked the paren too. A bare URL stops before full-width
+ * punctuation and spaces (（）「」、。，．！？：；【】 and the like), general punctuation (… — “”),
+ * and CJK letters right after it. ASCII stays as marked has it (balanced "(…)", trailing "." etc.).
+ */
+export const URL_STOP = /[ -⁯⺀-⿿　-鿿ꥠ-꥿가-퟿豈-﫿︐-﹯＀-￯]/u
+
+marked.use({
+  tokenizer: {
+    url(src) {
+      const m = this.rules.inline.url.exec(src)
+      if (!m || m[2] === '@') return false
+      const cut = m[0].search(URL_STOP)
+      if (cut < 0) return false
+      // marked's own tokenizer on the text before the stop (it still trims trailing ASCII punctuation).
+      return marked.Tokenizer.prototype.url.call(this, src.slice(0, cut))
+    },
+  },
+})
+
+/**
  * Renders Markdown to sanitized HTML. With `breaks` a single newline becomes a
  * <br> (GitHub-comment behaviour; code blocks are untouched). Used for text a
  * person typed; agent prose stays CommonMark-strict.
