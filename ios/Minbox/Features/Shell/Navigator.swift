@@ -38,12 +38,15 @@ final class Navigator {
     var folded: Set<String> = []
     /// Regular width: the Catch up / Actions inspector beside a stream or a task.
     var inspector = true
-    /// The window's width: the inspector shows beside the conversation only from the web's desktop
-    /// width (1100 pt: the sidebar, a 480 pt conversation and the 300 pt pane); narrower, the dock.
-    var windowWidth: CGFloat = 0
-    nonisolated static let inspectorMinWindow: CGFloat = 1100
+    /// The split view's columns (regular width).
+    var columns: NavigationSplitViewVisibility = .automatic
+    /// The detail column's width (the conversation and its inspector together): the inspector shows
+    /// only while the conversation keeps 480 pt beside its 300 pt (the web's CATCHUP_MIN_CONV);
+    /// narrower, the dock answers instead.
+    var detailWidth: CGFloat = 0
+    nonisolated static let inspectorMinDetail: CGFloat = 480 + 300
     /// Whether the inspector can show (regular width and room for it).
-    var inspectorFits: Bool { regular && windowWidth >= Self.inspectorMinWindow }
+    var inspectorFits: Bool { regular && detailWidth >= Self.inspectorMinDetail }
     /// The inspector shows now.
     var inspectorShown: Bool { inspectorFits && inspector }
     private(set) var regular = false

@@ -73,10 +73,6 @@ struct StreamScreen: View {
                 }
             }
         }
-        .inspector(isPresented: Binding(get: { nav.inspectorShown }, set: { if nav.inspectorFits { nav.inspector = $0 } })) {
-            InspectorPane(target: .session(sessionId), name: session?.displayName ?? "", revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0)
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
-        }
         .sheet(isPresented: $showInfo) {
             NavigationStack {
                 AgentDetailView(id: sessionId, onOpenTask: { id in

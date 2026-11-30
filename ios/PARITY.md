@@ -5,8 +5,8 @@ evolves. This file maps every web v3 feature (web/src/v3, docs/v3/usecases.md, d
 docs/api-contract.md) to its native state. **A change to the web UI updates this file in the same
 commit** (a new row, or a row moved to "needs update"); a native phase ticks rows off.
 
-Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task, 3 catch up,
-4 new message, 5 files, 6 terminal, 7 Chief, 8 settings and the rest) · **n/a** (with the reason) ·
+Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done;
+3 lists, menus and the rest of Now, 4 new message, 5 files, 6 terminal, 7 Chief, 8 settings and the rest) · **n/a** (with the reason) ·
 **needs update** (the web changed after the native row was done).
 
 Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
@@ -24,7 +24,8 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Refetch everything on reconnect (no replay) and every return to the foreground | AppStore.handle(.connected), AppModel.scene | done |
 | Open requests also polled every 30 s while visible | AppStore.start | done |
 | Connection banner while reconnecting | NowView "Reconnecting to …" | done |
-| SSE `catchup`, `suggestions`, `notifications`, `hosts`, `devices`, `settings`, `chief`, `usage`, `open`, `slack`, `linear` | ignored for now | phase of the feature that reads each |
+| SSE `thread` / `threads` / `tasks` / `requests` / `sessions` → open streams and tasks reload; `catchup` (session_id, or thread_id `task:<id>`) → that Catch up reloads | AppStore conversationTick / catchupTicks | done |
+| SSE `suggestions`, `notifications`, `hosts`, `devices`, `settings`, `chief`, `usage`, `open`, `slack`, `linear` | ignored for now | phase of the feature that reads each |
 | Web Push notifications | — | n/a in phase 1 (owner decision: no APNs; live only while foregrounded) |
 | Light / Dark / Match system theme | follows the system appearance | done (no in-app override yet: phase 8) |
 | Text size setting (12–15 px) | Dynamic Type | done (native equivalent) |
@@ -47,7 +48,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | "This changed — refreshed" after a 409 (4 s) | AppStore.changed, NoteBanner | done |
 | "Answered: …" toast | AppStore.showToast, ToastView | done |
 | New message button, Search, Quick actions (palette) in the header | — | phase 4 (new message), phase 8 (search, palette) |
-| Got it / Undo on To read reports ("N older reports" fold) | — | phase 2 |
+| Got it / Undo on To read reports ("N older reports" fold) | — | phase 3 (Now's To read list; reading the report in its task marks it read now) |
 
 ## Answering requests (CatchupPane.tsx cards, Requests.tsx tray)
 
@@ -68,10 +69,11 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Command: the command line (+ cwd), Deny / Allow on its message; the note follows as a message on its task | ConfirmCard, AppStore.decide | done |
 | Action: Got it (Done) / Can't do it | ConfirmCard | done |
 | Chief's proposed answer bar on a request (approve / reject Chief's proposal) | — | phase 7 |
-| Requests tray above the composer, answer dock in a stream ("Next · agent › task", folds to a pill while typing) | — | phase 2 |
-| Actions pane: one card at a time with ‹ "2 of 5" › pager (oldest first, no wrap, new ones appended without moving the current), list menu to jump, auto-advance after answering, "Answered elsewhere" (743d14c) | — | phase 2 (the iPad's agent/task detail); Now keeps the phone's list of rows |
-| Command run state (running, exit code, Stop) | — | phase 2 |
-| Later on a request (set aside) | honoured in counts and lists (later_at / later_until) | done (reading); setting Later: phase 2 |
+| Answer dock in a stream or task (compact, or regular without room for the pane): "1 of 3 here · N more elsewhere", Next ›, then "Next · agent › task" + Skip after answering here; folds to a "N waiting" pill while typing; title clamped with More; ≤ 45% of the column | Features/Stream/AnswerViews AnswerDock, Core/Logic/Conversation DockState | done |
+| Requests tray above the composer (desktop without the pane) | the dock covers it (no third surface) | n/a: the iPad shows the inspector or the dock |
+| Actions pane: one card at a time with ‹ "2 of 5" › pager (oldest first, no wrap, new ones appended without moving the current), list menu to jump, auto-advance after answering, "Answered elsewhere" (743d14c) | InspectorPane ActionsSection (regular-width inspector), Core/Logic/Conversation PagerState | done ([ ] / ← → keys: phase 8 with the other shortcuts); Now keeps the phone's list of rows |
+| Command run state (running, exit code, Stop) | outcome words on the stream's request line ("exit 2", "running…", "denied") | partly: Stop and the output card in phase 5 |
+| Later on a request (set aside) | honoured in counts and lists (later_at / later_until) | done (reading); setting Later on a request: phase 3 (tasks: done, task menu) |
 
 ## Agents list / sidebar (SidebarTree.tsx, AgentNav.tsx)
 
@@ -80,30 +82,46 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Agent view: each agent (attention first: needs you, unread, recent), its tasks one indent step in | AgentsList.byAgent, AppStore.agentTree | done |
 | Fold an agent's tasks (chevron after the name) | AgentRowView, Navigator.folded | done |
 | Status view: Needs you / Done · unread / Working / Blocked / Later / Done heads | AgentsList.byStatus | done |
-| Actions view (every open request: Questions, To confirm) | Now covers it on the phone | phase 2 (as a sidebar mode on iPad) |
+| Actions view (every open request: Questions, To confirm) | Now covers it on the phone | phase 3 (as a sidebar mode on iPad) |
 | Four status names only (Needs you, Working, Blocked, Done); Blocked coral; unread and Later are marks | TaskState.word, Palette StateTone | done |
 | Row: mark, title, time; state word + "agent · doing now"; needs-you/unread semibold; selected = rounded rowcur; no stripes, no dividers | Rows.swift, Components.mbRow | done |
 | Agent badges: needs-you count (amber), unread (blue) | AgentRowView | done |
 | Chief hidden from the agent list (own tab) | AppStore.agentTree | done |
-| Density (Compact/Rich) and the state filter | — | phase 2 (Rich only; every state shown) |
-| Checklist progress as a small ring (was "2/10") | — | phase 2 (row note); task page shows done/all |
-| Task-row hover card (desktop) → iOS: context-menu preview | — | phase 2 |
-| Task menu: Later / Move back, rename, status | — | phase 2 |
-| Manual agent order (server-persisted; coming on the web) | — | phase 2 (when the server has it) |
-| Agents by project, project rail, project icons/hues | — | phase 2 |
-| Stuck / stale / usage-limit agent notes | — | phase 2 |
+| Density (Compact/Rich) and the state filter | — | phase 3 (Rich only; every state shown) |
+| Checklist progress as a small ring (ProgressRing.tsx: 13–14 pt, 2 pt stroke, status colour, full green ring with a check) | DesignSystem/ProgressRing | done on the task page's line; sidebar/Now rows: phase 3 |
+| Task-row hover card (desktop) → iOS: context-menu preview | — | phase 3 |
+| Task menu: Later / Later until tomorrow 9:00 / Back from Later, Mark done / Reopen, Rename…, open agent, copy title / ID | TaskScreen TaskMenuItems (toolbar ⋯ and the title menu) | done (from the task page; sidebar rows' context menu: phase 3) |
+| Manual agent order (server-persisted; coming on the web) | — | phase 3 (when the server has it) |
+| Agents by project, project rail, project icons/hues | — | phase 3 |
+| Stuck / stale / usage-limit agent notes | — | phase 3 |
 
 ## Agent and task pages (StreamView.tsx, TaskView.tsx, AgentTasks.tsx)
 
 | Web | Native | Status |
 | --- | --- | --- |
-| Agent page metadata (status, coding agent, project, folder, host), its open requests, its tasks | AgentDetailView | done (phase 1 placeholder page) |
-| Task page: title, status, reason, summary, checklist/criteria, report, agent, project, its open requests | TaskDetailView | done (phase 1 placeholder page) |
-| The stream (flat rows, Markdown, task chips, day pills, "new" rule, load older, events) | "Stream view comes in phase 2" | phase 2 |
-| Reply box (attachments, urgent/resume), Help me reply suggestions | — | phase 2 |
-| Task timeline (events), goal criteria and autonomous runs, New task / New goal, rename, move a message | — | phase 2 |
-| Read state (`/api/v3/read`, unread), "Mark unread from here" | — | phase 2 |
-| Catch up card / pane (watch every 30 s, refresh) | — | phase 3 |
+| Agent page metadata (status, coding agent, project, folder, host), its open requests, its tasks | AgentDetailView in the stream's "Tasks" sheet | done |
+| The stream: GET /api/v3/sessions/{id}/stream, flat rows (avatar, name and time on the first of a run of one sender in one task within 10 min), the task chip only when the task changes (status dot + title, opens it; "waiting for X to place it in a task" when unplaced), "→ new task" decision, day pills, segments, the "New" rule at the first unread (fixed while open; the stream lands there), task lines (New task / → status / Renamed / by you), minbox's notes as event rows | Features/Stream/StreamScreen, ConversationList, MessageRowView; Core/Logic/StreamLayout (flatRows.ts, StreamEvents.tsx) | done |
+| Load older (before=) keeping the reading position; a linked message loads earlier pages until it is there, scrolls to it and flashes | StreamModel.loadOlder / reach | done (auto-load only once the person scrolls) |
+| Stick to the bottom while there; scrolled up nothing moves and "↓ N new messages" (× to dismiss) shows; the person's own message always follows | Core/Logic/Conversation FollowState, ConversationList | done |
+| The history never scrolls sideways; code and tables scroll inside themselves | MarkdownView CodeBlock / TableBlock | done |
+| Markdown: headings, paragraphs, lists (nested, task items), quotes, fenced code (language, Copy), tables (alignment), rules, images; `:::question` / `:::actions` blocks left out (answered as requests); the Report card (**Changed** + **Where**/**Check**) | Core/Logic/Markdown (block parser, Foundation inline), Features/Stream/MarkdownView | done (html / mermaid embeds and images drawn in place: phase 5) |
+| minbox ids in text (msg_/ses_/tsk_/req_) as links with titles (メッセージ / エージェント / タスク / 依頼 until known); msg_ and req_ resolved with /locate | InlineMarkdown.linkify, RefOpener | done |
+| Attachments and images as tappable cards | FileCardLabel → Quick Look of /api/attachments/{id}/raw | done (basic viewer; the full viewer and annotations: phase 5) |
+| "Asked N questions → Open" / "N still open → Open" / outcome ("Lax", "exit 0", "all answered") / Details | RequestRefView (Open shows it in the dock or the inspector) | done |
+| Pills under agent messages: 👍 N, Task done, Needs you | Reactions | done (sending 👍 Looks good: phase 3) |
+| The person's answers: "↳ Answer to agent: “line”" (opens the question), each prompt over its answer and note | MessageRowView AnswersView | done (the short form under a nearby question: phase 3) |
+| Delivery (✓ delivered / not delivered / sending) on the latest message; stand-ins "Sending…", "not sent · Retry" | MessageRowView, StandIns | done |
+| Message menu: Reply, Copy text, Mark unread from here, open its task / agent | MessageRowView context menu | done (Start new task from here, Move to another task, Copy link: phase 3) |
+| Task page header: status chip with a menu (Needs you / Working / Blocked / Done), progress ring + n/m, where it stands ("now: step"), chevron opening the summary, the reason and the checklist (tick; three rows around the current step, Show all N) | TaskScreen TaskHeader, StatusChip, CheckRow | done (goal criteria editing and goal runs: phase 3) |
+| Rename a task in place | the title menu's Rename (navigationTitle binding) and Rename… in the task menu | done |
+| A task's messages from every agent's stream, its timeline (hand-off, run, rename), "agent · N other messages · show context" | TaskModel, StreamLayout (gapSessions) | done |
+| "Working on this…" with Ask for status (the fixed Markdown status request; "Sent" for 4 s) | WorkingLine, AskStatusButton | done |
+| Reply box: the words a draft per stream / task (kept across size changes and relaunches), files (photo library or any file; uploaded at once with POST /api/uploads, tiles with state and remove), Send (⌘↵), a task's reply picks its agent ("To"), "Send without task" (Send's menu) | ComposerView, DraftStore | done (camera, paste, drawing, @ files, ! commands, urgent / resume for an ended agent: phases 4–5) |
+| Help me reply: when the agent spoke last (no open question, no waiting command, not ended); folded by default on the phone, open on wide screens unless folded before; single / multi chips, Other…, dismiss; "Q: … → A: …" lines before the words | ReplyHelpPanel, Core/Logic/Conversation ReplyHelp | done |
+| Read state: marked read 400 ms after shown, only while the conversation is on screen and the app in the foreground (never on a prefetch); "Mark unread from here" | Core/Logic/Conversation ReadMarker, ReadScheduler | done |
+| Catch up card (phone): folded to one line (remembered), bullets, refresh, watched every 30 s while shown | AnswerViews CatchupCard, CatchupModel | done |
+| Catch up / Actions pane beside a stream or task when the conversation keeps 480 pt (watched every 30 s while visible and active, refresh, "updated N ago", shown whole unless the pane is short → More / Less, stale / error / unavailable lines) | the split view's `.inspector` (InspectorPane), toggled from the toolbar | done |
+| Fold all, artifacts grid, Linear bar, fork markers, quote-reply bubble, New task / New goal, move a message | — | phases 3, 5, 8 |
 | Search | — | phase 8 |
 
 ## Elsewhere
@@ -117,5 +135,5 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Chief conversation, digest, proposals | — | phase 7 |
 | Settings: devices, hosts, coding agents, notifications, Slack, Linear, passkeys | app Settings: server, connection, this device's key, Disconnect | phase 8 |
 | Onboarding (first-run introduction) | Connect screen copy | phase 8 |
-| Deep links (#v=task&k=…, #r=…, msg_ links) | Navigator.Route | phase 2 |
+| Deep links (#v=task&k=…, #r=…, msg_ links) | ids in messages: RefOpener; URLs from outside (push, share): with push | partly |
 | iPhone Duo band fix (PWA only) | — | n/a: a web-view bug; native layout follows size classes and safe areas |

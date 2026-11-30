@@ -44,7 +44,9 @@ With your real minbox: `http://localhost:<its port>` in the simulator; accept th
 `-MinboxDemo YES` (Xcode: Product › Scheme › Edit Scheme › Run › Arguments) runs the app on an
 in-memory demo server with every kind of request. Other launch arguments (App/LaunchOptions.swift):
 `-MinboxServerURL <url>`, `-MinboxResetState YES` (forget the server and the device key),
-`-MinboxTab now|agents|chief`, `-MinboxShowsDetail <ses_…|tsk_…>`, `-MinboxOrientation landscape`.
+`-MinboxTab now|agents|chief`, `-MinboxShowsDetail <ses_…|tsk_…>` (opens that stream or task),
+`-MinboxOrientation landscape`, `-MinboxSidebar hidden` and `-MinboxInspector off` (regular width),
+`-MinboxDraft <words>` / `-MinboxDraftFile <name>` (fills that stream's or task's reply box).
 
 ### On your iPhone or iPad
 
@@ -66,17 +68,25 @@ in-memory demo server with every kind of request. Other launch arguments (App/La
 
 - Unit tests (`MinboxTests`): signing format (P1363, SPKI, fingerprint, against Node-made vectors),
   lenient decoding of JSON fixtures shaped after docs/api-contract.md, the one Needs-you unit, task
-  columns and status words, the 5 s answer hold, 409 handling, event parsing and backoff.
-- UI tests (`MinboxUITests`): Now in demo mode (Undo, then a held answer goes), the Agents tab.
+  columns and status words, the 5 s answer hold, 409 handling, event parsing and backoff; phase 2
+  (`ConversationTests`): Markdown blocks and id links, the stream's layout (runs, chips, days, events,
+  the New rule, reactions), sticking to the bottom, the read rule (visible + foreground only), the
+  Actions pager, the answer dock, the reply help's text, checklist ticks, stand-ins and Retry, drafts.
+- UI tests (`MinboxUITests`): Now in demo mode (Undo, then a held answer goes), the Agents tab; the
+  stream (lands on New, the dock, typing folds it, Send), the task page (tick a step, change the
+  status), a task chip opening its task.
 - Integration (`MinboxTests/IntegrationTests`, skipped unless a server is given): against a throwaway
   server from `scripts/test-server.mjs`: sign-in, loads, pairing end to end (accepted through the
   paired-device API, then revoked), versioned answers and 409, Wait for me, silent re-auth after the
-  cookie is gone, live events, command deny with a note.
+  cookie is gone, live events, command deny with a note; `StreamIntegrationTests`: the stream and its
+  paging, a reply about a task with an uploaded file (and its bytes back), task status / steps / rename /
+  Later, read and unread, Catch up watch, the reply help, locating a request.
 
 ```sh
 cd ios
-scripts/run-integration.sh                       # starts the server, runs IntegrationTests, stops it
+scripts/run-integration.sh                       # starts the server, runs both integration suites, stops it
 scripts/screenshots.sh /tmp/minbox-shots         # connect, pairing, Now, Agents, task on iPhone + iPads
+scripts/screenshots-phase2.sh /tmp/p2 <iphone> <ipad pro> [<ipad mini>] [<iphone duo>]   # demo mode
 ```
 
 The harness pairs itself by writing its key into the throwaway data dir's devices.json before the
@@ -91,14 +101,18 @@ Minbox/
   App/            MinboxApp (scene, foreground/background), AppModel (connect → pair → ready), LaunchOptions
   Core/
     Models/       Project, Session (agent), BoardTask, Board, AgentRequest, RequestAnswer, ServerEvent; lenient JSON
-    Logic/        TaskState (taskState.ts), NeedsYou (needsYou.ts), HeldAnswer (5 s Sent · Undo)
+    Models/       … and Stream (StreamMessage, StreamPage, TaskDetail, CatchupState, ReplyQuestion, uploads)
+    Logic/        TaskState (taskState.ts), NeedsYou (needsYou.ts), HeldAnswer (5 s Sent · Undo),
+                  StreamLayout (flatRows.ts), Conversation (follow, read, pager, dock, reply help), Markdown
     Auth/         DeviceKey (Secure Enclave / software key, Keychain), DeviceAuth (pair, poll, sign in), ServerConfig
     Networking/   APIClient (cookies, re-auth on 401), MinboxService (protocol + live), EventStream (SSE)
-    Store/        AppStore: the observable state of one server, its loads, events and actions
+    Store/        AppStore: the observable state of one server, its loads, events and actions; DraftStore
     Demo/         DemoMinboxService: an in-memory server for demo mode, previews and UI tests
-  DesignSystem/   Palette (DESIGN.md colour roles, light and dark), Components (rows, badges, buttons)
+  DesignSystem/   Palette (DESIGN.md colour roles, light and dark), Components (rows, badges, buttons), ProgressRing
   Features/       Connect, Now, Requests (QuestionCard, ConfirmCard), Agents (list, rows, detail pages),
-                  Chief, Settings, Shell (Navigator, compact tabs / regular split view)
+                  Chief, Settings, Shell (Navigator, compact tabs / regular split view + inspector),
+                  Stream (StreamScreen, TaskScreen, ConversationList, MessageRowView, MarkdownView, Composer,
+                  AnswerViews: dock, Catch up card, inspector; ConversationModels: the open conversations' state)
 ```
 
 - **One service protocol.** Screens and the store talk to `MinboxService`; `LiveMinboxService` wraps the
@@ -131,19 +145,22 @@ split view. Rules the app follows:
 - Branch on size class / available width only; never orientation, idiom or `UIScreen.main`.
 - System containers and standard `.toolbar` items only: with the iOS 27.1 SDK the system moves bars to a
   vertical side rail (outer display, inner landscape). Every toolbar item is a `Label` (title and icon);
-  back/cancel is `.cancellationAction`, Send/Done pinned trailing. Composers (phase 2) go in
-  `safeAreaInset`, not hand-built bars.
+  back/cancel is `.cancellationAction`, Send/Done pinned trailing. The reply box and the answer dock
+  sit under the conversation in the screen's own layout (a VStack below the list, so the list ends above
+  them and keeps its end in view as they grow), never in a hand-built bar.
 - Safe areas are left/right asymmetric (the side rail): never assume symmetric insets.
 - Folding is a size/trait change, not a new scene: state stays in observable models (`Navigator`,
-  `AppStore`, drafts in phase 2) so the selected task, drafts and scroll position survive fold/unfold and
+  `AppStore`, `DraftStore`, the stream / task models in AppStore's cache) so the selected task, drafts and
+  the loaded pages survive fold/unfold and
   split ↔ stack switches.
 - iOS 27.1 APIs (`onHingeChange`, `toolbarVerticalEdge`, `defaultTabBarPlacement(.sidebar)`, reserved
   regions) only behind `#available(iOS 27.1, *)`, and never for layout.
 
-Testing: Xcode 27.2 lists the "iPhone Duo" device type, but it needs an iOS 27.1+ simulator runtime
-(this Mac has iOS 27.0 only, and `simctl create` refuses the pairing). Install it in Xcode › Settings ›
-Components (iOS 27.2 Simulator), then create the device in Xcode's Device Hub (+ › iPhone › iPhone Duo)
-or `xcrun simctl create "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
-com.apple.CoreSimulator.SimRuntime.iOS-27-2`, and use the Device Hub's fold / open / rotate buttons:
-check tabs folded, the split view open, the side-rail toolbars, and that the open task survives a fold.
-Until then: iPhone 17 (compact), iPad mini and iPad Pro (regular), and resizable iPad windows.
+Testing: the iPhone Duo device type needs the iOS 27.2 runtime built for it: `xcrun simctl create
+"iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
+com.apple.CoreSimulator.SimRuntime.iOS-27-2-iPhone19-4` (the plain `iOS-27-2` runtime refuses it). It has
+two displays: `xcrun simctl io <udid> screenshot --display=1` is the outer one, `--display=3` the inner
+one (`scripts/sim-shot.sh` takes `SHOT_DISPLAY`). It boots folded; folding, unfolding and rotating are
+only in Xcode's Device Hub (no `simctl` command), so check there: tabs while folded, the split view open,
+the side-rail toolbars, and that the open stream or task, its scroll position and the reply box's draft
+survive a fold and an unfold.

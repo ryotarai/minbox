@@ -173,6 +173,9 @@ struct ConversationList<Header: View, Footer: View>: View {
                 // One layout pass first: the row must exist before it can be scrolled to.
                 await Task.yield()
                 position.scrollTo(id: id, anchor: id.hasPrefix("n-") ? .top : .center)
+                // Rows above measure themselves late: settle on it again.
+                try? await Task.sleep(for: .milliseconds(150))
+                position.scrollTo(id: id, anchor: id.hasPrefix("n-") ? .top : .center)
                 if !id.hasPrefix("n-") {
                     flash = id
                     try? await Task.sleep(for: .seconds(1.6))

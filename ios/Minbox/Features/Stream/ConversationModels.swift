@@ -150,7 +150,7 @@ final class StreamModel: ConversationModel {
                 landed = true
                 firstNew = StreamLayout.firstNew(p.messages)
                 _ = follow.arrived(shown)
-                if let h = highlight { await reach(h) } else if let n = firstNew { scroll(.item("n-" + n)); follow.atBottom = false } else { scroll(.bottom(animated: false)) }
+                if let h = highlight { await reach(h) } else if let n = firstNew { follow.atBottom = false; scroll(.item("n-" + n)) } else { scroll(.bottom(animated: false)) }
             } else if follow.arrived(shown) {
                 scroll(.bottom(animated: true))
             }
@@ -297,7 +297,16 @@ final class TaskModel: ConversationModel {
     }
 
     /// The task: as last loaded, else as the Board has it.
-    var task: BoardTask? { detail?.task ?? store.task(taskId) }
+    var task: BoardTask? {
+        guard var t = detail?.task else { return store.task(taskId) }
+        // The task's page leaves out the Board's fields (Later, unread): take them from the Board.
+        if let b = store.task(taskId) {
+            t.laterAt = b.laterAt
+            t.laterUntil = b.laterUntil
+            if t.unread == 0 { t.unread = b.unread }
+        }
+        return t
+    }
     var messages: [StreamMessage] { detail?.messages ?? [] }
     var shown: [StreamMessage] {
         let m = messages
@@ -342,7 +351,7 @@ final class TaskModel: ConversationModel {
                 firstNew = StreamLayout.firstNew(d.messages)
                 _ = follow.arrived(shown)
                 if let h = highlight, d.messages.contains(where: { $0.id == h }) { follow.atBottom = false; scroll(.item(h)) }
-                else if let n = firstNew { scroll(.item("n-" + n)); follow.atBottom = false } else { scroll(.bottom(animated: false)) }
+                else if let n = firstNew { follow.atBottom = false; scroll(.item("n-" + n)) } else { scroll(.bottom(animated: false)) }
             } else if follow.arrived(shown) {
                 scroll(.bottom(animated: true))
             }

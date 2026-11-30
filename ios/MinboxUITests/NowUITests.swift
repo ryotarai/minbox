@@ -43,6 +43,6 @@ final class NowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Fix the Safari login loop"].exists)
         XCTAssertFalse(app.buttons["agent-Chief"].exists, "Chief has its own tab")
         app.staticTexts["Fix the Safari login loop"].tap()
-        XCTAssertTrue(app.staticTexts["Checklist"].waitForExistence(timeout: 5) || app.staticTexts["CHECKLIST"].exists)
+        XCTAssertTrue(app.otherElements["task-card"].waitForExistence(timeout: 5) || app.buttons["task-status"].waitForExistence(timeout: 5))
     }
 }

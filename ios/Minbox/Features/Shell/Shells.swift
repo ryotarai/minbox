@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // The two shells. Structure follows the width class only (never the device, the orientation or the
 // screen): compact width (an iPhone, an iPhone Duo folded, an iPad's narrow Split View window) gets
@@ -17,6 +18,8 @@ struct MainShell: View {
         self.model = model
         let tab = AppTab(rawValue: model.options.tab ?? "") ?? .now
         let nav = Navigator(tab: tab)
+        if model.options.sidebarHidden { nav.columns = .detailOnly }
+        if model.options.inspectorOff { nav.inspector = false }
         if let d = model.options.detail {
             nav.paths[tab] = [d.hasPrefix("tsk_") ? .task(d) : .agent(d)]
         }
@@ -33,8 +36,10 @@ struct MainShell: View {
             }
         }
         .environment(nav)
-        .onAppear { nav.setRegular(sizeClass == .regular) }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.windowWidth = $0 }
+        .onAppear {
+            nav.setRegular(sizeClass == .regular)
+            seedDraft()
+        }
         .onChange(of: sizeClass) { _, c in nav.setRegular(c == .regular) }
         .overlay(alignment: .bottom) {
             if let t = store.toast {
@@ -51,6 +56,28 @@ struct MainShell: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(store.errorMessage ?? "")
+        }
+    }
+}
+
+extension MainShell {
+    /// -MinboxDraft / -MinboxDraftFile: a reply box filled at launch (screenshots, UI tests).
+    func seedDraft() {
+        guard let d = model.options.detail, model.options.draft != nil || model.options.draftFile != nil else { return }
+        let key = (d.hasPrefix("tsk_") ? "v3:task:" : "v3:agent:") + d
+        store.drafts.update(key) { draft in
+            if let w = model.options.draft { draft.words = w }
+            if let f = model.options.draftFile, !draft.files.contains(where: { $0.name == f }) {
+                let thumb = UIGraphicsImageRenderer(size: CGSize(width: 96, height: 96)).jpegData(withCompressionQuality: 0.8) { ctx in
+                    UIColor(red: 0.15, green: 0.35, blue: 0.75, alpha: 1).setFill()
+                    ctx.fill(CGRect(x: 0, y: 0, width: 96, height: 96))
+                    UIColor(red: 0.95, green: 0.69, blue: 0.29, alpha: 1).setFill()
+                    ctx.fill(CGRect(x: 14, y: 52, width: 68, height: 22))
+                    UIColor.white.withAlphaComponent(0.85).setFill()
+                    ctx.fill(CGRect(x: 14, y: 20, width: 52, height: 10))
+                }
+                draft.files.append(ComposeFile(name: f, size: 184_320, isImage: true, thumbnail: thumb, state: .done(uploadId: "upl_seed")))
+            }
         }
     }
 }
@@ -112,7 +139,7 @@ struct RegularShell: View {
     var body: some View {
         @Bindable var nav = nav
         let ny = store.needsYou()
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $nav.columns) {
             List {
                 sidebarItem(.tab(.now), title: "Now", symbol: "checklist", count: ny.all.total, label: ny.all.title)
                 sidebarItem(.tab(.chief), title: "Chief", symbol: "sparkles", count: store.chief.flatMap { ny.byAgent[$0.id]?.total } ?? 0, label: "")
@@ -139,8 +166,33 @@ struct RegularShell: View {
                 detail
                     .withRoutes()
             }
+            // The Catch up / Actions inspector of the stream or the task shown (on the column, so the
+            // detail's toolbar stays its own).
+            .inspector(isPresented: Binding(get: { nav.inspectorShown && inspectorRoute != nil }, set: { if nav.inspectorFits { nav.inspector = $0 } })) {
+                Group {
+                    switch inspectorRoute {
+                    case .agent(let id):
+                        let m = store.streamModel(id)
+                        InspectorPane(target: .session(id), name: store.session(id)?.displayName ?? "", revealId: m.reveal?.id, revealSerial: m.reveal?.serial ?? 0)
+                    case .task(let id):
+                        let m = store.taskModel(id)
+                        InspectorPane(target: .task(id), name: m.task?.title ?? "", revealId: m.reveal?.id, revealSerial: m.reveal?.serial ?? 0)
+                    case nil:
+                        EmptyView()
+                    }
+                }
+                .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
+            }
+            // Measured around the inspector: the conversation and the pane together.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.detailWidth = $0 }
         }
         .tint(MB.fg)
+    }
+
+    /// The stream or task the detail shows (its inspector's target).
+    private var inspectorRoute: Route? {
+        if case .route(let r) = nav.selection { return r }
+        return nil
     }
 
     @ViewBuilder private var detail: some View {

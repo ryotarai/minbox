@@ -106,10 +106,6 @@ struct TaskScreen: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { Task { await model.rename(newTitle) } }
         }
-        .inspector(isPresented: Binding(get: { nav.inspectorShown }, set: { if nav.inspectorFits { nav.inspector = $0 } })) {
-            InspectorPane(target: .task(taskId), name: task?.title ?? "", revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0)
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
-        }
         .quickLookPreview($preview.url)
         .task(id: taskId) { await model.load() }
         .onChange(of: store.conversationTick) { _, _ in Task { await model.load() } }
@@ -345,6 +341,6 @@ struct CheckRow: View {
         .disabled(!step.steps.isEmpty)
         .accessibilityValue(step.done ? "Done" : current ? "In progress" : "To do")
         .accessibilityHint(step.steps.isEmpty ? (step.done ? "Unticks it" : "Ticks it") : "")
-        .accessibilityIdentifier("step")
+        .accessibilityIdentifier("step-\(step.text)")
     }
 }
