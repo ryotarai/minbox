@@ -28,6 +28,7 @@ import { openRef } from './refs'
 import { autoAtMs, type Request } from './requestData'
 import { useAgentLists } from './AgentNav'
 import { ChiefProposalsBatch } from './ChiefProposal'
+import { TaskHoverCard } from './TaskHoverCard'
 import { unreadText } from '../components/ProjectMenu'
 import './sidebar.css'
 
@@ -127,7 +128,12 @@ export function SidebarTree({ board }: { board: Board | null }) {
   const needs: Mark = { n: att.needs, icon: '?', tone: 'wait', label: needsYouTitle(att.needsYou), testid: 'sb-summary-needs' }
   if (group === 'actions') return <ActionsMode needs={needs} />
   const marks: Mark[] = [needs, { n: att.read, icon: '●', tone: 'work', label: `${att.read} done, unread`, testid: 'sb-summary-unread' }]
-  return <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : <StatusView board={board} />}</Frame>
+  return (
+    <>
+      <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : <StatusView board={board} />}</Frame>
+      <TaskHoverCard board={board} />
+    </>
+  )
 }
 
 /** The Actions view owns the open requests (loaded only while it shows): its summary and its list. */
@@ -416,7 +422,7 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
       data-state={col}
       data-unread={unread || undefined}
       aria-current={sel || undefined}
-      title={t.title}
+      // The full title is in the hover card (TaskHoverCard): no native tooltip over it.
       onClick={() => nav.task(t.id)}
     >
       <span className="sb-l1">
