@@ -1,0 +1,78 @@
+import Observation
+import SwiftUI
+
+// Where the person is, kept outside the views so it survives a size change: folding or unfolding an
+// iPhone Duo, rotating, or resizing an iPad window switches between the compact shell (tabs, one
+// stack per tab) and the regular one (a sidebar and a detail), and the place carries over both ways.
+
+enum AppTab: String, Hashable, CaseIterable {
+    case now, agents, chief
+}
+
+/// A screen pushed on a tab's stack (compact) or shown as the detail (regular).
+enum Route: Hashable {
+    case agent(String)
+    case task(String)
+}
+
+/// The sidebar's selection (regular width).
+enum SidebarItem: Hashable {
+    case tab(AppTab)
+    case route(Route)
+}
+
+enum AgentGrouping: String, CaseIterable, Identifiable {
+    case byAgent = "By agent"
+    case byStatus = "By status"
+    var id: String { rawValue }
+}
+
+@MainActor
+@Observable
+final class Navigator {
+    var tab: AppTab = .now
+    var paths: [AppTab: [Route]] = [.now: [], .agents: [], .chief: []]
+    var selection: SidebarItem? = .tab(.now)
+    /// The Agents list: grouping and folded agents (by id).
+    var grouping: AgentGrouping = .byAgent
+    var folded: Set<String> = []
+    private(set) var regular = false
+
+    init(tab: AppTab = .now) {
+        self.tab = tab
+        selection = .tab(tab)
+    }
+
+    func path(_ tab: AppTab) -> Binding<[Route]> {
+        Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
+    }
+
+    /// Opens an agent or a task: pushed on the current tab (compact), or as the detail (regular).
+    func open(_ route: Route) {
+        if regular {
+            selection = .route(route)
+        } else {
+            paths[tab, default: []].append(route)
+        }
+    }
+
+    /// The layout changed width class: carry the place over.
+    func setRegular(_ r: Bool) {
+        guard r != regular else { return }
+        regular = r
+        if r {
+            selection = paths[tab]?.last.map { .route($0) } ?? .tab(tab)
+        } else {
+            switch selection {
+            case .tab(let t):
+                tab = t
+            case .route(let route):
+                // A route opened from the sidebar lands on the Agents tab's stack.
+                if tab == .chief { tab = .agents }
+                if paths[tab]?.last != route { paths[tab, default: []] = [route] }
+            case nil:
+                break
+            }
+        }
+    }
+}
