@@ -726,6 +726,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-to-why { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mb-muted); }
 .v-to-why::before { content: '— '; color: var(--mb-faint); }
 .v-to-warn { color: var(--mb-waitfg); }
+.v-to-guess { flex: none; align-self: center; font-size: 11px; line-height: 16px; padding: 0 6px; border: 1px solid var(--mb-line2); border-radius: 999px; color: var(--mb-subtle); white-space: nowrap; }
 .v-app .v-to-act { flex: none; font-size: 12px; cursor: pointer; text-underline-offset: 2px; }
 .v-app .v-to-act:hover { text-decoration: underline; }
 .v-to-act:first-of-type { margin-left: auto; }

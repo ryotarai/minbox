@@ -3,8 +3,9 @@
 // normal tab; Playwright and an installed app's window pass it to the page). As the person types,
 // minbox picks the agent from the words (the helper model over every agent's profile; @agent decides at
 // once) and shows it on the To line with its reason; Send waits until the shown pick is for the current
-// words. "Choose agent" picks by hand (it sticks; Auto goes back); words that fit no agent, or a failing
-// helper, ask the person to choose. Nothing is sent before Send. There is no To dropdown, no Project
+// words, and asks once typing pauses, for the latest words. "Choose agent" picks by hand (it sticks;
+// Auto goes back); words that fit no agent, or a failing helper, still get the most likely agent,
+// marked "best guess", and Send is ready. Nothing is sent before Send. There is no To dropdown, no Project
 // and no task select.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -194,35 +195,37 @@ test('"Choose agent": a searchable list of every agent with its project; a pick 
   await expect.poll(async () => (await lastUserMessage(minbox, b.id))?.body).toContain('fix the gauge reading wording')
 })
 
-test('not sure, or the helper failed: the To line asks to choose and Send waits; @agent and the helper model pick', async ({ page, minbox }) => {
+test('unsure or failing: minbox still picks (a "best guess") and Send is ready; @agent and the helper model pick', async ({ page, minbox }) => {
   const { a, b } = await two(minbox)
   await page.goto(minbox.url + '/#v=agents')
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.keyboard.press(ALT_N)
   const to = page.getByTestId('new-to')
   const send = page.getByTestId('new-send')
+  // Words that fit no agent: the helper (a fake here) still names one, with a low confidence.
   await page.getByTestId('new-body').pressSequentially('what should we have for lunch')
-  await expect(page.getByTestId('new-route-notice')).toContainText("Couldn't pick an agent")
-  await expect(to).toHaveAttribute('data-state', 'unsure')
-  await expect(send).toBeDisabled()
+  await expect(to).toHaveAttribute('data-state', 'auto')
+  expect([a.id, b.id]).toContain(await to.getAttribute('data-to'))
+  await expect(page.getByTestId('new-route-guess')).toHaveText('best guess')
+  await expect(page.getByTestId('new-route-notice')).toHaveCount(0)
+  await expect(send).toBeEnabled()
   mkdirSync(SHOTS, { recursive: true })
-  await page.getByTestId('new-message-dialog').locator('.v-dialog').screenshot({ path: join(SHOTS, 'new-message-unsure.png') })
-  await page.keyboard.press(`${mac ? 'Meta' : 'Control'}+Enter`)
-  await expect(page.getByTestId('new-message-dialog')).toBeVisible()
-  // Chosen by hand: Send posts to it.
+  await page.getByTestId('new-message-dialog').locator('.v-dialog').screenshot({ path: join(SHOTS, 'new-message-guess.png') })
+  // Changed by hand: Send posts to it.
   await page.getByTestId('new-choose').click()
   await page.locator(`[data-testid="new-agent-option"][data-id="${b.id}"]`).click()
-  await expect(page.getByTestId('new-route-notice')).toHaveCount(0)
+  await expect(page.getByTestId('new-route-guess')).toHaveCount(0)
   await expect(send).toBeEnabled()
   await send.click()
   await expect(page.getByTestId('new-message-dialog')).toHaveCount(0)
   await expect.poll(async () => (await lastUserMessage(minbox, b.id))?.body).toContain('what should we have for lunch')
 
-  // @agent wins over the words, without the helper.
+  // @agent wins over the words, without the helper; a sure pick has no "best guess".
   await page.keyboard.press(MOD_N)
   await page.getByTestId('new-body').pressSequentially('@docs the gauge reading section needs a screenshot')
   await expect(to).toHaveAttribute('data-to', b.id)
   await expect(page.getByTestId('new-route-reason')).toHaveText('@docs in the text')
+  await expect(page.getByTestId('new-route-guess')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
   // Nothing in the words: the helper model (a fake here) picks.
@@ -230,21 +233,63 @@ test('not sure, or the helper failed: the To line asks to choose and Send waits;
   await page.getByTestId('new-body').pressSequentially('helper says a.p.i should look at this')
   await expect(to).toHaveAttribute('data-to', a.id)
   await expect(page.getByTestId('new-route-reason')).toHaveText("the helper model's pick")
+  await expect(page.getByTestId('new-route-guess')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // The helper fails: the person chooses, nothing is sent by itself.
+  // The helper fails: minbox guesses from the words (api's task is about the gauge reading), marked as
+  // a fallback in the reason; Send is ready.
   writeFileSync(join(minbox.dataDir, 'route.fail'), '')
   await page.keyboard.press(MOD_N)
   await page.getByTestId('new-body').pressSequentially('the gauge reading is off by one')
-  await expect(page.getByTestId('new-route-notice')).toContainText("minbox's helper failed")
-  await expect(send).toBeDisabled()
-  await page.getByTestId('new-choose').click()
-  await page.getByTestId('new-agent-search').fill('api')
-  await page.keyboard.press('Enter')
+  await expect(to).toHaveAttribute('data-state', 'auto')
   await expect(to).toHaveAttribute('data-to', a.id)
+  await expect(page.getByTestId('new-route-reason')).toContainText('helper failed')
+  await expect(page.getByTestId('new-route-guess')).toBeVisible()
   await expect(send).toBeEnabled()
   rmSync(join(minbox.dataDir, 'route.fail'))
   await page.keyboard.press('Escape')
+})
+
+test('minbox picks once typing pauses, for the latest words; a request for older words is dropped', async ({ page, minbox }) => {
+  const { a, b } = await two(minbox)
+  const asked: string[] = []
+  let dropped = 0
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/v3/route')) asked.push(r.postDataJSON().text)
+  })
+  page.on('requestfailed', (r) => {
+    if (r.url().endsWith('/api/v3/route')) dropped++
+  })
+  await page.goto(minbox.url + '/#v=agents')
+  await expect(page.getByTestId('agents-view')).toBeVisible()
+  await page.keyboard.press(MOD_N)
+  const to = page.getByTestId('new-to')
+  const body = page.getByTestId('new-body')
+  // Steady typing (a key every 120 ms): no pick until the pause, then one, for all the words.
+  await body.pressSequentially('the gauge reading is wrong', { delay: 120 })
+  await expect(to).toHaveAttribute('data-to', a.id)
+  expect(asked).toEqual(['the gauge reading is wrong'])
+
+  // A slow helper; words that pick api are in flight when they are replaced by words for docs: the
+  // old request is dropped and its answer never shows.
+  writeFileSync(join(minbox.dataDir, 'route.delay'), '1.5')
+  await page.evaluate(() => {
+    const el = document.querySelector('[data-testid="new-to"]')!
+    const seen: string[] = ((window as any).__toSeen = [])
+    new MutationObserver(() => seen.push(el.getAttribute('data-to') ?? '')).observe(el, { attributes: true, attributeFilter: ['data-to'] })
+  })
+  await body.fill('please fix the gauge reading wording')
+  await expect.poll(() => asked.length).toBe(2)
+  await expect(to).toHaveAttribute('data-state', 'picking')
+  await body.fill('helper says d.o.c.s should look at this')
+  await expect(to).toHaveAttribute('data-to', b.id, { timeout: 10_000 })
+  await expect(to).toHaveAttribute('data-state', 'auto')
+  expect(asked.at(-1)).toBe('helper says d.o.c.s should look at this')
+  expect(dropped).toBeGreaterThanOrEqual(1)
+  await page.waitForTimeout(1500) // the old answer would be back by now
+  await expect(to).toHaveAttribute('data-to', b.id)
+  expect(await page.evaluate(() => (window as any).__toSeen)).not.toContain(a.id)
+  rmSync(join(minbox.dataDir, 'route.delay'))
 })
 
 test('phone: the To line and the agent list fit a narrow screen', async ({ page, minbox }) => {

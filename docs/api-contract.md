@@ -1193,20 +1193,33 @@ POST   /api/projects/{id}/unarchive   restores the sessions that were archived w
 ### Routing a new message (the New message dialog)
 
 `POST /api/v3/route {text}` -> `{session_id, confidence, reason, source}`: the live agent (of any project) the person's new
-message is for; `session_id: ""` when minbox is not sure. `source`:
+message is most likely for. With at least one live agent there is always a pick (never "unsure" for a low confidence);
+`session_id: ""` only with no live agent at all (or an empty text). `confidence` only styles the dialog: under 0.5 the
+To line marks the pick "best guess", and Send is ready either way (the person can change the agent). `reason` is at most
+60 characters (the helper's in the message's language; minbox's own in English). `source`:
 
 - `mention`: an `@agent` in the text (its name, spaces as dashes; `@chief`), decided without a model, confidence 1;
 - `task`: a task id (`tsk_…`) of one of the agents' open tasks, without a model;
-- `only`: the only live agent;
+- `only`: the only live agent (confidence 0.6);
 - `llm`: the helper model's pick (the agent pick's model, `MINBOX_PICK_MODEL` / `MINBOX_SUGGEST_COMMAND`; 20 s
-  timeout). Its prompt lists every live agent (at most 40, most recently active first; Chief included) with id, name,
-  project, status, its profile's `what` and `summary` (see Agent profiles), its title and up to 3 open task titles,
-  then the message (2000 characters), both as untrusted data. Schema: `{"agent": "<id>"|null, "confidence": 0..1,
-  "reason": string}`. Answers are cached for 10 min by the agents' ids, statuses, task counts and profile signatures
-  and the text;
-- `none`: no agent: an empty text, a text under 12 characters with no mention, the helper unsure (`null`, confidence
-  under 0.5, an id that is not a live agent), or the helper failing, timing out or not installed (`reason` says which:
-  "minbox's helper failed" / "took too long" / "is not available"; failures are not cached).
+  timeout), for any text of 2+ characters. Its prompt lists every live agent (at most 40, most recently active first;
+  Chief included) with id, name, project, status, its profile's `what` and `summary` (see Agent profiles), its title
+  and up to 3 open task titles, then the message (2000 characters), both as untrusted data, and asks for the single
+  most likely agent, always one (a low confidence when it is a guess). Schema: `{"agent": "<id>", "confidence": 0..1,
+  "reason": string (≤ 60)}`. Answers are cached for 10 min by the agents' ids, statuses, task counts and profile
+  signatures and the text;
+- `fallback`: a guess without the model, when the helper is not installed, fails, times out, names no live agent
+  (`null` or a made-up id), or the text is one character: the agent whose name, project, title, profile and open task
+  titles share the most words with the text (ASCII words of 3+ letters; for Japanese/Chinese, pairs of neighbouring
+  letters except kana-only pairs), ties to the more recently active; no shared word: the most recently active agent.
+  Confidence 0.3 (shared words) or 0.1; the reason ends with why, e.g. `its work mentions gauge, reading (helper
+  failed)`, `the most recently active agent (helper took too long)`. Not cached;
+- `none`: no pick: no live agent (`reason` "no agent is running"), an empty text, or the agents could not be read.
+
+The dialog asks 600 ms after the last key (not while an IME is composing), for the words as they are then; a request
+for older words is aborted as soon as the words change, and an answer only counts for the words it was asked about
+("Picking an agent…" until then). If the request itself fails, the dialog falls back to the most recently active agent
+it knows (reason "… (minbox unreachable)").
 
 There is no `task_id` in the answer and no `#project` routing any more: the dialog has no project or task to choose (the
 agent files the message itself). The dialog sends to exactly the agent it shows: while its pick is not for the current

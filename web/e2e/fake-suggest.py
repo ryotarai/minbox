@@ -50,7 +50,8 @@ if prompt.startswith("Choose which project the Linear issue") or prompt.startswi
 if prompt.startswith("Choose which running coding agent"):
     # The New message dialog's routing (route.go): the agent named after "helper says " in the message,
     # spelt with dots ("a.p.i"), else the one agent whose line (name, project, what, summary, title, open
-    # tasks) shares the most words of 4+ letters with the message, else unsure. FAKE_ROUTE_DELAY (a
+    # tasks) shares the most words of 4+ letters with the message, else (the prompt asks for one always)
+    # the first listed, with a low confidence. FAKE_ROUTE_DELAY (a
     # file holding seconds) slows the answer down; FAKE_ROUTE_FAIL (a file) makes it fail.
     import re
     delay = os.environ.get("FAKE_ROUTE_DELAY")
@@ -83,7 +84,10 @@ if prompt.startswith("Choose which running coding agent"):
         scored.sort(key=lambda x: -x[0])
         if scored and scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
             chosen, reason = scored[0][1], "its work is about " + ", ".join(scored[0][2][:3])
-    out = {"agent": chosen, "confidence": 0.9 if chosen else 0, "reason": reason}
+    conf = 0.9 if chosen else 0.2
+    if not chosen and agents:
+        chosen, reason = agents[0][0], "nothing matches, so the most recent one"
+    out = {"agent": chosen, "confidence": conf, "reason": reason}
     print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}", "structured_output": out}))
     sys.exit(0)
 

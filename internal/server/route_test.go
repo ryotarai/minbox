@@ -107,15 +107,32 @@ func TestRouteMentionWins(t *testing.T) {
 	if _, has := got["task_id"]; has {
 		t.Fatalf("task_id is no longer answered: %v", got)
 	}
-	// #project is not a route any more: it goes to the helper like any text (here: not installed).
+	// #project is not a route any more: it goes to the helper like any text (here: not installed, so
+	// the fallback guesses from the words: "infra" is ops' project).
 	re.srv.routeRun = func(context.Context, string) ([]byte, error) { return nil, agent.ErrNoneInstalled }
-	if got := re.route("#infra please rotate the certificates"); got["session_id"] != "" || got["source"] != "none" {
+	if got := re.route("#infra please rotate the certificates"); got["session_id"] != re.ops.ID || got["source"] != "fallback" {
 		t.Fatalf("#infra: %v", got)
 	}
-	// A short text never reaches the helper: unsure.
+}
+
+// Short texts still get an agent: two characters reach the helper; one gets a guess without it.
+func TestRouteShortText(t *testing.T) {
+	re := newRouteEnv(t)
+	var asked atomic.Int32
+	re.srv.routeRun = func(context.Context, string) ([]byte, error) {
+		asked.Add(1)
+		return routeEnvelope(`{"agent":"` + re.web.ID + `","confidence":0.2,"reason":"a guess"}`), nil
+	}
+	if got := re.route("ok"); got["session_id"] != re.web.ID || got["source"] != "llm" {
+		t.Fatalf("two characters: %v", got)
+	}
+	if asked.Load() != 1 {
+		t.Fatalf("the helper was not asked: %d", asked.Load())
+	}
 	re.noLLM()
-	if got := re.route("hey there"); got["session_id"] != "" || got["source"] != "none" {
-		t.Fatalf("short: %v", got)
+	got := re.route("?")
+	if got["session_id"] == "" || got["source"] != "fallback" || !strings.Contains(got["reason"].(string), "most recently active") {
+		t.Fatalf("one character: %v", got)
 	}
 }
 
@@ -162,34 +179,57 @@ func TestRouteHelperSeesEveryAgentsProfile(t *testing.T) {
 	}
 }
 
-// Unsure, made-up ids and failures: no agent, so the dialog asks the person to choose.
-func TestRouteHelperUnsureAndFailures(t *testing.T) {
+// A low confidence is still the pick (the dialog marks it a best guess); no answer and failures fall
+// back to a guess from the words (here api's task "Fix the login redirect loop"), never to no agent.
+func TestRouteHelperLowConfidenceAndFallbacks(t *testing.T) {
 	re := newRouteEnv(t)
+	re.srv.routeRun = func(context.Context, string) ([]byte, error) {
+		return routeEnvelope(`{"agent":"` + re.web.ID + `","confidence":0.3,"reason":"多分フロントエンドの話"}`), nil
+	}
+	got := re.route("the login redirect loop, maybe")
+	if got["session_id"] != re.web.ID || got["source"] != "llm" || got["confidence"].(float64) != 0.3 || got["reason"] != "多分フロントエンドの話" {
+		t.Fatalf("low confidence: %v", got)
+	}
 	cases := []struct {
 		name   string
 		answer []byte
 		err    error
 		reason string
 	}{
-		{"low confidence", routeEnvelope(`{"agent":"` + re.web.ID + `","confidence":0.3,"reason":"maybe"}`), nil, "no agent clearly fits"},
-		{"null", routeEnvelope(`{"agent":null,"confidence":0,"reason":"web and api fit equally"}`), nil, "web and api fit equally"},
-		{"made-up id", routeEnvelope(`{"agent":"ses_nope","confidence":0.9}`), nil, "no agent clearly fits"},
-		{"error", nil, errors.New("exit 1"), "minbox's helper failed"},
-		{"not json", []byte("hello"), nil, "minbox's helper failed"},
-		{"none installed", nil, agent.ErrNoneInstalled, "minbox's helper is not available"},
+		{"null", routeEnvelope(`{"agent":null,"confidence":0,"reason":"web and api fit equally"}`), nil, "helper gave no agent"},
+		{"made-up id", routeEnvelope(`{"agent":"ses_nope","confidence":0.9}`), nil, "helper gave no agent"},
+		{"error", nil, errors.New("exit 1"), "helper failed"},
+		{"not json", []byte("hello"), nil, "helper failed"},
+		{"none installed", nil, agent.ErrNoneInstalled, "helper not available"},
 	}
 	for i, c := range cases {
 		re.srv.routeRun = func(context.Context, string) ([]byte, error) { return c.answer, c.err }
-		got := re.route(fmt.Sprintf("what should we have for lunch, case %d?", i))
-		if got["session_id"] != "" || got["source"] != "none" || !strings.Contains(got["reason"].(string), c.reason) {
+		got := re.route(fmt.Sprintf("the login redirect loop is back, case %d", i))
+		r := got["reason"].(string)
+		if got["session_id"] != re.api.ID || got["source"] != "fallback" || !strings.Contains(r, c.reason) || !strings.Contains(r, "login") || len([]rune(r)) > 60 {
 			t.Fatalf("%s: %v", c.name, got)
 		}
+		if got["confidence"].(float64) >= 0.5 {
+			t.Fatalf("%s: a fallback is a low-confidence guess: %v", c.name, got)
+		}
+	}
+	// Words that match no agent: the most recently active one.
+	re.srv.routeRun = func(context.Context, string) ([]byte, error) { return nil, errors.New("exit 1") }
+	got = re.route("what should we have for lunch")
+	if got["session_id"] == "" || got["source"] != "fallback" || !strings.Contains(got["reason"].(string), "most recently active") {
+		t.Fatalf("no words in common: %v", got)
+	}
+	// Japanese words (no spaces) match an agent's profile too.
+	re.putProfile(re.web.ID, "新規メッセージ画面の修正", "Web UI")
+	got = re.route("メッセージ画面がおかしい")
+	if got["session_id"] != re.web.ID || got["source"] != "fallback" {
+		t.Fatalf("japanese: %v", got)
 	}
 	// Failures are not cached: a working helper answers the same text next time.
 	re.srv.routeRun = func(context.Context, string) ([]byte, error) {
-		return routeEnvelope(`{"agent":"` + re.api.ID + `","confidence":0.8,"reason":"auth work"}`), nil
+		return routeEnvelope(`{"agent":"` + re.ops.ID + `","confidence":0.8,"reason":"auth work"}`), nil
 	}
-	if got := re.route("what should we have for lunch, case 3?"); got["session_id"] != re.api.ID {
+	if got := re.route("the login redirect loop is back, case 2"); got["session_id"] != re.ops.ID || got["source"] != "llm" {
 		t.Fatalf("after a failure: %v", got)
 	}
 	// Empty text: nothing.
@@ -198,19 +238,34 @@ func TestRouteHelperUnsureAndFailures(t *testing.T) {
 	}
 }
 
-// A helper that does not answer in time: unsure ("took too long"), the person chooses.
+// A helper that does not answer in time: a fallback guess ("took too long").
 func TestRouteHelperTimeout(t *testing.T) {
 	re := newRouteEnv(t)
 	re.srv.routeRun = func(ctx context.Context, _ string) ([]byte, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-	defer cancel()
-	// Called directly with a short deadline standing in for routeTimeout's: the run's context ends.
-	got := re.srv.routeMessage(ctx, "anything at all, a slow helper")
-	if got.SessionID != "" || got.Source != "none" {
-		t.Fatalf("timeout: %+v", got)
+	old := routeTimeout
+	routeTimeout = 50 * time.Millisecond
+	defer func() { routeTimeout = old }()
+	got := re.route("anything at all, a slow helper")
+	if got["session_id"] == "" || got["source"] != "fallback" || !strings.Contains(got["reason"].(string), "took too long") {
+		t.Fatalf("timeout: %v", got)
+	}
+}
+
+// No live agent at all: no pick (the only case without one).
+func TestRouteNoAgents(t *testing.T) {
+	re := newRouteEnv(t)
+	re.noLLM()
+	ctx := context.Background()
+	for _, s := range []*store.Session{re.web, re.api, re.ops} {
+		if err := re.st.SetSessionArchived(ctx, s.ID, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := re.route("the login redirect loop is back"); got["session_id"] != "" || got["source"] != "none" {
+		t.Fatalf("no agents: %v", got)
 	}
 }
 

@@ -2,14 +2,17 @@
 // There is no To dropdown and no project or task to choose: minbox picks the agent from what the person
 // writes (POST /api/v3/route: an @agent mention or a task id decides at once; otherwise the helper model
 // reads every agent's cached profile, what it is for and what it is doing). The pick shows on the To line
-// with its reason. "Choose agent" opens a searchable list of every agent (its project beside it) for a
-// pick by hand, which sticks until "Auto". Not sure, or the helper failed: the To line asks the person
-// to choose.
+// with its reason. minbox always picks the most likely agent: an unsure pick, or a guess without the
+// helper (it failed, or is not installed), is marked "best guess" and is still the pick. Only with no
+// agent at all does the To line ask the person to choose. "Change" opens a searchable list of every
+// agent (its project beside it) for a pick by hand, which sticks until "Auto".
 //
-// Send goes to exactly the agent the To line shows. While minbox's pick is not for the current words
-// (nothing picked yet, a pick in flight, or the words changed since), Send waits; a pick by hand keeps
-// Send ready whatever the words. Nothing is sent before the person presses Send. The agent files the
-// message under a task itself.
+// minbox asks ROUTE_DELAY after the last key (not while an IME is composing), for the words as they are
+// then; a request for older words is aborted as soon as the words change, and an answer only counts for
+// the words it was asked about. Send goes to exactly the agent the To line shows. While minbox's pick is
+// not for the current words (nothing picked yet, a pick in flight, or the words changed since), Send
+// waits; a pick by hand keeps Send ready whatever the words. Nothing is sent before the person presses
+// Send. The agent files the message under a task itself.
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { Project, Session } from '../api'
 import { useMentions } from '../components/Mentions'
@@ -26,6 +29,7 @@ import { SendKey, agentHint, useNav } from './parts'
 const NEW = 'new:' // a hand pick of a new agent: NEW + the project's id
 
 const ROUTE_DELAY = 600 // ms after the last key before minbox picks
+const GUESS_BELOW = 0.5 // a pick less sure than this shows as a "best guess"
 
 /** The agent's display name ("Chief" for Chief). */
 const agentName = (a: Session) => (a.role === 'chief' ? 'Chief' : a.name || a.id)
@@ -47,6 +51,8 @@ export function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agent
   // minbox's last answer, for the words it was asked about.
   const [route, setRoute] = useState<{ text: string; res: RouteResult } | null>(null)
   const routeAbort = useRef<AbortController | null>(null)
+  const routeFor = useRef<string | null>(null) // the words of the request in flight
+  const [composing, setComposing] = useState(false)
   const text = body.trim()
   const fresh = route && route.text === text ? route.res : null
   const auto = manual === null
@@ -55,23 +61,43 @@ export function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agent
   const to = auto ? autoTo : newIn ? '' : manual
   const toAgent = agentOf(to)
 
-  const resolve = useCallback(async (t: string) => {
-    routeAbort.current?.abort()
-    const ac = new AbortController()
-    routeAbort.current = ac
-    try {
-      const res = await v3.route(t, ac.signal)
-      if (!ac.signal.aborted) setRoute({ text: t, res })
-    } catch {
-      if (!ac.signal.aborted) setRoute({ text: t, res: { session_id: '', confidence: 0, reason: "minbox's helper failed", source: 'none' } })
+  // minbox unreachable: the same last resort as the server's, the most recently active agent.
+  const recent = useRef<Session | undefined>(undefined)
+  recent.current = [...all].sort((a, b) => (b.last_activity ?? '').localeCompare(a.last_activity ?? ''))[0]
+  const resolve = useCallback(
+    async (t: string) => {
+      routeAbort.current?.abort()
+      const ac = new AbortController()
+      routeAbort.current = ac
+      routeFor.current = t
+      try {
+        const res = await v3.route(t, ac.signal)
+        if (!ac.signal.aborted) setRoute({ text: t, res })
+      } catch {
+        if (ac.signal.aborted) return
+        const res: RouteResult = recent.current
+          ? { session_id: recent.current.id, confidence: 0.1, reason: 'the most recently active agent (minbox unreachable)', source: 'fallback' }
+          : { session_id: '', confidence: 0, reason: 'minbox unreachable', source: 'none' }
+        setRoute({ text: t, res })
+      } finally {
+        if (routeAbort.current === ac) routeFor.current = null
+      }
+    },
+    [],
+  )
+  // The words changed: a request for the old words is dropped at once.
+  useEffect(() => {
+    if (routeFor.current !== null && routeFor.current !== text) {
+      routeAbort.current?.abort()
+      routeFor.current = null
     }
-  }, [])
+  }, [text])
   // minbox picks ROUTE_DELAY after the person stops typing, while the pick is minbox's.
   useEffect(() => {
-    if (!auto || !text || (route && route.text === text)) return
+    if (!auto || !text || composing || (route && route.text === text) || routeFor.current === text) return
     const id = window.setTimeout(() => void resolve(text), ROUTE_DELAY)
     return () => window.clearTimeout(id)
-  }, [auto, text, route, resolve])
+  }, [auto, text, composing, route, resolve])
   useEffect(() => () => routeAbort.current?.abort(), [])
 
   const compose = useComposeFiles('v3:new')
@@ -84,6 +110,7 @@ export function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agent
   const hasContent = !!text || files.some((f) => f.state === 'done')
   // The To line's state. picking: minbox's pick is not for these words yet (Send waits).
   const state: 'manual' | 'idle' | 'picking' | 'auto' | 'unsure' = !auto ? 'manual' : !text ? (hasContent ? 'unsure' : 'idle') : !fresh ? 'picking' : autoTo ? 'auto' : 'unsure'
+  const guess = state === 'auto' && !!fresh && fresh.confidence < GUESS_BELOW
   const dest = !auto ? manual : autoTo
   const canSend = hasContent && !uploading && !busy && !!dest && (!!newIn || !!toAgent)
 
@@ -163,6 +190,11 @@ export function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agent
                 <b>{agentName(toAgent)}</b>
                 {where(toAgent) && <span className="v-to-proj"> · {where(toAgent)}</span>}
               </span>
+              {guess && (
+                <span className="v-to-guess" data-testid="new-route-guess" title="minbox is not sure about this agent: Change it if it is not the right one">
+                  best guess
+                </span>
+              )}
               {fresh?.reason && (
                 <span className="v-to-why" data-testid="new-route-reason" title={fresh.reason}>
                   {fresh.reason}
@@ -174,7 +206,7 @@ export function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agent
           {state === 'unsure' && (
             <>
               <span className="v-to-warn" data-testid="new-route-notice" role="status">
-                Couldn't pick an agent{fresh?.reason && text ? ` (${fresh.reason})` : ''}.
+                {!text ? 'Choose the agent: minbox picks from words' : fresh?.reason === 'no agent is running' ? 'No agent is running: start one to send this' : `No agent to pick${fresh?.reason ? ` (${fresh.reason})` : ''}`}
               </span>
               {chooseLink('Choose agent')}
             </>
@@ -218,6 +250,8 @@ export function NewMessageDialog({ agents, initialTo, onMode, onClose }: { agent
             autoFocus
             ref={bodyRef}
             {...mention.handlers}
+            onCompositionStart={() => (setComposing(true), mention.handlers.onCompositionStart())}
+            onCompositionEnd={(e) => (setComposing(false), mention.handlers.onCompositionEnd(e))}
             onPaste={io.onPaste}
             onDragOver={io.onDragOver}
             onDrop={io.onDrop}
