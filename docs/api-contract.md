@@ -353,6 +353,13 @@ The New message routing (`POST /api/v3/route`) and the project agent pick (`pick
 ## Browser routes (added)
 
 ```
+PUT   /api/v3/agents/order                {ids:[session id]} -> {ok}: the sidebar's Agent view order (top first),
+                                              shared by every device. Listed sessions trade the slots they held;
+                                              others keep theirs; then every session has sidebar_pos 0..n-1.
+                                              400: empty, >2000, blank/repeated/unknown id. SSE sessions.
+                                              Session JSON: sidebar_pos (int|null, null = never placed; unplaced
+                                              first by last activity, then by sidebar_pos). A new session gets
+                                              MIN(sidebar_pos)-1 (the top) once any is placed. docs/v3/api.md.
 POST  /api/sessions/{id}/archive            409 unless ended
 POST  /api/sessions/{id}/unarchive          (restart also unarchives)
 POST  /api/sessions/{id}/restart            ended: resume (claude --resume). Running: kills the terminal (the exit is

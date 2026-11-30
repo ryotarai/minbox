@@ -458,6 +458,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v3/catchup/watch", s.v3CatchupWatch)
 	mux.HandleFunc("POST /api/v3/catchup/refresh", s.v3CatchupRefresh)
 	mux.HandleFunc("GET /api/v3/agent-profiles", s.v3AgentProfiles)
+	mux.HandleFunc("PUT /api/v3/agents/order", s.v3PutAgentOrder)
 	mux.HandleFunc("GET /api/chief", s.getChief)
 	mux.HandleFunc("POST /api/chief/start", s.postChiefStart)
 	mux.HandleFunc("POST /api/chief/stop", s.postChiefStop)

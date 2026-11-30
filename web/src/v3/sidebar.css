@@ -31,7 +31,19 @@
 .sb-chev.open { transform: rotate(90deg); }
 
 /* an agent */
-.sb-agroup { display: flex; flex-direction: column; gap: 1px; }
+.sb-agroup { position: relative; display: flex; flex-direction: column; gap: 1px; }
+/* Reordering (agentOrder.ts): the row is held, not selected as text or called out on iOS; the agent being
+   dragged fades with its tasks, and a thin amber line (the projects' drop line, shell.css .v-pg) shows
+   where it would land. The line sits in the 1px gap between groups and moves nothing. */
+.sb-agent { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sb-agroup.dragging { opacity: .4; }
+.sb-agroup.drop-before::before, .sb-agroup.drop-after::after { content: ''; position: absolute; left: 4px; right: 4px; height: 2px; border-radius: 1px; background: var(--mb-accent); pointer-events: none; z-index: 1; }
+.sb-agroup.drop-before::before { top: -1.5px; }
+.sb-agroup.drop-after::after { bottom: -1.5px; }
+.sb-agents { display: flex; flex-direction: column; gap: 1px; }
+.sb-agents[data-dragging], .sb-agents[data-dragging] * { cursor: grabbing !important; }
+.sb-agents[data-dragging] .sb-agent:hover { background: transparent; }
+@media (prefers-reduced-motion: no-preference) { .sb-agroup { transition: opacity .12s ease-out; } }
 .sb-agent { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px 0 8px; border-radius: 6px; cursor: pointer; }
 .sb-agent.sel { background: var(--mb-rowcur); font-weight: 500; }
 /* The fold chevron right after the name (small, muted), not a column of its own left of the dot. */
@@ -72,6 +84,9 @@
 .sb-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
 .sb-tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-goal { flex: none; color: var(--mb-purple); }
+/* The checklist's progress ring (ProgressRing.tsx) at the row's right, centred on the line. */
+.sb-ring { display: inline-flex; align-items: center; }
+.v-ring { display: block; flex: none; }
 .sb-note { flex: none; font-size: 11px; color: var(--mb-faint); white-space: nowrap; font-weight: 400; }
 .sb-l2 { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; padding-left: 16px; font-size: 11.5px; font-weight: 400; color: var(--mb-subtle); }
 .sb-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

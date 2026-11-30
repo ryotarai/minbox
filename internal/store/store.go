@@ -187,6 +187,11 @@ type Session struct {
 	RunAgent string `json:"-"`
 	// Role: "" for an agent, RoleChief for minbox's one Chief (chief.go).
 	Role string `json:"role,omitempty"`
+	// SidebarPos: the agent's place in the person's order of the sidebar's Agent view (smaller is
+	// higher; SetSessionOrder). nil: never placed (an agent from before the first reorder): those come
+	// first, most recently active first, then the placed ones by position. A new agent is placed above
+	// every placed one (CreateSessionAgent), so it shows at the top.
+	SidebarPos *int `json:"sidebar_pos"`
 	// Stale (filled by the server): the running agent loaded an older minbox plugin or older
 	// instructions, or other environment variables, than a restart would give it; StaleReasons says
 	// which ("plugin", "prompt", "env", "custom_agent", or
@@ -536,6 +541,7 @@ var addedColumns = []struct{ table, column, def string }{
 	{"sessions", "custom_agent_frozen", "TEXT NOT NULL DEFAULT ''"},    // JSON: a deleted custom agent's definition (DeleteCustomAgent)
 	{"sessions", "run_agent", "TEXT NOT NULL DEFAULT ''"},              // the salted hash of the custom agent it was started with (Session.RunAgent)
 	{"sessions", "role", "TEXT NOT NULL DEFAULT ''"},                   // '' or RoleChief (chief.go)
+	{"sessions", "sidebar_pos", "INTEGER"},                             // the person's order of the sidebar's agents (Session.SidebarPos); NULL: never placed
 	{"messages", "via", "TEXT NOT NULL DEFAULT ''"},                    // who wrote the person's message for them: '' (the person) or ViaChief
 	{"projects", "main_session_id", "TEXT"},
 	{"projects", "default_agent", "TEXT NOT NULL DEFAULT ''"}, // '' = the settings' default agent
@@ -838,8 +844,19 @@ func (s *Store) CreateSessionAgent(ctx context.Context, projectID, kind, agentKi
 		return nil, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO sessions(id,name,cwd,status,claude_session_id,token,created_at,updated_at,host_id,kind,project_id,agent) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
-		sess.ID, sess.Name, sess.Cwd, sess.Status, sess.ClaudeSessionID, sess.Token, ms(now), ms(now), hostID, kind, p.ID, agentKind); err != nil {
+	// The sidebar's order: once the person has placed agents, a new one goes above them all (the top),
+	// where the agent just started is looked for. Before any placing it stays unplaced (NULL), as they all are.
+	var top sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT MIN(sidebar_pos) FROM sessions`).Scan(&top); err != nil {
+		return nil, err
+	}
+	var pos any
+	if top.Valid {
+		v := int(top.Int64) - 1
+		pos, sess.SidebarPos = v, &v
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO sessions(id,name,cwd,status,claude_session_id,token,created_at,updated_at,host_id,kind,project_id,agent,sidebar_pos) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		sess.ID, sess.Name, sess.Cwd, sess.Status, sess.ClaudeSessionID, sess.Token, ms(now), ms(now), hostID, kind, p.ID, agentKind, pos); err != nil {
 		return nil, err
 	}
 	// A session in an archived project brings it back.
@@ -852,14 +869,15 @@ func (s *Store) CreateSessionAgent(ctx context.Context, projectID, kind, agentKi
 	return sess, nil
 }
 
-const sessionCols = `id, name, cwd, status, claude_session_id, token, exit_code, created_at, updated_at, archived_at, host_id, kind, title, COALESCE(project_id,''), relocate_to, prev_dir, prev_claude_session_id, prev_chain, agent, env, run_plugin, run_prompt, run_env, custom_agent, custom_agent_frozen, run_agent, role`
+const sessionCols = `id, name, cwd, status, claude_session_id, token, exit_code, created_at, updated_at, archived_at, host_id, kind, title, COALESCE(project_id,''), relocate_to, prev_dir, prev_claude_session_id, prev_chain, agent, env, run_plugin, run_prompt, run_env, custom_agent, custom_agent_frozen, run_agent, role, sidebar_pos`
 
 func scanSession(row interface{ Scan(...any) error }) (*Session, error) {
 	var sess Session
 	var exit, archived sql.NullInt64
 	var created, updated int64
 	var chain, env string
-	if err := row.Scan(&sess.ID, &sess.Name, &sess.Cwd, &sess.Status, &sess.ClaudeSessionID, &sess.Token, &exit, &created, &updated, &archived, &sess.HostID, &sess.Kind, &sess.Title, &sess.ProjectID, &sess.RelocateTo, &sess.PrevDir, &sess.PrevClaudeSessionID, &chain, &sess.Agent, &env, &sess.RunPlugin, &sess.RunPrompt, &sess.RunEnv, &sess.CustomAgentID, &sess.customAgentFrozen, &sess.RunAgent, &sess.Role); err != nil {
+	var pos sql.NullInt64
+	if err := row.Scan(&sess.ID, &sess.Name, &sess.Cwd, &sess.Status, &sess.ClaudeSessionID, &sess.Token, &exit, &created, &updated, &archived, &sess.HostID, &sess.Kind, &sess.Title, &sess.ProjectID, &sess.RelocateTo, &sess.PrevDir, &sess.PrevClaudeSessionID, &chain, &sess.Agent, &env, &sess.RunPlugin, &sess.RunPrompt, &sess.RunEnv, &sess.CustomAgentID, &sess.customAgentFrozen, &sess.RunAgent, &sess.Role, &pos); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -875,6 +893,10 @@ func scanSession(row interface{ Scan(...any) error }) (*Session, error) {
 	if exit.Valid {
 		v := int(exit.Int64)
 		sess.ExitCode = &v
+	}
+	if pos.Valid {
+		v := int(pos.Int64)
+		sess.SidebarPos = &v
 	}
 	sess.CreatedAt, sess.UpdatedAt = fromMs(created), fromMs(updated)
 	sess.ArchivedAt = fromNullMs(archived)
