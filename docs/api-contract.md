@@ -298,6 +298,34 @@ use that only when no sensible options exist). Always 200 for generation problem
 - Privacy/cost: the thread's recent text goes to Anthropic through claude (Haiku, low effort), once per agent message
   opened. Turn it off with the setting.
 
+## Catch up
+
+A short summary of where an agent's stream or a task stands: 1–4 bullet lines (each at most ~140 characters, key
+words in `**bold**`), written by the helper agent (as "Helper runs": Claude Code with Haiku, else Pi or OpenCode) from
+the target's newest messages (at most 30, 800 characters each, 12 000 in all; minbox's own requests to the agent left
+out, as in Reply suggestions) and its open requests (titles, at most 5). Stored in the `catchups` table, so every client
+shows the same one. Server: `internal/server/catchup.go`. No UI yet.
+
+- `GET /api/v3/catchup?session=<id>` | `?task=<id>` -> `CatchupState = {target: {kind: "session"|"task", id},
+  bullets: string[], status: "fresh"|"stale"|"generating"|"unavailable"|"error", stale: bool, generating: bool,
+  error?: string, last_message_id, latest_message_id, updated_at: time|null (when the bullets were written),
+  checked_at: time|null (the last run's end, failed or not)}`. `stale`: the target has a newer message than the bullets
+  cover. `status`: `generating` while a run goes on; else `unavailable` (no coding agent installed) or `error` (the last
+  run, for the newest message, failed; the older bullets are kept); else `stale` or `fresh` (also `fresh` with no
+  messages at all). 400 without exactly one of `session` / `task`; 404 for an unknown one.
+- `POST /api/v3/catchup/watch` with `{session}` or `{task}` (or the same query): the client shows the target's Catch up
+  pane. Call it on open and every ~30 s while the pane is visible; a target watched in the last 60 s is watched. Answers
+  `CatchupState`. Reading (`GET`) is not watching.
+- `POST /api/v3/catchup/refresh` (same parameters): summarize now, without the debounce (a run going on is kept; also a
+  watch). Answers `CatchupState` (`generating` when a run started).
+- Background (only for watched targets; polled every 2 s): when the newest message is neither the one the bullets cover
+  nor the one the last failed run tried, the target waits until no new message arrived for 20 s, or 2 min after the first
+  unsummarized message was seen, then is summarized once (messages found when the pane opens count from their own time,
+  so long-settled ones are summarized at once). A failed run is not retried until a newer message (or a refresh). One run
+  per target at a time, at most 2 overall, 60 s each.
+- Each run's start and end publish SSE `{type: "catchup", session_id}` for an agent's stream or
+  `{type: "catchup", thread_id: "task:<id>"}` for a task: reload with `GET`.
+
 ## Browser routes (added)
 
 ```

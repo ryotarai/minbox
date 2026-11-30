@@ -78,6 +78,8 @@ type Server struct {
 	hub      *hub
 	sessions *sessionManager
 	suggest  *suggester
+	// catchup keeps the Catch up summaries (catchup.go).
+	catchup *catchupSvc
 	// envMu serializes changes of an agent's environment variables (patchSessionEnv).
 	envMu sync.Mutex
 	// poller receives messages from Slack (RunSlackInbound runs it); its status feeds the Notifications API.
@@ -235,6 +237,7 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	s.poller = notify.NewPoller(st, slackInbound{s})
 	s.poller.Changed = func() { h.publish(Event{Type: "notifications"}) }
 	s.suggest = newSuggester(s.runSuggest)
+	s.catchup = newCatchupSvc(s)
 	s.pickRun = s.runPick
 	s.agentPickRun = s.runAgentPick
 	s.routeRun = s.runRoute
@@ -284,6 +287,7 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	go s.runStuck()
 	go s.runIdleNudge()
 	go s.runChiefWatch()
+	go s.runCatchups()
 	return s
 }
 
@@ -444,6 +448,9 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("DELETE /api/v3/later/{id}", s.v3ClearLater)
 	mux.HandleFunc("GET /api/v3/search", s.v3Search)
 	mux.HandleFunc("GET /api/v3/usage", s.v3Usage)
+	mux.HandleFunc("GET /api/v3/catchup", s.v3Catchup)
+	mux.HandleFunc("POST /api/v3/catchup/watch", s.v3CatchupWatch)
+	mux.HandleFunc("POST /api/v3/catchup/refresh", s.v3CatchupRefresh)
 	mux.HandleFunc("GET /api/chief", s.getChief)
 	mux.HandleFunc("POST /api/chief/start", s.postChiefStart)
 	mux.HandleFunc("POST /api/chief/stop", s.postChiefStop)

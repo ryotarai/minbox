@@ -631,6 +631,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(passkeySchema); err != nil {
 		return fmt.Errorf("passkeys: %w", err)
 	}
+	if _, err := db.Exec(catchupSchema); err != nil {
+		return fmt.Errorf("catchups: %w", err)
+	}
 	if err := addColumns(db, customAgentAddedColumns); err != nil {
 		return fmt.Errorf("custom_agents: %w", err)
 	}
