@@ -24,14 +24,14 @@ test('a render error shows the crash screen; Reload brings the app back; the ser
   await screen.locator('summary').click()
   await expect(page.getByTestId('crash-details')).toContainText('Test crash (minbox:test-crash)')
   // (The production build minifies component names; the component stack is there all the same.)
-  await expect(page.getByTestId('crash-details')).toContainText(/Component stack:\s+at \w+/)
+  await expect(page.getByTestId('crash-details')).toContainText(/Component stack:\s+at [\w$]+/)
   await page.getByTestId('crash-copy').click()
   await expect(page.getByTestId('crash-copy')).toHaveText('Copied')
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Test crash (minbox:test-crash)')
 
   // One line in the server's log, with the stack's top frames and the component stack.
   await expect.poll(() => minbox.log).toMatch(/client error: kind="render" .*message="Test crash \(minbox:test-crash\)"/)
-  expect(minbox.log).toMatch(/client error: kind="render" .*stack="Error: Test crash.* components="at \w+/)
+  expect(minbox.log).toMatch(/client error: kind="render" .*stack="Error: Test crash.* components="at [\w$]+/)
 
   await page.getByTestId('crash-reload').click()
   await expect(screen).toHaveCount(0)
