@@ -181,6 +181,7 @@ test.describe('phone', () => {
     await snap(page, 'phone-create-goal')
     await page.getByTestId('new-goal-create').tap()
     await expect(page.getByTestId('task-title')).toHaveText('Release 2.0 shipped')
+    await page.getByTestId('task-card-more').tap() // the phone's card is one row until its chevron opens it
     await expect(page.getByTestId('criterion')).toHaveCount(3)
     await snap(page, 'phone-goal')
   })

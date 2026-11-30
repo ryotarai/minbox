@@ -62,11 +62,14 @@ export function TaskView({
    *  buttons, and the thin bar (status, checklist, now, Fold all, ⋯) for the task's card. */
   agentHead?: { sess: Session; toggles: ReactNode; back: ReactNode }
 }) {
-  const { error, sessions, toast } = useApp()
+  const { error, sessions, toast, isPhone } = useApp()
   const byId = useSessionsById()
   const nav = useNav()
   const [d, reload, setD] = useLive<TaskDetail>(id, () => v3.task(id))
   const [ctx, setCtx] = useState<Record<string, V3Message[] | 'loading'>>({})
+  // Phone: the card is one row (status, title, status chip) and a 2px progress line; a tap on its chevron
+  // shows the whole title, where it stands and the steps.
+  const [phMore, setPhMore] = useState(false)
   const [to, setTo] = useState<string | null>(null)
   const [pending, setPending] = useState<V3Message[]>([])
   // Failed sends, by their stand-in's id: what Retry sends again (and with which button).
@@ -292,30 +295,47 @@ export function TaskView({
       {st.text}
     </div>
   )
+  const statusSel = (
+    <select className="v-chip" aria-label="Status" data-testid="task-status" value={t.status} onChange={(e) => v3.patchTask(t.id, { status: e.target.value as TaskStatus }).then(reload).catch(error)}>
+      {(['working', 'needs_you', 'blocked', 'done'] as const).map((s) => (
+        <option key={s} value={s}>
+          {STATUS_LABEL[s]}
+        </option>
+      ))}
+    </select>
+  )
   // The card: its title (renamed in place), where it stands, its status (set here), and
-  // its checklist beside them (below them when narrow).
+  // its checklist beside them (below them when narrow). On a phone: one row (see phMore).
   const head = (
-    <div className="v-head v-colhead v-taskcard" data-testid="task-card">
+    <div className={'v-head v-colhead v-taskcard' + (isPhone ? ' ph' + (phMore ? ' open' : '') : '')} data-testid="task-card">
       <div className="v-taskcard-main">
         <div className="v-r1" data-testid="task-card-title" {...headMenu.props}>
           {headMenu.at && <TaskMenu t={t} at={headMenu.at} onClose={headMenu.close} onRename={() => window.dispatchEvent(new Event(RENAME_TASK_EVENT))} onChanged={reload} testid="task-head-menu" />}
           <StatusDot t={t} live={working} />
           <TaskTitle t={t} goal={t.kind === 'goal'} onShow={(title) => setD((x) => (x ? { ...x, task: { ...x.task, title } } : x))} onSaved={reload} />
+          {isPhone && (
+            <>
+              {/* The status as a chip: the select (16px, so iOS never zooms) lies invisible over its label. */}
+              <span className="v-phstat" data-status={t.status}>
+                <span aria-hidden="true">{STATUS_LABEL[t.status]}</span>
+                <IconChevronDown size={11} aria-hidden />
+                {statusSel}
+              </span>
+              <button type="button" className="v-tc-more" data-testid="task-card-more" aria-expanded={phMore} aria-label={phMore ? 'Hide the details' : 'Show where it stands and the steps'} onClick={() => setPhMore(!phMore)}>
+                <IconChevronDown size={16} aria-hidden />
+              </button>
+            </>
+          )}
         </div>
         {/* One row: its status (set here), then where it stands (cut short), so the card stays short. */}
         <div className="v-r2 v-taskcard-r2">
-          <select className="v-chip" aria-label="Status" data-testid="task-status" value={t.status} onChange={(e) => v3.patchTask(t.id, { status: e.target.value as TaskStatus }).then(reload).catch(error)}>
-            {(['working', 'needs_you', 'blocked', 'done'] as const).map((s) => (
-              <option key={s} value={s}>
-                {STATUS_LABEL[s]}
-              </option>
-            ))}
-          </select>
+          {!isPhone && statusSel}
           {t.kind === 'goal' && <GoalRun t={t} reload={reload} />}
           {sub}
         </div>
       </div>
-      <TaskChecklist t={t} reload={reload} />
+      {(!isPhone || phMore) && <TaskChecklist t={t} reload={reload} />}
+      {isPhone && !phMore && <ProgressLine t={t} />}
     </div>
   )
   const askStatus = () => send({ words: ASK_STATUS, to: askTo, tasks: [t.id], uploads: [] })
@@ -581,47 +601,32 @@ function TaskBar({ t, reload, foldAll, onFoldAll }: { t: TaskDetail['task']; rel
  *  it and one after), the rest scroll in it until then. */
 const FOLDED_STEPS = 3
 
-/** Phone: a checklist longer than this starts folded to its progress bar (until the person chooses). */
-const PHONE_OPEN_STEPS = 3
-const FOLD_KEY = 'minbox:v3-checklist-folded'
-
-/** The person's last choice on a phone (every task): true folded, false open, null none yet. */
-function readFold(): boolean | null {
-  try {
-    const v = localStorage.getItem(FOLD_KEY)
-    return v === '1' ? true : v === '0' ? false : null
-  } catch {
-    return null
-  }
-}
-function writeFold(folded: boolean) {
-  try {
-    localStorage.setItem(FOLD_KEY, folded ? '1' : '0')
-  } catch {
-    /* off: kept for this page only */
-  }
+/** Phone: the task card's progress as a 2px line under it (done, then the current step), no count. */
+function ProgressLine({ t }: { t: BoardTask }) {
+  const items = t.kind === 'goal' && t.criteria.length ? t.criteria : leaves(t.steps)
+  if (!items.length) return null
+  const done = items.filter((s) => s.done).length
+  const pct = (n: number) => `${(n / items.length) * 100}%`
+  const cls = t.status === 'needs_you' ? 'wt' : t.status === 'blocked' ? 'blk' : t.status === 'done' ? 'ok' : 'doing'
+  return (
+    <div className="v-progline" data-testid="task-progress-line" role="img" aria-label={`${done} of ${items.length} done`}>
+      <i className="ok" style={{ width: pct(done) }} />
+      {done < items.length && t.status !== 'done' && <i className={cls} style={{ width: pct(1) }} />}
+    </div>
+  )
 }
 
 /**
  * The task card's checklist: just its steps (a goal: its "done when" criteria), each ticked by a click;
  * no progress bar or count, the list says it. A long list stays a short box of three rows (scrolled to
- * the current step, one done step above it) until "Show all". On a phone (the checklist under the summary) it folds to one row, the progress
- * bar (segments, no count) with a chevron, that a tap unfolds; unfolded, a small chevron at the list's
- * top right folds it again. The choice is kept for every task; with no choice yet a short list (up to
- * PHONE_OPEN_STEPS) shows open, a longer one folded, so the conversation keeps the screen.
+ * the current step, one done step above it) until "Show all". On a phone it shows only when the card's
+ * chevron opens the card (the card shows a 2px progress line meanwhile).
  */
 export function TaskChecklist({ t, reload }: { t: BoardTask; reload: () => void }) {
-  const { error, isPhone: phone } = useApp()
-  const isPhone = phone
+  const { error } = useApp()
   const goal = t.kind === 'goal'
   const n = goal ? t.criteria.length : leaves(t.steps).length
   const [all, setAll] = useState(false)
-  const [choice, setChoice] = useState(readFold)
-  const folded = isPhone && (choice ?? n > PHONE_OPEN_STEPS)
-  const fold = (v: boolean) => {
-    writeFold(v)
-    setChoice(v)
-  }
   const box = useRef<HTMLDivElement>(null)
   const long = n > FOLDED_STEPS
   useLayoutEffect(() => {
@@ -630,28 +635,12 @@ export function TaskChecklist({ t, reload }: { t: BoardTask; reload: () => void 
     const cur = el.querySelector<HTMLElement>('.v-st.doing')
     // One row of the steps before it shows above it.
     if (cur) el.scrollTop = Math.max(0, cur.offsetTop - el.offsetTop - cur.offsetHeight)
-  }, [t.id, all, long, folded])
+  }, [t.id, all, long])
   // A goal always shows its criteria (editable, with the field to add one), even with none yet.
   if (!n && !goal) return null
   return (
     <div className="v-taskcheck" data-testid="task-checklist" role="group" aria-label={goal ? 'Done when' : 'Checklist'}>
-      {/* No heading, bar or count: the first step is the first row, level with the task's title. On a
-          phone one toggle folds the list: folded, it is the row (the progress bar); open, a chevron at
-          the list's top right. */}
-      {isPhone && (
-        <button
-          type="button"
-          className={'v-taskcheck-toggle' + (folded ? ' row' : '')}
-          data-testid="task-checklist-toggle"
-          aria-expanded={!folded}
-          aria-label={`${folded ? 'Show' : 'Hide'} the ${goal ? 'criteria' : 'steps'}`}
-          onClick={() => fold(!folded)}
-        >
-          {folded && <Bar t={t} count={false} />}
-          <IconChevronDown size={14} className="v-taskcheck-chev" aria-hidden />
-        </button>
-      )}
-      {!folded && (
+      {/* No heading, bar or count: the first step is the first row, level with the task's title. */}
       <div ref={box} className={'v-taskcheck-list' + (long && !all ? ' folded' : '')} data-testid="task-checklist-list">
         {goal ? (
           <CriteriaEditor t={t} reload={reload} />
@@ -659,8 +648,7 @@ export function TaskChecklist({ t, reload }: { t: BoardTask; reload: () => void 
           <Steps t={t} onToggle={(path) => v3.patchTask(t.id, { steps: toggled(t.steps, path) }).then(reload).catch(error)} />
         )}
       </div>
-      )}
-      {long && !folded && (
+      {long && (
         <button type="button" className="v-link v-taskcheck-more" data-testid="task-checklist-more" onClick={() => setAll(!all)}>
           {all ? 'Show less' : `Show all ${n}`}
         </button>

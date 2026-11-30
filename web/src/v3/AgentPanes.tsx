@@ -51,14 +51,14 @@ export function AgentHeadline({ sess, onOpen, compact = false }: { sess: Session
   )
 }
 
-/** The header's buttons: the agent's terminal, its shell (not a plain shell's, not an ended agent's), its files (not on a phone). */
+/** The header's buttons: the agent's terminal, its shell (not a plain shell's, not an ended agent's), its files. Not on a phone: there they are tabs of the agent's sheet (Tasks ›). */
 export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl }) {
   const on = (p: PaneKind) => (side.floats[p].float ? side.floats[p].open : side.shown.includes(p))
   return (
     <>
       <button
         type="button"
-        className={'v-btn' + (on('terminal') ? ' pri' : '')}
+        className={'v-btn v-hide-phone' + (on('terminal') ? ' pri' : '')}
         data-testid="terminal-toggle"
         data-float-keep
         data-agent={sess.agent || 'claude'}
@@ -74,7 +74,7 @@ export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl 
       {sess.kind !== 'shell' && sess.status !== 'ended' && (
         <button
           type="button"
-          className={'v-btn' + (on('shell') ? ' pri' : '')}
+          className={'v-btn v-hide-phone' + (on('shell') ? ' pri' : '')}
           data-testid="shell-toggle"
           data-float-keep
           aria-pressed={on('shell')}

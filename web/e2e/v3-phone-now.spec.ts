@@ -87,7 +87,7 @@ test('Now: a card for every open request across the agents; a question answers i
   // The answers: full width, a thumb's height.
   const redis = qc.locator('[data-testid="cu-choice"][data-label="Redis"]')
   const box = (await redis.boundingBox())!
-  expect(box.height).toBeGreaterThanOrEqual(48)
+  expect(box.height).toBeGreaterThanOrEqual(44)
   expect(box.width).toBeGreaterThan(300)
   // The pros and cons behind Why?.
   await expect(qc).not.toContainText('Already in staging')
@@ -167,13 +167,15 @@ test('a task: the dock above the reply box answers, then moves on to the next on
   // No answer bar in the conversation.
   await expect(page.getByTestId('request-tray')).toHaveCount(0)
   await expect(page.getByTestId('answer-bar')).toHaveCount(0)
-  // The Catch up card at the top, folding to one line.
+  // The Catch up card at the top: one line until tapped (then its points), folding again.
   const cu = page.getByTestId('phone-catchup')
-  await expect(cu.getByTestId('cu-bullet')).toHaveCount(2)
-  await shot(page, 'task-dock')
-  await cu.getByTestId('phone-catchup-toggle').tap()
   await expect(cu.getByTestId('cu-bullet')).toHaveCount(0)
   await expect(cu.getByTestId('phone-catchup-line')).toContainText('Loop comes from the cookie')
+  await shot(page, 'task-dock')
+  await cu.getByTestId('phone-catchup-toggle').tap()
+  await expect(cu.getByTestId('cu-bullet')).toHaveCount(2)
+  await cu.getByTestId('phone-catchup-toggle').tap()
+  await expect(cu.getByTestId('cu-bullet')).toHaveCount(0)
 
   // Answered: the dock shows the next one waiting, of another task, answerable here.
   await dock.locator('[data-testid="cu-choice"][data-label="Redis"]').tap()

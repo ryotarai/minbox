@@ -255,7 +255,7 @@ components:
     backgroundColor: "transparent"
     textColor: "{colors.fg}"
     rounded: "{rounded.md}"
-    padding: "14px 8px"
+    padding: "10px 8px"
     height: "44px"
   catchup-pane:
     backgroundColor: "{colors.bg}"
@@ -265,7 +265,7 @@ components:
   answer-dock:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.fg2}"
-    padding: "8px 14px 10px"
+    padding: "4px 12px 8px"
   answer-dock-pill:
     textColor: "{colors.fg}"
     rounded: "15px"
@@ -300,6 +300,7 @@ components:
   phone-tabs:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.subtle}"
+    height: "50px"
 ---
 
 # Design System: minbox
@@ -319,7 +320,7 @@ minbox is the desk a developer keeps beside their terminals at night: several ag
 
 Color is reserved for state. Blue means an agent is working, amber means something needs the person, green means done, coral means blocked, violet means a goal. Amber is the one voice that calls out: the needs-you badges, the requests tray's rim, the primary Send, the focus ring. Everything else stays grey so that a glance down the sidebar finds the amber at once.
 
-The same system runs on the desk and on the iPhone home-screen app. Below 700px the app stops being a shrunken desktop and becomes one screen at a time with bottom tabs, finger-sized rows and 16px inputs. A text-size setting (12–15px, default 13) zooms the whole app, so sizes are written in px against a 13px base and never in rem.
+The same system runs on the desk and on the iPhone home-screen app. Below 700px the app stops being a shrunken desktop and becomes one screen at a time with bottom tabs, finger-sized rows and 16px inputs. A text-size setting (12–15px, default 13) zooms the whole app, so sizes are written in px against a 13px base and never in rem; on the phone it only ever shrinks (the phone has its own scale, see Phone type and spacing).
 
 **Key Characteristics:**
 - Dark-first, with a complete light theme; both are token-for-token (`[data-theme]` on `<html>`, Light / Dark / Match system).
@@ -396,7 +397,7 @@ A cool near-black neutral ramp with five saturated status hues, every one redefi
 - **Micro** (700, 10.5px, 0.05em, uppercase): a request's kind (`QUESTION`, `COMMAND`), the `NEW` divider, pills and keyboard keys (500–600).
 
 ### Named Rules
-**The 13px Base Rule.** Everything is sized in px against a 13px base because the text-size setting zooms `#root` by `text_size / 13`. Do not introduce rem or viewport-based type.
+**The 13px Base Rule.** Everything is sized in px against a 13px base because the text-size setting zooms `#root` by `text_size / 13`. Do not introduce rem or viewport-based type. The setting is saved on the server, so a size picked for a desk monitor reaches the phone too: below 700px the zoom is capped at 1 (`textZoom` in `lib/app.tsx`; 12 still shrinks it), so the phone's own scale is never enlarged twice.
 
 **The Half-Step Rule.** The scale moves in half pixels between 10.5px and 14.5px (10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5). Pick one of these; do not add new steps.
 
@@ -406,11 +407,21 @@ A cool near-black neutral ramp with five saturated status hues, every one redefi
 
 The desktop is a row of full-height panes: an optional projects rail, the **sidebar** (236px, draggable, `surface`), an agent's **Tasks pane** (260px, folds to a 34px strip with ⇧T), the **Catch up / Actions** pane (360px by default, its edge drags between 280 and 560px, double-click resets; `bg`; shown beside an agent or a task whenever the conversation keeps 480px, on a tablet too), the **stream column** (flex, never narrower than 380px), and **side panes** (Terminal / Shell / Files at 300px, or "wide" at min(46vw, 760px)), each separated by a 1px `line` and a 9px invisible drag edge (21px for coarse pointers). When there is no room, panes fold to strips or float over the stream from the right (`.v-panefloat`, sliding in over 200ms). A 30px **bottom bar** runs across the window with Chief at its right end.
 
-Inside a column: a header (`12px 18px 10px`, `surface`, bottom hairline), an optional thin bar (38px, e.g. a task's status and progress), the scrolling stream, the requests tray and the composer, both inset 18px from the column's sides. The page gutter is **18px** on desktop, 10–12px on the phone. Readable widths: messages and the Agents list cap at 720–760px, blocks and files at 560px, dialogs at 560px.
+Inside a column: a header (`12px 18px 10px`, `surface`, bottom hairline), an optional thin bar (38px, e.g. a task's status and progress), the scrolling stream, the requests tray and the composer, both inset 18px from the column's sides. The page gutter is **18px** on desktop, 12px on the phone (8px around the composer). Readable widths: messages and the Agents list cap at 720–760px, blocks and files at 560px, dialogs at 560px.
 
-Breakpoints (JS and CSS): **phone below 700px**, **tablet 700–1099px** (two panes; ☰ brings the sidebar back), **desktop from 1100px**. On the phone the sidebar disappears; **Now** (everything waiting on the person, then the tasks in progress), **Agents** (the sidebar's list, then the agents by project, rows 12px top and bottom) and **Chief** are bottom tabs (11px labels, safe-area padding); in a stream or a task on the phone (or a tablet too narrow for the Catch up / Actions pane) a Catch up card sits at the top of the conversation and the answer dock above the reply box; an agent's Tasks, Terminal, Shell and Files open as a sheet; side panes take the whole screen; the back arrow is a 44px target; the composer sticks to the bottom with a shadow. Hover-only affordances (message toolbar, row `+`, ⋮) are always shown on `hover: none`.
+Breakpoints (JS and CSS): **phone below 700px**, **tablet 700–1099px** (two panes; ☰ brings the sidebar back), **desktop from 1100px**. On the phone the sidebar disappears; **Now** (everything waiting on the person, then the tasks in progress), **Agents** (the sidebar's list, then the agents by project, rows 10px top and bottom) and **Chief** are bottom tabs (50px, 10.5px labels, then exactly `env(safe-area-inset-bottom)` and nothing more); in a stream or a task on the phone (or a tablet too narrow for the Catch up / Actions pane) a Catch up card sits at the top of the conversation and the answer dock above the reply box; an agent's Tasks, Terminal, Shell and Files open as a sheet (from `Tasks N ›` in its header, the only button there besides ⋯: the terminal and shell buttons are not in a phone's header); side panes take the whole screen; the back arrow is a 44px target; the composer sticks to the bottom with a shadow. Hover-only affordances (message toolbar, row `+`, ⋮) are always shown on `hover: none`.
 
-Spacing is a tight 2/4/6/8/12/14/18 rhythm. Rows carry their own vertical padding instead of lines (`--row-py`: 6px in the sidebar's Rich density, 3px in Compact; 14px / 10px on the phone) with 1–4px between them; project groups sit 14px apart; Actions items 26px apart; 6–10px between items in a line, 10px between stream items in the bubble layout and 4–7px row padding in the flat one.
+Spacing is a tight 2/4/6/8/12/14/18 rhythm. Rows carry their own vertical padding instead of lines (`--row-py`: 6px in the sidebar's Rich density, 3px in Compact; 10px / 8px on the phone) with 1–4px between them; project groups sit 14px apart; Actions items 26px apart; 6–10px between items in a line, 10px between stream items in the bubble layout and 4–7px row padding in the flat one.
+
+### Phone type and spacing
+*(Owner feedback, 2026-12-01: "font too big, wasted space at the bottom, phones need size, spacing and show/hide worked out".)* Below 700px one scale, at the 13px base (`phone.css`, its "Phone type and spacing" block):
+- **16px:** a screen's title (`Now`, `Agents`) and text fields only (the 16px Field Rule). Nothing larger anywhere.
+- **15px/600:** a card's title (a question in the dock or under a Now row) and a header's title (the agent's name).
+- **14px:** body: messages (1.5 line height, 14px/800 sender names, 28px avatars), row titles on Now and Agents, answers, a task card's title.
+- **12.5–13.5px:** the second line of a row, a task's summary and steps, Catch up points (13.5px), link-like actions.
+- **10.5–12px:** labels, meta lines, times, the status chip (12px/600), tab labels (10.5px).
+- **Spacing:** 12px gutters; headers `6px 12px`; rows 10px top and bottom with a 44px minimum; answers 44px tall with `8px 12px` padding and an 8px radius; the tab bar 50px plus the safe-area inset.
+- **Show and hide:** the agent's header is ‹, the agent (its name gets the room), ⋯ (a 40px ghost target) and `Tasks N ›` (the sheet with Tasks, Terminal, Shell, Files). A task's card is **one row** (status dot, title cut short, the status as a 24px chip with the real select invisible over it and 44px to tap, a 40px chevron) with its checklist progress as a **2px line** on the card's bottom edge (done in green, then the current step in its state's hue); the chevron opens the whole title, the rename pencil, where it stands and the steps. The Catch up card is **folded to one line** until tapped. The dock shows the question's title in two lines with `More` when cut.
 
 ### Named Rules
 **The Whitespace Separates Rule.** *(Owner decision, 2026-12-01: confirmed direction.)* Rows and lists separate by whitespace, not borders or dividers. A selected row is a subtle rounded tint, never a line. Lines remain for pane edges and header bottoms only (the phone's Now and Agents headers drop even that). Since main 3e826ae the v3 lists follow it (`.v-mt`, `.v-res`, `.sb-*` rows, project groups, the Actions list, the phone's Now); the settings screens' rows and two tables still have lines (see Known Inconsistencies).
@@ -477,9 +488,9 @@ One row serves the sidebar's tasks and requests, the phone's Now and the phone's
 
 ### Navigation
 - **Sidebar:** `surface`, a segmented switch (Status / Agents / Actions) on a `chip` track with a `surface` thumb, then a tree of shared rows: agent rows 28px (8px left padding, the dot at the row's left edge, 13px `fg` name, a small `faint` fold chevron right after the name, badges; selected = `rowcur`), their tasks one 15px indent step in (a 15px margin plus the row's 8px padding puts a task's status mark at 23px, under the start of the agent's name: padding 8 + dot 8 + gap 7; the agent's dot stays left of every child), status heads as 11px/600 `subtle` overlines with the fold chevron after the label.
-- **Headers:** 16px/600 title, a ‹ back control (30px; 44px on the phone), ghost icon buttons on the right; second row 12px `subtle`.
+- **Headers:** 16px/600 title (15px on the phone, `6px 12px` padding), a ‹ back control (30px; 44px on the phone), ghost icon buttons on the right; second row 12px `subtle`.
 - **Tabs (in panes):** 12px `subtle` text with a 2px amber underline when on.
-- **Phone tabs:** Now · Agents · Chief, icon over an 11px label, `subtle` → `fg` with a heavier stroke when on.
+- **Phone tabs:** Now · Agents · Chief, a 22px icon over a 10.5px label in a 50px bar (then the safe-area inset), `subtle` → `fg` with a heavier stroke when on.
 
 ### Stream row (signature)
 The heart of the app: a Slack-like flat row on `surface`. A 36px avatar with an 8px radius (white 800 initials on the agent's color) in a 36px gutter, then name (14.5px/800 `fg`), time (11.5px `faint`) and the task chip on one 20px line, then the body in 14.5px/1.55 Markdown. Consecutive messages from the same sender drop the avatar and show the time in the gutter on hover. Hover tints the row (`--s-hover`) and shows a floating toolbar (8px radius, Toolbar shadow) at the top right. Between rows: a day pill on a hairline, the red "new" rule, and thin 12.5px event rows with 20px round icons.
@@ -488,10 +499,10 @@ The heart of the app: a Slack-like flat row on `surface`. A 36px avatar with an 
 Between the sidebar (or the Tasks pane) and the conversation, on `bg` with a `line` edge; it never scrolls as a whole. **Catch up** stays put on top (a 11px/600 `subtle` head, bullets clamped to eight lines with a `More` / `Less` link, at most 60% of the pane, scrolling inside itself). **Actions** fills the rest and is the only part that scrolls, like a chat: oldest first, the newest at the bottom, opened at the bottom and kept there while the person stays there; scrolled up, a "↓ N new" pill (`accent` with `onaccent`) brings them down. Each item is a section with no border or fill, 26px from the next: its title (or for a command, the sentence it says, 13.5px `fg`), a meta line under it (the kind as a word, `Question` / `Command` / `Approval` / `To confirm`, 600, then the task and the time in 11px `faint`), then its choices as buttons. The recommended choice carries only its `Recommended` tag: its border and fill are every other choice's, so nothing looks picked before a click. A one-click answer (a pick-one choice, Reject / Approve on an approval) is held 5 s: the choice turns selected and a `Sent · Undo` line with a draining blue bar shows under it; Undo puts it back, and the answer is sent only when the 5 s are over, or at once when the card goes away (the pane closes, the person moves on, the page hides). An approval shows its body (Markdown, clamped with More) and `Reject` (coral outline) / `Approve` (primary). `Add note` (a quiet `subtle` text button) opens a labelled note for the agent under the choices; with it open a pick-one choice only selects and an explicit `Send` (⌘↵) sends. The edge is a 9px drag handle (280–560px).
 
 ### Phone: Now and the answer dock
-- **Now:** the Home tab. A header with a 12.5px `subtle` summary and no bottom line, then a row (the shared row at phone size: 44px minimum, 15px title, 13px second line, 12.5px time, `14px 8px` padding) for each open request across every agent (a `?` `$` `!` `✓` mark, the question or command, when; a state word such as `Needs you` / `Allow?` / `Approve?`, and `agent › task`), and for each task set to Needs you with nothing to answer. The first request's answers unfold under its row (indented 26px), so one tap answers it; past four, the rest fold behind `+N more`. Under them, a 12.5px/600 `subtle` list head and the tasks in progress as the same rows.
-- **Answer cards on the phone:** the pane's cards with full-width answers at least 48px tall (10px radius, 15px labels, 16px title); past three choices, the rest behind `+N more`, and the reasons, pros and cons behind `Why?`. Link-like actions (`Open`, `Skip`, `Next`, `+N more`) are 13px/600 `waitfg` text buttons, 32px tall.
-- **Answer dock:** in a stream or a task, pinned above the reply box on `surface` with the Dock edge shadow and no line, `8px 14px 10px`, never taller than 52% of the screen (it scrolls inside). A head line (12px `subtle`: where the request is from, or `Next · agent › task` once it moves on to another task's request, with `Skip`), then the card. While the person types it folds to a 30px pill (15px radius, 16% `wait` wash into `surface`, 13px/600 `fg`).
-- **Catch up card:** at the top of the phone's conversation, folding to one line (an 11px/600 `subtle` label, a 13px `body` one-liner and a chevron); open, at most 34% of the viewport.
+- **Now:** the Home tab. A header with a 12.5px `subtle` summary and no bottom line, then a row (the shared row at phone size: 44px minimum, 14px title, 12.5px second line, 11.5px time, `10px 8px` padding) for each open request across every agent (a `?` `$` `!` `✓` mark, the question or command, when; a state word such as `Needs you` / `Allow?` / `Approve?`, and `agent › task`), and for each task set to Needs you with nothing to answer. The first request's answers unfold under its row (indented 26px), so one tap answers it; past four, the rest fold behind `+N more`. Under them, a 12.5px/600 `subtle` list head and the tasks in progress as the same rows.
+- **Answer cards on the phone:** the pane's cards with full-width answers at least 44px tall (8px radius, `8px 12px`, 14px labels, 15px title, 11.5px meta line); past three choices, the rest behind `+N more`, and the reasons, pros and cons behind `Why?`. Link-like actions (`Open`, `Skip`, `Next`, `More`, `+N more`) are 12.5px/600 `waitfg` text buttons, 28–32px tall. (A tablet too narrow for the pane keeps the older 48px / 15px / 16px card.)
+- **Answer dock:** in a stream or a task, pinned above the reply box on `surface` with the Dock edge shadow and no line, `4px 12px 8px`, never taller than 45% of the column (it scrolls inside), so the reply box and the tabs always show. A head line (11.5px `subtle`: `1 here · N more elsewhere`, or `Next · agent › task` once it moves on to another task's request, with `Skip`; `More` when the title is cut), then the card, its title clamped to two lines. While the person types it folds to a 30px pill (15px radius, 16% `wait` wash into `surface`, 13px/600 `fg`).
+- **Catch up card:** at the top of the phone's conversation, **folded to one line by default** (an 11px/600 `subtle` label, a 13px `body` one-liner and a chevron, 36px); open (the choice is remembered), 13.5px points, at most 30% of the viewport.
 
 ### Requests tray (signature)
 Questions travel to the person and sit just above the composer (where neither the Catch up / Actions pane nor the phone's answer dock shows; open requests are answered there instead): a 10px-radius `surface` panel with an amber-tinted border, never more than 40% of the screen. One header line (Requests, a pager with progress dots, the kind as a micro label, the task), then the current request with no card of its own: a 13.5px/650 title, 12.5px `muted` text, choice rows (30px, 7px radius, radio ring; chosen = amber wash and border; `1`–`9` keys appear on hover or focus), and a row of ghost actions ending in Send. On wide screens it becomes a 360px right pane with a list of all open requests.
@@ -510,7 +521,7 @@ Steps are 14px rings (`faint`), green filled when done, half-filled blue when do
 - **Do** say a row's state with its status mark and a coloured state word; leave the row's background to selection.
 - **Do** let a long pane keep its heading fixed and scroll only its list (the Catch up / Actions pane), and give a chat-like list its newest item at the bottom with a "↓ N new" pill.
 - **Do** give floating things (menus, dialogs, popovers, floating panes) `--mb-shadow` and keep panes flat.
-- **Do** make phone targets at least 40–44px, phone text fields 16px, and show hover-only controls on touch screens.
+- **Do** make phone targets at least 40–44px, phone text fields 16px, and show hover-only controls on touch screens; keep phone text at 14px or less except titles (15px) and screen titles and fields (16px).
 - **Do** honor `prefers-reduced-motion`: pulses, shimmers and slides stop; state still reads.
 
 ### Don't:
@@ -537,7 +548,7 @@ Recorded from the shipped code on 2026-12-01 (main e786487), revised for main 3e
 5. **Two menu implementations:** `.v-menu` (`line2` border, 8px radius, 12.5px items, hover `rowsel`) and ui.tsx `Popover`/`MenuItem` (`linestrong` border, 10px radius, 13px 32px items, hover `sel`).
 6. **`.v-pchip` is defined twice with different looks:** `v3.css` (22px, 6px radius, `chip` fill) and `shell.css` (20px outlined pill, 999px). The later rule wins where both apply.
 7. **Radius drift:** 16 distinct radii in the CSS (1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 15px, 50%, 999px, 9999px) and arbitrary Tailwind radii (10, 9, 6, 14, 11px); cards are 8px or 10px; dialogs are 12px (`.v-dialog`) or 14px (`Modal`). Row fills (`rowhover` / `rowcur`) alone sit on three: 8px (`.sb-task`, `.sb-action`), 6px (`.sb-agent`, `.v-mt.sel`, `.rq-rv-i.cur`, `.v-res`) and none (`.v-ag`).
-8. **Type drift:** 17 distinct font sizes in the CSS (8–21px) and 20 arbitrary `text-[…]` sizes in the TSX (10–34px); weights 400, 500, 600, 650, 700 and 800 all in use. The phone's Now rows (15px) and phone cards (16px titles and fields, 15px answers) sit outside the half-step scale, as the older 15px phone agent names do.
+8. **Type drift:** 17 distinct font sizes in the CSS (8–21px) and 20 arbitrary `text-[…]` sizes in the TSX (10–34px); weights 400, 500, 600, 650, 700 and 800 all in use. The phone's 15px card and header titles and 16px screen titles and fields sit outside the half-step scale (the phone's Now rows, answers and agent names are 14px since the density pass); a narrow tablet's dock still uses the older 15/16px card.
 9. **Hard-coded dark hexes with light overrides instead of tokens** in Tailwind components: `#1d1d22`, `#1f1f24` (row borders), `#141417` (notes, diff hunks), `#1c1c21` (delete dialogs), `#3a1d16`/`#fde8e2` (error toast), `#3a3a42`, `#52525b`, `#d4d4d8` and others. Scrims differ too: `Modal` `rgba(5,5,7,.6)`, `.v-overlay` `rgba(0,0,0,.35)`.
 10. **Undefined tokens used through fallbacks:** `--mb-warn` (falls back to `#d29922`, Chief's notice and audit), `--mb-bg2` (`.cp-cmd`), a drop marker falling back to `#e8a33d`.
 11. **Invalid shadow:** `.rq-tray { box-shadow: 0 1px 4px var(--mb-shadow) }` nests a full shadow value inside a shadow, so the declaration is dropped and the tray renders without it.

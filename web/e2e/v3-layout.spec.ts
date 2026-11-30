@@ -325,7 +325,10 @@ test.describe('phone', () => {
     const a = await startAgent(minbox, 'alpha')
     await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
     await expect(page.getByTestId('composer-text')).toBeVisible()
-    await page.getByTestId('terminal-toggle').tap()
+    // The phone's header has no terminal button: the terminal is a tab of the agent's sheet (Tasks ›).
+    await expect(page.getByTestId('terminal-toggle')).toBeHidden()
+    await page.getByTestId('agent-sheet-open').tap()
+    await page.getByTestId('pane-terminal').tap()
     await expect(page.getByTestId('terminal')).toBeVisible()
     await expect(page.getByTestId('composer-text')).toBeHidden()
     const t = await box(page, 'terminal')
@@ -334,6 +337,7 @@ test.describe('phone', () => {
     await noOverflow(page)
     await page.getByTestId('terminal-close').tap()
     await expect(page.getByTestId('terminal')).toHaveCount(0)
+    await page.getByTestId('agent-sheet-close').tap()
     await expect(page.getByTestId('composer-text')).toBeVisible()
     // A phone starts on the stream after a reload.
     await page.reload()

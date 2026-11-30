@@ -2,7 +2,7 @@
 // the agent's side panes (terminal, shell, files) and the dragged widths of the sidebar and the panes.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Session } from '../api'
-import { useApp } from '../lib/app'
+import { textZoom, useApp } from '../lib/app'
 
 /** One of the agent's side panes. Each is shown or hidden on its own (its header button, its key); on a
  *  desktop several stand side by side, in this order after the stream. */
@@ -141,8 +141,8 @@ export function Resizer({ onDrag, measure, testid, className, onReset }: { onDra
 
 /** The text size zooms the page: a drag in screen pixels is this many CSS pixels. */
 export function useZoom(): number {
-  const { settings } = useApp()
-  return (settings.text_size || 13) / 13
+  const { settings, isPhone } = useApp()
+  return textZoom(settings.text_size, isPhone)
 }
 
 export function clamp(v: number, lo: number, hi: number) {

@@ -14,7 +14,7 @@
 // Every card is the pane's (CatchupPane.tsx: QuestionCard, ConfirmCard: answers name the version they
 // saw; a 409 reloads and says so; an auto question counts down with "Wait for me"). The list is always
 // the server's open requests (useOpenActions: reloaded on the "requests" events), so nothing stale stays.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { usePullToRefresh } from '../lib/reload'
 import { IconChevronDown, IconChevronRight, IconCommand, IconRefresh, IconSearch } from '../components/icons'
@@ -296,6 +296,14 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
   const away = list.filter((r) => !mine(r) && !skipped.includes(r.id))
   const next = !cur && advanced ? away[0] : undefined
   const r = cur ?? next
+  // Phone: the question's title shows two lines; "More" (only when it is cut) shows the rest.
+  const [titleFull, setTitleFull] = useState(false)
+  const [titleCut, setTitleCut] = useState(false)
+  useEffect(() => setTitleFull(false), [r?.id])
+  useLayoutEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>('.cu-card.ph:not(.bare) > .cu-title')
+    setTitleCut(!!el && el.scrollHeight > el.clientHeight + 1)
+  })
   if (!r)
     return note ? (
       <div className="pd-dock" data-testid="action-dock" data-empty>
@@ -319,7 +327,7 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
     app.toast(s ? `Answered: ${s}` : 'Answered')
   }
   return (
-    <div className="pd-dock" ref={box} data-testid="action-dock" data-request={r.id} data-next={next ? 'true' : undefined}>
+    <div className="pd-dock" ref={box} data-testid="action-dock" data-request={r.id} data-next={next ? 'true' : undefined} data-title-full={titleFull || undefined}>
       <div className="pd-dockh">
         {next ? (
           <>
@@ -345,6 +353,11 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
             )}
           </>
         )}
+        {(titleCut || titleFull) && (
+          <button type="button" className="pd-link" data-testid="dock-title-more" aria-expanded={titleFull} onClick={() => setTitleFull(!titleFull)}>
+            {titleFull ? 'Less' : 'More'}
+          </button>
+        )}
       </div>
       {note && (
         <div className="cu-note" role="status" data-testid="cu-changed">
@@ -358,14 +371,16 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
 
 const CU_KEY = 'minbox:v3-phone-catchup'
 
-/** The Catch up at the top of the conversation (phone): folded to its first line, or its bullets. */
+/** The Catch up at the top of the conversation (phone): folded to its first line (the default), or its bullets. */
 export function CatchupCard({ target }: { target: CatchupTarget }) {
   const { st, refresh } = useCatchup(target)
+  // Folded to one line until the person opens it (and then as they last left it): the conversation and
+  // the dock keep the screen.
   const [open, setOpen] = useState(() => {
     try {
-      return localStorage.getItem(CU_KEY) !== 'folded'
+      return localStorage.getItem(CU_KEY) === 'open'
     } catch {
-      return true
+      return false
     }
   })
   const toggle = () => {

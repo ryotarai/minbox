@@ -322,12 +322,13 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
   .v-row .v-line { grid-template-columns: minmax(0, 1fr) 44px; }
   .v-row .v-ext { display: none; }
   .v-hide-phone { display: none !important; }
-  .v-tabs { display: flex; border-top: 1px solid var(--mb-line); background: var(--mb-surface); padding: 4px 0 calc(8px + env(safe-area-inset-bottom)); flex: none; }
-  .v-tabs button { flex: 1; border: 0; background: none; font-size: 11px; color: var(--mb-subtle); display: flex; flex-direction: column; align-items: center; gap: 1px; position: relative; padding: 4px 0; }
-  .v-tabs button svg { display: block; margin-bottom: 2px; }
+  /* 50px of tabs, then exactly the home indicator's inset (no extra padding under it). */
+  .v-tabs { display: flex; border-top: 1px solid var(--mb-line); background: var(--mb-surface); padding: 0 0 env(safe-area-inset-bottom); flex: none; }
+  .v-tabs button { flex: 1; height: 50px; border: 0; background: none; font-size: 10.5px; line-height: 13px; color: var(--mb-subtle); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; padding: 0; }
+  .v-tabs button svg { display: block; }
   .v-tabs button.on { color: var(--mb-fg); }
   .v-tabs button.on svg { stroke-width: 2.25; }
-  .v-tabs .v-badge { position: absolute; top: 0; left: calc(50% + 6px); }
+  .v-tabs .v-badge { position: absolute; top: 3px; left: calc(50% + 6px); }
   .v-dots { opacity: 1; }
   .v-row .v-sub .v-bar { width: 60px; }
   /* Action items on a phone: the text gets the width, Done / Can't do it go under it. */
@@ -335,8 +336,8 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
   [data-testid="action-item"] > span.flex-1 { flex-basis: calc(100% - 30px); }
   [data-testid="action-item"] > span:last-child { margin-left: 26px; }
   .v-msg { max-width: 100%; }
-  .v-composer { margin: 0 10px 10px; position: sticky; bottom: 8px; z-index: 5; box-shadow: var(--mb-shadow); }
-  .v-conv { padding: 12px 12px; }
+  .v-composer { margin: 0 8px 8px; padding: 6px 10px; position: sticky; bottom: 8px; z-index: 5; box-shadow: var(--mb-shadow); }
+  .v-conv { padding: 10px 12px; }
 }
 .v-composer .v-tagpop { top: auto; bottom: 100%; margin-bottom: 4px; }
 .v-msg .v-slot .v-tagpop { top: 100%; }
@@ -448,15 +449,6 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-taskcheck-list.folded { max-height: 66px; overflow: auto; overscroll-behavior: contain; }
 .v-taskcheck-more { font-size: 12px; line-height: 16px; margin-top: 1px; border: 0; background: none; padding: 0; }
 @media (max-width: 699px) { .v-taskcheck { flex-basis: 100%; } }
-/* Phone: folded, the checklist is one row (the progress bar and a chevron) that a tap unfolds; open, a
-   small chevron at the list's top right folds it. */
-.v-taskcheck-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; border: 0; background: none; padding: 0; color: var(--mb-subtle); cursor: pointer; }
-.v-taskcheck-toggle.row { width: 100%; min-height: 24px; }
-.v-taskcheck-toggle.row .v-bar { width: auto; flex: 1; }
-.v-taskcheck-toggle:not(.row) { position: absolute; top: 0; right: 0; width: 24px; height: 24px; }
-.v-taskcheck-toggle:not(.row) ~ .v-taskcheck-list { padding-right: 24px; }
-.v-taskcheck-chev { flex: none; color: var(--mb-subtle); transition: transform .15s; }
-.v-taskcheck-toggle[aria-expanded='false'] .v-taskcheck-chev { transform: rotate(-90deg); }
 
 /* The Agents screen (AgentsList) wider than a phone: a filter in its header (a switcher), the rows at a readable width. */
 .v-app:not([data-layout="phone"]) .v-agents .v-head .v-r1 > h1 { flex: none; }
