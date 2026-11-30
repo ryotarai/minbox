@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-01T00:23:11+00:00",
+  "generatedAt": "2026-12-01T12:00:00+00:00",
   "title": "Design System: minbox",
   "extensions": {
     "colorMeta": {
@@ -129,6 +129,40 @@
         "canonical": "#1f1f25",
         "theme": "dark",
         "cssVar": "--mb-rowsel",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "rowhover": {
+        "role": "neutral",
+        "displayName": "Row Hover",
+        "canonical": "rgba(255, 255, 255, .045)",
+        "theme": "dark",
+        "cssVar": "--mb-rowhover",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "rowcur": {
+        "role": "neutral",
+        "displayName": "Current Row",
+        "canonical": "rgba(255, 255, 255, .11)",
+        "theme": "dark",
+        "cssVar": "--mb-rowcur",
         "tonalRamp": [
           "#0b0b0d",
           "#111114",
@@ -718,6 +752,40 @@
           "#ffffff"
         ]
       },
+      "rowhover-light": {
+        "role": "neutral",
+        "displayName": "Row Hover (light)",
+        "canonical": "rgba(0, 0, 0, .035)",
+        "theme": "light",
+        "cssVar": "--mb-rowhover",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "rowcur-light": {
+        "role": "neutral",
+        "displayName": "Current Row (light)",
+        "canonical": "rgba(0, 0, 0, .085)",
+        "theme": "light",
+        "cssVar": "--mb-rowcur",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
       "chip-light": {
         "role": "neutral",
         "displayName": "Chip Grey (light)",
@@ -1158,6 +1226,11 @@
         "purpose": "The new-messages pill."
       },
       {
+        "name": "dock-edge",
+        "value": "0 -6px 14px -10px rgba(0,0,0,.25)",
+        "purpose": "The phone's answer dock, set off from the conversation above it instead of a line."
+      },
+      {
         "name": "segment-thumb",
         "value": "0 0 0 1px var(--mb-line)",
         "purpose": "The selected segment of the sidebar switch."
@@ -1307,9 +1380,9 @@
       "name": "Sidebar List",
       "kind": "nav",
       "refersTo": "row-sidebar-task",
-      "description": "The sidebar switch and tree: plain, needs-you and selected task rows (selected as a rounded tint, per the whitespace direction).",
-      "html": "<nav class=\"ds-sb\"><div class=\"ds-seg\"><button class=\"on\">Status</button><button>Agents</button><button>Actions</button></div><div class=\"ds-shead\">Needs you</div><button class=\"ds-task needs\"><span>Pick the cache database</span><small>waiting on your answer</small></button><button class=\"ds-task sel\"><span>Store the audit log</span><small>Writer and tests done</small></button><button class=\"ds-task\"><span>Explain the admin role</span><small>working…</small></button></nav>",
-      "css": ".ds-sb { width: 236px; background: var(--mb-surface); padding: 4px 6px 8px; display: flex; flex-direction: column; gap: 2px; font: 13px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-seg { display: flex; padding: 2px; border-radius: 7px; background: var(--mb-chip); gap: 2px; margin-bottom: 6px; } .ds-seg button { flex: 1; border: 0; background: none; border-radius: 5px; height: 24px; font: 12px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); color: var(--mb-subtle); } .ds-seg button.on { background: var(--mb-surface); color: var(--mb-fg); font-weight: 500; box-shadow: 0 0 0 1px var(--mb-line); } .ds-shead { font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--mb-subtle); padding: 4px 8px; } .ds-task { display: flex; flex-direction: column; gap: 1px; min-height: 26px; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--mb-fg2); text-align: left; font: 12.5px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-task small { font-size: 11.5px; color: var(--mb-subtle); font-weight: 400; } .ds-task:hover { background: color-mix(in srgb, var(--mb-rowsel) 60%, transparent); } .ds-task.needs { background: color-mix(in srgb, var(--mb-wait) 14%, transparent); color: var(--mb-waitfg); font-weight: 600; } .ds-task.sel { background: var(--mb-rowsel); color: var(--mb-fg); } .ds-task:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: -2px; }"
+      "description": "The sidebar switch and tree of shared rows: borderless, apart by whitespace; an agent's tasks one indent step in; the state as a coloured word, never a row tint; only the selected row has a fill (rowcur), hover rowhover.",
+      "html": "<nav class=\"ds-sb\"><div class=\"ds-seg\"><button class=\"on\">Status</button><button>Agents</button><button>Actions</button></div><div class=\"ds-agent\"><span class=\"ds-adot\"></span>api-gateway</div><button class=\"ds-task in needs\"><span class=\"ds-l1\"><span class=\"ds-ic w\">?</span><span class=\"ds-tt\">Pick the cache database</span><span class=\"ds-time\">2m</span></span><span class=\"ds-l2\"><span class=\"ds-st w\">Needs you</span><span class=\"ds-sub\">waiting on your answer</span></span></button><button class=\"ds-task in sel\"><span class=\"ds-l1\"><span class=\"ds-ic u\">◌</span><span class=\"ds-tt\">Store the audit log</span><span class=\"ds-time\">now</span></span><span class=\"ds-l2\"><span class=\"ds-st u\">Working</span><span class=\"ds-sub\">Writer and tests done</span></span></button><button class=\"ds-task in\"><span class=\"ds-l1\"><span class=\"ds-ic o\">✓</span><span class=\"ds-tt\">Rotate the keys</span><span class=\"ds-time\">1h</span></span><span class=\"ds-l2\"><span class=\"ds-st o\">Done</span><span class=\"ds-sub\">Merged</span></span></button></nav>",
+      "css": ".ds-sb { width: 236px; background: var(--mb-surface); padding: 4px 6px 8px; display: flex; flex-direction: column; gap: 2px; font: 13px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-seg { display: flex; padding: 2px; border-radius: 7px; background: var(--mb-chip); gap: 2px; margin-bottom: 6px; } .ds-seg button { flex: 1; border: 0; background: none; border-radius: 5px; height: 24px; font: 12px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); color: var(--mb-subtle); } .ds-seg button.on { background: var(--mb-surface); color: var(--mb-fg); font-weight: 500; box-shadow: 0 0 0 1px var(--mb-line); } .ds-agent { display: flex; align-items: center; gap: 7px; height: 28px; padding-left: 22px; color: var(--mb-fg); font-size: 13px; } .ds-adot { width: 8px; height: 8px; border-radius: 50%; background: var(--mb-work); } .ds-task { display: flex; flex-direction: column; gap: 2px; min-height: 26px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--mb-fg); text-align: left; font: 12.5px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-task.in { margin-left: 29px; width: calc(100% - 29px); } .ds-task:hover:not(.sel) { background: var(--mb-rowhover); } .ds-task.sel { background: var(--mb-rowcur); } .ds-task.needs { font-weight: 600; } .ds-l1 { display: flex; align-items: center; gap: 6px; } .ds-ic { width: 10px; text-align: center; font-size: 11px; } .ds-tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-time { margin-left: auto; font-size: 11px; color: var(--mb-faint); font-weight: 400; } .ds-l2 { display: flex; gap: 6px; padding-left: 16px; font-size: 11.5px; color: var(--mb-subtle); font-weight: 400; white-space: nowrap; overflow: hidden; } .ds-st { font-weight: 500; } .ds-st + .ds-sub::before { content: '·'; margin-right: 6px; color: var(--mb-faint); } .ds-sub { overflow: hidden; text-overflow: ellipsis; } .ds-sb .w { color: var(--mb-waitfg); } .ds-sb .u { color: var(--mb-work); } .ds-sb .o { color: var(--mb-ok); } .ds-task:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: -2px; }"
     },
     {
       "name": "Stream Row",
@@ -1334,6 +1407,14 @@
       "description": "A floating menu: overlay fill, rule border, the Float shadow.",
       "html": "<div class=\"ds-menu\"><button>Copy text</button><button>Move to another task…</button><hr><button class=\"danger\">Delete</button></div>",
       "css": ".ds-menu { width: 210px; background: var(--mb-overlay); border: 1px solid var(--mb-line2); border-radius: 8px; box-shadow: var(--mb-shadow); padding: 4px; display: flex; flex-direction: column; font: 12.5px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-menu button { border: 0; background: none; text-align: left; padding: 5px 9px; border-radius: 5px; color: var(--mb-fg2); font: inherit; cursor: default; } .ds-menu button:hover, .ds-menu button:focus-visible { background: var(--mb-rowsel); outline: none; } .ds-menu button.danger { color: var(--mb-danger); } .ds-menu hr { border: 0; border-top: 1px solid var(--mb-line2); margin: 4px 2px; }"
+    },
+    {
+      "name": "Answer Dock",
+      "kind": "custom",
+      "refersTo": "answer-dock",
+      "description": "The phone's dock above the reply box: the open request of this stream or task, answered in place with full-width 48px answers; set off by a soft upward shadow, not a line. While the person types it folds to an amber-washed pill.",
+      "html": "<div class=\"ds-dockwrap\"><div class=\"ds-dock\"><div class=\"ds-dockh\"><span>audit-log › Store the audit log</span><button class=\"ds-link\">Open ›</button></div><div class=\"ds-dt\">Which database should hold the audit log?</div><button class=\"ds-ans rec\">SQLite <em>Recommended</em></button><button class=\"ds-ans\">Postgres</button><div class=\"ds-more\"><button class=\"ds-link\">+2 more</button><button class=\"ds-link\">Why?</button></div></div><button class=\"ds-pill\">? 1 question</button></div>",
+      "css": ".ds-dockwrap { display: flex; flex-direction: column; gap: 12px; width: 360px; font: 13px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-dock { background: var(--mb-surface); padding: 8px 14px 10px; box-shadow: 0 -6px 14px -10px rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 6px; } .ds-dockh { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; color: var(--mb-subtle); } .ds-dockh span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-link { border: 0; background: none; padding: 0 2px; min-height: 32px; color: var(--mb-waitfg); font: 600 13px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-dt { font-size: 16px; font-weight: 650; color: var(--mb-fg); } .ds-ans { min-height: 48px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--mb-line2); background: var(--mb-surface); color: var(--mb-fg); text-align: left; font: 15px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-ans em { font-style: normal; font-size: 12px; color: var(--mb-waitfg); margin-left: 6px; } .ds-ans.rec { border-color: color-mix(in srgb, var(--mb-wait) 45%, var(--mb-line2)); } .ds-more { display: flex; gap: 16px; } .ds-pill { align-self: flex-start; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--mb-wait) 16%, var(--mb-surface)); color: var(--mb-fg); font: 600 13px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); }"
     }
   ],
   "narrative": {
@@ -1342,7 +1423,8 @@
     "keyCharacteristics": [
       "Dark-first, with a complete light theme; both are token-for-token (`[data-theme]` on `<html>`, Light / Dark / Match system).",
       "Dense operator UI: 13px base, 11–12.5px metadata, 26–30px rows and controls on desktop, 40–44px on the phone.",
-      "Flat tonal layering (bg → surface → raised/overlay) with 1px lines; shadows only on things that float.",
+      "Flat tonal layering (bg → surface → raised/overlay) with 1px lines at pane edges; shadows only on things that float.",
+      "Borderless rows held apart by whitespace; only the selected row has a fill (`rowcur`), hover a fainter one (`rowhover`).",
       "Five status hues on a neutral grey ramp; amber is the only call to action.",
       "System sans (with Japanese fallbacks) and system mono; no web fonts.",
       "Slack-like flat message rows in streams; questions, commands and files as plain bordered blocks.",
@@ -1365,6 +1447,11 @@
         "section": "colors"
       },
       {
+        "name": "The Row Fill Means Selected Rule",
+        "body": "A row's background says one thing only: this is the current row (`rowcur`); hover is the lighter `rowhover`. A state (needs you, working, unread) never tints a row: its status mark and a coloured state word on the row's second line say it, and needs-you or unread rows go to 600 weight.",
+        "section": "colors"
+      },
+      {
         "name": "The 13px Base Rule",
         "body": "Everything is sized in px against a 13px base because the text-size setting zooms `#root` by `text_size / 13`. Do not introduce rem or viewport-based type.",
         "section": "typography"
@@ -1381,7 +1468,7 @@
       },
       {
         "name": "The Whitespace Separates Rule",
-        "body": "*(Owner decision, 2026-12-01: confirmed direction.)* Rows and lists separate by whitespace, not borders or dividers. A selected row is a subtle rounded tint, never a line. Lines remain for pane edges and header bottoms only. The shipped code still has bordered rows (`.v-mt`, `.v-res`, settings rows, project groups); those are being restyled, and new work must follow the rule now.",
+        "body": "*(Owner decision, 2026-12-01: confirmed direction.)* Rows and lists separate by whitespace, not borders or dividers. A selected row is a subtle rounded tint, never a line. Lines remain for pane edges and header bottoms only (the phone's Now and Agents headers drop even that). Since main 3e826ae the v3 lists follow it (`.v-mt`, `.v-res`, `.sb-*` rows, project groups, the Actions list, the phone's Now); the settings screens' rows and two tables still have lines (see Known Inconsistencies).",
         "section": "layout"
       },
       {
@@ -1396,7 +1483,7 @@
       },
       {
         "name": "The No Side-Tab Rule",
-        "body": "*(Owner decision, 2026-12-01: confirmed direction.)* No one-sided colored accent borders: no inset left stripe on a selected row, an unread message or a highlighted item. Show selection with a rounded tint. The shipped code still has them (`.sb-task.sel`, `.v-mt.sel`, `.v-msg.flat.hl`, the requests list's current row, `.v-msg.unr`); they are being removed. Neutral grey quote rules (a blockquote, a quoted question) are typography, not side tabs.",
+        "body": "*(Owner decision, 2026-12-01: confirmed direction.)* No one-sided colored accent borders: no inset left stripe on a selected row, an unread message or a highlighted item. Show selection with a rounded tint (`rowcur`). Since main 3e826ae none ship: selected rows (`.sb-task.sel`, `.v-mt.sel`, the requests list's current row) are a rounded `rowcur` fill, a highlighted message (`.v-msg.flat.hl`) is a rounded 12% `accent` wash, and an unread message box (`.v-msg.unr`) has its whole border tinted toward `work` (45% into `line`). Neutral grey quote rules (a blockquote, a quoted question) are typography, not side tabs.",
         "section": "shapes"
       }
     ],
@@ -1405,7 +1492,9 @@
       "**Do** keep amber for what needs the person: needs-you, requests, the single primary action, focus.",
       "**Do** put `onaccent` text on an `accent` fill, and use `wait` / `waitfg` when amber is text.",
       "**Do** size type from the half-step scale (10.5–14.5px, 16px headers) in px against the 13px base.",
-      "**Do** separate rows and list items with whitespace; show selection as a subtle rounded `rowsel` tint (owner decision, 2026-12-01).",
+      "**Do** separate rows and list items with whitespace; show selection as a subtle rounded `rowcur` tint and hover as `rowhover` (owner decision, 2026-12-01; tokens since main 3e826ae).",
+      "**Do** say a row's state with its status mark and a coloured state word; leave the row's background to selection.",
+      "**Do** let a long pane keep its heading fixed and scroll only its list (the Catch up / Actions pane), and give a chat-like list its newest item at the bottom with a \"↓ N new\" pill.",
       "**Do** give floating things (menus, dialogs, popovers, floating panes) `--mb-shadow` and keep panes flat.",
       "**Do** make phone targets at least 40–44px, phone text fields 16px, and show hover-only controls on touch screens.",
       "**Do** honor `prefers-reduced-motion`: pulses, shimmers and slides stop; state still reads."
@@ -1413,6 +1502,7 @@
     "donts": [
       "**Don't** use one-sided colored side-tab accent borders (an inset left stripe on a selected, unread or highlighted row) (owner decision, 2026-12-01).",
       "**Don't** separate rows or list items with borders or divider lines (owner decision, 2026-12-01); lines are for pane edges and header bottoms.",
+      "**Don't** tint a row by its state (no amber wash on a needs-you row, no blue on a working one), and don't use `rowsel` / `sel` / `raised` as a list row's fill: rows use `rowhover` and `rowcur` only.",
       "**Don't** put white text on Dispatch Amber or use `accent` as text color: white on amber is 1.9:1.",
       "**Don't** hard-code dark hexes with a `[[data-theme=light]_&]` override; add or use a token.",
       "**Don't** add a sixth status hue or use a status color for decoration.",
