@@ -88,10 +88,11 @@ async function expectNoPageScroll(page: Page) {
   expect(s.s, 'no horizontal page scroll').toBeLessThanOrEqual(s.c)
 }
 
-// The answer bar shows below a desktop's width (a desktop answers in the Catch up / Actions pane).
-for (const width of [390, 1050]) {
+// The answer bar shows only on a desktop window with no room for the Catch up / Actions pane (a phone
+// answers in the dock: v3-phone-now checks a long choice wraps there).
+for (const width of [1100]) {
   test.describe(`${width}px`, () => {
-    test.use({ viewport: { width, height: 900 }, hasTouch: width < 600 })
+    test.use({ viewport: { width, height: 900 }, answerBar: true })
     test(`a long choice wraps inside its box at ${width}px`, async ({ page, minbox }) => {
       const { a, ans } = await cards(minbox)
       await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)

@@ -6,9 +6,10 @@ import { test, expect } from './fixtures'
 import { api, asAgent, startAgent } from './v3'
 import type { Locator } from '@playwright/test'
 
-// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
-// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
-test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+// The answer bar (tray / right pane) shows only on a desktop window with no room for the Catch up /
+// Actions pane (v3-catchup-pane; a phone or tablet answers in the dock, v3-phone-now), so these run with
+// answerBar (the sidebar dragged wider) on a window just wider than a tablet.
+test.use({ requestsPlace: 'bottom', answerBar: true, viewport: { width: 1100, height: 900 } })
 
 const REQS = [
   {
@@ -106,14 +107,18 @@ test('Accept recommended stays an explicit pick', async ({ page, minbox }) => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('opened from Home\'s Actions view: nothing picked', async ({ page, minbox }) => {
+  // A phone answers in the dock above the reply box: its choices are buttons, none of them on.
+  test("opened from the Agents tab's Actions view: nothing picked", async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
-    const home = page.getByTestId('phone-home')
-    await home.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
-    await home.locator(`[data-testid="sb-action"][data-request="${s.reqs[0]}"]`).getByTestId('sb-action-open').tap()
+    await page.getByTestId('tab-agents').tap()
+    const tree = page.getByTestId('phone-agents-tree')
+    await tree.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
+    await tree.locator(`[data-testid="sb-action"][data-request="${s.reqs[0]}"]`).getByTestId('sb-action-open').tap()
     await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', s.task)
-    const d = page.getByTestId('request-tray')
-    await unpicked(d, 'Redis')
+    const d = page.getByTestId('action-dock')
+    await expect(d).toHaveAttribute('data-request', s.reqs[0])
+    await expect(d.getByTestId('cu-choice')).not.toHaveCount(0)
+    await expect(d.locator('[data-testid="cu-choice"].on')).toHaveCount(0)
   })
 })

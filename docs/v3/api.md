@@ -58,7 +58,7 @@ SSE: `tasks` (any task, message–task link or read change) besides the older `t
 ### A task's state (the sidebar's list)
 
 The Inbox page is gone (its `#v=inbox` / `#v=board` links open the home address: the agent that most
-needs the person, or Agents). The sidebar's list (`web/src/v3/SidebarTree.tsx`; the phone's Home tab)
+needs the person, or Agents). The sidebar's list (`web/src/v3/SidebarTree.tsx`; the phone's Agents tab; the phone's Now tab is `web/src/v3/PhoneNow.tsx`)
 puts every task in one state by its data (`taskState.ts`); nothing is dragged but Later (a task's
 menu: Later / Move back, `POST /api/v3/later`, `DELETE /api/v3/later/{id}`).
 
@@ -71,7 +71,7 @@ menu: Later / Move back, `POST /api/v3/later`, `DELETE /api/v3/later/{id}`).
 - **Working**: status `working`. **Waiting on others**: status `blocked`, with its `reason`.
 - **Done**: done and read, done in the last 24 hours.
 
-The sidebar's summary, the phone's Home tab, the tab title and the favicon count Needs you plus
+The sidebar's summary, the phone's Now tab, the tab title and the favicon count Needs you plus
 To read.
 
 ### Composer

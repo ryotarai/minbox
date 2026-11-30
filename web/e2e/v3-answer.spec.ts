@@ -4,9 +4,10 @@ import { test, expect } from './fixtures'
 import { agentReply, api, openAsks, say, startAgent, taskNamed, tray } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
-// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
-// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
-test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+// The answer bar (tray / right pane) shows only on a desktop window with no room for the Catch up /
+// Actions pane (v3-catchup-pane; a phone or tablet answers in the dock, v3-phone-now), so these run with
+// answerBar (the sidebar dragged wider) on a window just wider than a tablet.
+test.use({ requestsPlace: 'bottom', answerBar: true, viewport: { width: 1100, height: 900 } })
 
 test('in the task view a pick selects, Send sends; the answer is about the task', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
@@ -39,15 +40,15 @@ test('in the task view a pick selects, Send sends; the answer is about the task'
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test('a question in the agent stream: tap a choice, then Send', async ({ page, minbox }) => {
+  // A phone answers in the dock above the reply box (PhoneNow.tsx): one tap on a choice sends it.
+  test('a question in the agent stream: one tap on a choice in the dock answers it', async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api')
     await say(minbox, a, 'ASK about the deploy')
     const q = await agentReply(minbox, a, /One decision first/)
     await page.goto(`${minbox.url}/#s=${a.id}&v=agent`)
     const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-    await expect(tray(page).getByTestId('question')).toHaveAttribute('data-open', 'true')
-    await tray(page).getByTestId('question').getByText('Tokyo', { exact: true }).tap()
-    await tray(page).getByTestId('requests-send').tap()
+    await expect(page.getByTestId('request-tray')).toHaveCount(0)
+    await page.getByTestId('action-dock').locator('[data-testid="cu-choice"][data-label="Tokyo"]').tap()
     await expect(msg.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
     await agentReply(minbox, a, /carrying on/)
     await expect.poll(async () => openAsks(minbox, a)).toBe(0)

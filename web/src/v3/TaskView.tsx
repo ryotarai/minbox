@@ -30,6 +30,7 @@ import { MenuItem, MenuSep, Popover, type MenuAt } from '../components/ui'
 import { SidebarButton } from './AgentNav'
 import './taskhead.css'
 import { DayDivider, flatLayout, reactions } from './flatRows'
+import { ActionDock, CatchupCard } from './PhoneNow'
 
 export function TaskView({
   id,
@@ -40,6 +41,7 @@ export function TaskView({
   bare = false,
   reveal = null,
   actionsPane = false,
+  dock = false,
   agentHead,
 }: {
   id: string
@@ -54,6 +56,8 @@ export function TaskView({
   reveal?: string | null
   /** The Catch up / Actions pane shows beside it: no answer bar here (see StreamView). */
   actionsPane?: boolean
+  /** Phone: the Catch up card and the dock of open requests (see StreamView). */
+  dock?: boolean
   /** In its agent's page (not on a phone): the one-line header "agent › task" with the agent's pane
    *  buttons, and the thin bar (status, checklist, now, Ask status, Fold all, ⋯) for the task's card. */
   agentHead?: { sess: Session; toggles: ReactNode; back: ReactNode }
@@ -349,6 +353,7 @@ export function TaskView({
         {/* Outside its agent's page: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
         <RequestSplit reqs={d?.requests ?? []} off={actionsPane}>
+        {dock && <CatchupCard key={t.id} target={{ kind: 'task', id: t.id }} />}
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div className="v-scroll" data-scroll={'task-' + id} ref={scroller} data-quote-box onScroll={follow.onScroll}>
@@ -451,6 +456,7 @@ export function TaskView({
           </div>
         </div>
         <RequestTray sessionId={'task:' + t.id} reqs={(d?.requests ?? []).filter((r) => !actionsPane || r.status !== 'open')} phone={isPhoneWidth()} alone={actionsPane} />
+        {dock && <ActionDock key={t.id} target={{ kind: 'task', id: t.id }} prefer={reveal} />}
         <Composer
           testid="task-composer"
           toId={toId}
