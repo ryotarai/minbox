@@ -741,6 +741,12 @@ Keep a task's steps live while its subagent works: brief it with the task_id and
 Run independent subagents in parallel; do not hold work back for fear of merge conflicts: the integration subagent resolves them.
 A subagent that changes anything other than reading (edit files, build, commit) works in its own git worktree when the working directory is in a git repository; read-only investigation needs no worktree. If the directory is not a git repository this does not apply.`
 
+// ClaudeSubagentResultsPrompt follows OrchestratorPrompt for Claude Code only (orchestratorText):
+// background subagents' results come back as notifications that start a new turn, and a subagent
+// that returns while still waiting on its own background work is not finished.
+const ClaudeSubagentResultsPrompt = `A background subagent's result arrives later on its own, as a notification that starts a new turn of yours: after starting subagents, tell the person what is under way and end your turn; do not wait for the person to ask for status.
+A subagent that returns while still waiting on its own background work, with partial results, or without its final report has NOT finished: keep its task in progress and see it through. If no completion notification follows, resume it with SendMessage (tell it to finish what it waits on and report) instead of waiting for the person to ask. Never report such work as done. When the person asks for status, answer from what you know, and resume any subagent that seems stalled.`
+
 // PiOrchestratorPrompt is Pi's variant of OrchestratorPrompt (added while the orchestrator_prompt
 // setting is on): the same rule, one subagent per task however small, with Pi's tool
 // (minbox_subagent of plugin/pi/subagent.ts: background runs whose results come back as new turns,
@@ -768,10 +774,14 @@ minbox_subagent starts subagents: separate Pi processes with their own context, 
 - Subagents cannot use minbox_* tools; report to the person yourself.`
 
 // orchestratorText is the orchestration section for an agent (while the setting is on and the agent
-// has subagents): Pi's variant for Pi, OrchestratorPrompt for the others.
+// has subagents): Pi's variant for Pi, OrchestratorPrompt for the others, followed for Claude Code by
+// ClaudeSubagentResultsPrompt.
 func orchestratorText(a agent.Agent) string {
-	if a.Kind() == agent.Pi {
+	switch a.Kind() {
+	case agent.Pi:
 		return PiOrchestratorPrompt
+	case agent.Claude:
+		return OrchestratorPrompt + "\n" + ClaudeSubagentResultsPrompt
 	}
 	return OrchestratorPrompt
 }
