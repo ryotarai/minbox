@@ -1,7 +1,8 @@
 // The Task view as the Agent stream's screen (web/src/v3/TaskView.tsx, StreamView.tsx) and the Catch up /
 // Actions pane between the sidebar and the conversation (CatchupPane.tsx), on a desktop:
 //  - a task's header is one line, "agent › task", with no ‹; under it a thin bar (38 px, one line):
-//    status, the checklist's progress (a click unfolds the steps), now, Ask status, Fold all, ⋯;
+//    status, the checklist's progress (a click unfolds the steps), now, Fold all, ⋯ (Ask for status is on
+//    the working line at the chat's bottom, not here);
 //  - the screen keeps to the window: only the messages scroll, the reply box stays in view;
 //  - the pane: Catch up (the server's bullets; every state mocked with page.route, so no helper runs)
 //    and Actions (the target's open requests, answered there with their version; a stale answer is
@@ -104,7 +105,8 @@ test('a task: one header line with no ‹, the thin bar (38 px, one line), steps
   await expect(bar.getByTestId('task-status')).toHaveValue('working')
   await expect(bar.getByTestId('task-progress')).toContainText('3/6')
   await expect(bar.getByTestId('column-subtitle')).toHaveText('Writing the backoff schedule and its tests')
-  await expect(bar.getByTestId('ask-status')).toBeVisible()
+  await expect(bar.getByTestId('ask-status')).toHaveCount(0)
+  await expect(page.getByTestId('working-line').getByTestId('ask-status')).toBeVisible()
   await expect(bar.getByTestId('fold-all')).toBeVisible()
   // Still one line at the narrowest the conversation gets beside the pane.
   await page.setViewportSize({ width: 1120, height: 800 })

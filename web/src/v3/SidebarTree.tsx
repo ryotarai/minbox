@@ -104,13 +104,6 @@ function noteOf(t: BoardTask, col: Col): string {
   return items.length ? `${items.filter((s) => s.done).length}/${items.length}` : ''
 }
 
-/** The selected task's chip: its checklist (a goal: its criteria) as done / all. */
-function chipOf(t: BoardTask): string {
-  if (t.kind === 'goal' && t.criteria?.length) return `Criteria ${t.criteria.filter((s) => s.done).length}/${t.criteria.length}`
-  const items = leaves(t.steps ?? [])
-  return items.length ? `Checklist ${items.filter((s) => s.done).length}/${items.length}` : ''
-}
-
 // ---- the list ----
 
 type Row = { t: BoardTask; col: Col }
@@ -340,31 +333,44 @@ function AgentLine({ a, counts, sel, fold, canFold, hidden, onFold }: { a: Sessi
   const asks = (counts?.needs_you ?? 0) + (counts?.requests ?? 0)
   const u = counts?.unread ?? 0
   return (
-    <div className={'sb-agent' + (sel ? ' sel' : '')} data-testid="sb-agent" data-session={a.id} data-folded={fold || undefined} aria-current={sel || undefined}>
-      <button type="button" className="sb-fold" data-testid="sb-agent-fold" aria-label={(fold ? 'Unfold ' : 'Fold ') + name} aria-expanded={!fold} disabled={!canFold} onClick={onFold}>
-        <IconChevronRight size={11} className={'sb-chev' + (fold ? '' : ' open')} aria-hidden />
-      </button>
+    // Dot, name, then the fold chevron right after the name (no column of its own: it cost the tasks
+    // their width); the rest of the row (hidden count, badges) opens the stream like the name.
+    <div
+      className={'sb-agent' + (sel ? ' sel' : '')}
+      data-testid="sb-agent"
+      data-session={a.id}
+      data-folded={fold || undefined}
+      aria-current={sel || undefined}
+      onClick={(e) => {
+        if (!(e.target as Element).closest('button')) nav.agent(a.id)
+      }}
+    >
       <button type="button" className="sb-aname" data-testid="sb-agent-open" title={`${name}: open its stream`} onClick={() => nav.agent(a.id)}>
         <span className={'v-dot ' + dot} data-testid="sb-agent-dot" data-state={dotTitle} role="img" aria-label={dotTitle} title={dotTitle} />
         <span className="sb-nm">{name}</span>
-        {hidden > 0 && (
-          <span className="sb-hidden" data-testid="sb-agent-hidden">
-            {hidden} hidden
+      </button>
+      {canFold && (
+        <button type="button" className="sb-fold" data-testid="sb-agent-fold" aria-label={(fold ? 'Unfold ' : 'Fold ') + name} aria-expanded={!fold} title={fold ? 'Unfold' : 'Fold'} onClick={onFold}>
+          <IconChevronRight size={11} className={'sb-chev' + (fold ? '' : ' open')} aria-hidden />
+        </button>
+      )}
+      {hidden > 0 && (
+        <span className="sb-hidden" data-testid="sb-agent-hidden">
+          {hidden} hidden
+        </span>
+      )}
+      <span className="sb-badges">
+        {asks > 0 && (
+          <span className="v-badge w" data-testid="sb-agent-needs" title={needsYouText(asks)}>
+            ? {asks}
           </span>
         )}
-        <span className="sb-badges">
-          {asks > 0 && (
-            <span className="v-badge w" data-testid="sb-agent-needs" title={needsYouText(asks)}>
-              ? {asks}
-            </span>
-          )}
-          {u > 0 && (
-            <span className="v-badge u" data-testid="sb-agent-unread" title={unreadText(u)}>
-              {u}
-            </span>
-          )}
-        </span>
-      </button>
+        {u > 0 && (
+          <span className="v-badge u" data-testid="sb-agent-unread" title={unreadText(u)}>
+            {u}
+          </span>
+        )}
+      </span>
       <button
         type="button"
         className="sb-new"
@@ -392,7 +398,6 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
   const note = noteOf(t, col)
   const doing = standing(t)?.text ?? ''
   const sub = [agentName, doing].filter(Boolean).join(' · ')
-  const chip = sel ? chipOf(t) : ''
   const word = COL_WORD[col]
   const when = density === 'rich' ? ago(t.status_at && col === 'needs' ? t.status_at : (t.last_activity ?? t.updated_at)) : ''
   return (
@@ -440,11 +445,6 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
               {note}
             </span>
           )}
-          {chip && (
-            <span className="sb-chip" data-testid="sb-task-chip">
-              {chip}
-            </span>
-          )}
         </span>
       )}
     </button>
@@ -490,10 +490,10 @@ function StatusView({ board }: { board: Board | null }) {
         return (
           <div key={col} className="sb-sgroup" data-testid="sb-status-group" data-col={col}>
             <button type="button" className="sb-shead" data-testid="sb-status-head" data-col={col} aria-expanded={!fold} onClick={() => prefs.setStatusFold(col, !fold)}>
-              <IconChevronRight size={11} className={'sb-chev' + (fold ? '' : ' open')} aria-hidden />
               <span>
                 {label} · {list.length}
               </span>
+              <IconChevronRight size={11} className={'sb-chev' + (fold ? '' : ' open')} aria-hidden />
             </button>
             {!fold && list.map((t) => <TaskLine key={t.id} r={{ t, col }} sel={sel.task === t.id} agentName={nameOf(t)} menuProps={menu.props(t)} />)}
           </div>

@@ -149,18 +149,18 @@ test('Status view: Needs you, Working, To read open; Waiting on others and Done 
   await expect(head('needs')).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('Compact is one line; Rich adds "agent · doing now" (no agent in Agent view) and the selected task\'s checklist chip', async ({ page, minbox }) => {
+test('Compact is one line; Rich adds "agent · doing now" (no agent in Agent view); the checklist is only its count', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
   const work = taskRow(page, s.work.id)
   // Rich, Agent view: the second line is what it is doing now, without the agent's name.
   await expect(work.getByTestId('sb-task-sub')).toHaveText('Adding the backoff')
   await expect(work.getByTestId('sb-task-note')).toHaveText('1/3')
-  await expect(work.getByTestId('sb-task-chip')).toHaveCount(0)
-  // Selected: its checklist chip.
+  // Selected: still only the count, no "Checklist 1/3" chip beside it.
   await work.click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', s.busy.id)
-  await expect(work.getByTestId('sb-task-chip')).toHaveText('Checklist 1/3')
+  await expect(work.getByTestId('sb-task-note')).toHaveText('1/3')
+  await expect(work.locator('.sb-chip')).toHaveCount(0)
   // Status view: the agent's name first.
   await pick(page, 'sb-group', 'status').click()
   await expect(work.getByTestId('sb-task-sub')).toContainText('busy · Adding the backoff')
