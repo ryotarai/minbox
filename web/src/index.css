@@ -62,14 +62,18 @@
   --mb-fg: #ededf0;
   --mb-fg2: #c4c4cc;
   --mb-body: #dcdce0;
-  --mb-muted: #a6a6b0;
-  --mb-subtle: #8b8b95;
-  --mb-faint: #6b6b75;
+  /* The ink ladder: every step a person reads is at least 4.5:1 on bg, surface and a selected row
+     (rowcur over surface); faint is the floor (4.7:1 on a selected row). */
+  --mb-muted: #b0b0ba;
+  --mb-subtle: #9e9ea8;
+  --mb-faint: #94949e;
   --mb-wait: #f2b14a;
   --mb-waitfg: #ffe2ad;
   --mb-accent: #f2b14a;
   --mb-onaccent: #1a1204;
   --mb-work: #82aefc;
+  /* Text on a work (blue) fill: the unread badge. */
+  --mb-onwork: #0b0b0d;
   --mb-ok: #6fd6a0;
   --mb-danger: #ff9a80;
   --mb-dangerfg: #ffd3c7;
@@ -100,18 +104,19 @@
   --mb-fg: #17171a;
   --mb-fg2: #3a3a42;
   --mb-body: #26262b;
-  --mb-muted: #55555f;
-  --mb-subtle: #676772;
-  --mb-faint: #9a9aa4;
+  --mb-muted: #4b4b55;
+  --mb-subtle: #565661;
+  --mb-faint: #60606b;
   --mb-wait: #a35f00;
   --mb-waitfg: #7a4600;
   --mb-accent: #f2b14a;
   --mb-onaccent: #1a1204;
   --mb-work: #2563d6;
+  --mb-onwork: #ffffff;
   --mb-ok: #16824e;
   --mb-danger: #c2410c;
   --mb-dangerfg: #8a2a07;
-  --mb-dangerstrong: #d9482b;
+  --mb-dangerstrong: #c13a1e;
   --mb-purple: #7c4dde;
   --mb-shadow: 0 16px 40px rgba(20, 20, 30, 0.18);
   --mb-term-bg: #ffffff;
@@ -146,6 +151,7 @@
   --color-accent: var(--mb-accent);
   --color-onaccent: var(--mb-onaccent);
   --color-work: var(--mb-work);
+  --color-onwork: var(--mb-onwork);
   --color-ok: var(--mb-ok);
   --color-danger: var(--mb-danger);
   --color-dangerfg: var(--mb-dangerfg);
@@ -228,6 +234,11 @@ select {
 }
 ::selection {
   background: color-mix(in srgb, var(--mb-accent) 35%, transparent);
+}
+/* Placeholders on the faint step (at least 4.5:1 on bg, surface and sunken), not the browser's grey. */
+::placeholder {
+  color: var(--mb-faint);
+  opacity: 1;
 }
 .mono {
   font-family: var(--font-mono);

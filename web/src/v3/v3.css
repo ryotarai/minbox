@@ -37,10 +37,10 @@
 .v-ag .v-doing { grid-column: 2 / 4; color: var(--mb-subtle); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v-sb-new { margin: 8px 12px 12px; border: 1px solid var(--mb-line2); border-radius: 8px; padding: 6px 10px; color: var(--mb-faint); font-size: 12px; display: flex; background: var(--mb-bg); text-align: left; }
 .v-sb-new .v-kbd { margin-left: auto; }
-.v-kbd { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 4px; background: var(--mb-key); color: var(--mb-fg2); font-size: 10.5px; text-align: center; line-height: 16px; }
+.v-kbd { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 4px; background: var(--mb-key); color: var(--mb-fg2); font-size: 11px; text-align: center; line-height: 16px; }
 .v-badge { font-size: 11px; border-radius: 9px; padding: 0 6px; line-height: 17px; background: var(--mb-chip); color: var(--mb-muted); min-width: 18px; text-align: center; }
 .v-badge.w { background: var(--mb-accent); color: var(--mb-onaccent); font-weight: 600; }
-.v-badge.u { background: var(--mb-work); color: #fff; }
+.v-badge.u { background: var(--mb-work); color: var(--mb-onwork); }
 .v-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
 .d-wait { background: var(--mb-wait); } .d-work { background: var(--mb-work); } .d-block { background: var(--mb-danger); } .d-idle, .d-done { background: var(--mb-faint); } .d-goal { background: var(--mb-purple); }
 .v-live { animation: v-pulse 1.4s infinite; }
@@ -61,6 +61,8 @@
 .v-btn.pri { background: var(--mb-accent); border-color: var(--mb-accent); color: var(--mb-onaccent); font-weight: 600; }
 .v-btn.sm { padding: 1px 7px; font-size: 11.5px; }
 .v-btn:disabled { opacity: .5; cursor: default; }
+/* A header's buttons (the pane toggles, ⋯): at least 24px to hit. */
+.v-head .v-btn { min-height: 24px; }
 .v-chip { font-size: 12px; border-radius: 6px; padding: 1px 8px; background: var(--mb-chip); color: var(--mb-fg2); display: inline-flex; gap: 6px; align-items: center; border: 0; }
 select.v-chip { padding: 1px 4px; }
 .v-app .v-link { color: var(--mb-work); background: none; border: 0; padding: 0; }
@@ -74,7 +76,7 @@ select.v-chip { padding: 1px 4px; }
 .v-addtask:hover { color: var(--mb-fg2); border-color: var(--mb-faint); }
 
 .v-empty { padding: 10px 18px; color: var(--mb-faint); font-size: 12px; }
-.v-head .v-rename { display: inline-flex; align-items: center; padding: 2px 5px; color: var(--mb-subtle); flex: none; }
+.v-head .v-rename { display: inline-flex; align-items: center; justify-content: center; min-height: 24px; min-width: 26px; padding: 2px 5px; color: var(--mb-subtle); flex: none; }
 .v-head .v-title-edit { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; color: var(--mb-fg); background: var(--mb-surface); border: 1px solid var(--mb-accent); border-radius: 5px; padding: 1px 6px; outline: none; }
 /* A task title with an unread agent message about it: bold until the person has seen it. */
 .v-unr-t, .v-mt .v-a.v-unr-t { font-weight: 600; }
@@ -102,10 +104,10 @@ select.v-chip { padding: 1px 4px; }
 .v-sans-a { color: var(--mb-fg2); font-size: 12.5px; white-space: pre-wrap; }
 .v-ans-a { color: var(--mb-fg); font-weight: 500; }
 .v-ans-n { color: var(--mb-fg2); white-space: pre-wrap; }
-.v-pill { font-size: 10.5px; border-radius: 4px; padding: 0 5px; line-height: 16px; background: var(--mb-chip); color: var(--mb-muted); }
+.v-pill { font-size: 11px; border-radius: 4px; padding: 0 5px; line-height: 16px; background: var(--mb-chip); color: var(--mb-muted); }
 .v-pill.run { color: var(--mb-purple); } .v-pill.pause { color: var(--mb-wait); }
 .v-run-reason { font-size: 11px; color: var(--mb-muted); display: inline-block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 260px; }
-.v-pill.v-run-reason { font-size: 10.5px; color: var(--mb-wait); }
+.v-pill.v-run-reason { font-size: 11px; color: var(--mb-wait); }
 .v-sec { font-size: 11px; letter-spacing: .08em; font-weight: 600; color: var(--mb-subtle); margin: 12px 0 7px; display: flex; gap: 8px; align-items: center; }
 .v-sec .v-x { margin-left: auto; letter-spacing: 0; font-weight: 500; color: var(--mb-faint); }
 
@@ -117,7 +119,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-ck { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--mb-faint); flex: none; display: grid; place-items: center; font-size: 10px; }
 .v-st.done .v-ck { border-color: var(--mb-ok); background: var(--mb-ok); color: var(--mb-surface); }
 .v-st.doing .v-ck { border-color: var(--mb-work); background: linear-gradient(90deg, transparent 50%, var(--mb-work) 50%); }
-.v-now { font-size: 10.5px; color: var(--mb-work); }
+.v-now { font-size: 11px; color: var(--mb-work); }
 
 /* conversation */
 .v-conv { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
@@ -160,7 +162,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-ansbar { display: flex; gap: 8px; align-items: center; margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--mb-wait) 12%, transparent); font-size: 12px; color: var(--mb-fg2); }
 .v-ansbar .v-sp { flex: 1; }
 .v-quote { position: fixed; z-index: 30; display: flex; gap: 6px; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--mb-line2); background: var(--mb-overlay); color: var(--mb-fg); font-size: 12.5px; font-weight: 600; box-shadow: var(--mb-shadow); }
-.v-attach { border: 0; background: none; color: var(--mb-subtle); display: inline-flex; gap: 5px; align-items: center; padding: 2px 4px; border-radius: 5px; font-size: 12px; }
+.v-attach { border: 0; background: none; color: var(--mb-subtle); display: inline-flex; gap: 5px; align-items: center; justify-content: center; min-height: 24px; min-width: 24px; padding: 2px 4px; border-radius: 5px; font-size: 12px; }
 .v-attach:hover { color: var(--mb-fg); background: var(--mb-rowsel); }
 .v-composer [data-testid="compose-files"] { margin-bottom: 6px; }
 /* The reply help above the composer row, in every state (drafting, the questions, a command only). */
@@ -226,7 +228,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-composer .v-tb .v-plainsend:disabled { opacity: 0.5; }
 /* The shortcut inside a send button (SendKey): small and subdued, in the button's own colour so it reads on the
    accent fill and on the ghost button alike, in both themes. No key on a phone or a touch screen: hidden there. */
-.v-btnkbd { display: inline-block; margin-left: 6px; padding: 0 4px; border: 0; border-radius: 3px; background: color-mix(in srgb, currentColor 13%, transparent); color: inherit; opacity: .78; font-family: inherit; font-size: 10.5px; font-weight: 500; line-height: 15px; vertical-align: 1px; }
+.v-btnkbd { display: inline-block; margin-left: 6px; padding: 0 4px; border: 0; border-radius: 3px; background: color-mix(in srgb, currentColor 13%, transparent); color: inherit; opacity: .78; font-family: inherit; font-size: 11px; font-weight: 500; line-height: 15px; vertical-align: 1px; }
 @media (max-width: 699px), (pointer: coarse) { .v-btnkbd { display: none; } }
 
 /* tag picker */
@@ -505,7 +507,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
    body; blocks (questions, commands, files, reports) are plain bordered cards whose state is the chip at
    their top right; a hover toolbar holds the message's actions. ---- */
 :root { --s-hover: #16161b; --s-new: #e5664a; --s-go: #2a8a66; --s-av-me: #3b6fd8; --s-av-claude: #c8693f; --s-pill: #2f6fd0; }
-[data-theme='light'] { --s-hover: #f7f7f9; --s-new: #d9482b; --s-go: #1f7a5a; }
+[data-theme='light'] { --s-hover: #f7f7f9; --s-new: #c13a1e; --s-go: #1f7a5a; }
 .v-convwrap.v-flatwrap { background: var(--mb-surface); }
 .v-flatconv, .v-column .v-conv.v-flatconv { padding: 8px 0 24px; gap: 0; }
 .v-flatconv > * { margin-left: 18px; margin-right: 20px; }
@@ -530,7 +532,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-msg.flat .v-av.me { background: var(--s-av-me); }
 .v-msg.flat .v-av.opencode { background: #3a3a42; }
 .v-msg.flat .v-av.pi { background: #7c4dde; }
-.v-msg.flat .v-gtime { display: block; font-size: 10.5px; color: var(--mb-faint); text-align: right; padding-top: 4px; white-space: nowrap; visibility: hidden; font-variant-numeric: tabular-nums; }
+.v-msg.flat .v-gtime { display: block; font-size: 11px; color: var(--mb-faint); text-align: right; padding-top: 4px; white-space: nowrap; visibility: hidden; font-variant-numeric: tabular-nums; }
 .v-msg.flat:hover .v-gtime, .v-msg.flat:focus-within .v-gtime { visibility: visible; }
 .v-msg.flat .v-mc { min-width: 0; }
 .v-msg.flat .v-w { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin: 0; min-height: 20px; line-height: 20px; font-size: 12px; color: var(--mb-subtle); }
@@ -568,7 +570,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-rx { height: 24px; padding: 0 8px; border-radius: 999px; background: var(--mb-chip); border: 1px solid transparent; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--mb-fg2); }
 .v-rx.mine { background: color-mix(in srgb, var(--mb-work) 14%, transparent); border-color: color-mix(in srgb, var(--mb-work) 60%, transparent); color: var(--mb-work); }
 .v-rx.ok { background: color-mix(in srgb, var(--mb-ok) 14%, transparent); color: var(--mb-ok); }
-.v-rx.wait { background: color-mix(in srgb, var(--mb-wait) 14%, transparent); color: var(--mb-wait); }
+.v-rx.wait { background: color-mix(in srgb, var(--mb-wait) 14%, transparent); color: var(--mb-waitfg); }
 .v-rx .v-rxdot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
 .v-rx.add { width: 30px; padding: 0; justify-content: center; color: var(--mb-subtle); opacity: 0; }
 .v-msg.flat:hover .v-rx.add, .v-rx.add:focus-visible { opacity: 1; }

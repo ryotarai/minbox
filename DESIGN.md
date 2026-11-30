@@ -21,14 +21,15 @@ colors:
   fg: "#ededf0"
   fg2: "#c4c4cc"
   body: "#dcdce0"
-  muted: "#a6a6b0"
-  subtle: "#8b8b95"
-  faint: "#6b6b75"
+  muted: "#b0b0ba"
+  subtle: "#9e9ea8"
+  faint: "#94949e"
   accent: "#f2b14a"
   onaccent: "#1a1204"
   wait: "#f2b14a"
   waitfg: "#ffe2ad"
   work: "#82aefc"
+  onwork: "#0b0b0d"
   ok: "#6fd6a0"
   danger: "#ff9a80"
   dangerfg: "#ffd3c7"
@@ -57,20 +58,21 @@ colors:
   fg-light: "#17171a"
   fg2-light: "#3a3a42"
   body-light: "#26262b"
-  muted-light: "#55555f"
-  subtle-light: "#676772"
-  faint-light: "#9a9aa4"
+  muted-light: "#4b4b55"
+  subtle-light: "#565661"
+  faint-light: "#60606b"
   wait-light: "#a35f00"
   waitfg-light: "#7a4600"
   work-light: "#2563d6"
+  onwork-light: "#ffffff"
   ok-light: "#16824e"
   danger-light: "#c2410c"
   dangerfg-light: "#8a2a07"
-  dangerstrong-light: "#d9482b"
+  dangerstrong-light: "#c13a1e"
   purple-light: "#7c4dde"
   bubble-light: "#eef3fd"
   go-light: "#1f7a5a"
-  new-line-light: "#d9482b"
+  new-line-light: "#c13a1e"
 typography:
   display:
     fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif"
@@ -198,6 +200,12 @@ components:
   badge-needs-you:
     backgroundColor: "{colors.accent}"
     textColor: "{colors.onaccent}"
+    rounded: "9px"
+    padding: "0 6px"
+    height: "17px"
+  badge-unread:
+    backgroundColor: "{colors.work}"
+    textColor: "{colors.onwork}"
     rounded: "9px"
     padding: "0 6px"
     height: "17px"
@@ -333,7 +341,7 @@ A cool near-black neutral ramp with five saturated status hues, every one redefi
 - **Pale Amber Ink** (`waitfg` / `waitfg-light`): text sitting on an amber wash.
 
 ### Secondary
-- **Working Blue** (`work` / `work-light`): an agent or step in progress (status dot with a pulsing ring, the half-filled checklist circle, the typing shimmer), unread markers, inline links and the selected choice in a question (`.v-kbtn.on`: blue border, 12% blue wash, blue text).
+- **Working Blue** (`work` / `work-light`): an agent or step in progress (status dot with a pulsing ring, the half-filled checklist circle, the typing shimmer), unread markers, inline links and the selected choice in a question (`.v-kbtn.on`, `.cu-choice.on`: blue border, a light blue wash). Text on a blue fill (the unread count badge) is **Blue Ink** (`onwork`: near-black on the dark theme's light blue, 8.8:1; white on the light theme's blue, 5.5:1).
 
 ### Tertiary
 - **Done Green** (`ok` / `ok-light`): completed steps and tasks, delivered marks, answered requests, the `+` of a pro.
@@ -349,7 +357,7 @@ A cool near-black neutral ramp with five saturated status hues, every one redefi
 - **Row Tint** (`rowsel`) and **Selection Grey** (`sel`): the hover and pressed fill of buttons, ghost icons, menu items and pickers (`rowsel` in the v3 CSS; `sel` in ui.tsx menus and segmented controls). Not for list rows.
 - **Chip Grey** (`chip`) and **Key Grey** (`key`): chips, count badges, inline code; keyboard hints.
 - **Hairline** (`line`), **Rule** (`line2`), **Strong Rule** (`linestrong`): pane edges and header bottoms; control and card borders; outlined buttons, focus-less inputs, the scrollbar thumb.
-- **Ink ladder** (`fg` → `body` → `fg2` → `muted` → `subtle` → `faint`): titles and names; message text; secondary labels; descriptions; metadata; timestamps, placeholders and idle marks.
+- **Ink ladder** (`fg` → `body` → `fg2` → `muted` → `subtle` → `faint`): titles and names; message text; secondary labels; descriptions; metadata; timestamps, placeholders and idle marks. Every step is at least 4.5:1 on `bg`, on `surface` and on a selected row (`rowcur` over either), in both themes; `faint` is the floor (dark: 6.3:1 on `surface`, 4.7:1 on a selected row; light: 6.2:1 on `surface`, 4.6:1 on a selected row over `bg`). The e2e `v3-critique-fixes.spec.ts` measures it from the live CSS.
 - **My Bubble** (`bubble`): the person's own message box in the (older) bubble layout.
 - Avatars: **Claude Clay** (`avatar-claude`) and **Owner Blue** (`avatar-me`); OpenCode `#3a3a42`, Pi `#7c4dde`. **Go Green** (`go`) is the fill of "Allow / run" buttons on commands. **New-Line Red** (`new-line`) draws the "new since you looked" rule.
 - Project hues: each project gets a hue `--h` from its id; badges use `hsl(h 35% 50% / .22)` fill and `hsl(h 60% 76%)` text (dark) or `hsl(h 45% 50% / .16)` and `hsl(h 55% 28%)` (light).
@@ -358,6 +366,10 @@ A cool near-black neutral ramp with five saturated status hues, every one redefi
 **The Amber Means You Rule.** Amber marks only what waits on the person (needs-you rows and badges, requests, the primary action, focus). An agent's own state is never amber; if nothing needs the person, the screen has no amber except the focus ring.
 
 **The Five States Rule.** Status color is a fixed vocabulary: blue working, amber needs you, coral blocked, green done, violet goal, `faint` grey idle. Do not add a sixth hue or reuse one for decoration.
+
+**The Four Names Rule.** A task's status has four names, the same in every list, head, filter and word: `Needs you`, `Working`, `Blocked`, `Done`. Unread is a mark on a status (the `●` and 600 weight), not a status of its own (a group of unread done tasks is `Done · unread`); Later is where the person set a task aside, and a task there still says its status. A row's right-hand note is its checklist's progress (`2/5`), never the status again.
+
+**The One Count Rule.** What waits on the person is counted in one unit everywhere (the sidebar's summary, an agent's badge, the Actions view, the pane's head, the phone's Now tab and its line, the tab title): each open request, plus each task set to Needs you with none. The breakdown (questions, to confirm, tasks) goes only in the title and aria-label (`web/src/v3/needsYou.ts`).
 
 **The Fill-or-Ink Rule.** `accent` is a fill and always carries `onaccent` text; amber text uses `wait` / `waitfg`, which the light theme darkens. Never put white on amber, and never use `accent` as a text color.
 
@@ -443,7 +455,7 @@ Small, quiet and rectangular; only one is ever amber.
 - **Disabled:** opacity 0.45–0.5, no hover.
 
 ### Chips
-- **Style:** `chip` fill, `fg2` or `muted` ink, 6px radius, 12px text, `1px 8px` (`.v-chip`); count badges are 17px tall pills (`chip`/`muted`, or amber/onaccent for needs-you, blue for unread); `.sb-chip` and `.v-pill` are 16px, 10.5px text.
+- **Style:** `chip` fill, `fg2` or `muted` ink, 6px radius, 12px text, `1px 8px` (`.v-chip`); count badges are 17px tall pills (`chip`/`muted`, or amber/onaccent for needs-you, blue/`onwork` for unread); `.sb-chip` and `.v-pill` are 16px, 11px text. No text is smaller than 11px.
 - **Task chip in a message:** `chip` fill, 5px radius, 12px 600 `fg2`, a 7px status dot; dashed `linestrong` outline with no fill while the message waits for its task.
 - **Reactions:** 24px pills; mine = 14% blue wash with blue border and ink.
 - **Project filter chips:** 20px outlined pills; on = `rowsel` fill, `fg2` border, 600.
@@ -458,10 +470,10 @@ Small, quiet and rectangular; only one is ever amber.
 ### Inputs / Fields
 - **Style:** the composer is a 10px-radius `surface` box with a `line2` border, a borderless textarea and a toolbar row of ghost icons; request fields are `sunken` with a `linestrong` (text) or `line2` (note) border, 7px radius; filters are 28px `sunken` with a 7px radius.
 - **Focus:** the border turns Dispatch Amber; no glow. Elsewhere the global focus ring is a 2px amber outline at 2px offset.
-- **Placeholder:** `faint`.
+- **Placeholder:** `faint` (a global `::placeholder` rule; at least 4.5:1 on `bg`, `surface` and `sunken`).
 
 ### Rows (shared)
-One row serves the sidebar's tasks and requests, the phone's Now and the phone's Agents tab: no border, no background, no divider; rows sit apart by their own padding (`--row-py`). An 8px radius, `6px 8px` padding (Rich) or `3px 8px` (Compact), 12.5px `fg` text. Line 1: a status mark (a 10px, 11px text-character mark coloured by state), the title (ellipsis) and, in Rich density, the time right-aligned (11px `faint`). Line 2 (Rich): the state as a coloured word (500 weight; `Needs you` in `waitfg`, `Working` and `To read` in `work`, `Done` / `Review` in `ok`, the rest `subtle`), a `·`, then what it is doing in `subtle` (ellipsis). Hover = `rowhover` (mouse only, not on the selected row); selected = `rowcur`; needs-you and unread = 600 weight, nothing else.
+One row serves the sidebar's tasks and requests, the phone's Now and the phone's Agents tab: no border, no background, no divider; rows sit apart by their own padding (`--row-py`). An 8px radius, `6px 8px` padding (Rich) or `3px 8px` (Compact), 12.5px `fg` text. Line 1: a status mark (a 10px, 11px text-character mark coloured by state), the title (ellipsis) and, in Rich density, the time right-aligned (11px `faint`). Line 2 (Rich): the status as a coloured word, one of the four (500 weight; `Needs you` in `waitfg`, `Working` in `work`, `Blocked` in `danger` with a coral `⏸` mark, `Done` in `ok`), a `·`, then what it is doing in `subtle` (ellipsis), then the checklist's progress (`faint`). Hover = `rowhover` (mouse only, not on the selected row); selected = `rowcur`; needs-you and unread = 600 weight, nothing else.
 
 ### Navigation
 - **Sidebar:** `surface`, a segmented switch (Status / Agents / Actions) on a `chip` track with a `surface` thumb, then a tree of shared rows: agent rows 28px (13px `fg`, fold chevron, badges; selected = `rowcur`), their tasks one indent step in (a 29px margin plus the row's 8px padding puts a task's status mark at 37px, under the agent's name: chevron 20 + gap 2 + dot 8 + gap 7; the agent's dot stays left of every child), status heads as 11px/600 `subtle` overlines.
@@ -473,7 +485,7 @@ One row serves the sidebar's tasks and requests, the phone's Now and the phone's
 The heart of the app: a Slack-like flat row on `surface`. A 36px avatar with an 8px radius (white 800 initials on the agent's color) in a 36px gutter, then name (14.5px/800 `fg`), time (11.5px `faint`) and the task chip on one 20px line, then the body in 14.5px/1.55 Markdown. Consecutive messages from the same sender drop the avatar and show the time in the gutter on hover. Hover tints the row (`--s-hover`) and shows a floating toolbar (8px radius, Toolbar shadow) at the top right. Between rows: a day pill on a hairline, the red "new" rule, and thin 12.5px event rows with 20px round icons.
 
 ### Catch up / Actions pane
-Between the sidebar (or the Tasks pane) and the conversation, on `bg` with a `line` edge; it never scrolls as a whole. **Catch up** stays put on top (a 11px/600 `subtle` head, bullets clamped to eight lines with a `More` / `Less` link, at most 60% of the pane, scrolling inside itself). **Actions** fills the rest and is the only part that scrolls, like a chat: oldest first, the newest at the bottom, opened at the bottom and kept there while the person stays there; scrolled up, a "↓ N new" pill (`accent` with `onaccent`) brings them down. Each item is a section with no border or fill, 26px from the next: its title (or for a command, the sentence it says, 13.5px `fg`), a meta line under it (the kind as a word, `Question` / `Command` / `Approval` / `To confirm`, 600, then the task and the time in 11px `faint`), then its choices as buttons. The edge is a 9px drag handle (280–560px).
+Between the sidebar (or the Tasks pane) and the conversation, on `bg` with a `line` edge; it never scrolls as a whole. **Catch up** stays put on top (a 11px/600 `subtle` head, bullets clamped to eight lines with a `More` / `Less` link, at most 60% of the pane, scrolling inside itself). **Actions** fills the rest and is the only part that scrolls, like a chat: oldest first, the newest at the bottom, opened at the bottom and kept there while the person stays there; scrolled up, a "↓ N new" pill (`accent` with `onaccent`) brings them down. Each item is a section with no border or fill, 26px from the next: its title (or for a command, the sentence it says, 13.5px `fg`), a meta line under it (the kind as a word, `Question` / `Command` / `Approval` / `To confirm`, 600, then the task and the time in 11px `faint`), then its choices as buttons. The recommended choice carries only its `Recommended` tag: its border and fill are every other choice's, so nothing looks picked before a click. A one-click answer (a pick-one choice, Reject / Approve on an approval) is held 5 s: the choice turns selected and a `Sent · Undo` line with a draining blue bar shows under it; Undo puts it back, and the answer is sent only when the 5 s are over, or at once when the card goes away (the pane closes, the person moves on, the page hides). An approval shows its body (Markdown, clamped with More) and `Reject` (coral outline) / `Approve` (primary). `Add note` (a quiet `subtle` text button) opens a labelled note for the agent under the choices; with it open a pick-one choice only selects and an explicit `Send` (⌘↵) sends. The edge is a 9px drag handle (280–560px).
 
 ### Phone: Now and the answer dock
 - **Now:** the Home tab. A header with a 12.5px `subtle` summary and no bottom line, then a row (the shared row at phone size: 44px minimum, 15px title, 13px second line, 12.5px time, `14px 8px` padding) for each open request across every agent (a `?` `$` `!` `✓` mark, the question or command, when; a state word such as `Needs you` / `Allow?` / `Approve?`, and `agent › task`), and for each task set to Needs you with nothing to answer. The first request's answers unfold under its row (indented 26px), so one tap answers it; past four, the rest fold behind `+N more`. Under them, a 12.5px/600 `subtle` list head and the tasks in progress as the same rows.
@@ -508,7 +520,9 @@ Steps are 14px rings (`faint`), green filled when done, half-filled blue when do
 - **Don't** put white text on Dispatch Amber or use `accent` as text color: white on amber is 1.9:1.
 - **Don't** hard-code dark hexes with a `[[data-theme=light]_&]` override; add or use a token.
 - **Don't** add a sixth status hue or use a status color for decoration.
-- **Don't** use `faint` for text a person must read: it is 3.6:1 on dark and 2.8:1 on light; keep it for timestamps, placeholders and idle marks.
+- **Don't** add a step below `faint` for text, or put text under 11px: every ink step a person reads is at least 4.5:1 on `bg`, `surface` and a selected row.
+- **Don't** name a status anything but `Needs you`, `Working`, `Blocked`, `Done` (no `Waiting`, `Review`, `To read`), or count what needs the person in a second unit.
+- **Don't** make a recommended choice look selected, or send a one-click answer without the 5 s `Sent · Undo`.
 - **Don't** add shadows to panes, cards, rows or blocks.
 - **Don't** introduce rem units, web fonts or new type steps.
 
@@ -527,11 +541,10 @@ Recorded from the shipped code on 2026-12-01 (main e786487), revised for main 3e
 9. **Hard-coded dark hexes with light overrides instead of tokens** in Tailwind components: `#1d1d22`, `#1f1f24` (row borders), `#141417` (notes, diff hunks), `#1c1c21` (delete dialogs), `#3a1d16`/`#fde8e2` (error toast), `#3a3a42`, `#52525b`, `#d4d4d8` and others. Scrims differ too: `Modal` `rgba(5,5,7,.6)`, `.v-overlay` `rgba(0,0,0,.35)`.
 10. **Undefined tokens used through fallbacks:** `--mb-warn` (falls back to `#d29922`, Chief's notice and audit), `--mb-bg2` (`.cp-cmd`), a drop marker falling back to `#e8a33d`.
 11. **Invalid shadow:** `.rq-tray { box-shadow: 0 1px 4px var(--mb-shadow) }` nests a full shadow value inside a shadow, so the declaration is dropped and the tray renders without it.
-12. **Low-contrast text on fills:** `.v-convpill` sets white on `accent` (1.9:1; `onaccent` would be 9.9:1; the Actions pane's `.cu-newpill` reuses it and overrides the ink to `onaccent`, the stream's pill does not); `.v-badge.u` sets white on dark `work` (2.2:1); `.v-route-auto` and `.v-chief-audit .o-confirm` use `accent` as text, which stays `#f2b14a` in the light theme.
-13. **`faint` carries readable text** (68 CSS uses: timestamps, hints, empty states, placeholders; now also every row's time and the Actions meta line) at 3.6:1 on dark `surface` and 2.8:1 on light: below WCAG AA for small text.
-14. **Stream tokens without light values:** `--s-av-claude`, `--s-av-me`, `--s-pill` have no light override; the OpenCode and Pi avatars are hard-coded (`#3a3a42`, `#7c4dde`).
-15. **Breakpoints disagree:** the layout is phone below 700px (JS `SINGLE_COLUMN_BELOW` and CSS `max-width: 699px`), but the requests tray switches at 640px and the 16px-field rule at 767px.
-16. **Text characters stand in for status icons:** rows mark state with Unicode glyphs in an 11px span (`?` needs you, `◌` working, `●` unread / to read, `⏸` waiting, `↧` later, `✓` done; requests `?` question, `$` command, `!` action, `✓` approval) beside lucide SVG icons in the same rows (the goal mark, chevrons). The glyphs render differently per platform font, do not follow the icon stroke, and overload meanings: `✓` is both "done" and "approve / to confirm", `●` both "unread" and "to read".
-17. **Request rows colour the same kind differently:** on the phone's Now every request's state word is `waitfg` amber (`Allow?`, `To do`, `Approve?` too) while its mark is `subtle` for anything but a question; the sidebar's Actions rows colour only questions amber (`Needs you`) and the rest `subtle`.
-18. **The answer dock has its own shadow:** `.pd-dock`'s `0 -6px 14px -10px rgba(0,0,0,.25)` is a fixed dark value with no light variant and no token, on an element that does not float (against the Flat Panes, Floating Menus Rule, which would give it `--mb-shadow` or nothing).
-19. **A highlighted message tints its row amber:** `.v-msg.flat.hl` (a message opened from a link) is a 12% `accent` wash, the one row fill that is neither `rowhover` nor `rowcur` and an amber use for something that does not wait on the person (against the Row Fill Means Selected and Amber Means You rules).
+12. **Low-contrast text on fills:** `.v-convpill` sets white on `accent` (1.9:1; `onaccent` would be 9.9:1; the Actions pane's `.cu-newpill` reuses it and overrides the ink to `onaccent`, the stream's pill does not); `.v-route-auto` and `.v-chief-audit .o-confirm` use `accent` as text, which stays `#f2b14a` in the light theme. (The unread badge now uses `onwork`, and `faint` text reaches 4.5:1, since the 2026-12-01 critique fixes.)
+13. **Stream tokens without light values:** `--s-av-claude`, `--s-av-me`, `--s-pill` have no light override; the OpenCode and Pi avatars are hard-coded (`#3a3a42`, `#7c4dde`).
+14. **Breakpoints disagree:** the layout is phone below 700px (JS `SINGLE_COLUMN_BELOW` and CSS `max-width: 699px`), but the requests tray switches at 640px and the 16px-field rule at 767px.
+15. **Text characters stand in for status icons:** rows mark state with Unicode glyphs in an 11px span (`?` needs you, `◌` working, `●` unread, `⏸` blocked, `↧` later, `✓` done; requests `?` question, `$` command, `!` action, `✓` approval) beside lucide SVG icons in the same rows (the goal mark, chevrons). The glyphs render differently per platform font, do not follow the icon stroke, and overload meanings: `✓` is both "done" and "approve / to confirm", `●` stands in for the status mark on an unread row.
+16. **Request rows colour the same kind differently:** on the phone's Now every request's state word is `waitfg` amber (`Allow?`, `To do`, `Approve?` too) while its mark is `subtle` for anything but a question; the sidebar's Actions rows colour only questions amber (`Needs you`) and the rest `subtle`.
+17. **The answer dock has its own shadow:** `.pd-dock`'s `0 -6px 14px -10px rgba(0,0,0,.25)` is a fixed dark value with no light variant and no token, on an element that does not float (against the Flat Panes, Floating Menus Rule, which would give it `--mb-shadow` or nothing).
+18. **A highlighted message tints its row amber:** `.v-msg.flat.hl` (a message opened from a link) is a 12% `accent` wash, the one row fill that is neither `rowhover` nor `rowcur` and an amber use for something that does not wait on the person (against the Row Fill Means Selected and Amber Means You rules).

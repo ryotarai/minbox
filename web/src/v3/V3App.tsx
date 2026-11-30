@@ -22,7 +22,8 @@ import { defaultNewProject, rememberNewProject } from '../lib/projects'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
-import { attentionCounts, useTaskStateOverrides } from './taskState'
+import { attentionCounts, needsYouOf, useTaskStateOverrides } from './taskState'
+import { needsYouTitle, NONE } from './needsYou'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
 import { TasksPane } from './AgentTasks'
@@ -35,7 +36,7 @@ import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
 import { AgentOptions, NewGoalDialog, NewModeToggle, ProjectPicker, type NewMode } from './NewGoal'
-import { useBoard, v3, type BoardTask, type RouteResult, type Task, type V3Message } from './data'
+import { useBoard, v3, type Board, type BoardTask, type RouteResult, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
 import { SendKey, rememberTasks, taskOwner, useNav, useSessionsById } from './parts'
 import { quoteIntoComposer, selectedInConversation } from './quote'
@@ -54,21 +55,21 @@ import './v3.css'
 import './shell.css'
 
 /** The phone's rightmost tab: Chief's stream in one tap, or (never started) the Chief dialog to start it,
- *  as the sidebar's Chief row. Its badge: what waits on the person in Chief's stream (its open requests,
- *  e.g. its confirmations, and its tasks set to needs you). */
-function ChiefTab({ on, counts }: { on: boolean; counts?: Record<string, { needs_you: number; requests?: number }> }) {
+ *  as the sidebar's Chief row. Its badge: what waits on the person in Chief's stream, in the one unit
+ *  (needsYou.ts: its open requests, e.g. its confirmations, and its tasks set to needs you with none). */
+function ChiefTab({ on, board }: { on: boolean; board: Board | null }) {
   const [st] = useChief()
   const nav = useNav()
   const [open, setOpen] = useState(false)
-  const c = st?.session_id ? counts?.[st.session_id] : undefined
-  const n = (c?.requests ?? 0) + (c?.needs_you ?? 0)
+  const c = (st?.session_id && needsYouOf(board).byAgent.get(st.session_id)) || NONE
+  const n = c.total
   return (
     <>
       <button type="button" data-testid="tab-chief" className={on ? 'on' : ''} onClick={() => (st?.session_id ? nav.agent(st.session_id) : setOpen(true))}>
         <IconTabChief size={22} strokeWidth={1.75} aria-hidden />
         Chief
         {n > 0 && (
-          <span className="v-badge w" data-testid="tab-chief-badge">
+          <span className="v-badge w" data-testid="tab-chief-badge" role="img" title={needsYouTitle(c)} aria-label={needsYouTitle(c)}>
             {n}
           </span>
         )}
@@ -213,8 +214,8 @@ export function V3App() {
     resize: dragFloat(k),
     setMode: (m) => setFloatMode(k, m),
   })
-  // Needs you plus unread To read (every project's tasks): the sidebar's summary, the phone's Home tab,
-  // the tab title and the favicon count the same tasks (taskState.ts).
+  // Needs you (in its one unit, needsYou.ts) plus unread done tasks (every project): the tab title and
+  // the favicon; the phone's Now tab badges Needs you alone, as the sidebar's summary counts it.
   useTaskStateOverrides()
   const att = attentionCounts(board)
   const attention = att.needs + att.read
@@ -506,7 +507,7 @@ export function V3App() {
         </nav>
       )}
       {showSidebar && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
-      {cuTarget && <CatchupPane target={cuTarget} name={cuTarget.kind === 'task' ? (board?.tasks.find((t) => t.id === cuTarget.id)?.title ?? '') : (current?.name ?? '')} />}
+      {cuTarget && <CatchupPane target={cuTarget} board={board} name={cuTarget.kind === 'task' ? (board?.tasks.find((t) => t.id === cuTarget.id)?.title ?? '') : (current?.name ?? '')} />}
       {cuTarget && <Resizer testid="catchup-resizer" className="v-rz-cu" measure={() => document.querySelector<HTMLElement>('.cu-pane')?.offsetWidth ?? cuW} onDrag={dragCatchup} onReset={() => setLayout({ v3CatchupW: undefined })} />}
       {hasTasks && view === 'agent' && <TasksPane tasks={board?.tasks ?? []} sessionId={route.s!} shown={tasksShown} overlay={tasksCompact} onToggle={showTasks} />}
       {hasTasks && tasksShown && !tasksCompact && <Resizer testid="tasks-resizer" className="v-rz-tasks" measure={() => document.querySelector<HTMLElement>('.v-tasks')?.offsetWidth ?? tasksW} onDrag={dragTasks} />}
@@ -524,10 +525,10 @@ export function V3App() {
         <div className="v-tabs" data-testid="phone-tabs">
           {(
             [
-              ['home', IconTabHome, 'Now', attention, 'w'],
-              ['agents', IconTabAgents, 'Agents', unread, 'u'],
+              ['home', IconTabHome, 'Now', att.needs, 'w', needsYouTitle(att.needsYou)],
+              ['agents', IconTabAgents, 'Agents', unread, 'u', `${unread} unread`],
             ] as const
-          ).map(([v, I, l, c, k]) => (
+          ).map(([v, I, l, c, k, said]) => (
             <button
               type="button"
               key={v}
@@ -537,10 +538,14 @@ export function V3App() {
             >
               <I size={22} strokeWidth={1.75} aria-hidden />
               {l}
-              {c > 0 && <span className={'v-badge ' + k}>{c}</span>}
+              {c > 0 && (
+                <span className={'v-badge ' + k} data-testid={'tab-' + v + '-badge'} role="img" title={said} aria-label={said}>
+                  {c}
+                </span>
+              )}
             </button>
           ))}
-          <ChiefTab on={onChief} counts={board?.agents} />
+          <ChiefTab on={onChief} board={board} />
         </div>
       )}
       {bottomBar && <BottomBar end={chiefFloat.items} />}

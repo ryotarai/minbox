@@ -421,7 +421,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
                 {!item.detail && <span className="flex-1" />}
                 {item.time && <span className="shrink-0 text-[11.5px] text-subtle">{item.time}</span>}
                 {item.shortcut && <Kbd>{item.shortcut}</Kbd>}
-                {searching && <span className="shrink-0 rounded bg-chip px-1.5 text-[10.5px] font-semibold uppercase leading-[18px] tracking-[0.04em] text-subtle">{KIND_LABEL[item.kind]}</span>}
+                {searching && <span className="shrink-0 rounded bg-chip px-1.5 text-[11px] font-semibold uppercase leading-[18px] tracking-[0.04em] text-subtle">{KIND_LABEL[item.kind]}</span>}
               </div>
             </div>
           ))}

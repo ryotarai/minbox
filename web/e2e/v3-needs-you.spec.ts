@@ -40,7 +40,7 @@ test('a task set to needs you without a question: a Needs you row, the counts, a
 // Needs you is the tasks set to needs you, nothing else: a question left unanswered for days on a
 // working task never shows there (nor in the counts, the badge, the tab title, the agent's dot); its
 // task stays in Working. A task the agent set to needs you does show.
-test('an old unanswered question does not show in Needs you; a task set to needs you does', async ({ page, minbox }) => {
+test('an old unanswered question puts no task in Needs you (it counts as one question); a task set to needs you does', async ({ page, minbox }) => {
   const api = await startAgent(minbox, 'api')
   await say(minbox, api, 'please fix the gauge reading on the dashboard')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -60,8 +60,9 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   const needs = sidebar.locator('[data-testid="sb-task"][data-state="needs"]')
   await expect(sidebar.locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)).toHaveAttribute('data-state', 'work')
   await expect(needs).toHaveCount(0)
-  await expect(sidebar.getByTestId('sb-summary')).not.toHaveAttribute('data-text', /needs you/)
-  await expect(page).toHaveTitle('minbox')
+  // The open question still waits on the person: it counts (one unit, needsYou.ts), though no task is in Needs you.
+  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', /^1 needs you: 1 question$/)
+  await expect(page).toHaveTitle('(1) minbox')
 
   // The agent sets another task to needs you: that one (only) is in Needs you, and counts.
   await say(minbox, api, 'please update the deploy docs')
@@ -70,7 +71,7 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === docs.id)?.status).toBe('needs_you')
   await expect(needs).toHaveCount(1)
   await expect(sidebar.locator(`[data-testid="sb-task"][data-task="${docs.id}"]`)).toHaveAttribute('data-state', 'needs')
-  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', /^1 needs you/)
-  await expect(page).toHaveTitle('(1) minbox')
+  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', /^2 need you/)
+  await expect(page).toHaveTitle('(2) minbox')
   if (process.env.NEEDS_YOU_SHOT) await page.screenshot({ path: process.env.NEEDS_YOU_SHOT })
 })
