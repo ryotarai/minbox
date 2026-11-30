@@ -4,7 +4,9 @@ import { test, expect } from './fixtures'
 import { agentReply, api, openAsks, say, startAgent, taskNamed, tray } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
-test.use({ requestsPlace: 'bottom' })
+// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
+// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
+test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
 
 test('in the task view a pick selects, Send sends; the answer is about the task', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')

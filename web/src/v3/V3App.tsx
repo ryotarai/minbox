@@ -169,11 +169,13 @@ export function V3App() {
   const showTasks = useCallback((show: boolean) => (tasksCompact ? setTasksOver(show) : setLayout({ v3TasksHidden: !show })), [tasksCompact, setLayout])
   const tasksSpace = !hasTasks ? 0 : tasksShown && !tasksCompact ? tasksW : 34
   // The Catch up / Actions pane (desktop, an agent's page: its stream, or a task in it), between the
-  // sidebar and the conversation, while the conversation keeps its room beside it.
+  // sidebar and the conversation, while the conversation keeps its room beside it (and the docked side
+  // panes theirs: with no room for both, the pane goes first and the answer bar is back in the conversation).
+  const cuRoom = winW - sbShownW - CATCHUP_W - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0)
   const cuTarget: CatchupTarget | null =
-    !isPhone && !isTablet && view === 'agent' && !!current && current.kind !== 'shell' && winW - sbShownW - CATCHUP_W >= MIN_CONV ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
+    !isPhone && !isTablet && view === 'agent' && !!current && current.kind !== 'shell' && cuRoom >= 0 ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
   const cuSpace = cuTarget ? CATCHUP_W + 1 : 0
-  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - cuSpace - inboxListW - MIN_STREAM - 2 * sideOpen.length)
+  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - cuSpace - inboxListW - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
   const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
   const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - cuSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480

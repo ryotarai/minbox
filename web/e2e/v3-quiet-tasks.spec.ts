@@ -57,7 +57,7 @@ test('quiet for 24h+: old read working tasks fold below DONE TODAY; unread, need
   const justDone = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Just finished', session_id: a.id })
   await api(minbox, 'PATCH', `/api/v3/tasks/${justDone.id}`, { status: 'done' })
 
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   // The fresh task open beside the list (not the stream, which would read the unread message).
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${fresh.id}`)
   const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
@@ -120,7 +120,7 @@ test('quiet for 24h+: old read working tasks fold below DONE TODAY; unread, need
 
 test('quiet for 24h+ in the Inbox: the same tasks fold inside WORKING; j / k skip them folded; a phone has the fold too', async ({ page, minbox }) => {
   const { unread, quiet1, quiet2, needs, blocked, fresh } = await setup(minbox)
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   await page.goto(minbox.url + '/')
   const work = page.getByTestId('inbox-group-work')
   const toggle = work.getByTestId('inbox-quiet-toggle')

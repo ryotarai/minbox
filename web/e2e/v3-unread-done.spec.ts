@@ -45,7 +45,7 @@ test('an unread done task stays in OPEN TASKS; read, it moves only when another 
   for (const k of ['gauge', 'billing', 'cache']) expect(await unread(minbox, made[k].id)).toBeGreaterThan(0)
 
   // The agent's page with the plain task open (not the stream, which would read every message).
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${other.id}`)
   const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
   const row = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]`)
@@ -110,7 +110,7 @@ test('a read done task still selected moves to the done ones when the page is hi
   await doneByAgent(minbox, a, gauge)
   expect(await unread(minbox, gauge.id)).toBeGreaterThan(0)
 
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${other.id}`)
   const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
   const row = list.locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`)

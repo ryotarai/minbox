@@ -16,6 +16,7 @@ import { useApp } from '../lib/app'
 import { IconRefresh } from '../components/icons'
 import { ago, v3 } from './data'
 import { useOpenActions } from './openActions'
+import { ChiefProposalBar } from './ChiefProposal'
 import { autoAtMs, requestsApi, type Request } from './requestData'
 import './catchup.css'
 
@@ -239,6 +240,11 @@ function CardHead({ label, r, tone }: { label: string; r: Request; tone: 'wait' 
   return (
     <div className="cu-ch">
       <span className={'cu-kind ' + tone}>{label}</span>
+      {r.source === 'chief' && (
+        <span className="cu-chief" data-testid="request-chief-confirm" title="minbox asks you to confirm an action of Chief's; it runs only if you approve">
+          Chief wants to…
+        </span>
+      )}
       <span className="cu-task">{r.task_title ?? ''}</span>
       <span>{ago(r.created_at)}</span>
     </div>
@@ -256,6 +262,7 @@ function QuestionCard({ r, onDone, onConflict }: { r: Request; onDone: () => voi
   return (
     <article className="cu-card" data-testid="cu-question" data-request={r.id} data-version={r.version ?? ''} data-style={style} aria-label={`Question: ${r.title}`}>
       <CardHead label="QUESTION" r={r} tone="wait" />
+      {r.chief_proposal && <ChiefProposalBar r={r} onDone={onDone} />}
       <h3 className="cu-title">{r.title}</h3>
       {r.body?.trim() && (
         <p className="cu-body">
@@ -381,6 +388,7 @@ function ConfirmCard({ r, onDone, onConflict }: { r: Request; onDone: () => void
   return (
     <article className="cu-card" data-testid="cu-confirm" data-request={r.id} data-kind={r.kind} data-version={r.version ?? ''} aria-label={`${label === 'TO CONFIRM' ? 'To confirm' : label[0] + label.slice(1).toLowerCase()}: ${say}`}>
       <CardHead label={label} r={r} tone="work" />
+      {r.chief_proposal && <ChiefProposalBar r={r} onDone={onDone} />}
       <p className="cu-body">
         <BoldText text={say} />
       </p>

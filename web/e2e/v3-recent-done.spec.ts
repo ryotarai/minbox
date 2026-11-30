@@ -30,7 +30,7 @@ test('done today: between open and earlier this week, muted, and folded once the
     await new Promise((r) => setTimeout(r, 15))
   }
   await page.clock.install()
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
 
   const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')

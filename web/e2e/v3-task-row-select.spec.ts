@@ -78,9 +78,9 @@ async function check(page: Page, url: string, hash: string, id: string, list: ()
   expect(await list().evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
 }
 
-test('desktop: selecting a row in the Tasks pane keeps its title in place', async ({ page, minbox }) => {
+test('a tablet: selecting a row in the Tasks pane keeps its title in place', async ({ page, minbox }) => {
   const { a, t1 } = await setup(minbox)
-  await page.setViewportSize({ width: 1500, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a desktop has no Tasks pane
   const pane = () => page.getByTestId('tasks-pane').locator('.v-tasks-body')
   await check(page, minbox.url, `v=agent&s=${a.id}`, t1.id, pane, false, 'agent-desktop', false)
 })

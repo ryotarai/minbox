@@ -6,7 +6,9 @@ import { test, expect } from './fixtures'
 import { api, asAgent, startAgent } from './v3'
 import type { Locator } from '@playwright/test'
 
-test.use({ requestsPlace: 'bottom' })
+// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
+// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
+test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
 
 const REQS = [
   {

@@ -10,6 +10,7 @@ test('agent Tasks list: a subtitle from the summary, else the latest message; th
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
   await agentReply(minbox, a, /created a task/)
 
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   const item = page.locator(`[data-testid="agent-tasks"] [data-testid="agent-task"][data-task="${gauge.id}"]`)
   await expect(item).toHaveCount(1)

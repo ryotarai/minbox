@@ -17,8 +17,10 @@ test('agent stream: task links, put a message in a new task, the terminal beside
   const stream = page.getByTestId('stream-view')
   await expect(stream.getByTestId('agent-name')).toHaveText('api')
   await expect(stream.getByTestId('v3-message')).toHaveCount(4)
-  // The agent's tasks are in their pane, between the agents list and the stream.
-  await expect(page.getByTestId('tasks-pane')).toContainText('Fix the gauge reading')
+  // The agent's tasks are in the sidebar (under the agent); its Catch up / Actions pane is beside the stream.
+  await expect(page.getByTestId('tasks-pane')).toHaveCount(0)
+  await expect(page.getByTestId('sidebar')).toContainText('Fix the gauge reading')
+  await expect(page.getByTestId('catchup-pane')).toBeVisible()
   await expect(page.locator('[data-side-pane]')).toHaveCount(0)
   await shot(page, 'uc6-stream', 'dark')
 

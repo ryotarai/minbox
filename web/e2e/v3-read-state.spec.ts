@@ -41,6 +41,7 @@ test('a task with unread agent messages is bold in the Tasks pane until opened',
   await agentReply(minbox, a, /created a task.*billing/)
 
   // The agent's page with the gauge task open (not the stream): the gauge task is read, billing stays bold.
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${gauge.id}`)
   const pane = page.getByTestId('tasks-pane')
   const title = (id: string) => pane.locator(`[data-testid="agent-task"][data-task="${id}"] .v-a`)

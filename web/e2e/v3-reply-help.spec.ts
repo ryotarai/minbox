@@ -255,21 +255,12 @@ test("a task's view: questions for the task's latest agent message; the answers 
   await expect(box.getByTestId('reply-qa-toggle')).not.toContainText('answered')
 })
 
-/** The agent's Tasks pane, unfolded. */
-async function tasksPane(page: Page) {
-  const pane = page.getByTestId('tasks-pane')
-  await expect(pane).toBeVisible()
-  if ((await pane.getAttribute('data-shown')) === 'false') await page.getByTestId('tasks-pane-toggle').first().click()
-  await expect(pane).toHaveAttribute('data-shown', 'true')
-  return pane
-}
-
-test("an agent's page: a task opened from its Tasks pane has the questions for the task's latest agent message", async ({ page, minbox }) => {
+test("an agent's page: a task opened from the sidebar has the questions for the task's latest agent message", async ({ page, minbox }) => {
   await page.goto(minbox.url)
   await seed(page, minbox)
   const t = await taskNamed(minbox, 'Typed in the terminal')
-  const pane = await tasksPane(page)
-  await pane.locator(`[data-testid="agent-task"][data-task="${t.id}"]`).click()
+  // Its row in the sidebar (a desktop has no Tasks pane).
+  await page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).click()
   const detail = page.getByTestId('agent-task-detail')
   await expect(detail.getByTestId('task-title')).toHaveText(/Typed in the terminal/)
   await expect(detail.getByTestId('reply-q')).toHaveCount(3)

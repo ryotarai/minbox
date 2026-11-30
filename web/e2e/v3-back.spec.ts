@@ -1,4 +1,5 @@
-// The ‹ back control in every view's header (phone, tablet with the sidebar folded, desktop): it goes
+// The ‹ back control in the headers of a phone and a tablet with the sidebar folded (a desktop has none
+// in the Task view, Agent stream and Search: Esc goes back there): it goes
 // to where the person came from in the app — the browser's own back, so button, Esc, browser back
 // and swipe-back walk the same entries — and on a view opened directly (a link, a reload) it replaces
 // that entry with the Inbox, so a browser back from there leaves the app instead of bouncing.
@@ -105,51 +106,61 @@ async function deepLink(page: Page, url: string, t: { id: string }, tap = false,
 }
 
 test.describe('desktop', () => {
-  test('Inbox → task → agent: ‹ and Esc go back the same way as the browser', async ({ page, minbox }) => {
+  // No ‹ in the Task view, Agent stream and Search headers (the sidebar is always there); Esc still
+  // goes back the way the browser does.
+  test('Inbox → task → agent: no ‹; Esc goes back the same way as the browser', async ({ page, minbox }) => {
     const { a, t } = await setup(minbox)
-    await boardTaskAgent(page, minbox.url, a, t, 'desktop')
-    await expect(page.getByText('Esc · Inbox')).toHaveCount(0)
-    await backTwiceThenBrowser(page, () => back(page).click())
-    // Esc does what ‹ does.
-    await page.goBack()
+    await page.goto(minbox.url)
     await expect(view(page)).toHaveAttribute('data-view', 'inbox')
     await openTask(page, t)
+    await expect(back(page)).toHaveCount(0)
+    await snap(page, 'desktop-task')
     await page.getByTestId('agent-open-stream').filter({ hasText: a.name }).click()
     await expect(page.getByTestId('agent-name')).toContainText('api')
+    await expect(back(page)).toHaveCount(0)
+    await snap(page, 'desktop-agent')
+    const len = await historyLength(page)
     await page.getByTestId('stream-view').locator('.v-scroll').click()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
     await page.getByTestId('task-title').click()
     await page.keyboard.press('Escape')
     await expect(view(page)).toHaveAttribute('data-view', 'inbox')
+    // The browser's own history went back too (no new entries): forward is the task, then the agent.
+    expect(await historyLength(page)).toBe(len)
+    await page.goForward()
+    await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
+    await page.goForward()
+    await expect(page.getByTestId('agent-name')).toContainText('api')
+    await page.goBack()
+    await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   })
 
-  test('a deep link: ‹ replaces it with the stream, then the Inbox; Esc too', async ({ page, minbox }) => {
+  test('a deep link: Esc replaces it with the stream, then the Inbox', async ({ page, minbox }) => {
     const { t } = await setup(minbox)
-    await deepLink(page, minbox.url, t)
     await page.goto(minbox.url + `/#v=task&k=${t.id}`)
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
+    await expect(page).toHaveURL(new RegExp(`v=agent.*k=${t.id}`))
+    await expect(back(page)).toHaveCount(0)
     await page.getByTestId('task-title').click()
     await page.keyboard.press('Escape')
     await expect(page.getByTestId('task-title')).toHaveCount(0)
     await expect(page.getByTestId('stream-view').getByTestId('conv-bar')).toBeVisible()
+    expect(new URL(page.url()).hash).not.toContain('k=')
     await page.getByTestId('stream-view').locator('.v-scroll').click()
     await page.keyboard.press('Escape')
     await expect(view(page)).toHaveAttribute('data-view', 'inbox')
   })
 
-  test('Search and Settings: back to where they were opened from', async ({ page, minbox }) => {
+  test('Search and Settings: no ‹ in Search (Esc goes back); Settings\' own back', async ({ page, minbox }) => {
     const { t } = await setup(minbox)
     await page.goto(minbox.url + `/#v=task&k=${t.id}`)
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
     await page.getByTestId('nav-search').click()
     await expect(page.getByTestId('search-view')).toBeVisible()
-    await expect(back(page)).toHaveAccessibleName('Back to Fix the gauge reading')
+    await expect(back(page)).toHaveCount(0)
     await snap(page, 'desktop-search')
-    await back(page).click()
-    await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
-    // Esc in the search box: back as well.
-    await page.getByTestId('nav-search').click()
+    // Esc in the search box: back.
     await page.getByTestId('search-input').press('Escape')
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
 
@@ -184,10 +195,11 @@ test.describe('tablet', () => {
     await expect(page.getByTestId('sidebar-toggle')).toBeVisible()
     await expect(back(page)).toBeVisible()
     await expect(back(page)).toHaveText('Inbox')
-    // ‹ in the agent's header, above the task's card.
+    // ‹ in the task's one-line header, before "agent › task".
     const b = (await back(page).boundingBox())!
     const title = (await page.getByTestId('task-title').boundingBox())!
-    expect(b.y + b.height).toBeLessThanOrEqual(title.y + 1)
+    expect(b.x + b.width).toBeLessThanOrEqual(title.x + 1)
+    expect(Math.abs(b.y + b.height / 2 - (title.y + title.height / 2))).toBeLessThanOrEqual(4)
     expect(b.height).toBeGreaterThanOrEqual(38) // a touch target
     await snap(page, 'tablet-task')
     await page.getByTestId('agent-open-stream').filter({ hasText: a.name }).tap()

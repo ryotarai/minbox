@@ -1,9 +1,9 @@
 // UC1 (morning triage), UC5 (progress inline), UC10 (close done work): the Inbox answers "what
 // needs me, and what is moving?" at a glance. Needs you is the tasks set to needs you; a working task
-// with an open question stays in Working, and the question is answered in the task's request tray. A card opens its
+// with an open question stays in Working, and the question is answered in the Actions pane. A card opens its
 // task; a task marked done moves to Done.
 import { test, expect } from './fixtures'
-import { agentReply, board, openAsks, say, shot, startAgent, taskNamed, tray } from './v3'
+import { agentReply, board, openAsks, say, shot, startAgent, taskNamed } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
 test.use({ requestsPlace: 'bottom' })
@@ -35,8 +35,8 @@ test('triage on the Inbox: a working task with a question stays in Working; its 
   await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   const msg = page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`)
-  await tray(page).getByTestId('question').getByText('Oregon', { exact: true }).click()
-  await tray(page).getByTestId('requests-send').click()
+  // A desktop answers in the Actions pane: a choice is the answer.
+  await page.getByTestId('catchup-pane').getByTestId('cu-question').locator('[data-testid="cu-choice"][data-label="Oregon"]').click()
   await expect(msg.getByTestId('request-ref')).toHaveAttribute('data-open', '0')
   await agentReply(minbox, api, /carrying on/)
   await expect.poll(async () => openAsks(minbox, api)).toBe(0)

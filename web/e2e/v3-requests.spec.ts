@@ -10,7 +10,9 @@ import type { Page } from '@playwright/test'
 
 // Most of these drive the tray above the composer; the pane on the right (the default on a wide
 // window) has its own tests below, without this.
-test.use({ requestsPlace: 'bottom' })
+// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
+// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
+test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
 
 const shots = process.env.REQUESTS_SHOTS
 
@@ -285,9 +287,10 @@ test.describe('the pane on the right', () => {
     await rows.nth(1).click()
     await expect(side.getByTestId('request-pos')).toHaveText('2/5')
     await shot(page, 'right-agent')
-    // The task's own page: the checklist stays in the task's header, not in the pane.
+    // The task's own page: the checklist stays under the task's bar (its progress unfolds it), not in the pane.
     await page.goto(`${minbox.url}/#v=agent&s=${a.id}&k=${t.id}`)
-    const card = page.getByTestId('task-card')
+    await page.getByTestId('task-bar').getByTestId('task-progress').click()
+    const card = page.getByTestId('task-steps')
     await expect(card).toBeVisible()
     await expect(card.getByTestId('task-checklist')).toBeVisible()
     await expect(card.getByTestId('task-checklist')).toContainText('Warm the cache on boot')
@@ -376,8 +379,8 @@ test.describe('the pane on the right', () => {
     await expect(page.getByTestId('request-tray')).toBeVisible()
     await expect(page.getByTestId('request-side')).toHaveCount(0)
     await expect(page.getByTestId('request-tray').getByTestId('requests-place')).toHaveCount(0)
-    // Wide again: the pane again (nothing was chosen).
-    await page.setViewportSize({ width: 1500, height: 900 })
+    // Back to its width: the pane again (nothing was chosen). (A desktop answers in the Actions pane.)
+    await page.setViewportSize({ width: 1050, height: 900 })
     await expect(page.getByTestId('request-side')).toHaveAttribute('data-state', 'open')
   })
 })

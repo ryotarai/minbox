@@ -17,7 +17,7 @@ test('blocked tasks: their own foldable section below OPEN TASKS, the fold kept 
   const b1 = await mk('Wait for CI', 'blocked')
   const b2 = await mk('Wait for the review', 'blocked')
 
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
   const section = list.getByTestId('agent-tasks-blocked')
@@ -62,7 +62,7 @@ test('blocked tasks: their own foldable section below OPEN TASKS, the fold kept 
   await expect(sheet.getByTestId('agent-tasks').locator('.v-sec').first()).toContainText('OPEN TASKS 2')
 
   // None blocked: no section.
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   for (const t of [b1, b2]) await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { status: 'working' })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   await expect(list.locator('.v-sec').first()).toContainText('OPEN TASKS 4')

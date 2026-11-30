@@ -1,5 +1,6 @@
 // The task page is gone: a task opens in its agent's page, selected there (#s=<agent>&v=agent&k=<task>),
-// as a card (title, where it stands, status, agents, and its checklist beside them) above its messages.
+// with a one-line header ("agent › task") and a thin bar (status, checklist progress, now) above its messages
+// on a desktop; on a phone as a card (title, where it stands, status, and its checklist).
 // Old #v=task&k=… links (bookmarks, notifications already sent) are replaced with that page; a task no
 // agent has touched opens in its project's most recently active live agent, and with no agent at all on the Board, its row
 // focused. The agent's header has no status line under the name, and the card has no ✕ or Open.
@@ -29,7 +30,7 @@ test('an old #v=task link is replaced with the agent page, the task selected (an
   const len = await page.evaluate(() => history.length)
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-detail', t.id)
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
-  await expect(page.locator(`[data-testid="tasks-pane"] [data-testid="agent-task"][data-task="${t.id}"]`)).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toHaveAttribute('aria-current', 'true')
   await expect(page.locator(`[data-testid="v3-message"][data-message-id="${reply.id}"]`)).toHaveClass(/\bhl\b/)
   // Replaced, not pushed: the browser's back leaves the app.
   expect(await page.evaluate(() => history.length)).toBe(len)
@@ -37,38 +38,29 @@ test('an old #v=task link is replaced with the agent page, the task selected (an
   await expect.poll(() => page.url()).toBe('about:blank')
 })
 
-test("the task card: its checklist (just the steps: no progress bar, no n/m) beside the title (below it on a phone); no ✕, no Open, no status line under the agent's name", async ({ page, minbox }) => {
+test("desktop: the one-line header and the thin bar (the checklist under its progress); a phone: the card, its checklist below the title; no ✕, no Open, no status line under the agent's name", async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const t = await taskNamed(minbox, /Fix the gauge reading/)
   await agentReply(minbox, a, /created a task/)
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${t.id}`)
-  const card = page.getByTestId('task-card')
-  const check = card.getByTestId('task-checklist')
-  // No heading, no progress bar, no count: the first step is the first row, level with the title.
-  await expect(check).not.toContainText('CHECKLIST')
-  await expect(check.getByTestId('step')).toHaveCount(4)
-  await expect(check.getByTestId('progress')).toHaveCount(0)
-  await expect(check.getByTestId('task-checklist-toggle')).toHaveCount(0)
-  await expect(check).not.toContainText('0/4')
-  const sb = (await check.getByTestId('step').first().boundingBox())!
-  const tb = (await card.getByTestId('task-title').boundingBox())!
-  expect(Math.abs(sb.y + sb.height / 2 - (tb.y + tb.height / 2))).toBeLessThan(6)
-  await expect(check.locator('.v-st.doing .v-now')).toHaveText('now')
-  // A right column beside the title, status and agents.
-  const title = (await card.getByTestId('task-title').boundingBox())!
-  const list = (await check.boundingBox())!
-  expect(list.x).toBeGreaterThan(title.x + title.width - 1)
-  expect(list.y).toBeLessThan(title.y + title.height)
-  await expect(card.getByTestId('task-status')).toHaveValue('working')
-  await expect(card.getByTestId('task-agent')).toHaveCount(0) // no agent-name chip: the header names the agent
+  // A desktop: no card; the bar's progress (0/4) unfolds the steps.
+  await expect(page.getByTestId('task-card')).toHaveCount(0)
+  const bar = page.getByTestId('task-bar')
+  await expect(bar.getByTestId('task-progress')).toContainText('0/4')
+  await expect(bar.getByTestId('task-status')).toHaveValue('working')
+  await bar.getByTestId('task-progress').click()
+  const steps = page.getByTestId('task-steps').getByTestId('task-checklist')
+  await expect(steps.getByTestId('step')).toHaveCount(4)
+  await expect(steps.locator('.v-st.doing .v-now')).toHaveText('now')
+  await expect(page.getByTestId('task-agent')).toHaveCount(0) // no agent-name chip: the header names the agent
   await shot(page, 'card-desktop')
 
   // A click ticks a step.
-  await check.getByTestId('step').first().click()
-  await expect(check.getByTestId('step').first()).toHaveClass(/\bdone\b/)
-  await expect(check).not.toContainText('1/4')
+  await steps.getByTestId('step').first().click()
+  await expect(steps.getByTestId('step').first()).toHaveClass(/\bdone\b/)
+  await expect(bar.getByTestId('task-progress')).toContainText('1/4')
   await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.steps[0].done).toBe(true)
 
   // Gone: the card's ✕ and Open, and the line under the agent's name ("idle · … · on <task>").
@@ -76,8 +68,9 @@ test("the task card: its checklist (just the steps: no progress bar, no n/m) bes
   await expect(page.getByTestId('column-open')).toHaveCount(0)
   await expect(page.getByTestId('now-on')).toHaveCount(0)
   await expect(page.getByTestId('stream-view').locator('> .v-head .v-r2')).toHaveCount(0)
-  await expect(page.getByTestId('agent-state')).toHaveAttribute('data-state', 'idle')
 
+  const card = page.getByTestId('task-card')
+  const check = card.getByTestId('task-checklist')
   // Narrow (a phone): the checklist below the title.
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-layout', 'phone')
@@ -108,6 +101,7 @@ test('a long checklist stays a short box until Show all', async ({ page, minbox 
   await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { steps })
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${t.id}`)
+  await page.getByTestId('task-bar').getByTestId('task-progress').click()
   const check = page.getByTestId('task-checklist')
   await expect(check.locator('.v-st.done')).toHaveCount(6)
   await expect(check).not.toContainText('6/9')

@@ -5,7 +5,16 @@ import { expect, expectTerminal, test, typeInTerminal } from './fixtures'
 import { startAgent, tray } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
-test.use({ requestsPlace: 'bottom' })
+// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
+// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
+test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+// The terminal as wide as the window, so the agent's lines read whole.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    const l = JSON.parse(localStorage.getItem('minbox:layout') ?? '{}')
+    localStorage.setItem('minbox:layout', JSON.stringify({ ...l, v3PaneW: { ...(l.v3PaneW ?? {}), terminal: 1010 } }))
+  })
+})
 
 // Commands an agent asks the person to run (requests of kind command, or send_message `commands`,
 // docs/agent-commands.md): the request tray shows a card with Allow / Deny while they wait or run; an
@@ -65,7 +74,7 @@ test('an agent asks to run commands: Allow runs one, Deny skips one, the results
   await expect(page.locator('[data-testid="v3-message"][data-kind="run_result"]')).toHaveCount(1)
   expect(existsSync(join(minbox.dataDir, 'proj', 'never.txt'))).toBe(false)
   // The agent gets them as a message from minbox, in Markdown with the output.
-  await expectTerminal(page, /<<< inbox[\s\S]*the person decided on the commands you asked to run[\s\S]*1 ran, 1 denied[\s\S]*hello-from-allow[\s\S]*denied by the person/)
+  await expectTerminal(page, /<<< inbox[\s\S]*the\s+person\s+decided\s+on\s+the\s+commands\s+you\s+asked\s+to\s+run[\s\S]*1\s+ran,\s+1\s+denied[\s\S]*hello-from-allow[\s\S]*denied\s+by\s+the\s+person/)
   await snap(page, 'run-commands-desktop-done')
 
   // Still there after a reload; nothing to decide any more.
@@ -154,7 +163,9 @@ test('Stop: a running command is stopped, the one queued after it skipped, and t
   await expect(drows.nth(0).getByTestId('run-command-output')).toContainText('stop-me-started')
   await expect(done.getByTestId('run-commands-reported')).toBeVisible()
   expect(existsSync(join(minbox.dataDir, 'proj', 'never-after-stop.txt'))).toBe(false)
-  await expectTerminal(page, /<<< inbox[\s\S]*0 ran, 1\s+stopped\s+by\s+the\s+person,\s+1\s+skipped,\s+0\s+denied/)
+  // (A line the terminal wrapped may break anywhere, even inside a word.)
+  const wrapped = (t: string) => t.split('').map((c) => (c === ' ' ? '\\s+' : c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\n?')).join('')
+  await expectTerminal(page, new RegExp('<<< inbox[\\s\\S]*' + wrapped('0 ran, 1 stopped by the person, 1 skipped, 0 denied')))
   if (SHOTS) {
     await done.scrollIntoViewIfNeeded()
     await snap(page, 'stop-stopped-light')

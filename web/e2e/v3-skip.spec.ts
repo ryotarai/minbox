@@ -7,7 +7,8 @@ import { test, expect } from './fixtures'
 import { agentReply, api, board, openAsks, say, startAgent, taskNamed, tray } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
-test.use({ requestsPlace: 'bottom' })
+// The answer bar shows below a desktop's width (a desktop answers in the Catch up / Actions pane).
+test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
 
 const TOLD = 'Skipped: the person chose not to answer this. Go on with your own judgment'
 

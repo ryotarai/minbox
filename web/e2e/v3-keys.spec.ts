@@ -33,7 +33,6 @@ test('bare keys do nothing on the Inbox and an agent page; typing is unaffected;
   const composer = page.getByTestId('composer-text')
   await expect(composer).toBeVisible()
   await page.locator('body').click({ position: { x: 900, y: 10 } })
-  const tasksShown = await page.getByTestId('tasks-pane').getAttribute('data-shown')
   const agentUrl = page.url()
   for (const k of BARE) await page.keyboard.press(k)
   await page.waitForTimeout(300)
@@ -41,7 +40,7 @@ test('bare keys do nothing on the Inbox and an agent page; typing is unaffected;
   await expect(page.locator('[data-side-pane]')).toHaveCount(0)
   await expect(page.getByTestId('terminal-toggle')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByTestId('files-toggle')).toHaveAttribute('aria-pressed', 'false')
-  await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', tasksShown ?? 'true')
+  await expect(page.getByTestId('catchup-pane')).toBeVisible()
   await expect(composer).not.toBeFocused()
   await expect(page.getByTestId('help-dialog')).toHaveCount(0)
 

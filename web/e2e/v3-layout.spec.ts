@@ -108,20 +108,21 @@ test('terminal, shell and files open together side by side, each with its own wi
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-panes', 'shell')
 })
 
-test('a narrower window: the Tasks pane folds first, the panes squeeze, then only the last opened shows; wider again, all come back', async ({ page, minbox }) => {
+test('a narrower window: the Catch up pane goes first, the panes squeeze, then only the last opened shows; wider again, all come back', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   await page.addInitScript(() => localStorage.setItem('minbox:shell-terminal-mode', 'pane'))
   await page.setViewportSize({ width: 2400, height: 900 })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
-  await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
+  await expect(page.getByTestId('catchup-pane')).toBeVisible()
   await page.getByTestId('terminal-toggle').click()
   await page.getByTestId('files-toggle').click()
   await page.getByTestId('shell-toggle').click()
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-panes', 'terminal shell files')
 
-  // 1500: no room for the Tasks pane beside all three: its strip; the panes squeeze, the stream keeps 380.
+  // No room for the Catch up pane beside all three at their widths: it goes first.
+  await expect(page.getByTestId('catchup-pane')).toHaveCount(0)
+  // 1500: the panes squeeze, the stream keeps 380.
   await page.setViewportSize({ width: 1500, height: 900 })
-  await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-overlay', 'true')
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-panes', 'terminal shell files')
   await expect.poll(async () => (await box(page, 'stream-view')).width).toBeGreaterThanOrEqual(378)
   for (const p of ['terminal', 'shell', 'files']) expect((await box(page, 'side-' + p)).width).toBeGreaterThanOrEqual(239)
@@ -141,6 +142,9 @@ test('a narrower window: the Tasks pane folds first, the panes squeeze, then onl
   // Wide again: every one still open shows.
   await page.setViewportSize({ width: 2400, height: 900 })
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-panes', 'terminal shell files')
+  // Closed again, the Catch up pane is back.
+  for (const p of ['terminal', 'shell', 'files']) await page.getByTestId(p + '-toggle').click()
+  await expect(page.getByTestId('catchup-pane')).toBeVisible()
 })
 
 test('the side pane and sidebar edges drag; the widths are kept', async ({ page, minbox }) => {

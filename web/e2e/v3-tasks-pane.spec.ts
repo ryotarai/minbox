@@ -1,4 +1,5 @@
-// The agent's Tasks pane sits between the agents list and the stream: [rail] | [agents] | [tasks] |
+// A tablet: the agent's Tasks pane sits between the agents list and the stream (a desktop has none:
+// the sidebar lists the agent's tasks, and the Catch up / Actions pane is there): [rail] | [agents] | [tasks] |
 // [stream] | [terminal, shell, files when one is open]. Its width drags and is kept; it folds to a strip
 // (its « button, the strip, ⇧T, the palette) and stays folded across reloads. A task opens in the
 // agent's page (the pane stays); back returns to the stream. On a tablet too, while the stream keeps MIN_STREAM beside it; with no room
@@ -19,14 +20,14 @@ async function snap(page: Page, name: string) {
 }
 const box = async (page: Page, id: string) => (await page.getByTestId(id).boundingBox())!
 
-test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · its key · palette) and is kept; a task opens and back returns', async ({ page, minbox }) => {
+test('a wide tablet: tasks | stream | terminal; the pane drags, folds (« · its key · palette) and is kept; a task opens and back returns (a desktop has none: its sidebar lists the tasks)', async ({ page, minbox }) => {
   // The pane's key, picked in Settings › Keyboard (none by default: no single keys).
   await bindKeys(page, { 'tasks-pane': { code: 'KeyT', alt: true, shift: true } })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
   await agentReply(minbox, a, /created a task/)
-  await page.setViewportSize({ width: 1800, height: 900 })
+  await page.setViewportSize({ width: 1090, height: 900 })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
 
   const pane = page.getByTestId('tasks-pane')
@@ -45,11 +46,10 @@ test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · 
   await page.getByTestId('terminal-toggle').click()
   await expect(page.getByTestId('terminal')).toBeVisible()
   await expect(page.getByTestId('pane-tasks')).toHaveCount(0)
-  const sb = await box(page, 'sidebar')
+  // (The sidebar folds away on a tablet's agent page.)
   const tp = await box(page, 'tasks-pane')
   const sv = await box(page, 'stream-view')
   const side = await box(page, 'side-terminal')
-  expect(sb.x + sb.width).toBeLessThanOrEqual(tp.x + 1)
   expect(tp.x + tp.width).toBeLessThanOrEqual(sv.x + 1)
   expect(sv.x + sv.width).toBeLessThanOrEqual(side.x + 1)
   expect(sv.width).toBeGreaterThanOrEqual(380)
@@ -58,8 +58,8 @@ test('desktop: agents | tasks | stream | terminal; the pane drags, folds (« · 
   await expect(page.locator('[data-side-pane]')).toHaveCount(0)
   await snap(page, 'desktop')
 
-  // Its edge drags; the width is kept.
-  const w0 = tp.width
+  // Its edge drags; the width is kept. (With the terminal docked beside it on a tablet it was its strip.)
+  const w0 = (await box(page, 'tasks-pane')).width
   const rz = await box(page, 'tasks-resizer')
   await page.mouse.move(rz.x + rz.width / 2, 400)
   await page.mouse.down()
@@ -211,7 +211,7 @@ test('the shown task clicked again closes it: back to the agent stream, no k, th
   await say(minbox, a, 'please fix the gauge reading')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
   await agentReply(minbox, a, /created a task/)
-  for (const width of [1800, 900]) {
+  for (const width of [1050, 900]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
     const card = page.getByTestId('tasks-pane').locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`)

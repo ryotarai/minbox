@@ -23,7 +23,7 @@ test('desktop: task rows have no checkbox; an old columns choice is ignored and 
   const t1 = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Fix the gauge reading', session_id: a.id })
   const t2 = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Update the login screen copy', session_id: a.id })
   await api(minbox, 'PATCH', `/api/v3/tasks/${t2.id}`, { status: 'done' })
-  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   // Columns checked in this browser before they were removed.
   await page.goto(minbox.url)
   await page.evaluate(([s, t]) => localStorage.setItem('minbox:v3-columns:' + s, JSON.stringify({ all: true, ids: [t] })), [a.id, t1.id])
@@ -57,7 +57,7 @@ test('desktop: task rows have no checkbox; an old columns choice is ignored and 
   await expect(detail).toHaveCount(0)
 })
 
-test('a task title shows that task in the agent page, the Tasks pane kept and the task selected; routed, back to the stream', async ({ page, minbox }) => {
+test('a task row of the sidebar shows that task in the agent page, the row selected; routed, back to the stream', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const t1 = await taskNamed(minbox, /Fix the gauge reading/)
@@ -67,17 +67,18 @@ test('a task title shows that task in the agent page, the Tasks pane kept and th
   await page.goto(minbox.url)
   await openAgent(page, 'api')
   await expect(conv(page)).toBeVisible()
-  const row = (id: string) => page.getByTestId('tasks-pane').locator(`[data-testid="agent-task"][data-task="${id}"]`)
+  // A desktop has no Tasks pane: the sidebar lists the agent's tasks.
+  await expect(page.getByTestId('tasks-pane')).toHaveCount(0)
+  const row = (id: string) => page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${id}"]`)
   const detail = page.getByTestId('agent-task-detail')
 
-  // A title: that task (header, messages, reply box) in the page; the pane and the sidebar stay.
+  // A row: that task (header, messages, reply box) in the page; the sidebar stays.
   await row(t1.id).click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${t1.id}`))
   await expect(detail.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(detail.getByTestId('v3-message').filter({ hasText: 'please fix the gauge reading' })).toBeVisible()
   await expect(detail.getByTestId('task-composer')).toBeVisible()
   await expect(conv(page)).toHaveCount(0)
-  await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
   await expect(page.getByTestId('sidebar')).toBeVisible()
   await expect(row(t1.id)).toHaveAttribute('aria-current', 'true')
   await expect(row(t2.id)).not.toHaveAttribute('aria-current', 'true')
@@ -94,23 +95,23 @@ test('a task title shows that task in the agent page, the Tasks pane kept and th
     })
     .toEqual([t1.id])
 
-  // Another title replaces it; a reload keeps it; ‹ goes back to the stream.
+  // Another row shows that one; a reload keeps it; Esc goes back to the one before (no ‹ on a desktop),
+  // the agent's name in the header to the stream.
   await row(t2.id).click()
   await expect(detail.getByTestId('task-title')).toHaveText('Update the login screen copy')
   await expect(row(t2.id)).toHaveAttribute('aria-current', 'true')
   await page.reload()
   await expect(detail.getByTestId('task-title')).toHaveText('Update the login screen copy')
-  await expect(page.getByTestId('back')).toHaveAccessibleName(/Back to api/)
-  await page.getByTestId('back').click()
-  await expect(conv(page)).toBeVisible()
-  await expect(page).not.toHaveURL(/k=/)
-  // Forward: the task again.
+  await expect(page.getByTestId('back')).toHaveCount(0)
+  await detail.getByTestId('task-title').click()
+  await page.keyboard.press('Escape')
+  await expect(detail.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await page.goForward()
   await expect(detail.getByTestId('task-title')).toHaveText('Update the login screen copy')
-  // No ✕ on the card: its row in the Tasks pane, clicked again, goes back to the stream.
-  await expect(detail.getByTestId('task-detail-close')).toHaveCount(0)
-  await row(t2.id).click()
+  await detail.getByTestId('agent-open-stream').click()
   await expect(conv(page)).toBeVisible()
+  await expect(page).not.toHaveURL(/k=/)
+  await expect(detail.getByTestId('task-detail-close')).toHaveCount(0)
 
   // The Inbox (and Search, old #v=task deep links) open the same: the agent's page with the task.
   await page.getByTestId('nav-inbox').click()

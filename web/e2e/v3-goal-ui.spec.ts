@@ -1,6 +1,6 @@
 // The person sets goals from the UI: the Inbox's "New goal" (and ⇧N's Message / Goal switch, ⌘K › New
 // goal) with criteria one per line, its agent and optionally its run; the goal's "Done when" list is
-// edited in place (add, edit, delete, tick; all ticked: done); a task becomes a goal from its menu (the agent's Tasks pane);
+// edited in place (add, edit, delete, tick; all ticked: done); a task becomes a goal from its menu (its sidebar row);
 // the create flow fits a phone.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -37,8 +37,9 @@ test('New goal from the Inbox: criteria one per line; it shows as a card; criter
   await page.getByTestId('new-goal-create').click()
   await expect(dlg).toHaveCount(0)
 
-  // It opens: the goal's card with its criteria (the list markers dropped).
+  // It opens: the goal with its criteria under the bar's progress (the list markers dropped).
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
+  await page.getByTestId('task-bar').getByTestId('task-progress').click()
   expect(await criteriaTexts(page)).toEqual(['p95 under 300 ms', 'No N+1 queries', 'Load test passes'])
 
   // Add (↵ adds and keeps the field), edit by double-click and by the pencil, delete.
@@ -82,6 +83,7 @@ test('New goal from the Inbox: criteria one per line; it shows as a card; criter
   await row.click()
   await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
+  await page.getByTestId('task-bar').getByTestId('task-progress').click()
   for (let i = 0; i < 3; i++) {
     await page.getByTestId('criterion').nth(i).click()
     await expect(page.getByTestId('criterion').nth(i)).toHaveAttribute('aria-pressed', 'true')
@@ -129,7 +131,8 @@ test('a task becomes a goal from its menu; its criteria are added on the goal', 
   const a = await startAgent(minbox, 'api')
   const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Speed up CI', session_id: a.id })
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-  const row = page.getByTestId('tasks-pane').locator(`[data-testid="agent-task"][data-task="${t.id}"]`)
+  // Its row in the sidebar (a desktop has no Tasks pane).
+  const row = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await row.click({ button: 'right' })
   await page.getByTestId('menu-make-goal').click()
   await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.kind).toBe('goal')
@@ -139,8 +142,9 @@ test('a task becomes a goal from its menu; its criteria are added on the goal', 
   await expect(page.getByTestId('menu-make-goal')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // On the goal: no criteria yet, and the field to add them.
+  // On the goal: no criteria yet, and the field to add them (the bar's "Done when" unfolds them).
   await row.click()
+  await page.getByTestId('task-bar').getByTestId('task-progress').click()
   await expect(page.getByTestId('criteria-empty')).toBeVisible()
   await page.getByTestId('criterion-add').fill('CI under 10 minutes')
   await page.getByTestId('criterion-add').press('Enter')

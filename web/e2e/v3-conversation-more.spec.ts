@@ -5,7 +5,9 @@ import { test, expect, expectTerminal, typeInTerminal } from './fixtures'
 import { agentReply, api, bindKeys, say, startAgent, taskNamed, tray } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
-test.use({ requestsPlace: 'bottom' })
+// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
+// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
+test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
 
 test('the Reply key (picked: ⌥R) right after a double-click selection quotes it into the reply box', async ({ page, minbox }) => {
   await bindKeys(page, { reply: { code: 'KeyR', alt: true } })

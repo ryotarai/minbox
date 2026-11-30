@@ -62,3 +62,4 @@
 .cu-prog > span { display: block; height: 100%; background: var(--mb-wait); transition: width 1s linear; }
 .cu-autot { flex: 1; min-width: 0; }
 .cu-mono { font-family: var(--font-mono, ui-monospace, monospace); color: var(--mb-waitfg); }
+.cu-chief { flex: none; color: var(--mb-purple); font-weight: 600; }

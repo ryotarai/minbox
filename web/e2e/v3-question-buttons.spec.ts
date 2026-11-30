@@ -43,7 +43,8 @@ async function expectOneLineButtons(page: Page, block: ReturnType<Page['locator'
   expect(page2.s, 'no horizontal page scroll').toBeLessThanOrEqual(page2.c)
 }
 
-for (const width of [320, 390, 768, 1280]) {
+// The answer bar shows below a desktop's width (a desktop answers in the Catch up / Actions pane).
+for (const width of [320, 390, 768, 1050]) {
   test.describe(`${width}px`, () => {
     test.use({ viewport: { width, height: 844 }, hasTouch: width < 600 })
     test(`question card buttons keep their labels on one line at ${width}px`, async ({ page, minbox }) => {

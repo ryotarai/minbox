@@ -40,6 +40,7 @@ async function setup(minbox: any) {
 
 test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clamped at the edge, Shift+F10, Shift+right-click is the browser’s', async ({ page, minbox }) => {
   const { a, t } = await setup(minbox)
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const row = page.locator(`[data-testid="tasks-pane"] [data-testid="agent-task"][data-task="${t.id}"]`)
   await expect(row).toBeVisible()
@@ -118,6 +119,7 @@ test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clampe
 
 test('Tasks pane: Rename… opens the rename dialog; Make it a goal', async ({ page, minbox }) => {
   const { a, t } = await setup(minbox)
+  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const row = page.locator(`[data-testid="tasks-pane"] [data-testid="agent-task"][data-task="${t.id}"]`)
   await rightClick(row)
