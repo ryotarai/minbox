@@ -20,10 +20,10 @@ export type OpenActions = {
   gotIt: (r: Request) => Promise<boolean>
 }
 
-/** The answer "Got it" gives: an action is Done, an approval Approve; a command has none here. */
+/** The answer "Got it" gives: an action is Done. An approval (Approve or Reject, after reading its body)
+ *  and a command (Allow or Deny) have none: they are decided on their card. */
 export function gotItAnswer(r: Pick<Request, 'kind'>): string | null {
   if (r.kind === 'action') return 'Done'
-  if (r.kind === 'approval') return 'Approve'
   return null
 }
 

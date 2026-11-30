@@ -25,14 +25,14 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 
 .rq-meta { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; overflow: hidden; color: var(--mb-subtle); font-size: 12px; }
 .rq-meta::before { content: '·'; color: var(--mb-faint); }
-.rq-kind { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mb-muted); flex: none; }
+.rq-kind { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--mb-muted); flex: none; }
 .rq-kind.k-command { color: var(--mb-work); }
 .rq-kind.k-action { color: var(--mb-ok); }
 .rq-kind.k-approval { color: var(--mb-purple); }
 .rq-mtxt { overflow: hidden; text-overflow: ellipsis; }
 .rq-task { border: 0; background: transparent; padding: 0; color: var(--mb-subtle); font-size: 12px; cursor: pointer; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rq-task:hover { color: var(--mb-fg); text-decoration: underline; }
-.rq-nb { font-size: 10.5px; border-radius: 9px; padding: 0 6px; line-height: 16px; background: var(--mb-chip); color: var(--mb-muted); flex: none; }
+.rq-nb { font-size: 11px; border-radius: 9px; padding: 0 6px; line-height: 16px; background: var(--mb-chip); color: var(--mb-muted); flex: none; }
 
 /* The current request: no card of its own, tight. */
 .rq-body { padding: 2px 12px 8px 14px; border-top: 1px solid var(--mb-line); outline: none; overflow-y: auto; min-height: 0; }
@@ -61,10 +61,10 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 .rq-ch-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; flex: 1 1 auto; }
 .rq-ch-l { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .rq-ch.on .rq-ch-l { font-weight: 600; }
-.rq-rec { flex: none; font-size: 10.5px; font-weight: 700; color: var(--mb-waitfg, var(--mb-wait)); background: color-mix(in srgb, var(--mb-wait) 14%, transparent); border-radius: 4px; padding: 0 5px; line-height: 16px; }
-.rq-set { flex: none; font-size: 10.5px; color: var(--mb-subtle); }
+.rq-rec { flex: none; font-size: 11px; font-weight: 700; color: var(--mb-waitfg, var(--mb-wait)); background: color-mix(in srgb, var(--mb-wait) 14%, transparent); border-radius: 4px; padding: 0 5px; line-height: 16px; }
+.rq-set { flex: none; font-size: 11px; color: var(--mb-subtle); }
 .rq-ch-d { flex: 1 1 220px; min-width: 0; font-size: 12px; color: var(--mb-subtle); overflow-wrap: anywhere; }
-.rq-key { flex: none; margin-left: auto; font: 600 10.5px/16px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--mb-faint); border: 1px solid var(--mb-line2); border-radius: 4px; padding: 0 4px; opacity: 0; transition: opacity .12s; }
+.rq-key { flex: none; margin-left: auto; font: 600 11px/16px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--mb-faint); border: 1px solid var(--mb-line2); border-radius: 4px; padding: 0 4px; opacity: 0; transition: opacity .12s; }
 .rq-body:focus-within .rq-key, .rq-ch:hover .rq-key { opacity: 1; }
 .rq-other { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 8px 0 6px; color: var(--mb-subtle); }
 .rq-other input { flex: 1; min-width: 0; height: 28px; border: 0; border-bottom: 1px solid var(--mb-line2); background: transparent; color: var(--mb-fg); font-size: 13px; outline: none; }
@@ -145,8 +145,10 @@ button.rq-dot.cur::after { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wai
 /* The short line in the history. */
 .rq-ref { margin-top: 6px; font-size: 12.5px; color: var(--mb-subtle); display: flex; flex-direction: column; gap: 4px; }
 .rq-ref-l { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.rq-ref-ic { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; font-size: 10.5px; font-weight: 700; background: color-mix(in srgb, var(--mb-wait) 22%, transparent); color: var(--mb-fg2); }
+.rq-ref-ic { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border-radius: 50%; font-size: 11px; font-weight: 700; background: color-mix(in srgb, var(--mb-wait) 22%, transparent); color: var(--mb-fg2); }
 .rq-ref-done { color: var(--mb-ok); }
+/* "→ Open": a 24px hit area around the link, the line's height kept. */
+.v-app .rq-ref-l .v-link { padding: 3px 4px; margin: -3px -4px; }
 .rq-ref-items { display: flex; flex-direction: column; gap: 3px; padding-left: 23px; }
 .rq-ref-i { display: flex; gap: 6px; flex-wrap: wrap; }
 .rq-ref-i .t { color: var(--mb-fg2); }

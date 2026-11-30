@@ -23,7 +23,8 @@ import { ago, standing, type Board, type BoardTask } from './data'
 import { useOpenActions } from './openActions'
 import { autoAtMs, type Request } from './requestData'
 import { BoldText, ConfirmCard, QuestionCard, useCatchup, useChangedNote, type CatchupTarget } from './CatchupPane'
-import { columnOf, laterOf, useTaskStateOverrides } from './taskState'
+import { columnOf, laterOf, needsYouOf, useTaskStateOverrides } from './taskState'
+import { needsYouTitle, needsYouWords } from './needsYou'
 import { NoAgents, useAgentLists } from './AgentNav'
 import { TaskRows } from './SidebarTree'
 import { taskOwner, useNav } from './parts'
@@ -144,7 +145,9 @@ export function NowHome({ board }: { board: Board | null }) {
   const [all, setAll] = useState(false)
   // Unfolded rows by hand (the first question shows its answers unless folded).
   const [unfold, setUnfold] = useState<Record<string, boolean>>({})
-  const asking = new Set(list.map((r) => r.task_id))
+  // A task with an open request is counted by its requests (set aside in Later: not at all), as
+  // everywhere Needs you is counted (needsYou.ts).
+  const asking = new Set([...(actions.requests ?? []), ...(board?.requests ?? [])].filter((r) => r.status === 'open').map((r) => r.task_id))
   const now = Date.now()
   const needsTasks = (board?.tasks ?? []).filter((t) => columnOf(t, now) === 'needs' && !asking.has(t.id))
   const items: ({ r: Request } | { t: BoardTask })[] = [...list.map((r) => ({ r })), ...needsTasks.map((t) => ({ t }))]
@@ -153,7 +156,8 @@ export function NowHome({ board }: { board: Board | null }) {
   const working = (board?.tasks ?? []).filter((t) => columnOf(t, now) === 'work').length
   const none = agents.length === 0 && shells.length === 0
   const said = (s: string) => app.toast(s ? `Answered: ${s}` : 'Answered')
-  const summary = [items.length ? `${items.length} need${items.length === 1 ? 's' : ''} you` : 'Nothing waiting on you', working ? `${working} working` : ''].filter(Boolean).join(' · ')
+  const ny = needsYouOf(board).all
+  const summary = [ny.total ? needsYouWords(ny.total) : 'Nothing waiting on you', working ? `${working} working` : ''].filter(Boolean).join(' · ')
   return (
     <div className="v-col v-home pd-now" data-testid="phone-home" ref={col}>
       <div className="v-head">
@@ -170,7 +174,7 @@ export function NowHome({ board }: { board: Board | null }) {
           </button>
         </div>
         {!none && (
-          <div className="pd-sum" data-testid="now-summary">
+          <div className="pd-sum" data-testid="now-summary" data-n={ny.total} title={ny.total ? needsYouTitle(ny) : undefined}>
             {summary}
           </div>
         )}
