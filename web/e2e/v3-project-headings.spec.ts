@@ -1,8 +1,8 @@
 // No project list: the agent list (the phone's Agents tab; the desktop sidebar has none) is the navigation and
 // projects are its headings (web/src/v3/AgentNav.tsx). Each heading folds (kept in this browser), has ＋ (New
 // agent in it) and … (the project menu), and drags to reorder with a mouse (kept on the server). Every live
-// project is a heading, one with no agents too. Search has its own project chips; ⇧N picks
-// a project in the dialog. Phone: ⋯ on the Agents tab. A narrow window (390 wide) shows the phone layout.
+// project is a heading, one with no agents too. Search has its own project chips; ⇧N has no
+// project: its agent's. Phone: ⋯ on the Agents tab. A narrow window (390 wide) shows the phone layout.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -185,34 +185,44 @@ test('Search has its own project chips', async ({ page, minbox }) => {
   await expect(page.getByTestId('search-task')).toContainText('Fix the api login')
 })
 
-test('New message: a project picker in the dialog, the open agent\'s project by default, else the one used last', async ({ page, minbox }) => {
+test('New message: no project picker; To is the open agent, its project beside it; a goal is in its agent\'s project', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await page.goto(minbox.url)
   await expect(page.getByTestId('sidebar')).toBeVisible()
-  // From an agent's page: that agent and its project.
+  // From an agent's page: To is that agent (picked, not minbox's), with its project; no Project select.
   await openAgent(page, 'docs-main')
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', d.id)
   await runAction(page, 'new message', 'new-message')
-  await expect(page.getByTestId('new-project')).toHaveValue(d.project_id)
-  await expect(page.getByTestId('new-to')).toHaveValue(d.id)
-  // Another project: minbox chooses there.
-  await page.getByTestId('new-project').selectOption(a.project_id)
-  await expect(page.getByTestId('new-to')).toHaveValue('auto')
+  await expect(page.getByTestId('new-project')).toHaveCount(0)
+  await expect(page.getByTestId('new-to')).toHaveAttribute('data-state', 'manual')
+  await expect(page.getByTestId('new-to')).toHaveAttribute('data-to', d.id)
+  await expect(page.getByTestId('new-to-agent')).toHaveText('docs-main · docs')
+  // The agent list holds every project's agents, each with its project.
+  await page.getByTestId('new-choose').click()
+  const opt = (id: string) => page.locator(`[data-testid="new-agent-option"][data-id="${id}"]`)
+  await expect(opt(a.id)).toContainText('api-main')
+  await expect(opt(a.id)).toContainText('api')
+  await expect(opt(d.id)).toContainText('docs')
+  await opt(a.id).click()
+  await expect(page.getByTestId('new-to')).toHaveAttribute('data-to', a.id)
   await page.getByTestId('new-body').fill('is the staging server up?')
   await page.getByTestId('new-send').click()
-  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  // From the Agents screen (no agent open): the project used last; To is minbox's pick from the words (none yet).
+  await expect(page.getByTestId('notice').filter({ hasText: 'Sent to api-main' })).toBeVisible()
+  // A goal: the agent decides the project (no picker); "No agent yet" names the project.
   await page.getByTestId('nav-agents').click()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.getByTestId('new-message').click()
-  await expect(page.getByTestId('new-project')).toHaveValue(a.project_id)
-  await expect(page.getByTestId('new-to')).toHaveValue('')
-  // A goal: the same picker.
   await page.getByTestId('new-mode-goal').click()
-  await expect(page.getByTestId('new-goal-dialog').getByTestId('new-project')).toHaveValue(a.project_id)
+  const goal = page.getByTestId('new-goal-dialog')
+  await expect(goal.getByTestId('new-project')).toHaveCount(0)
   await expect(page.getByTestId('new-goal-agent')).toHaveValue(a.id)
-  await page.getByTestId('new-goal-dialog').getByTestId('new-project').selectOption(d.project_id)
-  await expect(page.getByTestId('new-goal-agent')).toHaveValue(d.id)
+  await page.getByTestId('new-goal-agent').selectOption(d.id)
+  await page.getByTestId('new-goal-title').fill('Docs are complete')
+  await page.getByTestId('new-goal-create').click()
+  await expect(goal).toHaveCount(0)
+  await expect(page.getByTestId('task-title')).toHaveText('Docs are complete')
+  const tasks = await api(minbox, 'GET', '/api/v3/board')
+  expect(tasks.tasks.find((t: any) => t.title === 'Docs are complete').project_id).toBe(d.project_id)
 })
 
 test('Agents tab: ⌘K ! a project unfolds its heading and scrolls to it (a desktop: Settings › Projects, see v3-sidebar-tasks)', async ({ page, minbox }) => {

@@ -166,7 +166,8 @@ test('New agent: the full dialog (folder, name) from the sidebar starts an agent
   // ⌘K › New message (no sidebar button any more), out of the terminal.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await runAction(page, 'new message', 'new-message')
-  await page.getByTestId('new-to').selectOption('new')
+  await page.getByTestId('new-choose').click()
+  await page.locator('[data-testid="new-agent-option"][data-id^="new:"]').first().click()
   await page.getByTestId('new-agent-options').click()
   await expect(dlg).toBeVisible()
   await expect(page.getByTestId('new-session-project')).toBeVisible()

@@ -107,10 +107,9 @@ export type SendRequest = ReplyRequest & { task_id?: string }
 /** POST /api/v3/route: where a new message goes (internal/server/route.go). */
 export type RouteResult = {
   session_id: string
-  task_id?: string
   confidence: number
   reason: string
-  /** task (a task id in the text) · mention (@agent, #project) · keywords · llm (the helper model) · only (the only agent) · none */
+  /** mention (@agent) · task (a task id in the text) · llm (the helper model, from the agents' profiles) · only (the only agent) · none (unsure, or the helper failed: the person chooses) */
   source: string
 }
 
@@ -135,7 +134,7 @@ export const v3 = {
     call<Stream>('GET', `/api/v3/sessions/${session}/stream` + q({ before: opts.before, after: opts.after, limit: opts.limit ? String(opts.limit) : undefined })),
   send: (session: string, req: SendRequest, thread?: string) => call<Message>('POST', `/api/v3/sessions/${session}/messages` + q({ thread }), req),
   newMessage: (req: SendRequest & { to: string; project_id: string; agent?: string; name?: string }) => call<Message>('POST', '/api/v3/new', req),
-  /** The agent (and maybe the task) a new message's text is for; session_id '' when minbox is not sure. */
+  /** The agent a new message's text is for; session_id '' when minbox is not sure. */
   route: (text: string, signal?: AbortSignal) => call<RouteResult>('POST', '/api/v3/route', { text }, signal),
   /** The message moves to the task (it leaves the one it was in: a message belongs to exactly one task). */
   setTask: (msg: string, task_id: string) => call<{ ok: boolean; from: string }>('PUT', `/api/v3/messages/${msg}/task`, { task_id }),

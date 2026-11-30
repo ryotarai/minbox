@@ -353,11 +353,17 @@ func (c *catchupSvc) prompt(ctx context.Context, k catchupKey, ms []store.Messag
 
 // catchupMessages renders the newest messages (oldest first) within the count and size caps.
 func catchupMessages(ms []store.Message) string {
-	if len(ms) > catchupMsgCount {
-		ms = ms[len(ms)-catchupMsgCount:]
+	return helpTranscript(ms, catchupMsgCount, catchupMsgLen, catchupPromptChars)
+}
+
+// helpTranscript renders the newest count messages (oldest first), each cut at msgLen runes and all of
+// them within total runes (newest kept), as the helper prompts (Catch up, agent profiles) read them.
+func helpTranscript(ms []store.Message, count, msgLen, total int) string {
+	if len(ms) > count {
+		ms = ms[len(ms)-count:]
 	}
 	var parts []string
-	total := 0
+	used := 0
 	for i := len(ms) - 1; i >= 0; i-- {
 		m := ms[i]
 		who, body := "AGENT", m.Body
@@ -367,12 +373,12 @@ func catchupMessages(ms []store.Message) string {
 				body = m.Words
 			}
 		}
-		p := "[" + who + "]\n" + truncRunes(strings.TrimSpace(body), catchupMsgLen) + "\n\n"
+		p := "[" + who + "]\n" + truncRunes(strings.TrimSpace(body), msgLen) + "\n\n"
 		n := len([]rune(p))
-		if total+n > catchupPromptChars && len(parts) > 0 {
+		if used+n > total && len(parts) > 0 {
 			break
 		}
-		total += n
+		used += n
 		parts = append(parts, p)
 	}
 	var b strings.Builder

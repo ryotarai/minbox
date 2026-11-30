@@ -2,7 +2,8 @@
 // (docs/v3/redesign.md §12). The ⇧N dialog switches between a message and a goal (the Message / Goal
 // toggle); the Board's "New goal" and ⌘K › New goal open it on Goal. A goal has a title, criteria typed
 // one per line, the agent that pursues it (the same agent list as the message's "To"), and optionally
-// its autonomous run started at once (up to N turns). Both dialogs have a Project (ProjectPicker).
+// its autonomous run started at once (up to N turns). There is no project to choose: a goal is in its
+// agent's project; with no agent yet, in the project picked with "No agent yet" (one entry per project).
 import { useState } from 'react'
 import type { Session } from '../api'
 import { useApp } from '../lib/app'
@@ -27,39 +28,25 @@ export function NewModeToggle({ mode, onMode }: { mode: NewMode; onMode: (m: New
   )
 }
 
-/** The project of a new message or goal (⇧N, New goal): a select, shown when there are two projects or
- *  more (with one there is nothing to choose). The default is the caller's (see defaultNewProject). */
-export function ProjectPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const { projects } = useApp()
-  if (!projects || projects.length < 2) return null
-  return (
-    <div className="v-rowf">
-      Project
-      <select aria-label="Project" data-testid="new-project" value={value} onChange={(e) => onChange(e.target.value)}>
-        {projects.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.name}
-          </option>
-        ))}
-      </select>
-    </div>
-  )
-}
-
-/** The agents a message or a goal can go to, as the ⇧N dialog lists them. */
+/** The agents a goal can go to, every project's: the name, then its project and kind (same-named
+ *  agents of two projects tell apart). */
 export function AgentOptions({ agents }: { agents: Session[] }) {
+  const { projects } = useApp()
+  const projectName = (id: string | undefined) => (projects ?? []).find((p) => p.id === id)?.name ?? ''
   return (
     <>
       {agents.map((a) => (
         <option key={a.id} value={a.id}>
           {a.name}
-          {agentHint(agents, a) ? ` (${agentHint(agents, a)})` : ''} · {agentKindLabel(a.agent)}
+          {agentHint(agents, a) ? ` (${agentHint(agents, a)})` : ''} · {[projectName(a.project_id), agentKindLabel(a.agent)].filter(Boolean).join(' · ')}
           {a.title ? ' — ' + a.title.slice(0, 40) : ''}
         </option>
       ))}
     </>
   )
 }
+
+const NO_AGENT = 'none:' // "No agent yet" in a project: NO_AGENT + the project's id
 
 /** Criteria typed one per line (a leading "- ", "* ", "1." or "[ ]" is dropped). */
 export function parseCriteria(text: string): string[] {
@@ -75,18 +62,13 @@ export function NewGoalDialog({ agents, initialTo, onMode, onClose }: { agents: 
   const [title, setTitle] = useState('')
   const [criteria, setCriteria] = useState('')
   const opened = initialTo ? agents.find((a) => a.id === initialTo) : undefined
-  const [picked, setPicked] = useState(() => defaultNewProject(projects, opened))
-  const project = picked || defaultNewProject(projects, opened)
-  // The agent: the open one, else the project's most recently active one.
+  // The agent: the open one, else the most recently active one of the project used last (else any).
   const [toPick, setTo] = useState<string | null>(opened?.id ?? null)
-  const to = toPick ?? agents.find((a) => a.project_id === project)?.id ?? ''
-  const pickProject = (id: string) => {
-    setPicked(id)
-    if (agents.find((a) => a.id === to)?.project_id !== id) {
-      setTo(agents.find((a) => a.project_id === id)?.id ?? '')
-      setRun(false)
-    }
-  }
+  const fallbackProject = defaultNewProject(projects, opened)
+  const choice = toPick ?? agents.find((a) => a.project_id === fallbackProject)?.id ?? agents[0]?.id ?? (fallbackProject ? NO_AGENT + fallbackProject : '')
+  const to = choice.startsWith(NO_AGENT) ? '' : choice
+  // The goal's project: its agent's, else the one picked with "No agent yet".
+  const project = agents.find((a) => a.id === to)?.project_id || (choice.startsWith(NO_AGENT) ? choice.slice(NO_AGENT.length) : '') || fallbackProject
   const [run, setRun] = useState(false)
   const [turns, setTurns] = useState('20')
   const [busy, setBusy] = useState(false)
@@ -97,7 +79,7 @@ export function NewGoalDialog({ agents, initialTo, onMode, onClose }: { agents: 
     if (!canCreate) return
     setBusy(true)
     try {
-      const pid = agents.find((a) => a.id === to)?.project_id || project
+      const pid = project
       const g = await v3.createTask({
         project_id: pid,
         title: title.trim(),
@@ -161,22 +143,23 @@ export function NewGoalDialog({ agents, initialTo, onMode, onClose }: { agents: 
           value={criteria}
           onChange={(e) => setCriteria(e.target.value)}
         />
-        <ProjectPicker value={project} onChange={pickProject} />
         <div className="v-rowf">
           Agent
           <select
             aria-label="Agent"
             data-testid="new-goal-agent"
-            value={to}
+            value={choice}
             onChange={(e) => {
-              const a = agents.find((x) => x.id === e.target.value)
               setTo(e.target.value)
-              if (!a) setRun(false)
-              if (a?.project_id) setPicked(a.project_id)
+              if (e.target.value.startsWith(NO_AGENT)) setRun(false)
             }}
           >
             <AgentOptions agents={agents} />
-            <option value="">No agent yet</option>
+            {(projects ?? []).map((p) => (
+              <option key={p.id} value={NO_AGENT + p.id}>
+                No agent yet{(projects ?? []).length > 1 ? ` · ${p.name}` : ''}
+              </option>
+            ))}
           </select>
         </div>
         <div className="v-rowf v-ng-run">

@@ -74,8 +74,9 @@ func (s *Server) liveAgents(ctx context.Context, projectID string) ([]store.Sess
 }
 
 type agentPickCand struct {
-	sess  store.Session
-	tasks []string // "title — summary"
+	sess    store.Session
+	tasks   []string // "title — summary"
+	profile *store.AgentProfile
 }
 
 func buildAgentPickPrompt(project string, cands []agentPickCand, work string, now time.Time) string {
@@ -91,6 +92,12 @@ func buildAgentPickPrompt(project string, cands []agentPickCand, work string, no
 		fmt.Fprintf(&b, "- id: %s | name: %s", c.sess.ID, pickClean(flattenWS(c.sess.Name), pickNameLen))
 		if t := flattenWS(c.sess.Title); t != "" { // set by the agent: untrusted
 			b.WriteString(" | doing: " + pickClean(t, agentPickTaskLen))
+		}
+		if c.profile != nil && c.profile.What != "" { // written by the helper from the agent's messages: untrusted
+			b.WriteString(" | what: " + pickClean(c.profile.What, profileLineLen))
+		}
+		if c.profile != nil && c.profile.Summary != "" {
+			b.WriteString(" | summary: " + pickClean(c.profile.Summary, profileLineLen))
 		}
 		fmt.Fprintf(&b, " | status: %s | last active: %s ago", c.sess.Status, agoText(now.Sub(c.sess.LastActivity)))
 		if len(c.tasks) > 0 {
@@ -153,8 +160,12 @@ func (s *Server) pickAgent(ctx context.Context, projectID, work, what string) ag
 		live = live[:agentPickMax]
 	}
 	cands := make([]agentPickCand, 0, len(live))
+	profiles, _ := s.store.ListAgentProfiles(ctx)
 	for _, sess := range live {
 		c := agentPickCand{sess: sess}
+		if p, ok := profiles[sess.ID]; ok && (p.Summary != "" || p.What != "") {
+			c.profile = &p
+		}
 		if ts, err := s.store.ListTasks(ctx, store.TaskQuery{SessionID: sess.ID, DoneSince: time.Now().Add(-14 * 24 * time.Hour), DoneLimit: agentPickTasks}); err == nil {
 			for _, t := range ts {
 				if len(c.tasks) == agentPickTasks {

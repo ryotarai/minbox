@@ -114,10 +114,10 @@ The page goes on by itself. Upgrading from a version that trusted any browser on
 your browser shows that screen once; do the same.
 
 Add a project (the ＋ at the bottom of the projects rail, or **Start one in a folder…**) and start an agent in it:
-minbox starts `claude` there with its mod loaded. Then write to it in its stream, or press **New message** on the Board: with a
-project selected, **Let minbox choose** sends the message to the agent whose work fits (a helper model picks among
-the project's running agents) or to a new one. The agent puts the request in a task, and when it needs you, the
-question shows on the Board under NEEDS YOU.
+minbox starts `claude` there with its mod loaded. Then write to it in its stream, or press **New message** (⌘N): minbox
+picks the agent whose work fits from what you write (a helper model reads a short profile of every running agent; an
+`@agent` mention decides at once), shows the pick and why, and you press Send (or **Choose agent** to pick one
+yourself). The agent puts the request in a task, and when it needs you, the question shows under NEEDS YOU.
 
 ```sh
 minbox status              # running? its URL and log (exit code 3 when stopped)
