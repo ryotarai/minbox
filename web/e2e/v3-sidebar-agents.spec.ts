@@ -1,11 +1,12 @@
-// The desktop sidebar has no agent list: its main group is Inbox, Agents, Search, Chief (web/src/v3/AgentNav.tsx).
+// The desktop sidebar's list is its own (SidebarTree, v3-sidebar-tree.spec.ts: agents with their tasks, no
+// projects); its main group at the bottom is Inbox, Agents, Search (web/src/v3/AgentNav.tsx; no Chief row).
 // Agents opens the Agents screen (#v=agents: every agent under its project, a filter that makes it a
 // switcher) and is marked while it shows; a row opens the agent's page. A new agent starts from ⌘K ›
 // New agent or the screen's ＋. The Tasks item (All agents) is gone: tasks are the Inbox's.
 import { expect, test } from './fixtures'
 import { api, runAction, startAgent } from './v3'
 
-test('desktop: no agent list in the sidebar; Agents opens the Agents screen and is marked; a row opens the agent; New agent from ⌘K', async ({ page, minbox }) => {
+test('desktop: no project list in the sidebar; Agents opens the Agents screen and is marked; a row opens the agent; New agent from ⌘K', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const b = await startAgent(minbox, 'web')
   await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Fix the gauge reading', session_id: a.id })
@@ -14,17 +15,18 @@ test('desktop: no agent list in the sidebar; Agents opens the Agents screen and 
   const sb = page.getByTestId('sidebar')
   await expect(sb.getByTestId('nav-inbox')).toBeVisible()
 
-  // No agent list, no AGENTS heading, no ＋ for agents or projects, no Tasks.
-  await expect(sb).not.toContainText('AGENTS')
+  // No Agents screen rows or project headings, no ＋ for agents or projects, no Tasks (the sidebar's own
+  // list has the agents: SidebarTree).
   await expect(sb.getByTestId('agent-row')).toHaveCount(0)
   await expect(sb.getByTestId('agent-group')).toHaveCount(0)
   await expect(sb.getByTestId('project-new-agent')).toHaveCount(0)
   await expect(sb.getByTestId('nav-tasks')).toHaveCount(0)
-  await expect(sb).not.toContainText('api')
+  await expect(sb).not.toContainText('proj')
 
-  // The main group, in order: Inbox, Agents, Search, Chief; the icons on one line.
+  // The main group, in order: Inbox, Agents, Search (no Chief); the icons on one line.
   const ids = await sb.locator('.v-sb-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
-  expect(ids.slice(0, 4)).toEqual(['nav-inbox', 'nav-agents', 'nav-search', 'nav-chief'])
+  expect(ids.slice(0, 3)).toEqual(['nav-inbox', 'nav-agents', 'nav-search'])
+  expect(ids).not.toContain('nav-chief')
   const agents = sb.getByTestId('nav-agents')
   await expect(agents).toHaveText('Agents')
   const ix = (await sb.getByTestId('nav-inbox').locator('svg').first().boundingBox())!.x

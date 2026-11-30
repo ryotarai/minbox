@@ -5,7 +5,8 @@ import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { agentReply, api, asAgent, say, startAgent, type Agent } from './v3'
 
-// Chief (internal/server/chief.go): one agent that operates minbox, started from the sidebar. The fake
+// Chief (internal/server/chief.go): one agent that operates minbox, started from Settings › Chief (the sidebar
+// has no Chief row; its float and the phone's tab open it). The fake
 // claude plays it: a message "CHIEF_TOOL <tool> <json>" in its stream makes it call that tool and reply
 // with minbox's answer (fake-claude.py).
 
@@ -20,24 +21,23 @@ async function chiefAgent(m: { url: string }): Promise<Agent> {
   return { id: st.session_id, name: 'Chief', project_id: st.session.project_id }
 }
 
-test('Chief starts from the sidebar, has its own row and stream, and stops', async ({ page, minbox: m }) => {
+test('Chief starts from Settings, has its own stream (no sidebar row), and stops', async ({ page, minbox: m }) => {
   const worker = await startAgent(m, 'worker')
+  // No Chief row in the sidebar.
   await page.goto(m.url)
-  const row = page.getByTestId('nav-chief')
-  await expect(row).toBeVisible()
-  await expect(row).toHaveAttribute('data-state', 'none')
-  await row.click()
-  await page.getByTestId('chief-dialog-start').click()
+  await expect(page.getByTestId('sidebar').getByTestId('sb-agent')).toHaveCount(1)
+  await expect(page.getByTestId('nav-chief')).toHaveCount(0)
+  await page.goto(`${m.url}/#v=settings&ss=chief`)
+  await page.getByTestId('settings-chief-start').click()
   const chief = await chiefAgent(m)
-  // Its stream opens; it is not among the agents.
+  // Its stream; it is not among the agents (the Agents screen, the sidebar's list while it has no task).
+  await page.goto(`${m.url}/#v=agent&s=${chief.id}`)
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
   await expect(page.getByTestId('agent-name')).toContainText('Chief')
   await expectNoChiefControls(page)
-  await expect(row).toHaveClass(/\bsel\b/)
-  // Agents lists the agents without Chief.
+  await expect(page.getByTestId('sidebar').getByTestId('sb-agent')).toHaveCount(1)
   await page.getByTestId('nav-agents').click()
   await expect(page.getByTestId('agents-view').getByTestId('agent-row')).toHaveCount(1)
-  await expect(row).not.toHaveClass(/\bsel\b/)
   // The projects list leaves Chief's folder out.
   const projects = await api(m, 'GET', '/api/projects')
   expect(projects.map((p: any) => p.id)).not.toContain(chief.project_id)

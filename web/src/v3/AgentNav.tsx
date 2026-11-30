@@ -1,7 +1,7 @@
-// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: Inbox, Agents, Search,
-// Slack, My issues, Chief; no agent list in it) and the Agents screen (AgentsList: the phone's Agents tab,
+// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: the agents and their
+// tasks, SidebarTree.tsx, then Inbox, Agents, Search, Slack, My issues) and the Agents screen (AgentsList: the phone's Agents tab,
 // and the sidebar's Agents row wider). There is no project list or project scope: the Agents screen is
-// the one place that lists the agents, and projects are its headings; typed into its filter, it is a
+// the one place that lists the agents by project, and projects are its headings; typed into its filter, it is a
 // switcher (the matching agents in one list, ↓ / ↑ and Enter open one). Each heading folds (remembered in this browser; folded, it sums its
 // needs-you and unread counts), carries the project's icon and status dot, a ＋ (a new agent in it) and
 // a … (the project menu, also on right-click / long press / Shift+F10). A mouse drags a heading to
@@ -30,7 +30,7 @@ import { attentionCounts, useInboxOverrides } from './inboxState'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board } from './data'
 import { clamp } from './layout'
-import { ChiefRow } from './Chief'
+import { SidebarTree } from './SidebarTree'
 
 /** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
 export type Counts = Record<string, { unread: number; needs_you: number; requests?: number }>
@@ -62,7 +62,7 @@ function useGlobalEntries(): Entry[] {
 export function useAgentLists(): { agents: Session[]; shells: Session[] } {
   const { sessions } = useApp()
   return useMemo(() => {
-    // Chief has its own row (ChiefRow), not one among the agents.
+    // Chief is not one among the agents (its entry is the float; the sidebar lists it while it has tasks).
     const live = (sessions ?? []).filter((s) => !s.archived_at && s.role !== 'chief')
     const agents = live.filter((s) => s.kind !== 'shell').sort((a, b) => ((a.last_activity ?? '') < (b.last_activity ?? '') ? 1 : -1))
     return { agents, shells: live.filter((s) => s.kind === 'shell') }
@@ -98,12 +98,13 @@ export function SidebarButton() {
 
 // ---- the sidebar ----
 
-/** The sidebar: Inbox, Agents (the Agents screen, #v=agents: every agent to pick from), Search, Slack, My
- *  issues, Chief; Quick actions (its key as bound now), then Settings and Decide at the foot. No agent list
- *  in it: an agent opens from the Agents screen, its tasks in the Inbox, Search, ⌘K @ or a ref link; New
- *  agent is in ⌘K and on the Agents screen. With no agent and no project yet, a way to start the first
- *  one. `board` gives the counts (V3App's; the Slack and My issues screens load their own). */
-export function SidebarNav({ view, board, selAgent }: { view: string; board: Board | null; selAgent: string | null }) {
+/** The sidebar, top to bottom: the list (SidebarTree: its view switch, then the agents with their tasks,
+ *  the tasks by status, or the open requests), a spacer, then Inbox, Agents (the Agents screen, #v=agents:
+ *  every agent to pick from), Search, Slack, My issues at the bottom; Quick actions (its key as bound now),
+ *  then Settings and Decide at the foot. Chief has no row (its float, the phone's tab, ⌘K). With no agent
+ *  and no project yet, a way to start the first one instead of the list. `board` gives the tasks and
+ *  counts (V3App's; the Slack and My issues screens load their own). */
+export function SidebarNav({ view, board }: { view: string; board: Board | null }) {
   const { setOverlay, projects, navigate } = useApp()
   const nav = useNav()
   const screens = useScreenEntries()
@@ -115,51 +116,54 @@ export function SidebarNav({ view, board, selAgent }: { view: string; board: Boa
   const onInbox = view === 'inbox'
   const onAgents = view === 'agents'
   useShortcuts() // the Quick actions key, re-read when it is rebound
+  const none = agents.length === 0 && shells.length === 0
   return (
     <>
-      <div style={{ height: 8 }} />
-      <button type="button" className={'v-sb-item' + (onInbox ? ' sel' : '')} data-testid="nav-inbox" onClick={nav.inbox}>
-        <IconInbox /> Inbox{' '}
-        <span className="v-cnt">
-          {att.needs > 0 && (
-            <span className="v-badge w" data-testid="inbox-badge-needs" title={needsYouText(att.needs)}>
-              {att.needs}
-            </span>
-          )}
-          {att.read > 0 && (
-            <span className="v-badge u" data-testid="inbox-badge-read" title={att.read === 1 ? '1 unread finished-work report' : `${att.read} unread finished-work reports`}>
-              {att.read}
-            </span>
-          )}
-          <RequestsBadge n={att.requests} testid="inbox-badge-requests" />
-        </span>
-      </button>
-      <button
-        type="button"
-        className={'v-sb-item' + (onAgents ? ' sel' : '')}
-        data-testid="nav-agents"
-        aria-current={onAgents || undefined}
-        title={'Agents: pick one to open its page (stream, terminal, shell, files)' + (shortcutLabel('all-agents') ? ` (${shortcutLabel('all-agents')})` : '')}
-        onClick={() => openAgents(navigate, onAgents)}
-      >
-        <IconAgent size={15} /> Agents
-      </button>
-
-      <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
-        <IconSearch /> Search{' '}
-        {shortcutLabel('search') && (
+      <div style={{ height: 6 }} />
+      {!none && <SidebarTree board={board} />}
+      <div className="sb-fill">{none && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
+      <div className="sb-bottom" data-testid="sidebar-nav">
+        <button type="button" className={'v-sb-item' + (onInbox ? ' sel' : '')} data-testid="nav-inbox" onClick={nav.inbox}>
+          <IconInbox /> Inbox{' '}
           <span className="v-cnt">
-            <span className="v-kbd">{shortcutLabel('search')}</span>
+            {att.needs > 0 && (
+              <span className="v-badge w" data-testid="inbox-badge-needs" title={needsYouText(att.needs)}>
+                {att.needs}
+              </span>
+            )}
+            {att.read > 0 && (
+              <span className="v-badge u" data-testid="inbox-badge-read" title={att.read === 1 ? '1 unread finished-work report' : `${att.read} unread finished-work reports`}>
+                {att.read}
+              </span>
+            )}
+            <RequestsBadge n={att.requests} testid="inbox-badge-requests" />
           </span>
-        )}
-      </button>
-      {screens.map((e) => (
-        <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} aria-pressed={e.active} title={e.title} onClick={e.run}>
-          <e.icon size={15} /> {e.label}
         </button>
-      ))}
-      <ChiefRow sel={view === 'agent' ? selAgent : null} />
-      <div className="v-sb-fill">{agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
+        <button
+          type="button"
+          className={'v-sb-item' + (onAgents ? ' sel' : '')}
+          data-testid="nav-agents"
+          aria-current={onAgents || undefined}
+          title={'Agents: pick one to open its page (stream, terminal, shell, files)' + (shortcutLabel('all-agents') ? ` (${shortcutLabel('all-agents')})` : '')}
+          onClick={() => openAgents(navigate, onAgents)}
+        >
+          <IconAgent size={15} /> Agents
+        </button>
+  
+        <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
+          <IconSearch /> Search{' '}
+          {shortcutLabel('search') && (
+            <span className="v-cnt">
+              <span className="v-kbd">{shortcutLabel('search')}</span>
+            </span>
+          )}
+        </button>
+        {screens.map((e) => (
+          <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} aria-pressed={e.active} title={e.title} onClick={e.run}>
+            <e.icon size={15} /> {e.label}
+          </button>
+        ))}
+      </div>
       <div className="v-sb-foot" data-testid="sidebar-foot">
         <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
           <IconCommand /> Quick actions{' '}
@@ -203,7 +207,7 @@ export function StandaloneSidebar() {
   return (
     <div className="v-app" style={{ width: 'auto', flex: 'none' }}>
       <nav className="v-sidebar" data-testid="sidebar" style={{ width: clamp(layout.v3SidebarW ?? 236, 200, 480) }}>
-        <SidebarNav view={route.view} board={board} selAgent={null} />
+        <SidebarNav view={route.view} board={board} />
       </nav>
     </div>
   )

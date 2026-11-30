@@ -246,12 +246,12 @@ test('sidebar: Quick actions sits at the foot, directly above Settings, icons on
   const sidebar = page.getByTestId('sidebar')
   const qa = sidebar.getByTestId('open-palette')
   const settings = sidebar.getByTestId('open-settings')
-  // In the foot, after the main group (Inbox, Agents, Search, Chief), before Settings (DOM order).
+  // In the foot, after the main group (Inbox, Agents, Search; no Chief row), before Settings (DOM order).
   await expect(sidebar.getByTestId('sidebar-foot').getByTestId('open-palette')).toHaveCount(1)
   const order = await sidebar.evaluate((el) =>
     [...el.querySelectorAll('[data-testid="nav-agents"], [data-testid="nav-search"], [data-testid="nav-chief"], [data-testid="open-palette"], [data-testid="open-settings"]')].map((e) => e.getAttribute('data-testid')),
   )
-  expect(order).toEqual(['nav-agents', 'nav-search', 'nav-chief', 'open-palette', 'open-settings'])
+  expect(order).toEqual(['nav-agents', 'nav-search', 'open-palette', 'open-settings'])
   // Directly above Settings, at the bottom of the sidebar; its icon on Inbox's and Settings' vertical line.
   const q = (await qa.boundingBox())!
   const s = (await settings.boundingBox())!

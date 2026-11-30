@@ -184,6 +184,14 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   v3TasksHidden?: boolean
   /** v3: the Inbox's list (left of the selected item): its dragged width. */
   v3InboxListW?: number
+  /** v3 sidebar (SidebarTree): what it lists (agents with their tasks, tasks by status, open requests), its
+   *  density, the task states shown, the agents folded or unfolded by hand (with whether they had no
+   *  task shown then: a fold holds only while that stays so) and the status headings folded or opened. */
+  v3SbGroup?: 'agent' | 'status' | 'actions'
+  v3SbDensity?: 'compact' | 'rich'
+  v3SbFilter?: string[]
+  v3SbFold?: Record<string, { fold: boolean; empty: boolean }>
+  v3SbStatusFold?: Record<string, boolean>
 }
 function defaultLayout(): Layout {
   const w = window.innerWidth
@@ -460,7 +468,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (ev.type === 'threads') setThreadsVersion((v) => v + 1)
         if (ev.type === 'thread' && ev.thread_id) setThreadVersion((m) => ({ ...m, [ev.thread_id!]: (m[ev.thread_id!] ?? 0) + 1 }))
         if (ev.type === 'topics') setTopicsVersion((v) => v + 1)
-        if (ev.type === 'tasks' || ev.type === 'thread' || ev.type === 'threads') window.dispatchEvent(new Event('minbox:v3'))
+        if (ev.type === 'tasks' || ev.type === 'thread' || ev.type === 'threads' || ev.type === 'requests') window.dispatchEvent(new Event('minbox:v3'))
+        if (ev.type === 'requests') window.dispatchEvent(new Event('minbox:requests'))
         if (ev.type === 'settings') loadSettings()
         if (ev.type === 'hosts') reloadHosts()
         if (ev.type === 'notifications') window.dispatchEvent(new Event('minbox:notifications'))

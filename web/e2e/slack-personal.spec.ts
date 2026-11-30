@@ -85,7 +85,7 @@ test('settings: connect with errors, scopes, manifest, backend, details, disconn
   await expect(page.getByTestId('slack-unverified')).toContainText('Real-time Search')
   await shot(page, 'slack-settings-desktop')
 
-  // The entry shows in the sidebar's main group, after Search, above Chief (and not My issues: Linear is not connected).
+  // The entry shows in the sidebar's main group, after Search, above Quick actions (there is no Chief row) (and not My issues: Linear is not connected).
   await page.goto(minbox.url)
   await createSession(page, minbox.dataDir, 'alpha')
   await expectTerminal(page, 'ready>')
@@ -93,7 +93,7 @@ test('settings: connect with errors, scopes, manifest, backend, details, disconn
   await expect(entry).toBeVisible()
   await expect(page.getByTestId('my-issues')).toHaveCount(0)
   const a = (await entry.boundingBox())!
-  const b = (await page.getByTestId('nav-chief').boundingBox())!
+  const b = (await page.getByTestId('open-palette').boundingBox())!
   expect(a.y).toBeLessThan(b.y)
   expect(a.y).toBeGreaterThan((await page.getByTestId('nav-search').boundingBox())!.y)
   // Disconnect removes it and the stored data.

@@ -490,7 +490,7 @@ export function V3App() {
           <ConnectionBanner />
           <PairRequestBanner />
           <NotificationAsk />
-          <SidebarNav view={view} board={board} selAgent={route.s} />
+          <SidebarNav view={view} board={board} />
         </nav>
       )}
       {showSidebar && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}

@@ -48,6 +48,8 @@ export type Request = {
   task_title?: string
   /** Chief's answer to it, waiting on the person (approve or reject it on this request's card). */
   chief_proposal?: ChiefProposal
+  /** When it answers itself with its recommended choice (auto-advance), if it does. */
+  auto_at?: string | null
 }
 
 /** Chief's proposed answer to an open request: what it would answer (and a command's line), every

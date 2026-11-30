@@ -1,6 +1,7 @@
 // Chief: minbox's operator agent (internal/server/chief.go). One Claude Code session the person starts
 // and stops here; it operates minbox with its own tools and every call it makes is in the audit log.
-// The sidebar's Chief row opens its stream (a session like any agent's). Once started, Chief simply
+// Its stream is a session like any agent's (the bottom bar's float, the phone's Chief tab, ⌘K; started
+// from Settings › Chief or the phone tab's dialog). Once started, Chief simply
 // runs (minbox starts it with minbox and again when it crashes); it acts only when the person writes to
 // it. Its header's ⋯ menu opens the audit log (ChiefMenuItems, AgentActions); when it gave up after repeated crashes a
 // compact notice over the stream restarts it (ChiefNotice); Settings › Chief stops it (ChiefSettings).
@@ -29,14 +30,6 @@ export function useChief(): [ChiefStatus | null, () => void] {
   return [st, load]
 }
 
-const STATE_LABEL: Record<ChiefStatus['state'], string> = {
-  none: 'not started',
-  stopped: 'stopped',
-  starting: 'starting',
-  running: 'running',
-  gave_up: 'stopped (kept crashing)',
-}
-
 function stateOf(st: ChiefStatus | null): ChiefStatus['state'] {
   if (!st) return 'none'
   const s = st.session
@@ -56,35 +49,6 @@ function useChiefControls(reload: () => void) {
       .finally(() => setBusy(false))
   }
   return { busy, start: () => run(api.chiefStart) }
-}
-
-/** The sidebar's Chief row: its stream, or (never started) the Chief dialog to start it. */
-export function ChiefRow({ sel: selAgent }: { sel: string | null }) {
-  const [st] = useChief()
-  const sel = !!st?.session_id && selAgent === st.session_id
-  const nav = useNav()
-  const [open, setOpen] = useState(false)
-  const state = stateOf(st)
-  const live = state === 'running' || state === 'starting'
-  return (
-    <>
-      <button
-        type="button"
-        className={'v-sb-item v-chief-row' + (sel ? ' sel' : '')}
-        data-testid="nav-chief"
-        data-state={state}
-        aria-current={sel || undefined}
-        title={'Chief, minbox’s operator agent: ' + STATE_LABEL[state]}
-        onClick={() => (st?.session_id ? nav.agent(st.session_id) : setOpen(true))}
-      >
-        <IconSparkle size={15} /> Chief{' '}
-        <span className="v-cnt">
-          <span className={'v-chief-dot' + (live ? ' on' : '')} aria-hidden="true" />
-        </span>
-      </button>
-      {open && <ChiefDialog onClose={() => setOpen(false)} />}
-    </>
-  )
 }
 
 /** Over Chief's stream only when it gave up (it kept crashing, or failed to start, 5 times in 10
