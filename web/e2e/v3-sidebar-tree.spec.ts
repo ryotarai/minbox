@@ -55,7 +55,8 @@ test('the switch: Agent × Rich by default; grouping and density are kept across
   await expect(pick(page, 'sb-group', 'agent')).toHaveAttribute('aria-checked', 'true')
   await expect(pick(page, 'sb-density', 'rich')).toHaveAttribute('aria-checked', 'true')
   const summary = sb(page).getByTestId('sb-summary')
-  await expect(summary).toHaveAttribute('title', '1 needs you · 1 to read')
+  // One unit for what needs the person (needsYou.ts), its breakdown in the title; unread done tasks beside it.
+  await expect(summary).toHaveAttribute('title', '1 needs you: 1 task waiting on you · 1 done, unread')
   // One line, beside Compact | Rich and the filter, also at the narrowest sidebar.
   for (const w of [236, 200]) {
     await page.evaluate((w) => {
@@ -124,7 +125,7 @@ test('Agent view: agents needing attention first, tasks beneath; an agent with n
   await expect(page.getByTestId('new-to')).toHaveAttribute('data-state', 'manual')
 })
 
-test('Status view: Needs you, Working, To read open; Waiting on others and Done folded; a fold is kept', async ({ page, minbox }) => {
+test('Status view: Needs you, Working, Done · unread open; Blocked and Done folded; a fold is kept', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
   await pick(page, 'sb-group', 'status').click()
@@ -133,7 +134,7 @@ test('Status view: Needs you, Working, To read open; Waiting on others and Done 
   await page.getByTestId('sb-filter-all').click()
   await page.keyboard.press('Escape')
   const head = (col: string) => sb(page).locator(`[data-testid="sb-status-head"][data-col="${col}"]`)
-  await expect(sb(page).getByTestId('sb-status-head')).toHaveText(['Needs you · 1', 'Working · 1', 'To read · 1', 'Waiting on others · 1', 'Done · 1'])
+  await expect(sb(page).getByTestId('sb-status-head')).toHaveText(['Needs you · 1', 'Working · 1', 'Done · unread · 1', 'Blocked · 1', 'Done · 1'])
   for (const c of ['needs', 'work', 'read']) await expect(head(c)).toHaveAttribute('aria-expanded', 'true')
   for (const c of ['wait', 'done']) await expect(head(c)).toHaveAttribute('aria-expanded', 'false')
   await expect(taskRow(page, s.need.id)).toBeVisible()
@@ -232,7 +233,7 @@ async function asked(m: Minbox) {
   return { a, t, question: by('question', /database/), region: by('question', /region/), approval: by('approval'), action: by('action'), command: by('command') }
 }
 
-test('Actions view: every open request, Questions and To confirm; Got it answers an action or an approval from the list', async ({ page, minbox }) => {
+test('Actions view: every open request, Questions and To confirm; Got it answers an action from the list, an approval opens its card', async ({ page, minbox }) => {
   const r = await asked(minbox)
   await page.goto(minbox.url)
   await pick(page, 'sb-group', 'actions').click()
@@ -240,7 +241,7 @@ test('Actions view: every open request, Questions and To confirm; Got it answers
   const cf = sb(page).getByTestId('sb-actions-confirm')
   await expect(qs.getByTestId('sb-action')).toHaveCount(2)
   await expect(cf.getByTestId('sb-action')).toHaveCount(3)
-  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '2 questions · 3 to confirm')
+  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '5 need you: 2 questions, 3 to confirm')
   // No countdown without auto_at.
   await expect(qs.getByTestId('sb-action-countdown')).toHaveCount(0)
   // A question has no Got it; a command opens its card instead.
@@ -248,16 +249,16 @@ test('Actions view: every open request, Questions and To confirm; Got it answers
   const row = (id: string) => sb(page).locator(`[data-testid="sb-action"][data-request="${id}"]`)
   await expect(row(r.command.id).getByTestId('sb-action-gotit')).toHaveCount(0)
   await expect(row(r.command.id).getByTestId('sb-action-card')).toBeVisible()
+  // An approval is read and decided on its card (Reject / Approve): no Got it here either.
+  await expect(row(r.approval.id).getByTestId('sb-action-gotit')).toHaveCount(0)
+  await expect(row(r.approval.id).getByTestId('sb-action-card')).toBeVisible()
   await shot(page, 'actions')
-  // Got it on the action: Done; on the approval: Approve. Each leaves the list.
+  // Got it on the action: Done; it leaves the list.
   await row(r.action.id).getByTestId('sb-action-gotit').click()
   await expect(row(r.action.id)).toHaveCount(0)
-  await row(r.approval.id).getByTestId('sb-action-gotit').click()
-  await expect(row(r.approval.id)).toHaveCount(0)
   const all = (await api(minbox, 'GET', '/api/v3/requests?status=all')).requests
   expect(all.find((x: any) => x.id === r.action.id)).toMatchObject({ status: 'answered', answer: { selected: ['Done'] } })
-  expect(all.find((x: any) => x.id === r.approval.id)).toMatchObject({ status: 'answered', answer: { selected: ['Approve'] } })
-  await expect(cf.getByTestId('sb-action')).toHaveCount(1)
+  await expect(cf.getByTestId('sb-action')).toHaveCount(2)
   // Kept across a reload.
   await page.reload()
   await expect(pick(page, 'sb-group', 'actions')).toHaveAttribute('aria-checked', 'true')
@@ -273,7 +274,7 @@ test('Actions view: a request answered elsewhere leaves the list on its own', as
   await api(minbox, 'POST', '/api/v3/requests/answer', { answers: [{ id: r.question.id, selected: ['SQLite'] }] })
   await expect(row(r.question.id)).toHaveCount(0, { timeout: 5_000 })
   await expect(row(r.region.id)).toBeVisible()
-  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '1 question · 3 to confirm')
+  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '4 need you: 1 question, 3 to confirm')
 })
 
 test('selection: the open agent\'s row, or the open task\'s; the Agents row only on the Agents screen', async ({ page, minbox }) => {

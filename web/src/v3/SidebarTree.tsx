@@ -1,10 +1,13 @@
 // The sidebar's list (desktop and tablet, every screen with the sidebar): a view switch on two rows, then
 // the list. Row 1 picks what it lists: Agent (each agent with its tasks beneath), Status (the tasks under
-// Needs you / Working / To read / Waiting on others / Done / Later headings) or Actions (every agent's
+// Needs you / Working / Done · unread / Blocked / Done / Later headings) or Actions (every agent's
 // open requests: Questions, and To confirm: commands, actions, approvals). Row 2: what waits on the
 // person in a few words, the density (Compact: a line per task; Rich: two, the second "agent · doing
 // now") and the filter (which task states show; not in Actions). Grouping, density, filter and folds are
 // kept in this browser (the layout, lib/app.tsx).
+// A task's status has four names, the same everywhere: Needs you, Working, Blocked, Done (data.ts:
+// STATUS_LABEL). Unread is not a status but a mark on one (the ● and the heavier title); Later is where
+// the person set a task aside. What waits on the person is counted in one unit (needsYou.ts).
 // A task's state is its column (taskState.ts: columnOf), so a task is in the same place here and
 // there. The row of the open agent (its stream) or of the open task is the selected one.
 import { useEffect, useMemo, useState } from 'react'
@@ -16,7 +19,8 @@ import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
 import IconCompose from 'lucide-react/icons/square-pen'
 import { ago, leaves, standing, type Board, type BoardTask } from './data'
-import { attentionCounts, columnOf, columns, useTaskStateOverrides, type Col } from './taskState'
+import { attentionCounts, baseColumnOf, columnOf, columns, needsYouOf, useTaskStateOverrides, type Col } from './taskState'
+import { NONE, needsYouTitle, type NeedsYou } from './needsYou'
 import { taskOwner, useNav } from './parts'
 import { TaskMenu } from './TaskMenu'
 import { gotItAnswer, useOpenActions, type OpenActions } from './openActions'
@@ -24,7 +28,7 @@ import { openRef } from './refs'
 import { autoAtMs, type Request } from './requestData'
 import { useAgentLists } from './AgentNav'
 import { ChiefProposalsBatch } from './ChiefProposal'
-import { needsYouText, unreadText } from '../components/ProjectMenu'
+import { unreadText } from '../components/ProjectMenu'
 import './sidebar.css'
 
 export type SbGroup = 'agent' | 'status' | 'actions'
@@ -32,13 +36,15 @@ export type SbDensity = 'compact' | 'rich'
 /** The filter's task states. */
 export type SbState = 'needs' | 'working' | 'unread' | 'waiting' | 'later' | 'done'
 
-export const SB_STATES: { id: SbState; label: string; icon: string; tone: string }[] = [
+/** The four statuses first; then the two that are not a status: Unread (a task with something unread, in
+ *  any status) and Later (set aside). */
+export const SB_STATES: { id: SbState; label: string; icon: string; tone: string; mark?: boolean }[] = [
   { id: 'needs', label: 'Needs you', icon: '?', tone: 'wait' },
   { id: 'working', label: 'Working', icon: '◌', tone: 'work' },
-  { id: 'unread', label: 'Unread', icon: '●', tone: 'work' },
-  { id: 'waiting', label: 'Waiting on others', icon: '⏸', tone: 'subtle' },
-  { id: 'later', label: 'Later', icon: '↧', tone: 'subtle' },
+  { id: 'waiting', label: 'Blocked', icon: '⏸', tone: 'bad' },
   { id: 'done', label: 'Done', icon: '✓', tone: 'ok' },
+  { id: 'unread', label: 'Unread, any status', icon: '●', tone: 'work', mark: true },
+  { id: 'later', label: 'Later (set aside)', icon: '↧', tone: 'subtle', mark: true },
 ]
 export const SB_DEFAULT_FILTER: SbState[] = ['needs', 'working', 'unread']
 const ALL_STATES = SB_STATES.map((s) => s.id)
@@ -68,22 +74,28 @@ export function useSidebarPrefs() {
 const COL_STATE: Record<Col, SbState> = { needs: 'needs', work: 'working', read: 'unread', wait: 'waiting', later: 'later', done: 'done' }
 const COL_ICON: Record<Col, { icon: string; tone: string; label: string }> = {
   needs: { icon: '?', tone: 'wait', label: 'Needs you' },
-  read: { icon: '●', tone: 'work', label: 'To read' },
+  read: { icon: '●', tone: 'work', label: 'Unread' },
   work: { icon: '◌', tone: 'work', label: 'Working' },
-  wait: { icon: '⏸', tone: 'subtle', label: 'Waiting on others' },
+  wait: { icon: '⏸', tone: 'bad', label: 'Blocked' },
   later: { icon: '↧', tone: 'subtle', label: 'Later' },
   done: { icon: '✓', tone: 'ok', label: 'Done' },
 }
-/** A task's state in a word, coloured (a rich row's second line, before what it is doing). */
-export const COL_WORD: Record<Col, { label: string; tone: string }> = {
+/** A status in its word, coloured (a rich row's second line, before what it is doing): one of the four
+ *  (Done · unread is Done; a task in Later says the status it has there). */
+export const COL_WORD: Record<Exclude<Col, 'later'>, { label: string; tone: string }> = {
   needs: { label: 'Needs you', tone: 'wait' },
-  read: { label: 'Review', tone: 'ok' },
+  read: { label: 'Done', tone: 'ok' },
   work: { label: 'Working', tone: 'work' },
-  wait: { label: 'Waiting', tone: 'subtle' },
-  later: { label: 'Later', tone: 'subtle' },
+  wait: { label: 'Blocked', tone: 'bad' },
   done: { label: 'Done', tone: 'ok' },
 }
-/** Attention first: Needs you, To read, Working, Waiting on others, Later, Done. */
+/** The task's status word (a task set aside: the status it has in Later). */
+export function wordOf(t: BoardTask, col: Col): { label: string; tone: string } {
+  if (col !== 'later') return COL_WORD[col]
+  const base = baseColumnOf(t)
+  return COL_WORD[base && base !== 'later' ? base : 'work']
+}
+/** Attention first: Needs you, Done · unread, Working, Blocked, Later, Done. */
 const COL_RANK: Record<Col, number> = { needs: 0, read: 1, work: 2, wait: 3, later: 4, done: 5 }
 
 const isUnread = (t: BoardTask, col: Col) => col === 'read' || (t.unread ?? 0) > 0
@@ -95,11 +107,9 @@ export function shown(t: BoardTask, col: Col, filter: Set<SbState>): boolean {
   return col !== 'later' && filter.has('unread') && isUnread(t, col)
 }
 
-/** A task's note at the right of its first line: its checklist, else its state when that is not plain. */
-function noteOf(t: BoardTask, col: Col): string {
-  if (col === 'done' || col === 'read') return 'Done'
-  if (col === 'later') return 'Later'
-  if (col === 'wait') return 'Waiting'
+/** A task's note at the right of its row: its checklist's progress (a goal: its criteria) as done / all,
+ *  never its status again (the status word and the mark say it). */
+function noteOf(t: BoardTask): string {
   const items = t.kind === 'goal' && t.criteria?.length ? t.criteria : leaves(t.steps ?? [])
   return items.length ? `${items.filter((s) => s.done).length}/${items.length}` : ''
 }
@@ -114,37 +124,30 @@ export function SidebarTree({ board }: { board: Board | null }) {
   // A task set aside (its menu's Later) moves at once.
   useTaskStateOverrides()
   const att = attentionCounts(board)
-  if (group === 'actions') return <ActionsMode />
-  const marks: Mark[] = [
-    { n: att.needs, icon: '?', tone: 'wait', label: 'needs you' },
-    { n: att.read, icon: '●', tone: 'work', label: 'to read' },
-  ]
+  const needs: Mark = { n: att.needs, icon: '?', tone: 'wait', label: needsYouTitle(att.needsYou), testid: 'sb-summary-needs' }
+  if (group === 'actions') return <ActionsMode needs={needs} />
+  const marks: Mark[] = [needs, { n: att.read, icon: '●', tone: 'work', label: `${att.read} done, unread`, testid: 'sb-summary-unread' }]
   return <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : <StatusView board={board} />}</Frame>
 }
 
 /** The Actions view owns the open requests (loaded only while it shows): its summary and its list. */
-function ActionsMode() {
+function ActionsMode({ needs }: { needs: Mark }) {
   const actions = useOpenActions()
-  const q = actions.questions.length
-  const c = actions.confirms.length
-  const marks: Mark[] = [
-    { n: q, icon: '?', tone: 'wait', label: q === 1 ? 'question' : 'questions' },
-    { n: c, icon: '✓', tone: 'subtle', label: 'to confirm' },
-  ]
   return (
-    <Frame marks={marks} none="Nothing to answer">
+    <Frame marks={[needs]} none="Nothing to answer">
       <ActionsView actions={actions} />
     </Frame>
   )
 }
 
 /** The switch's two rows, the filter's menu, and the list under them. */
-/** A count in the summary: shown as its icon and number (one line at any sidebar width), said in full in its title. */
-type Mark = { n: number; icon: string; tone: string; label: string }
+/** A count in the summary: shown as its icon and number (one line at any sidebar width), said in full
+ *  (label, with its number) in its title. */
+type Mark = { n: number; icon: string; tone: string; label: string; testid?: string }
 
 function Frame({ marks, none, children }: { marks: Mark[]; none: string; children: React.ReactNode }) {
   const on = marks.filter((m) => m.n > 0)
-  const summary = on.map((m) => `${m.n} ${m.label}`).join(' · ') || none
+  const summary = on.map((m) => m.label).join(' · ') || none
   const prefs = useSidebarPrefs()
   const { group, density, filter } = prefs
   const [filterEl, setFilterEl] = useState<HTMLElement | null>(null)
@@ -169,7 +172,7 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
           <span className="sb-summary" data-testid="sb-summary" title={summary} aria-label={summary} data-text={summary}>
             {on.length
               ? on.map((m) => (
-                  <span key={m.label} className="sb-mark" aria-hidden="true">
+                  <span key={m.icon} className="sb-mark" aria-hidden="true" data-testid={m.testid} data-n={m.n}>
                     <span className={'t-' + m.tone}>{m.icon}</span> {m.n}
                   </span>
                 ))
@@ -208,8 +211,8 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
       </div>
       <Popover anchor={filterEl} open={!!filterEl && group !== 'actions'} onClose={() => setFilterEl(null)} align="end" className="w-[200px]" testid="sb-filter-menu">
         <div role="group" aria-label="Show tasks" className="sb-fmenu">
-          {SB_STATES.map((s) => (
-            <label key={s.id} className="sb-fopt">
+          {SB_STATES.map((s, i) => (
+            <label key={s.id} className={'sb-fopt' + (s.mark && !SB_STATES[i - 1]?.mark ? ' sep' : '')}>
               <input
                 type="checkbox"
                 data-testid={'sb-filter-' + s.id}
@@ -268,6 +271,8 @@ function AgentView({ board }: { board: Board | null }) {
   const rows = useRows(board)
   const sel = useSelection()
   const chief = (sessions ?? []).find((s) => s.role === 'chief' && !s.archived_at)
+  // Needs you per agent, in the summary's unit, its tasks counted under the agent that shows them.
+  const ny = useMemo(() => needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent, [board, sessions, rows])
   const list = useMemo(() => {
     const by = new Map<string, Row[]>()
     for (const r of rows) {
@@ -283,13 +288,13 @@ function AgentView({ board }: { board: Board | null }) {
       const mine = (by.get(a.id) ?? []).sort((x, z) => COL_RANK[x.col] - COL_RANK[z.col] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
       const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter))
       const c = counts[a.id]
-      const needs = (c?.needs_you ?? 0) > 0 || (c?.requests ?? 0) > 0 || mine.some((r) => r.col === 'needs')
+      const needs = (ny.get(a.id)?.total ?? 0) > 0 || mine.some((r) => r.col === 'needs')
       const unread = (c?.unread ?? 0) > 0 || mine.some((r) => r.col === 'read')
       return { a, mine, visible, rank: needs ? 0 : unread ? 1 : 2 }
     })
     // Stable: attention first, else as useAgentLists has them (most recently active first).
     return out.map((x, i) => ({ ...x, i })).sort((x, z) => x.rank - z.rank || x.i - z.i)
-  }, [rows, agents, chief, sessions, board, prefs.filter]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, agents, chief, sessions, board, prefs.filter, ny]) // eslint-disable-line react-hooks/exhaustive-deps
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   if (!list.length) return null
   return (
@@ -306,6 +311,7 @@ function AgentView({ board }: { board: Board | null }) {
             <AgentLine
               a={a}
               counts={board?.agents?.[a.id]}
+              needs={ny.get(a.id) ?? NONE}
               sel={sel.agent === a.id}
               fold={fold}
               canFold={mine.length > 0}
@@ -323,14 +329,14 @@ function AgentView({ board }: { board: Board | null }) {
   )
 }
 
-function AgentLine({ a, counts, sel, fold, canFold, hidden, onFold }: { a: Session; counts?: Board['agents'][string]; sel: boolean; fold: boolean; canFold: boolean; hidden: number; onFold: () => void }) {
+function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold }: { a: Session; counts?: Board['agents'][string]; needs: NeedsYou; sel: boolean; fold: boolean; canFold: boolean; hidden: number; onFold: () => void }) {
   const { setOverlay, navigate, route } = useApp()
   const nav = useNav()
-  const waits = (counts?.needs_you ?? 0) > 0 || (counts?.requests ?? 0) > 0
+  const asks = needs.total
+  const waits = asks > 0
   const dot = a.status === 'working' ? 'd-work v-live' : waits ? 'd-wait' : a.status === 'ended' ? 'd-done' : 'd-idle'
   const dotTitle = a.status === 'working' ? 'Working' : waits ? 'Needs you' : a.status === 'ended' ? 'Ended' : a.status === 'starting' ? 'Starting' : 'Idle'
   const name = a.role === 'chief' ? 'Chief' : a.name
-  const asks = (counts?.needs_you ?? 0) + (counts?.requests ?? 0)
   const u = counts?.unread ?? 0
   return (
     // Dot, name, then the fold chevron right after the name (no column of its own: it cost the tasks
@@ -361,12 +367,12 @@ function AgentLine({ a, counts, sel, fold, canFold, hidden, onFold }: { a: Sessi
       )}
       <span className="sb-badges">
         {asks > 0 && (
-          <span className="v-badge w" data-testid="sb-agent-needs" title={needsYouText(asks)}>
+          <span className="v-badge w" data-testid="sb-agent-needs" data-n={asks} role="img" title={needsYouTitle(needs)} aria-label={needsYouTitle(needs)}>
             ? {asks}
           </span>
         )}
         {u > 0 && (
-          <span className="v-badge u" data-testid="sb-agent-unread" title={unreadText(u)}>
+          <span className="v-badge u" data-testid="sb-agent-unread" role="img" title={unreadText(u)} aria-label={unreadText(u)}>
             {u}
           </span>
         )}
@@ -395,10 +401,10 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
   const { density } = useSidebarPrefs()
   const unread = isUnread(t, col)
   const ic = col === 'work' && unread ? COL_ICON.read : COL_ICON[col]
-  const note = noteOf(t, col)
+  const note = noteOf(t)
   const doing = standing(t)?.text ?? ''
   const sub = [agentName, doing].filter(Boolean).join(' · ')
-  const word = COL_WORD[col]
+  const word = wordOf(t, col)
   const when = density === 'rich' ? ago(t.status_at && col === 'needs' ? t.status_at : (t.last_activity ?? t.updated_at)) : ''
   return (
     <button
@@ -456,13 +462,13 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
 const STATUS_HEADS: { col: Col; label: string; open: boolean }[] = [
   { col: 'needs', label: 'Needs you', open: true },
   { col: 'work', label: 'Working', open: true },
-  { col: 'read', label: 'To read', open: true },
-  { col: 'wait', label: 'Waiting on others', open: false },
+  { col: 'read', label: 'Done · unread', open: true },
+  { col: 'wait', label: 'Blocked', open: false },
   { col: 'done', label: 'Done', open: false },
   { col: 'later', label: 'Later', open: false },
 ]
 
-/** Status view: the shown tasks under their state's heading (Needs you, Working, To read open; the rest folded). */
+/** Status view: the shown tasks under their status's heading (Needs you, Working, Done · unread open; the rest folded). */
 function StatusView({ board }: { board: Board | null }) {
   const { sessions } = useApp()
   const prefs = useSidebarPrefs()
@@ -589,7 +595,7 @@ function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?
             Got it
           </button>
         ) : (
-          <button type="button" className="sb-gotit" data-testid="sb-action-card" title="Open its card to allow or deny it" onClick={open}>
+          <button type="button" className="sb-gotit" data-testid="sb-action-card" title={r.kind === 'approval' ? 'Open its card to approve or reject it' : 'Open its card to allow or deny it'} onClick={open}>
             Open
           </button>
         ))}

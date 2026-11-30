@@ -159,7 +159,7 @@ test("the sidebar's Actions view lists each open request; one opens its task wit
   await expect(qs).toHaveCount(2)
   await expect(cs).toHaveCount(3)
   expect(await cs.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.kind).sort())).toEqual(['action', 'approval', 'command'])
-  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', '2 questions · 3 to confirm')
+  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', '5 need you: 2 questions, 3 to confirm')
   const q = qs.filter({ hasText: 'Which database should the cache use?' })
   await expect(q).toContainText('api')
   await expect(q).toContainText(t.title)

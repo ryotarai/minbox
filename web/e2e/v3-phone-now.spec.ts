@@ -193,7 +193,7 @@ test('a task: the dock above the reply box answers, then moves on to the next on
   await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', otherTask)
   await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', other)
   await expect(page.getByTestId('action-dock')).not.toHaveAttribute('data-next', 'true')
-  await page.getByTestId('action-dock').getByTestId(other === ap.id ? 'cu-gotit' : 'cu-gotit').tap()
+  await page.getByTestId('action-dock').getByTestId(other === ap.id ? 'cu-approve' : 'cu-gotit').tap()
   await expect.poll(async () => (await allReqs(minbox)).find((x) => x.id === other)?.status).toBe('answered')
 })
 

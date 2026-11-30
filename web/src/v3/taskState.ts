@@ -5,6 +5,7 @@
 // "done today / this week" (isDoneIn) and for a quiet working task (isQuiet).
 import { useSyncExternalStore } from 'react'
 import { isTaskRead, type Board, type BoardTask } from './data'
+import { countNeedsYou, type NeedsYou } from './needsYou'
 
 export type Col = 'needs' | 'read' | 'work' | 'wait' | 'later' | 'done'
 export const DAY = 24 * 3600 * 1000
@@ -134,24 +135,23 @@ export function columns(tasks: BoardTask[], now = Date.now(), scope: DoneScope =
   return out
 }
 
-/** What the sidebar's summary, the phone's Home tab and the tab title count: Needs you plus unread To read (every project);
- *  requests: the open requests not in Later (the sidebar's request badge). Later counts nowhere. */
-export function attentionCounts(board: Board | null): { needs: number; read: number; requests: number } {
-  if (!board) return { needs: 0, read: 0, requests: 0 }
-  const requests = (board.requests ?? []).filter((r) => !laterOf(r.id, r)).length
-  let needs = 0
+/** Needs you, in its one unit (needsYou.ts: each open request, plus each task set to Needs you with
+ *  none), in all, per agent and per task. owner: the agent a task shows under (the sidebar's
+ *  taskOwner); without it, the agent that spoke on it last. Later counts nowhere. */
+export function needsYouOf(board: Board | null, owner?: (t: BoardTask) => string | null) {
+  const now = Date.now()
+  const tasks = (board?.tasks ?? []).map((t) => ({ id: t.id, col: columnOf(t, now), owner: owner ? owner(t) : t.last_agent || null }))
+  const requests = (board?.requests ?? [])
+    .filter((r) => r.status === 'open')
+    .map((r) => ({ id: r.id, task_id: r.task_id, session_id: r.session_id, kind: r.kind, later: !!laterOf(r.id, r, now) }))
+  return countNeedsYou(tasks, requests)
+}
+
+/** What the sidebar's summary, the phone's Now tab and the tab title count (every project): needs (the
+ *  decisions waiting on the person: needsYouOf) and read (unread To read). */
+export function attentionCounts(board: Board | null): { needs: number; read: number; needsYou: NeedsYou } {
+  const needsYou = needsYouOf(board).all
   let read = 0
-  // A task in Needs you for its blocking requests only, all of them in Later, is in Later too.
-  const asking = new Map<string, boolean>()
-  for (const r of board.requests ?? []) {
-    if (r.status !== 'open' || !r.blocking) continue
-    asking.set(r.task_id, (asking.get(r.task_id) ?? false) || !laterOf(r.id, r))
-  }
-  for (const t of board.tasks) {
-    const c = columnOf(t)
-    if (c === 'needs' && asking.get(t.id) === false) continue
-    if (c === 'needs') needs++
-    else if (c === 'read') read++
-  }
-  return { needs, read, requests }
+  for (const t of board?.tasks ?? []) if (columnOf(t) === 'read') read++
+  return { needs: needsYou.total, read, needsYou }
 }
