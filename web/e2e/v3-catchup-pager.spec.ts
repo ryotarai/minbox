@@ -178,6 +178,38 @@ test('Catch up shows whole on a tall pane; on a short one it is clamped with Mor
   await expect(pane.getByTestId('cu-more')).toHaveCount(0)
 })
 
+const LONG_BODY = Array.from({ length: 14 }, (_, i) => `- Step ${i + 1}: ` + 'migrate the table, check the replica lag, then flip the flag. '.repeat(2)).join('\n') + '\n\nThe **last line** of the body.'
+
+test('an approval with a long body shows it whole (no More); the item scrolls and Approve / Reject stay reachable', async ({ page, minbox }) => {
+  const a = await startAgent(minbox, 'api')
+  const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Migrate orders', session_id: a.id })
+  await asAgent(minbox, a, 'POST', '/api/agent/messages', { task_id: t.id, task_status: 'needs_you', body: 'Sign-off first.', requests: [{ kind: 'approval', title: 'Run the orders migration on production?', body: LONG_BODY }] })
+  await mockCatchup(page)
+  await page.setViewportSize({ width: 1500, height: 620 })
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
+  const pane = page.getByTestId('catchup-pane')
+  const card = pane.getByTestId('cu-confirm')
+  const body = card.getByTestId('cu-confirm-body')
+  await expect(body.locator('li')).toHaveCount(14)
+  // Whole: nothing cut inside the body, no More / Less.
+  expect(await body.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && getComputedStyle(e).maxHeight === 'none')).toBe(true)
+  await expect(card.getByTestId('cu-confirm-more')).toHaveCount(0)
+  await expect(card.getByRole('button', { name: /^(More|Less)$/ })).toHaveCount(0)
+  // Longer than the pane: the item scrolls (not the pane), the answers follow the body and come into reach.
+  const scroller = pane.locator('.cu-scroll')
+  expect(await scroller.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
+  expect(await pane.evaluate((e) => getComputedStyle(e).overflowY)).toBe('hidden')
+  const bodyBox = (await body.boundingBox())!
+  const approve = card.getByTestId('cu-approve')
+  expect((await approve.boundingBox())!.y).toBeGreaterThan(bodyBox.y + bodyBox.height - 1)
+  await approve.scrollIntoViewIfNeeded()
+  await expect(body.locator('strong', { hasText: 'last line' })).toBeAttached()
+  await expect(approve).toBeInViewport()
+  await expect(card.getByTestId('cu-reject')).toBeInViewport()
+  await approve.click()
+  await expect(card.getByTestId('cu-sent')).toBeVisible()
+})
+
 test("the pane's edge drags its width (kept across a reload; a double-click resets it)", async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await asks(minbox, a, 'Task 1')

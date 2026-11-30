@@ -199,6 +199,31 @@ test('a task: the dock above the reply box answers, then moves on to the next on
   await expect.poll(async () => (await allReqs(minbox)).find((x) => x.id === other)?.status).toBe('answered')
 })
 
+test('a long approval body in the dock shows whole (no More): the dock scrolls, Approve stays reachable, the reply box stays', async ({ page, minbox }) => {
+  const a = await startAgent(minbox, 'api')
+  const t = await task(minbox, a, 'Migrate orders')
+  const body = Array.from({ length: 12 }, (_, i) => `- Step ${i + 1}: ` + 'migrate the table, check the replica lag, then flip the flag. '.repeat(2)).join('\n') + '\n\nThe **last line** of the body.'
+  const [ap] = await ask(minbox, a, t.id, [{ kind: 'approval', title: 'Run the orders migration on production?', body }])
+  await mockCatchup(page, ['The migration waits on your sign-off.'])
+  await page.goto(minbox.url + `/#v=task&k=${t.id}`)
+  const dock = page.getByTestId('action-dock')
+  await expect(dock).toHaveAttribute('data-request', ap.id)
+  const b = dock.getByTestId('cu-confirm-body')
+  await expect(b.locator('li')).toHaveCount(12)
+  expect(await b.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && getComputedStyle(e).maxHeight === 'none')).toBe(true)
+  await expect(dock.getByTestId('cu-confirm-more')).toHaveCount(0)
+  // The dock scrolls inside itself; the reply box stays on screen.
+  expect(await dock.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true)
+  await expect(page.getByTestId('task-composer')).toBeInViewport()
+  const approve = dock.getByTestId('cu-approve')
+  await approve.scrollIntoViewIfNeeded()
+  await expect(approve).toBeInViewport()
+  await expect(b.locator('strong', { hasText: 'last line' })).toBeAttached()
+  await shot(page, 'task-dock-long-body')
+  await approve.tap()
+  await expect(dock.getByTestId('cu-sent')).toBeVisible()
+})
+
 test('nothing stale: a request withdrawn goes from Now and the dock; an answer to a changed request (409) reloads and says so', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t = await task(minbox, a, 'Cookie policy')

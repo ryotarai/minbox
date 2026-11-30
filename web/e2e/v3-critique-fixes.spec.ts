@@ -263,6 +263,8 @@ test('an approval shows its body and Reject / Approve (held, Undo); the sidebar 
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${t.id}`)
   const card = page.getByTestId('catchup-pane').locator(`[data-request="${ap.id}"]`)
   await expect(card.getByTestId('cu-confirm-body').locator('strong')).toHaveText('3 times')
+  // Shown whole: the card scrolls in the pane, so no More / Less.
+  await expect(card.getByTestId('cu-confirm-more')).toHaveCount(0)
   await expect(card.getByTestId('cu-reject')).toHaveText('Reject')
   await expect(card.getByTestId('cu-approve')).toHaveText('Approve')
   await expect(card.getByTestId('cu-gotit')).toHaveCount(0)
