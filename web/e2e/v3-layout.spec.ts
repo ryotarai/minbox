@@ -191,7 +191,7 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
   test(`tablet ${width}px: two panes; the sidebar folds away on an agent; the terminal beside the stream`, async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'alpha')
     await page.setViewportSize({ width, height: 800 })
-    await page.goto(minbox.url)
+    await page.goto(minbox.url + '/#v=agents')
     await expect(page.getByTestId('v3-app')).toHaveAttribute('data-layout', 'tablet')
     await expect(page.getByTestId('sidebar')).toBeVisible()
     await expect(page.getByTestId('phone-tabs')).toHaveCount(0)

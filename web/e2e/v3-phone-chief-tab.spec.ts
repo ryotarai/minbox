@@ -1,6 +1,6 @@
-// The phone's bottom tabs: Inbox · Tasks · Agents · Chief. Chief, the rightmost, opens Chief's stream in
+// The phone's bottom tabs: Home · Agents · Chief. Chief, the rightmost, opens Chief's stream in
 // one tap (never started: the Chief dialog, to start it), is on while that stream shows, and counts what
-// waits on the person there. (The four fitting at 360px: v3-phone-tasks-tab.spec.ts.)
+// waits on the person there. (The three fitting at 360px: v3-phone-tabs.spec.ts.)
 import { test, expect } from './fixtures'
 import { agentReply, api, say, startAgent, type Agent } from './v3'
 
@@ -21,9 +21,9 @@ test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in on
   const worker = await startAgent(m, 'worker')
   await page.goto(m.url)
   const tabs = page.getByTestId('phone-tabs').locator(':scope > button')
-  // Inbox · Agents · Chief: three, Chief the rightmost.
+  // Home · Agents · Chief: three, Chief the rightmost.
   await expect(tabs).toHaveCount(3)
-  expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-inbox', 'tab-agents', 'tab-chief'])
+  expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-home', 'tab-agents', 'tab-chief'])
   const chiefTab = page.getByTestId('tab-chief')
   await expect(chiefTab).toHaveText('Chief')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
@@ -58,8 +58,8 @@ test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in on
   await page.getByTestId('tab-agents').tap()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await expect(chiefTab).not.toHaveClass(/\bon\b/)
-  await page.getByTestId('tab-inbox').tap()
-  await expect(page.getByTestId('tab-inbox')).toHaveClass(/\bon\b/)
+  await page.getByTestId('tab-home').tap()
+  await expect(page.getByTestId('tab-home')).toHaveClass(/\bon\b/)
 })
 
 test("on a phone, Chief's header ⋯ menu opens its audit log", async ({ page, minbox: m }) => {

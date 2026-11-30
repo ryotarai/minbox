@@ -1,21 +1,21 @@
 // UC13 (set a goal and let an agent run toward it): the person just writes; the agent makes it a goal
-// with criteria and an autonomous run. The Inbox shows it as a card (Working, then Done); its task view has its run; minbox continues
+// with criteria and an autonomous run. The sidebar lists it (Working, then To read); its task view has its run; minbox continues
 // the agent until the criteria are met; the person can pause, resume and stop it.
 import { test, expect } from './fixtures'
 import { agentReply, api, say, shot, startAgent, taskNamed } from './v3'
 
 test('a goal runs by itself until its criteria are met; pause and stop from its task view', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
-  await page.goto(minbox.url)
+  // The Agents screen (not the agent's stream, which would read its report), the sidebar beside it.
+  await page.goto(minbox.url + '/#v=agents')
   await say(minbox, a, 'GOAL: CI green on main\n- unit tests pass\n- e2e pass')
-  const row = page.getByTestId('inbox-group-work').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })
-  await expect(row).toContainText('CI green on main', { timeout: 20_000 })
+  const row = page.getByTestId('sidebar').getByTestId('sb-task').filter({ hasText: 'CI green on main' })
+  await expect(row).toHaveAttribute('data-state', 'work', { timeout: 20_000 })
   // minbox continues the agent on its own; the second continuation meets the criteria (fake agent).
   await agentReply(minbox, a, /Goal progress: step 1 done/)
   await agentReply(minbox, a, /All criteria are met/)
-  // A met goal is done: its card leaves Working for To read (its final report is unread).
-  await expect(row).toHaveCount(0)
-  await expect(page.getByTestId('inbox-group-read').getByTestId('inbox-card').filter({ hasText: 'CI green on main' })).toHaveCount(1)
+  // A met goal is done: its row leaves Working for To read (its final report is unread).
+  await expect(row).toHaveAttribute('data-state', 'read')
   const s = await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)
   expect(s.messages.filter((m: any) => m.kind === 'continue')).toHaveLength(2)
 

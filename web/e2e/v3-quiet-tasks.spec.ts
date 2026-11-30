@@ -1,8 +1,7 @@
 // An agent's task list folds the read working tasks that have been still for 24 hours into QUIET FOR
 // 24H+, right below DONE TODAY (folded by default, a count, the fold kept). Unread ones, needs-you ones,
 // blocked ones and done ones stay where they are however old. New activity or an unread message brings a
-// task back. The Inbox folds the same tasks (inboxState isQuiet) inside WORKING: j / k skip them while
-// folded; same on a phone.
+// task back (taskState.ts isQuiet).
 
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
@@ -117,58 +116,3 @@ test('quiet for 24h+: old read working tasks fold below DONE TODAY; unread, need
   await expect(fold.locator(`[data-task="${quiet1.id}"]`)).toHaveCount(1)
   await expect(rowOf(fresh.id)).toBeVisible()
 })
-
-test('quiet for 24h+ in the Inbox: the same tasks fold inside WORKING; j / k skip them folded; a phone has the fold too', async ({ page, minbox }) => {
-  const { unread, quiet1, quiet2, needs, blocked, fresh } = await setup(minbox)
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
-  await page.goto(minbox.url + '/')
-  const work = page.getByTestId('inbox-group-work')
-  const toggle = work.getByTestId('inbox-quiet-toggle')
-  const row = (id: string) => page.locator(`[data-testid="inbox-card"][data-task="${id}"]`)
-  const quietIds = [quiet1.id, quiet2.id]
-
-  // Folded, with its count; the rest stay in their groups however old.
-  await expect(toggle).toContainText('Quiet for 24h+ · 2')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  for (const id of quietIds) await expect(row(id)).toHaveCount(0)
-  await expect(work.locator(`[data-testid="inbox-card"][data-task="${unread.id}"]`)).toBeVisible()
-  await expect(work.locator(`[data-testid="inbox-card"][data-task="${fresh.id}"]`)).toBeVisible()
-  await expect(page.getByTestId('inbox-group-needs').locator(`[data-task="${needs.id}"]`)).toBeVisible()
-  await expect(page.getByTestId('inbox-group-wait').locator(`[data-task="${blocked.id}"]`)).toBeVisible()
-
-  // Folded: j to the end never selects a quiet one.
-  const sel = () => page.getByTestId('inbox-detail').getAttribute('data-task')
-  const n = await page.locator('[data-testid="inbox-card"], [data-testid="inbox-request-card"]').count()
-  await page.locator('body').click({ position: { x: 5, y: 5 } })
-  for (let i = 0; i < n + 2; i++) {
-    await page.keyboard.press('j')
-    await expect(page.getByTestId('inbox-detail')).toBeVisible()
-    expect(quietIds).not.toContain(await sel())
-  }
-  // Open: j reaches them; k comes back up out of the fold.
-  await toggle.click()
-  for (const id of quietIds) await expect(row(id)).toBeVisible()
-  await row(fresh.id).click()
-  const seen: (string | null)[] = []
-  for (let i = 0; i < n + 2; i++) {
-    await page.keyboard.press('j')
-    seen.push(await sel())
-  }
-  expect(seen.filter((id) => id && quietIds.includes(id))).toHaveLength(2)
-  // New activity: out of the fold.
-  await toggle.click()
-  await api(minbox, 'PATCH', `/api/v3/tasks/${quiet1.id}`, { summary: 'Picked up again' })
-  await expect(row(quiet1.id)).toBeVisible()
-  // (1, or 2 once walking the rows has read the gauge's message: read and old, it is quiet too.)
-  await expect(toggle).toContainText(/Quiet for 24h\+ · [12]$/)
-
-  // A phone: the fold, folded, a tap opens it.
-  await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(minbox.url + '/')
-  const ptoggle = page.getByTestId('inbox-quiet-toggle')
-  await expect(ptoggle).toContainText(/Quiet for 24h\+ · [12]$/)
-  await expect(row(quiet2.id)).toHaveCount(0)
-  await ptoggle.click()
-  await expect(row(quiet2.id)).toBeVisible()
-})
-

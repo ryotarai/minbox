@@ -1,5 +1,5 @@
 // Requests: what an agent asks the person (a question, an approval, an action, a command) shows in a
-// tray above the agent's composer and as cards on the Inbox (blocking ones in Needs you, the others in To read; the Inbox's detail answers them), answerable in place, one at a
+// tray above the agent's composer and in the sidebar's Actions view (a row opens its task with the request shown), answerable in place, one at a
 // time (a pager ‹ 2/3 ›); the history keeps one short line per asking message. A task is needs you
 // while a blocking request is open, and back to working once they are answered or withdrawn.
 // REQUESTS_SHOTS=<dir> also saves screenshots (desktop light and dark, phone).
@@ -146,80 +146,43 @@ test('Skip closes a request at once and the next one shows; withdrawn ones leave
   await expect(msg.locator('[data-testid="request-ref-item"][data-status="skipped"]')).toContainText('release notes')
 })
 
-test('the Inbox shows each open request as a card (blocking in Needs you, the others in To read), with badges; one selected opens on the right and is answered there', async ({ page, minbox }) => {
+test("the sidebar's Actions view lists each open request; one opens its task with that request shown and is answered there", async ({ page, minbox }) => {
   const { a, t } = await asked(minbox)
-  await page.goto(`${minbox.url}/`)
-  const needs = page.getByTestId('inbox-group-needs')
-  const cards = needs.getByTestId('inbox-request-card')
-  // No Requests section: a card per request, the blocking ones in Needs you (in the order asked), the
-  // one the agent does not wait on in To read.
-  await expect(cards).toHaveCount(4)
-  await expect(page.getByTestId('inbox-requests')).toHaveCount(0)
-  await expect(needs.getByTestId('inbox-group-count')).toHaveText('4')
-  await expect(page.getByTestId('inbox-summary')).toContainText('4 need you · 1 to read')
-  expect(await cards.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.kind + ':' + (e as HTMLElement).dataset.blocking))).toEqual(['question:true', 'approval:true', 'action:true', 'command:true'])
-  const nb = page.getByTestId('inbox-group-read').getByTestId('inbox-request-card')
-  await expect(nb).toHaveCount(1)
-  await expect(nb).toHaveAttribute('data-blocking', 'false')
-  await expect(nb.getByTestId('inbox-request-card-title')).toHaveText('Anything to add to the release notes?')
-  await expect(nb.getByTestId('inbox-request-card-nb')).toHaveText('not blocking')
-  await expect(page.getByTestId('inbox-group-read').getByTestId('inbox-group-count')).toHaveText('1')
-  await expect(cards.nth(0).getByTestId('inbox-request-card-nb')).toHaveCount(0)
-  // A card: the kind, the title, the agent and the task; a recommended answer is one tap away.
-  const q = cards.nth(0)
-  await expect(q.getByTestId('inbox-request-card-title')).toHaveText('Which database should the cache use?')
+  // The Agents screen keeps the sidebar beside it on this width.
+  await page.goto(`${minbox.url}/#v=agents`)
+  const sidebar = page.getByTestId('sidebar')
+  await sidebar.locator('[data-testid="sb-group"] [data-value="actions"]').click()
+  // Questions (the blocking one and the one the agent does not wait on), then To confirm.
+  const qs = sidebar.getByTestId('sb-actions-questions').getByTestId('sb-action')
+  const cs = sidebar.getByTestId('sb-actions-confirm').getByTestId('sb-action')
+  await expect(qs).toHaveCount(2)
+  await expect(cs).toHaveCount(3)
+  expect(await cs.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.kind).sort())).toEqual(['action', 'approval', 'command'])
+  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', '2 questions · 3 to confirm')
+  const q = qs.filter({ hasText: 'Which database should the cache use?' })
   await expect(q).toContainText('api')
-  await expect(q.getByTestId('inbox-request-card-task')).toHaveText(t.title)
-  await expect(q.getByRole('img', { name: 'Question' })).toBeVisible()
-  await expect(q.getByTestId('inbox-request-accept')).toHaveText('SQLite')
-  await expect(cards.nth(3).getByTestId('inbox-request-card-title')).toHaveText('echo cache-ready')
-  // The task is here only for its requests: no card of its own.
-  await expect(page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)).toHaveCount(0)
-  // The Inbox's badge (the agent's is on its row in the phone's Agents tab).
-  await expect(page.getByTestId('inbox-badge-requests')).toHaveText('5')
-  // A click selects that request (#k=<task>&r=<request>): its task on the right, that request open in its
-  // requests (the recommendation picked), the reply box under them.
+  await expect(q).toContainText(t.title)
   const id0 = (await q.getAttribute('data-request'))!
-  const id1 = (await cards.nth(1).getAttribute('data-request'))!
-  await q.click()
-  const d = page.getByTestId('inbox-detail')
-  await expect(d).toHaveAttribute('data-request', id0)
-  await expect(d).toHaveAttribute('data-task', t.id)
-  await expect(page).toHaveURL(new RegExp(`k=${t.id}.*r=${id0}|r=${id0}.*k=${t.id}`))
-  await expect(q).toHaveClass(/sel/)
-  const rq = d.getByTestId('request-tray')
+  await shot(page, 'actions')
+  // A click opens the task in its agent's page (#…&k=<task>&r=<request>), that request shown in its requests.
+  await q.getByTestId('sb-action-open').click()
+  await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', t.id)
+  await expect(page).toHaveURL(new RegExp(`r=${id0}`))
+  const rq = page.getByTestId('request-tray')
   await expect(rq.getByTestId('request')).toHaveCount(1)
   await expect(rq.getByTestId('request')).toHaveAttribute('data-kind', 'question')
   await expect(rq.getByTestId('question-card')).toHaveAttribute('data-state', 'Open')
-  await expect(d.getByTestId('task-composer')).toBeVisible()
-  await expect(d.getByTestId('inbox-open-task')).toBeVisible()
-  await shot(page, 'inbox')
-  // j / k step across the request rows; the requests show the one picked.
-  await page.keyboard.press('j')
-  await expect(d).toHaveAttribute('data-request', id1)
-  await expect(rq.getByTestId('request')).toHaveAttribute('data-kind', 'approval')
-  await page.keyboard.press('k')
-  await expect(d).toHaveAttribute('data-request', id0)
-  await expect(rq.getByTestId('request')).toHaveAttribute('data-kind', 'question')
-  // Answered there: its row goes at once; the selection stays on the task.
+  // Answered there: it is closed.
   await rq.getByRole('radio', { name: 'Postgres' }).click()
   await rq.getByTestId('requests-send').click()
-  await expect(cards).toHaveCount(3)
-  await expect(page.locator(`[data-testid="inbox-request-card"][data-request="${id0}"]`)).toHaveCount(0)
-  await expect(needs.getByTestId('inbox-group-count')).toHaveText('3')
-  await expect(page.getByTestId('inbox-badge-requests')).toHaveText('4')
-  await expect(d).toHaveAttribute('data-task', t.id)
-  await expect(d).not.toHaveAttribute('data-request', /./)
-  await expect(page).not.toHaveURL(/[#&]r=/)
-  await expect(rq.getByTestId('request')).toHaveCount(1)
-  // The agent withdraws the rest (its set is empty now): the cards go, and so does needs you.
+  await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/requests?task=${t.id}&status=all`)).requests.find((r: any) => r.id === id0)?.status).toBe('answered')
+  // The agent withdraws the rest (its set is empty now): needs you goes too.
   await say(minbox, a, 'WITHDRAW the cache warmup asks', [t.id])
-  await expect(cards).toHaveCount(0)
-  await expect(nb).toHaveCount(0)
-  await expect(page.getByTestId('inbox-badge-requests')).toHaveCount(0)
   await expect.poll(async () => (await board(minbox)).tasks.find((x: any) => x.id === t.id)?.status).toBe('working')
   const rs = await api(minbox, 'GET', `/api/v3/requests?task=${t.id}&status=all`)
   expect(rs.requests.filter((r: any) => r.status === 'withdrawn')).toHaveLength(4)
+  await page.goto(`${minbox.url}/#v=agents`)
+  await expect(sidebar.getByTestId('sb-actions-empty')).toBeVisible()
 })
 
 test("the history's Open shows the request in the tray", async ({ page, minbox }) => {
@@ -387,7 +350,7 @@ test.describe('the pane on the right', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test('the tray and the Inbox request rows on a phone', async ({ page, minbox }) => {
+  test("the tray and Home's Actions view on a phone", async ({ page, minbox }) => {
     const { a } = await asked(minbox)
     const noSideways = async (box: any) => {
       const s = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }))
@@ -395,21 +358,20 @@ test.describe('phone', () => {
       const b = (await box.boundingBox())!
       expect(b.x + b.width).toBeLessThanOrEqual(390)
     }
-    // The Inbox: a row per request; a tap opens it full screen, answerable there.
+    // Home's Actions view: a row per request; a tap opens its task, the request in its requests.
     await page.goto(`${minbox.url}/`)
-    const cards = page.getByTestId('inbox-group-needs').getByTestId('inbox-request-card')
-    await expect(cards).toHaveCount(4)
-    await noSideways(cards.first())
-    await shot(page, 'inbox')
-    await cards.first().tap()
-    const rq = page.getByTestId('inbox-detail').getByTestId('request-tray')
-    await expect(rq.getByTestId('request')).toHaveCount(1)
-    await expect.poll(async () => Math.round((await page.getByTestId('inbox-detail').boundingBox())!.x)).toBe(0)
-    await noSideways(page.getByTestId('inbox-detail'))
-    await shot(page, 'inbox-detail')
+    const home = page.getByTestId('phone-home')
+    await home.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
+    const rows = home.getByTestId('sb-action')
+    await expect(rows).toHaveCount(5)
+    await noSideways(rows.first())
+    await shot(page, 'actions')
+    await rows.first().getByTestId('sb-action-open').tap()
+    await expect(page.getByTestId('task-column')).toBeVisible()
+    await expect(page.getByTestId('request-tray').getByTestId('request')).toHaveCount(1)
     await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
     const tray = page.getByTestId('request-tray')
-    // Opening it in the Inbox picked nothing: the tray starts on the first question, still open.
+    // Opening it picked nothing: the tray starts on the first question, still open.
     await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
     await expect(tray.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Open')
     await noSideways(tray)

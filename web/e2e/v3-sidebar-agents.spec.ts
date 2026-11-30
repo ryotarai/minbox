@@ -1,8 +1,9 @@
 // The desktop sidebar's list is its own (SidebarTree, v3-sidebar-tree.spec.ts: agents with their tasks, no
-// projects); its main group at the bottom is Inbox, Agents, Search (web/src/v3/AgentNav.tsx; no Chief row).
+// projects); its main group at the bottom is New message, Agents, Search (web/src/v3/AgentNav.tsx; no Inbox
+// or Chief row).
 // Agents opens the Agents screen (#v=agents: every agent under its project, a filter that makes it a
 // switcher) and is marked while it shows; a row opens the agent's page. A new agent starts from ⌘K ›
-// New agent or the screen's ＋. The Tasks item (All agents) is gone: tasks are the Inbox's.
+// New agent or the screen's ＋. The Tasks item (All agents) is gone: tasks are the sidebar list's.
 import { expect, test } from './fixtures'
 import { api, runAction, startAgent } from './v3'
 
@@ -13,7 +14,8 @@ test('desktop: no project list in the sidebar; Agents opens the Agents screen an
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url)
   const sb = page.getByTestId('sidebar')
-  await expect(sb.getByTestId('nav-inbox')).toBeVisible()
+  await expect(sb.getByTestId('nav-agents')).toBeVisible()
+  await expect(sb.getByTestId('nav-inbox')).toHaveCount(0)
 
   // No Agents screen rows or project headings, no ＋ for agents or projects, no Tasks (the sidebar's own
   // list has the agents: SidebarTree).
@@ -23,13 +25,13 @@ test('desktop: no project list in the sidebar; Agents opens the Agents screen an
   await expect(sb.getByTestId('nav-tasks')).toHaveCount(0)
   await expect(sb).not.toContainText('proj')
 
-  // The main group, in order: Inbox, Agents, Search (no Chief); the icons on one line.
+  // The main group, in order: New message, Agents, Search (no Inbox, no Chief); the icons on one line.
   const ids = await sb.locator('.v-sb-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
-  expect(ids.slice(0, 3)).toEqual(['nav-inbox', 'nav-agents', 'nav-search'])
+  expect(ids.slice(0, 3)).toEqual(['new-message', 'nav-agents', 'nav-search'])
   expect(ids).not.toContain('nav-chief')
   const agents = sb.getByTestId('nav-agents')
   await expect(agents).toHaveText('Agents')
-  const ix = (await sb.getByTestId('nav-inbox').locator('svg').first().boundingBox())!.x
+  const ix = (await sb.getByTestId('nav-search').locator('svg').first().boundingBox())!.x
   expect(Math.abs((await agents.locator('svg').first().boundingBox())!.x - ix)).toBeLessThanOrEqual(1)
   await expect(agents).not.toHaveClass(/\bsel\b/)
 
@@ -38,7 +40,7 @@ test('desktop: no project list in the sidebar; Agents opens the Agents screen an
   await expect(page).toHaveURL(/#v=agents$/)
   await expect(agents).toHaveClass(/\bsel\b/)
   await expect(agents).toHaveAttribute('aria-current', 'true')
-  await expect(sb.getByTestId('nav-inbox')).not.toHaveClass(/\bsel\b/)
+  await expect(sb.getByTestId('nav-search')).not.toHaveClass(/\bsel\b/)
   const view = page.locator('.v-main').getByTestId('agents-view')
   await expect(view.getByTestId('agent-row')).toHaveCount(2)
   await expect(view.getByTestId('agent-group-name').first()).toHaveText('proj')
@@ -90,7 +92,8 @@ test('⌘K ! a project on a desktop: its row in Settings › Projects, flashed',
   await page.keyboard.press('ControlOrMeta+k')
   await page.keyboard.type('!api')
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(/#v=settings.*ss=projects|#.*ss=projects.*v=settings/)
+  await expect(page).toHaveURL(/[#&]v=settings(&|$)/)
+  await expect(page).toHaveURL(/[#&]ss=projects(&|$)/)
   const row = page.locator(`[data-testid="settings-project"][data-project="${a.project_id}"]`)
   await expect(row).toBeVisible()
   await expect(row).toHaveClass(/v-flash/)

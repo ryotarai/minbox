@@ -10,9 +10,9 @@ type Metrics = { item: string; label: string; lineHeight: string; width: number 
 
 async function sidebarMetrics(page: Page): Promise<Metrics> {
   const sb = page.getByTestId('sidebar')
-  await expect(sb.getByTestId('nav-inbox')).toBeVisible()
+  await expect(sb.getByTestId('nav-search')).toBeVisible()
   return sb.evaluate((nav) => {
-    const item = nav.querySelector<HTMLElement>('[data-testid="nav-inbox"]')!
+    const item = nav.querySelector<HTMLElement>('[data-testid="nav-search"]')!
     const label = nav.querySelector<HTMLElement>('[data-testid="my-issues"]')!
     return {
       item: getComputedStyle(item).fontSize,
@@ -23,7 +23,7 @@ async function sidebarMetrics(page: Page): Promise<Metrics> {
   })
 }
 
-test('desktop: text size 13; the sidebar nav has one font size on Inbox, Tasks, My issues and Slack', async ({ page, minbox }) => {
+test('desktop: text size 13; the sidebar nav has one font size on Agents, My issues and Slack', async ({ page, minbox }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1400, height: 860 })
   await api(minbox, 'PUT', '/api/settings', { text_size: 13 })
@@ -39,22 +39,22 @@ test('desktop: text size 13; the sidebar nav has one font size on Inbox, Tasks, 
   const sb = page.getByTestId('sidebar')
   await expect(sb.getByTestId('my-issues')).toBeVisible()
   await expect(sb.getByTestId('slack-entry')).toBeVisible()
-  const inbox = await sidebarMetrics(page)
-  expect(inbox.item).toBe('13px')
+  const home = await sidebarMetrics(page)
+  expect(home.item).toBe('13px')
 
   await sb.getByTestId('nav-agents').click()
   await expect(page).toHaveURL(/#v=agents/)
-  expect(await sidebarMetrics(page)).toEqual(inbox)
+  expect(await sidebarMetrics(page)).toEqual(home)
 
   await sb.getByTestId('my-issues').click()
   await expect(page.getByTestId('issues-screen')).toBeVisible()
-  expect(await sidebarMetrics(page)).toEqual(inbox)
+  expect(await sidebarMetrics(page)).toEqual(home)
 
   await page.getByTestId('sidebar').getByTestId('slack-entry').click()
   await expect(page.getByTestId('slack-screen')).toBeVisible()
-  expect(await sidebarMetrics(page)).toEqual(inbox)
+  expect(await sidebarMetrics(page)).toEqual(home)
 
-  await page.getByTestId('sidebar').getByTestId('nav-inbox').click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await expect(page.getByTestId('v3-app')).toBeVisible()
-  expect(await sidebarMetrics(page)).toEqual(inbox)
+  expect(await sidebarMetrics(page)).toEqual(home)
 })

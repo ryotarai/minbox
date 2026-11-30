@@ -1,5 +1,5 @@
 // A question's recommended choice is only a marker: nothing is picked until the person picks. In the
-// stream's tray, in the Inbox's detail (a task's request, and a request of no task) and on a phone the
+// stream's tray, in a task's (opened from the request's link), for a request of no task, and on a phone the
 // question opens with no choice checked, the Recommended mark shows, and there is no Send until a pick;
 // the answer sent is the person's pick. A reload keeps it unpicked (no draft is written for them).
 import { test, expect } from './fixtures'
@@ -70,10 +70,11 @@ test('the stream tray: nothing picked until the person picks; Send sends their p
   await expect.poll(async () => (await answers(minbox, s.a)).map((x: any) => x.selected)).toEqual([['Oregon']])
 })
 
-test('the Inbox detail of a task request: nothing picked; a pick is needed to send', async ({ page, minbox }) => {
+test('a task request opened from its link: nothing picked; a pick is needed to send', async ({ page, minbox }) => {
   const s = await seed(minbox)
-  await page.goto(`${minbox.url}/#k=${s.task}&r=${s.reqs[0]}`)
-  const d = page.getByTestId('inbox-detail')
+  await page.goto(`${minbox.url}/#r=${s.reqs[0]}`)
+  await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', s.task)
+  const d = page.getByTestId('request-tray')
   await unpicked(d, 'Redis')
   await page.reload()
   await unpicked(d, 'Redis')
@@ -83,11 +84,10 @@ test('the Inbox detail of a task request: nothing picked; a pick is needed to se
   await expect.poll(async () => (await answers(minbox, s.a)).map((x: any) => x.selected)).toEqual([['In-process LRU']])
 })
 
-test('the Inbox detail of a request of no task: nothing picked', async ({ page, minbox }) => {
+test('a request of no task (the stream\'s tray): nothing picked', async ({ page, minbox }) => {
   const s = await seed(minbox, false)
-  await page.goto(minbox.url)
-  await page.locator(`[data-testid="inbox-request-card"][data-request="${s.reqs[0]}"]`).click()
-  const d = page.getByTestId('inbox-detail-request')
+  await page.goto(`${minbox.url}/#v=agent&s=${s.a.id}`)
+  const d = page.getByTestId('request-tray')
   await unpicked(d, 'Redis')
   await d.getByTestId('choice').filter({ hasText: 'Redis' }).click()
   await expect(d.getByTestId('requests-send')).toBeVisible()
@@ -106,11 +106,14 @@ test('Accept recommended stays an explicit pick', async ({ page, minbox }) => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('the Inbox item full screen: nothing picked', async ({ page, minbox }) => {
+  test('opened from Home\'s Actions view: nothing picked', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
-    await page.locator(`[data-testid="inbox-request-card"][data-request="${s.reqs[0]}"]`).tap()
-    const d = page.getByTestId('inbox-detail')
+    const home = page.getByTestId('phone-home')
+    await home.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
+    await home.locator(`[data-testid="sb-action"][data-request="${s.reqs[0]}"]`).getByTestId('sb-action-open').tap()
+    await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', s.task)
+    const d = page.getByTestId('request-tray')
     await unpicked(d, 'Redis')
   })
 })

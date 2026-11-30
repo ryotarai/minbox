@@ -142,10 +142,12 @@ test('ids link as words in text and inline code, not in code blocks or links; ag
   await page.goto(at)
   await taskLink.click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-detail', task)
-  // An open request: its row selected in the Inbox, the request on the right.
+  // An open request: its task in its agent's page (the request shown in its requests).
   await page.goto(at)
   await md.locator(`a[data-ref="${req}"]`).click()
-  await expect(page.getByTestId('inbox-detail')).toHaveAttribute('data-request', req)
+  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', other.id)
+  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-detail', task)
+  await expect(page).toHaveURL(new RegExp(`r=${req}`))
   // An id minbox does not know: a toast, the page stays.
   await page.goto(at)
   await md.locator(`a[data-ref="${gone}"]`).click()

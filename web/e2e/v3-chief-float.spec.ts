@@ -37,8 +37,9 @@ async function shotTo(page: Page, name: string) {
 
 test("Chief at hand: chips of its recent tasks in the bottom bar open its conversation in a floating panel", async ({ page, minbox: m }) => {
   await startAgent(m, 'worker')
-  // No Chief yet: no bottom bar, the content goes to the bottom.
-  await page.goto(m.url)
+  // No Chief yet: no bottom bar, the content goes to the bottom. (On the Agents screen: the main view
+  // that is no agent's stream.)
+  await page.goto(m.url + '/#v=agents')
   await expect(page.getByTestId('v3-app')).toBeVisible()
   await expect(page.getByTestId('bottom-bar')).toHaveCount(0)
 
@@ -97,8 +98,8 @@ test("Chief at hand: chips of its recent tasks in the bottom bar open its conver
   await panel.getByTestId('composer-send').click()
   await expect.poll(async () => (await api(m, 'GET', `/api/v3/tasks/${login}`)).messages.some((x: any) => x.author === 'user' && x.words === 'Also check the logout button'), { timeout: 15_000 }).toBe(true)
   await expect(panel.getByText('Also check the logout button')).toBeVisible()
-  // The main view stays where it was (the Inbox).
-  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'inbox')
+  // The main view stays where it was (the Agents screen).
+  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'agents')
   await shotTo(page, 'chief-float-panel')
 
   // Kept across a reload: open, on that task.
@@ -119,7 +120,7 @@ test("Chief at hand: chips of its recent tasks in the bottom bar open its conver
   await expect(panel.getByTestId('composer-text')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
-  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'inbox')
+  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'agents')
 
   // Ask Chief: its whole stream.
   await page.getByTestId('chief-float-ask').click()
@@ -146,8 +147,8 @@ test("Chief at hand: chips of its recent tasks in the bottom bar open its conver
   await expect(page.getByTestId('chief-float-chip')).toHaveCount(0)
   await expect(page.getByTestId('chief-float-ask')).toHaveCount(0)
 
-  // History: Chief's page; back on the Inbox, the panel opens from the palette.
-  await page.getByTestId('nav-inbox').click()
+  // History: Chief's page; back on the Agents screen, the panel opens from the palette.
+  await page.getByTestId('nav-agents').click()
   await expect(page.getByTestId('chief-float-history')).toBeVisible()
   await page.getByTestId('chief-float-history').click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)

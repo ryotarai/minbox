@@ -55,8 +55,8 @@ test('the composer and the search box are at least 16px and still fit the screen
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
 
-  await page.getByTestId('tab-inbox').tap()
-  await page.getByTestId('phone-search').tap()
+  await page.getByTestId('tab-home').tap()
+  await page.getByTestId('phone-home').getByTestId('phone-search').tap()
   const search = page.getByTestId('search-input')
   await expect(search).toBeVisible()
   expect(await size(search)).toBeGreaterThanOrEqual(16)

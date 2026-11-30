@@ -42,7 +42,9 @@ const box = (page: Page, sel: string) =>
 test('a stale layout viewport on resume: body follows the visual viewport, and back when they agree', async ({ page, minbox }) => {
   await page.setViewportSize({ width: 1300, height: 700 })
   await page.goto(minbox.url)
-  await expect(page.getByTestId('v3-app')).toBeVisible()
+  // The home address with no agent: the Agents screen, its filter focused; out of it (no keyboard up).
+  await expect(page.getByTestId('agents-filter')).toBeFocused()
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await expect.poll(() => box(page, 'body')).toEqual([0, 700])
 
   await staleViewport(page, 82)

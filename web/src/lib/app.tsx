@@ -77,6 +77,10 @@ function routeHash(r: Route): string {
   // k on an agent: the task shown in its page (picked in its Tasks pane); on the home address (an old Inbox link): the task to open in its agent's page.
   if ((r.view === 'task' || r.view === 'agent' || r.view === 'main') && r.k) p.set('k', r.k)
   if (r.m && (r.view === 'task' || r.view === 'agent')) p.set('m', r.m)
+  // A debug switch in the address (#debug=viewport…, lib/viewportDebug) stays as the app moves (the home
+  // address moves on to an agent at once).
+  const debug = new URLSearchParams(location.hash.replace(/^#/, '')).get('debug')
+  if (debug) p.set('debug', debug)
   const h = p.toString()
   return h ? `#${h}` : location.pathname
 }

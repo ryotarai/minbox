@@ -1,5 +1,5 @@
-// A task an agent sets to needs you with update_task (a reason, no question asked): the Inbox's Needs
-// you column shows it as a card that says what it needs, the counts match what is shown, and the
+// A task an agent sets to needs you with update_task (a reason, no question asked): the sidebar lists it
+// as Needs you, the counts (its summary, the tab title) match what is shown, and the
 // timeline line has a subject ("Status → needs you", never a bare "→ needs you").
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test, expect } from './fixtures'
 import { agentReply, board, say, startAgent, taskNamed } from './v3'
 
-test('a task set to needs you without a question: a card that says what it needs, a timeline line with a subject', async ({ page, minbox }) => {
+test('a task set to needs you without a question: a Needs you row, the counts, a timeline line with a subject', async ({ page, minbox }) => {
   const api = await startAgent(minbox, 'api')
   await say(minbox, api, 'please fix the gauge reading on the dashboard')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -16,23 +16,18 @@ test('a task set to needs you without a question: a card that says what it needs
   await agentReply(minbox, api, /I need you to look at the gauge/)
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === gauge.id)?.status).toBe('needs_you')
 
-  await page.goto(minbox.url)
-  const needs = page.getByTestId('inbox-group-needs')
-  await expect(needs.getByTestId('question-card')).toHaveCount(0)
-  const card = needs.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
-  await expect(card).toHaveCount(1)
+  await page.goto(minbox.url + '/#v=agents')
+  const sidebar = page.getByTestId('sidebar')
+  const card = sidebar.locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)
+  await expect(card).toHaveAttribute('data-state', 'needs')
   await expect(card).toContainText('Fix the gauge reading')
-  await expect(card.getByTestId('inbox-now')).toHaveText('Look at the gauge')
-  // The header, the column and the sidebar badge count the one card shown.
-  await expect(needs.getByTestId('inbox-card')).toHaveCount(1)
-  await expect(page.getByTestId('needs-count')).toHaveText('1 need you')
-  await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
-  await expect(needs.getByTestId('inbox-group-count')).toHaveText('1')
+  // The sidebar's summary and the tab title count the one task shown.
+  await expect(sidebar.locator('[data-testid="sb-task"][data-state="needs"]')).toHaveCount(1)
+  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', /^1 needs you/)
+  await expect(page).toHaveTitle('(1) minbox')
 
-  // The row selected shows it on the right (the reason in full); Open task opens the task.
-  await card.getByTestId('inbox-card-title').click()
-  await expect(page.getByTestId('inbox-detail').getByTestId('inbox-reason')).toHaveText('Needs: Look at the gauge')
-  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
+  // The row opens the task.
+  await card.click()
   await expect(page).toHaveURL(new RegExp(`v=agent.*k=${gauge.id}`))
   await expect(page.getByTestId('task-title')).toBeVisible()
 
@@ -60,17 +55,12 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   expect(before.status).toBe('working')
   expect(before.open_questions).toBe(1)
 
-  await page.goto(minbox.url)
-  const needs = page.getByTestId('inbox-group-needs')
-  await expect(page.getByTestId('inbox-group-work').locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)).toHaveCount(1)
-  await expect(needs.getByTestId('inbox-card')).toHaveCount(0)
-  await expect(needs.getByTestId('question-card')).toHaveCount(0)
-  await expect(needs.getByTestId('inbox-request-card')).toHaveCount(0)
-  await expect(needs).toContainText('Nothing needs you')
-  // The question itself (not blocking) is a card in To read.
-  await expect(page.getByTestId('inbox-group-read').locator(`[data-testid="inbox-request-card"][data-task="${gauge.id}"]`)).toHaveAttribute('data-blocking', 'false')
-  await expect(page.getByTestId('needs-count')).toHaveText('0 need you')
-  await expect(page.getByTestId('inbox-badge-needs')).toHaveCount(0)
+  await page.goto(minbox.url + '/#v=agents')
+  const sidebar = page.getByTestId('sidebar')
+  const needs = sidebar.locator('[data-testid="sb-task"][data-state="needs"]')
+  await expect(sidebar.locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)).toHaveAttribute('data-state', 'work')
+  await expect(needs).toHaveCount(0)
+  await expect(sidebar.getByTestId('sb-summary')).not.toHaveAttribute('data-text', /needs you/)
   await expect(page).toHaveTitle('minbox')
 
   // The agent sets another task to needs you: that one (only) is in Needs you, and counts.
@@ -78,10 +68,9 @@ test('an old unanswered question does not show in Needs you; a task set to needs
   const docs = await taskNamed(minbox, /Update the deploy docs/)
   await say(minbox, api, 'NEEDYOU about the deploy docs')
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === docs.id)?.status).toBe('needs_you')
-  await expect(needs.getByTestId('inbox-card')).toHaveCount(1)
-  await expect(needs.locator(`[data-testid="inbox-card"][data-task="${docs.id}"]`)).toHaveCount(1)
-  await expect(page.getByTestId('needs-count')).toHaveText('1 need you')
-  await expect(page.getByTestId('inbox-badge-needs')).toHaveText('1')
+  await expect(needs).toHaveCount(1)
+  await expect(sidebar.locator(`[data-testid="sb-task"][data-task="${docs.id}"]`)).toHaveAttribute('data-state', 'needs')
+  await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', /^1 needs you/)
   await expect(page).toHaveTitle('(1) minbox')
   if (process.env.NEEDS_YOU_SHOT) await page.screenshot({ path: process.env.NEEDS_YOU_SHOT })
 })

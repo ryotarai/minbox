@@ -11,18 +11,19 @@ test('reading a task marks its messages read; the stream marks the rest', async 
   await say(minbox, a, 'is the staging server up?')
   await agentReply(minbox, a, /Sure — noted/)
 
-  await page.goto(minbox.url)
-  const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
+  // The Agents screen (the home address would open the agent's stream, which reads it all).
+  await page.goto(minbox.url + '/#v=agents')
+  const card = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await expect(card).toBeVisible()
   await expect.poll(async () => (await board(minbox)).agents[a.id].unread).toBe(2)
 
   // The task view reads its tagged message; the untagged one stays unread.
   await card.click()
-  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page.getByTestId('agent-task-detail')).toBeVisible()
   await expect.poll(async () => (await board(minbox)).agents[a.id].unread).toBe(1)
   await page.keyboard.press("Escape")
-  await expect(page.getByTestId("inbox")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByTestId("agents-view")).toBeVisible()
 
   // The stream reads the rest.
   await openAgent(page, 'api')
@@ -61,10 +62,10 @@ test('a task with unread agent messages is bold in the Tasks pane until opened',
     return c
   }, n)
   await expect(title(gauge.id)).toHaveClass(/is-read/)
-  // The Inbox card of a read task dims its title the same way; an unread one stays bright.
-  await page.goto(minbox.url + '/')
-  await expect(page.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"] .tt`)).toHaveClass(/is-read/)
-  await expect(page.locator(`[data-testid="inbox-card"][data-task="${billing.id}"] .tt`)).not.toHaveClass(/is-read/)
+  // The sidebar marks the unread one too (the Agents screen keeps it beside the list on a tablet).
+  await page.goto(minbox.url + '/#v=agents')
+  await expect(page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)).not.toHaveAttribute('data-unread', /.*/)
+  await expect(page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${billing.id}"]`)).toHaveAttribute('data-unread', 'true')
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${gauge.id}`)
   await pane.locator('.v-sec').first().hover()
   await expect(pane.locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`)).toHaveAttribute('aria-current', 'true')

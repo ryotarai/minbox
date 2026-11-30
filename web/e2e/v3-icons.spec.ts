@@ -7,8 +7,8 @@ test('toolbar buttons render Lucide svg icons', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   await expect(page.getByTestId('stream-view')).toBeVisible()
-  for (const id of ['nav-inbox', 'nav-search', 'open-palette', 'shell-toggle', 'files-toggle', 'cu-refresh']) {
+  for (const id of ['nav-agents', 'nav-search', 'open-palette', 'shell-toggle', 'files-toggle', 'cu-refresh']) {
     await expect(page.getByTestId(id).locator('svg.lucide').first(), id).toBeVisible()
   }
-  await expect(page.getByTestId('nav-inbox')).toHaveText(/^\s*Inbox\s*$/)
+  await expect(page.getByTestId('nav-agents')).toHaveText(/^\s*Agents\s*$/)
 })

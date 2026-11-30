@@ -1,10 +1,10 @@
 // The agent's Tasks list shows, under each task's title, where it stands in a line or two: the summary
 // the agent keeps, else its latest report, else the agent's latest message about it (plain text), else
-// the step it is on. The task's Inbox card says the same thing.
+// the step it is on. The task's row in the sidebar (Rich: "agent · doing now") says the same thing.
 import { test, expect } from './fixtures'
 import { agentReply, api, say, startAgent, taskNamed } from './v3'
 
-test('agent Tasks list: a subtitle from the summary, else the latest message; the Inbox says the same', async ({ page, minbox }) => {
+test('agent Tasks list: a subtitle from the summary, else the latest message; the sidebar says the same', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading on the dashboard')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -21,14 +21,15 @@ test('agent Tasks list: a subtitle from the summary, else the latest message; th
   // The meta line stays below it.
   await expect(item.locator('.v-b')).toContainText('Working')
 
-  // The agent sets a summary: it is the subtitle, here and on the Inbox card.
+  // The agent sets a summary: it is the subtitle, here and on the sidebar's row.
   await api(minbox, 'PATCH', `/api/v3/tasks/${gauge.id}`, { summary: 'Found the **rounding** bug; writing the fix' })
   await expect(sub).toHaveAttribute('data-from', 'summary')
   await expect(sub).toHaveText('Found the rounding bug; writing the fix')
   // Clamped to two lines.
   expect(await sub.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe('2')
 
-  await page.goto(minbox.url)
-  const card = page.locator(`[data-testid="inbox-card"][data-task="${gauge.id}"]`)
-  await expect(card.getByTestId('inbox-now')).toHaveText('Found the rounding bug; writing the fix')
+  // The Agents screen keeps a tablet's sidebar shown.
+  await page.goto(minbox.url + '/#v=agents')
+  const row = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)
+  await expect(row.getByTestId('sb-task-sub')).toContainText('Found the rounding bug; writing the fix')
 })

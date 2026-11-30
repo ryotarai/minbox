@@ -2,7 +2,7 @@
 // start (Claude Code's trust-folder prompt here, FAKE_TRUST_PROMPT), a message it does not take
 // ("deaf"), or a turn that died on an API error (a model that does not exist, FAKE_TURN_ERROR). A
 // banner under its header with the terminal's matching line and Open terminal, a mark on its row in the
-// phone's Agents tab (v3-sidebar-marks), and the same banner above a task of it selected in the Inbox. The thresholds are 3 s here
+// phone's Agents tab (v3-sidebar-marks), and the same banner above a task of it open in its page. The thresholds are 3 s here
 // (stuckMinbox). STUCK_SHOTS=<dir> saves screenshots.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -74,7 +74,7 @@ test('a message the agent does not take shows the banner until it takes it; Dism
   await expect.poll(async () => (await sessionOf(m, a.id)).stuck ?? '', { timeout: 15_000 }).toBe('')
 })
 
-test('a turn that dies on an API error: banner with the error, in the agent page and above its task in the Inbox; a reply clears it', async ({ page, stuckMinbox: m }) => {
+test('a turn that dies on an API error: banner with the error, in the agent page and above its task there; a reply clears it', async ({ page, stuckMinbox: m }) => {
   await page.setViewportSize({ width: 1400, height: 860 })
   const a = await createAgent(m, 'api', { FAKE_TURN_ERROR: '1' })
   await expect.poll(async () => (await sessionOf(m, a.id))?.status, { timeout: 15_000 }).toBe('idle')
@@ -90,13 +90,15 @@ test('a turn that dies on an API error: banner with the error, in the agent page
   await expect(page.getByTestId('stuck-agent-hint')).toContainText('not_found_error')
   await snap(page, 'desktop-error')
 
-  // The Inbox, the task selected: the same banner, naming the agent; Open terminal opens its page on the terminal.
+  // A link to the task (an old Inbox link): the task in the agent's page, the same banner above it; Open
+  // terminal opens the agent's terminal.
   await page.goto(m.url + `/#k=${task.id}`)
-  const named = page.getByTestId('inbox-detail').getByTestId('stuck-agent-banner')
-  await expect(named).toBeVisible()
-  await expect(named).toContainText("api hit an error and didn't reply.")
-  await snap(page, 'desktop-inbox')
-  await named.getByTestId('stuck-agent-open-terminal').click()
+  await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', task.id)
+  const shown = page.getByTestId('stuck-agent-banner').first()
+  await expect(shown).toBeVisible()
+  await expect(shown).toContainText("hit an error and didn't reply.")
+  await snap(page, 'desktop-task')
+  await shown.getByTestId('stuck-agent-open-terminal').click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
   await expect(page.getByTestId('terminal')).toBeVisible()
 

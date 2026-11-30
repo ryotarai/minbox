@@ -1,5 +1,5 @@
 // A request carries its whole decision material: a question's choices show their pros (+) and cons (−)
-// under each choice, in the stream's request card and in the Inbox, and a long Markdown body is shown
+// under each choice, in the stream's request card and in the task's (opened from the request's link), and a long Markdown body is shown
 // whole (paragraphs, lists), not cut. REQUESTS_PROSCONS_SHOT=<file> saves the stream card (desktop, dark).
 import { test, expect } from './fixtures'
 import { asAgent, startAgent } from './v3'
@@ -60,7 +60,7 @@ async function checkCard(scope: ReturnType<Page['getByTestId']>) {
   await expect(card).toContainText('FINAL-LINE-OF-THE-BODY')
 }
 
-test('pros and cons show under each choice in the stream and in the Inbox; a long body stays readable', async ({ page, minbox }) => {
+test('pros and cons show under each choice in the stream and in the task view; a long body stays readable', async ({ page, minbox }) => {
   const { a, task, req } = await seed(minbox)
 
   // The stream: the request card above the composer.
@@ -85,9 +85,10 @@ test('pros and cons show under each choice in the stream and in the Inbox; a lon
     await page.evaluate(() => (document.documentElement.dataset.theme = 'light'))
   }
 
-  // The Inbox: the request opened from its link shows the same card in the split view's detail pane.
-  await page.goto(`${minbox.url}/#k=${task}&r=${req}`)
-  const d = page.getByTestId('inbox-detail')
+  // The request opened from its link: its task in the agent's page, the same card in its requests.
+  await page.goto(`${minbox.url}/#r=${req}`)
+  await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', task)
+  const d = page.getByTestId('request-tray')
   await expect(d.getByTestId('question-card')).toBeVisible()
   await checkCard(d)
 })

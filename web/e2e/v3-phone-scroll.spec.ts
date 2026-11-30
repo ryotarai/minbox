@@ -1,6 +1,6 @@
 // UC11 / UC6 on a phone: an agent's stream and a task open at their newest message, also when images
 // load late and the content grows after the first layout, whether opened from the Agents tab, the
-// Inbox or a deep link; scrolled up, a new message shows the pill and the view does not jump.
+// Home tab's list or a deep link; scrolled up, a new message shows the pill and the view does not jump.
 import { test, expect } from './fixtures'
 import type { Page } from '@playwright/test'
 import { agentReply, say, startAgent, taskNamed, type Agent } from './v3'
@@ -95,7 +95,7 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   const last = page.getByTestId('stream-view').getByTestId('v3-message').last()
   await expect(last).toBeInViewport()
 
-  await page.getByTestId('tab-inbox').tap()
+  await page.getByTestId('tab-home').tap()
   await page.getByTestId('tab-agents').tap()
   await page.getByTestId('agent-row').filter({ hasText: 'api' }).tap()
   await expect(page.getByTestId('stream-view')).toBeVisible()
@@ -124,7 +124,7 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   expect(Math.abs((await scroller(page, 'stream-view').evaluate((el) => el.scrollTop)) - top)).toBeLessThan(4)
 })
 
-test('phone: a task opens at its newest message from the Inbox, with late images', async ({ page, minbox }) => {
+test('phone: a task opens at its newest message from the Home list, with late images', async ({ page, minbox }) => {
   test.setTimeout(120_000)
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
@@ -141,9 +141,8 @@ test('phone: a task opens at its newest message from the Inbox, with late images
   }
   await slowImages(page)
   await page.goto(minbox.url)
-  // The Inbox (phone): the card in WORKING, Open task in its detail.
-  await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).tap()
-  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').tap()
+  // The Home tab (phone): the task's row opens it in its agent's page.
+  await page.getByTestId('phone-home').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
   await expect(page.getByTestId("agent-task-detail")).toBeVisible()
   await page.waitForTimeout(1800)
   expect(await gapToBottom(page, 'agent-task-detail')).toBeLessThan(4)

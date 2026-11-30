@@ -117,7 +117,7 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
     <>
       <div style={{ height: 6 }} />
       {!none && <SidebarTree board={board} />}
-      <div className="sb-fill">{none && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
+      <div className="sb-fill">{none && view !== 'agents' && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
       <div className="sb-bottom" data-testid="sidebar-nav">
         {!none && (
           <button

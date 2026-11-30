@@ -1,7 +1,7 @@
-// One task picked (in an agent's page or selected in the Inbox): the page has one message box, the task's own
-// (the Tasks pane's box is not shown then). Send (⌘↵) sends about the task; the quieter "Send without
-// task" (⇧⌘↵) sends to the agent's stream untagged: the agent whose page it is, or in the Inbox the
-// task's agent, whoever the box's "to" names. An IME's Enter never sends. On a phone both buttons show.
+// One task picked (in an agent's page): the page has one message box, the task's own (the Tasks pane's
+// box is not shown then). Send (⌘↵) sends about the task; the quieter "Send without task" (⇧⌘↵) sends
+// to the agent's stream untagged: the agent whose page it is (an old Inbox link to a task: the task's
+// agent), whoever the box's "to" names. An IME's Enter never sends. On a phone both buttons show.
 import type { Locator, Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -104,15 +104,13 @@ test('an agent page with a task picked: one box; Send is about the task, ⇧⌘�
   await expect(page.getByTestId('composer-send-untagged')).toHaveCount(0)
 })
 
-test('the Inbox with a task selected: one box; "Send without task" goes to the task’s agent untagged', async ({ page, minbox }) => {
+test('an old Inbox link to a task: its agent’s page, one box; "Send without task" goes to the task’s agent untagged', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const b = await startAgent(minbox, 'web')
   const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: b.project_id, title: 'Restyle the login page', session_id: b.id })
   await page.setViewportSize({ width: 1600, height: 900 })
-  await page.goto(minbox.url + '/')
-  await expect(page.getByTestId('inbox-detail-empty')).toBeVisible()
-  await expect(page.getByTestId('composer-text')).toHaveCount(0)
   await page.goto(minbox.url + `/#k=${t.id}`)
+  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', b.id)
   const box = page.getByTestId('task-composer')
   await expect(box).toBeVisible()
   await expect(page.getByTestId('composer-text')).toHaveCount(1)

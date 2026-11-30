@@ -1,4 +1,4 @@
-// UC11 (get notified and act from the phone): one column, bottom tabs Inbox · Tasks · Agents · Chief; a task
+// UC11 (get notified and act from the phone): one column, bottom tabs Home · Agents · Chief; a task
 // opens in its agent's page with its checklist in its card, below the title; the Agents tab lists the
 // streams; no horizontal scrolling.
 import { test, expect } from './fixtures'
@@ -17,17 +17,16 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   await page.goto(minbox.url)
   await expect(page.getByTestId('phone-tabs')).toBeVisible()
   await expect(page.getByTestId('sidebar')).toHaveCount(0)
-  await expect(page.getByTestId('tab-inbox')).toHaveClass(/on/)
+  await expect(page.getByTestId('tab-home')).toHaveClass(/on/)
   // The tab counts Needs you and unread reports: the open question on a working task adds nothing.
-  await expect(page.getByTestId("tab-inbox")).toHaveText("Inbox")
+  await expect(page.getByTestId('tab-home')).toHaveText('Home')
   await shot(page, 'uc11-phone-board', 'dark')
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   expect(await noHScroll()).toBe(true)
 
-  // The task (WORKING, a column to the side): tap its card, Open task in its detail: its agent's page, its
-  // card (the checklist below the title), its messages, the reply at the bottom.
-  await page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`).tap()
-  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').tap()
+  // The task: tap its row in the Home list: its agent's page, its card (the checklist below the title),
+  // its messages, the reply at the bottom.
+  await page.getByTestId('phone-home').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t.id}`))
   const check = page.getByTestId('task-card').getByTestId('task-checklist')

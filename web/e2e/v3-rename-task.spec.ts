@@ -1,5 +1,5 @@
 // Renaming a task by hand: in the task view's header (double-click the title, the pencil, E / F2; ↵ saves,
-// Esc cancels) and on a phone (the task view's header); the Inbox follows a
+// Esc cancels) and on a phone (the task view's header); the sidebar follows a
 // rename made elsewhere. The timeline says "Renamed: old → new", and the task is the person's to
 // name from then on.
 import { expect, test } from './fixtures'
@@ -49,11 +49,11 @@ test('task view: double-click the title to rename, Esc cancels, F2 starts it aga
   await input.press('Escape')
 })
 
-test('the Inbox follows a rename made elsewhere without a reload', async ({ page, minbox }) => {
+test('the sidebar follows a rename made elsewhere without a reload', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   const t = await newTask(minbox, a.project_id, 'Gauge thing')
-  await page.goto(minbox.url)
-  const card = page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)
+  await page.goto(minbox.url + '/#v=agents')
+  const card = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await expect(card).toContainText('Gauge thing')
   // A rename made elsewhere (the API, as another browser would) shows up without a reload.
   await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { title: 'Renamed elsewhere' })
