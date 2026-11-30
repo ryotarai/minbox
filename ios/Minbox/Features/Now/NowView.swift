@@ -114,11 +114,14 @@ struct NowView: View {
             Button {
                 withAnimation(.snappy) { unfold[r.id] = !open }
             } label: {
+                // The mark alone says the kind; its name is the state word (Needs you, Allow?, To do, Approve?).
                 RowContent(
-                    symbol: r.kind?.symbol ?? "questionmark.circle", tone: r.kind == .question ? .needsYou : .idle,
+                    mark: .symbol(r.kind?.symbol ?? "questionmark.circle", r.kind == .question ? .needsYou : .idle),
+                    markLabel: r.kind?.nowWord ?? "Needs you",
                     title: r.displayTitle, strong: true, time: r.createdAt,
-                    word: r.kind?.nowWord ?? "Needs you", wordTone: .needsYou, detail: whereFrom(r)
+                    detail: whereFrom(r)
                 )
+                .accessibilityElement(children: .combine)
             }
             .buttonStyle(.plain)
             .accessibilityHint(open ? "Hides the answers" : "Shows the answers")

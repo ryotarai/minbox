@@ -13,6 +13,10 @@ import Foundation
 //   -MinboxInspector off          regular width: start with the Catch up / Actions inspector closed
 //   -MinboxDraft <words>          (with -MinboxShowsDetail) words in that reply box
 //   -MinboxDraftFile <name>       (with -MinboxShowsDetail) an attached file in that reply box (screenshots)
+//   -MinboxCompose message|goal   the New message / New goal sheet open at launch
+//   -MinboxComposeText <words>    (with -MinboxCompose) its words (minbox picks the agent for them)
+//   -MinboxComposeTo <id|choose>  (with -MinboxCompose) an agent picked by hand, or the Choose agent list
+//   -MinboxTaskSort <sort>        status|updated|newest|oldest|title (the Agents filter menu's Sort tasks)
 
 struct LaunchOptions: Sendable {
     var demo = false
@@ -25,6 +29,9 @@ struct LaunchOptions: Sendable {
     var inspectorOff = false
     var draft: String?
     var draftFile: String?
+    var compose: String?
+    var composeText: String?
+    var composeTo: String?
 
     static var current: LaunchOptions {
         let d = UserDefaults.standard
@@ -39,6 +46,10 @@ struct LaunchOptions: Sendable {
         o.inspectorOff = d.string(forKey: "MinboxInspector") == "off"
         o.sidebarHidden = d.string(forKey: "MinboxSidebar") == "hidden"
         o.draftFile = d.string(forKey: "MinboxDraftFile")
+        o.compose = d.string(forKey: "MinboxCompose")
+        o.composeText = d.string(forKey: "MinboxComposeText")
+        o.composeTo = d.string(forKey: "MinboxComposeTo")
+        if let s = d.string(forKey: "MinboxTaskSort") { d.set(s, forKey: Navigator.sortKey) }
         return o
     }
 }

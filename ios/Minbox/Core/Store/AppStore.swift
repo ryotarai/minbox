@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 // The app's live state for one signed-in server: projects, agents, the Board and the open requests,
 // kept current by the server's events while the app is in the foreground (and refetched whole on every
@@ -42,6 +43,15 @@ final class AppStore {
     private(set) var changedNote: String?
     /// A short confirmation ("Answered: Lax"), shown for 2.5 s.
     private(set) var toast: String?
+    /// The toast's action ("Sent to web-ui · View"), shown for 5 s with it.
+    private(set) var toastAction: ToastAction?
+    /// The Agents list's order just set here, until the server's list has it (agentOrder.ts local).
+    private(set) var localAgentOrder: [String]?
+    @ObservationIgnored private var orderSeq = 0
+    /// The task previews' Catch up (GET /api/v3/catchup, never watch or refresh), by task, for the
+    /// session; dropped on the task's `catchup` events. nil value: none could be read.
+    private(set) var previewCatchups: [String: CatchupState?] = [:]
+    @ObservationIgnored private var previewLoading: Set<String> = []
     /// An answer or a decision that did not go (shown as an alert).
     var errorMessage: String?
     /// The last load that failed (cleared by the next one that works).
@@ -149,6 +159,7 @@ final class AppStore {
         if e.type == "catchup" {
             let key = e.threadId.hasPrefix("task:") ? e.threadId : "session:" + e.sessionId
             catchupTicks[key, default: 0] += 1
+            if e.threadId.hasPrefix("task:") { previewCatchups[String(e.threadId.dropFirst(5))] = nil }
         }
     }
 
@@ -230,38 +241,90 @@ final class AppStore {
             .sorted { ($0.lastActivity ?? $0.updatedAt ?? .distantPast) > ($1.lastActivity ?? $1.updatedAt ?? .distantPast) }
     }
 
+    /// The agents in the person's order (the Agents list; Chief is not among them).
+    var orderedAgents: [Session] { AgentOrder.shown(agents, local: localAgentOrder) }
+
     var chief: Session? { sessions.first { $0.isChief && $0.isLive } }
 
     func session(_ id: String) -> Session? { sessions.first { $0.id == id } }
     func task(_ id: String) -> BoardTask? { board?.tasks.first { $0.id == id } }
     func project(_ id: String) -> Project? { projects.first { $0.id == id } }
 
-    /// The tasks of the given columns, attention first then most recent (SidebarTree TaskRows).
-    func tasks(in columns: Set<TaskColumn>, now: Date = .now) -> [(task: BoardTask, column: TaskColumn)] {
-        (board?.tasks ?? []).compactMap { t in TaskState.column(t, now: now).map { (t, $0) } }
-            .filter { columns.contains($0.1) }
-            .sorted { $0.1.rank != $1.1.rank ? $0.1.rank < $1.1.rank : ($0.0.lastActivity ?? .distantPast) > ($1.0.lastActivity ?? .distantPast) }
+    /// The tasks of the given columns, attention first then most recent (SidebarTree TaskRows), or in the
+    /// order chosen in the filter menu.
+    func tasks(in columns: Set<TaskColumn>, sort: TaskSort = .status, now: Date = .now) -> [(task: BoardTask, column: TaskColumn)] {
+        let rows = (board?.tasks ?? []).compactMap { t in TaskState.column(t, now: now).map { TaskRow(task: t, column: $0) } }
+            .filter { columns.contains($0.column) }
+        return sort.sorted(rows).map { ($0.task, $0.column) }
     }
 
-    /// Each agent with its tasks (attention first: needs you, then unread, then most recent), as the
-    /// sidebar's Agent view. Chief is left out (it has its own tab).
-    func agentTree(now: Date = .now) -> [AgentNode] {
+    /// Each agent in the person's order with its tasks (in the chosen order; Status: attention first, then
+    /// the most recent), as the sidebar's Agent view. Chief is left out (it has its own tab).
+    func agentTree(sort: TaskSort = .status, now: Date = .now) -> [AgentNode] {
         let rows = tasks(in: Set(TaskColumn.allCases), now: now)
-        var by: [String: [(task: BoardTask, column: TaskColumn)]] = [:]
+        var by: [String: [TaskRow]] = [:]
         for r in rows {
             guard let o = TaskState.owner(r.task, sessions: sessions) else { continue }
-            by[o, default: []].append(r)
+            by[o, default: []].append(TaskRow(task: r.task, column: r.column))
         }
         let ny = needsYou(now: now).byAgent
-        // Chief has its own tab: it is not one among the agents.
-        let nodes = agents.enumerated().map { i, a in
-            let mine = by[a.id] ?? []
-            let needs = (ny[a.id]?.total ?? 0) > 0 || mine.contains { $0.column == .needs }
-            let unread = (board?.agents[a.id]?.unread ?? 0) > 0 || mine.contains { $0.column == .read }
-            return AgentNode(agent: a, tasks: mine.map { TaskRow(task: $0.task, column: $0.column) }, needsYou: ny[a.id] ?? .none,
-                             unread: board?.agents[a.id]?.unread ?? 0, rank: needs ? 0 : unread ? 1 : 2, order: i)
+        return orderedAgents.enumerated().map { i, a in
+            AgentNode(agent: a, tasks: sort.sorted(by[a.id] ?? []), needsYou: ny[a.id] ?? .none,
+                      unread: board?.agents[a.id]?.unread ?? 0, rank: 0, order: i)
         }
-        return nodes.sorted { $0.rank != $1.rank ? $0.rank < $1.rank : $0.order < $1.order }
+    }
+
+    // MARK: - The Agents list's order
+
+    /// Puts the agent at `index` among the others, as shown (Move to top / up / down, a drag).
+    func moveAgent(_ id: String, to index: Int) {
+        let ids = orderedAgents.map(\.id)
+        guard let next = AgentOrder.moved(ids, id, to: index) else { return }
+        saveOrder(next, said: (id, next.firstIndex(of: id) ?? 0))
+    }
+
+    /// A List move (`.onMove`) of the agents as shown.
+    func moveAgents(from: IndexSet, to: Int) {
+        let ids = orderedAgents.map(\.id)
+        guard let next = AgentOrder.moved(ids, from: from, to: to) else { return }
+        let id = from.first.map { ids[$0] }
+        saveOrder(next, said: id.map { ($0, next.firstIndex(of: $0) ?? 0) })
+    }
+
+    /// Shows the order at once and saves it (PUT /api/v3/agents/order); the server's list replaces it once
+    /// reloaded. A failure puts the server's order back and says why.
+    private func saveOrder(_ ids: [String], said: (id: String, at: Int)?) {
+        orderSeq += 1
+        let n = orderSeq
+        localAgentOrder = ids
+        if let said, let s = session(said.id) {
+            AccessibilityAnnouncer.say("Moved \(s.displayName) to position \(said.at + 1) of \(ids.count)")
+        }
+        Task {
+            do {
+                try await service.setAgentOrder(ids)
+                await reloadSessions()
+                if n == orderSeq { localAgentOrder = nil }
+            } catch {
+                if n == orderSeq { localAgentOrder = nil }
+                _ = await failure(error)
+            }
+        }
+    }
+
+    // MARK: - Task previews (the context menu's preview of a task row)
+
+    /// Loads the task's cached Catch up once (GET only: a preview never starts a summary).
+    func loadPreviewCatchup(_ taskId: String) async {
+        guard previewCatchups[taskId] == nil, !previewLoading.contains(taskId) else { return }
+        previewLoading.insert(taskId)
+        defer { previewLoading.remove(taskId) }
+        do {
+            let c = try await service.catchup(.task(taskId), action: .get)
+            previewCatchups[taskId] = .some(c)
+        } catch {
+            previewCatchups[taskId] = .some(nil)
+        }
     }
 
     // MARK: - Actions
@@ -358,14 +421,36 @@ final class AppStore {
         await afterAnswer()
     }
 
-    func showToast(_ s: String) {
+    func showToast(_ s: String, action: ToastAction? = nil) {
         toast = s
+        toastAction = action
         toastTask?.cancel()
         toastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.5))
+            try? await Task.sleep(for: .seconds(action == nil ? 2.5 : 5))
             guard !Task.isCancelled else { return }
             self?.toast = nil
+            self?.toastAction = nil
         }
+    }
+
+    func dismissToast() {
+        toastTask?.cancel()
+        toast = nil
+        toastAction = nil
+    }
+}
+
+/// A toast's action: its label and where it goes ("View" opens the message just sent).
+struct ToastAction: Equatable, Sendable {
+    var label: String
+    var route: Route
+    var highlight: String?
+}
+
+/// VoiceOver announcements from outside a view.
+enum AccessibilityAnnouncer {
+    @MainActor static func say(_ s: String) {
+        UIAccessibility.post(notification: .announcement, argument: s)
     }
 }
 

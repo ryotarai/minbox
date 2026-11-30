@@ -46,7 +46,9 @@ in-memory demo server with every kind of request. Other launch arguments (App/La
 `-MinboxServerURL <url>`, `-MinboxResetState YES` (forget the server and the device key),
 `-MinboxTab now|agents|chief`, `-MinboxShowsDetail <ses_…|tsk_…>` (opens that stream or task),
 `-MinboxOrientation landscape`, `-MinboxSidebar hidden` and `-MinboxInspector off` (regular width),
-`-MinboxDraft <words>` / `-MinboxDraftFile <name>` (fills that stream's or task's reply box).
+`-MinboxDraft <words>` / `-MinboxDraftFile <name>` (fills that stream's or task's reply box),
+`-MinboxCompose message|goal` with `-MinboxComposeText <words>` / `-MinboxComposeTo <id|choose>` (the New
+message sheet open), `-MinboxTaskSort status|updated|newest|oldest|title`.
 
 ### On your iPhone or iPad
 
@@ -72,6 +74,11 @@ in-memory demo server with every kind of request. Other launch arguments (App/La
   (`ConversationTests`): Markdown blocks and id links, the stream's layout (runs, chips, days, events,
   the New rule, reactions), sticking to the bottom, the read rule (visible + foreground only), the
   Actions pager, the answer dock, the reply help's text, checklist ticks, stand-ins and Retry, drafts.
+- Phase 3 (`Phase3Tests`): New message routing (the To line's states, best guess, Send waiting for a
+  pick for the current words, no pick while an IME composes, stale answers dropped, hand picks, a new
+  agent, a goal), the agents' order (unplaced first, local order until the server's, moves, a refused
+  save), Sort tasks, the status marks' names and the Working ring's shared phase; the read rule now reads
+  only the rows on screen.
 - UI tests (`MinboxUITests`): Now in demo mode (Undo, then a held answer goes), the Agents tab; the
   stream (lands on New, the dock, typing folds it, Send), the task page (tick a step, change the
   status), a task chip opening its task.
@@ -80,7 +87,12 @@ in-memory demo server with every kind of request. Other launch arguments (App/La
   paired-device API, then revoked), versioned answers and 409, Wait for me, silent re-auth after the
   cookie is gone, live events, command deny with a note; `StreamIntegrationTests`: the stream and its
   paging, a reply about a task with an uploaded file (and its bytes back), task status / steps / rename /
-  Later, read and unread, Catch up watch, the reply help, locating a request.
+  Later, read and unread, Catch up watch, the reply help, locating a request; `Phase3IntegrationTests`:
+  routing (an @mention, the fake helper's pick, a guess), a new message with a file to the picked agent,
+  a new goal, the agents' order saved on the server (and a refused one).
+- Phase 3 UI tests (`Phase3UITests`): New message picks an agent and sends ("Sent to …"), Choose agent
+  and Auto, Move to top from an agent's menu, a task row's preview; `testScreenshots` saves review
+  screenshots when `TEST_RUNNER_MINBOX_SHOT_DIR` is set.
 
 ```sh
 cd ios
@@ -112,7 +124,10 @@ Minbox/
   Features/       Connect, Now, Requests (QuestionCard, ConfirmCard), Agents (list, rows, detail pages),
                   Chief, Settings, Shell (Navigator, compact tabs / regular split view + inspector),
                   Stream (StreamScreen, TaskScreen, ConversationList, MessageRowView, MarkdownView, Composer,
-                  AnswerViews: dock, Catch up card, inspector; ConversationModels: the open conversations' state)
+                  AnswerViews: dock, Catch up card, inspector; ConversationModels: the open conversations' state;
+                  Attachments: files in a reply box or the New message sheet)
+                  NewMessage (NewMessageSheet: Message / Goal, To line, Choose agent; NewMessageModel kept in
+                  Navigator.compose; ComposeTextView: a UITextView that reports IME marked text)
 ```
 
 - **One service protocol.** Screens and the store talk to `MinboxService`; `LiveMinboxService` wraps the

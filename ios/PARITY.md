@@ -5,7 +5,7 @@ evolves. This file maps every web v3 feature (web/src/v3, docs/v3/usecases.md, d
 docs/api-contract.md) to its native state. **A change to the web UI updates this file in the same
 commit** (a new row, or a row moved to "needs update"); a native phase ticks rows off.
 
-Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done;
+Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done; phase 3 so far: icon-only rows, agent order, Sort tasks, row previews and menus, the read rule, and New message (was 4): done;
 3 lists, menus and the rest of Now, 4 new message, 5 files, 6 terminal, 7 Chief, 8 settings and the rest) · **n/a** (with the reason) ·
 **needs update** (the web changed after the native row was done).
 
@@ -38,7 +38,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Header line "N need you · W working" / "Nothing waiting on you" | NowView.summary | done |
 | One Needs-you unit everywhere (open requests + needs-you tasks without a request; Later counts nowhere) | Core/Logic/NeedsYou (port of needsYou.ts), tab badge, sidebar badge, agent badges | done |
 | Badge breakdown only in the label ("3 need you: 2 questions, 1 task waiting on you") | NeedsYouCount.title as accessibility labels | done |
-| Rows for each open request (mark, title, time; agent › task; no state word, the mark's accessible name is Needs you / Allow? / To do / Approve?) | NowView.requestRow | needs update |
+| Rows for each open request (mark, title, time; agent › task; no state word, the mark's accessible name is Needs you / Allow? / To do / Approve?) | NowView.requestRow (RowContent mark + markLabel) | done |
 | Rows for each needs-you task with nothing to answer (tap opens it) | NowView, TaskRowView | done |
 | Order: auto-answer countdowns first (soonest), then newest | AppStore.nowOrder | done |
 | First request unfolded; tap unfolds/folds others | NowView.unfold | done |
@@ -47,7 +47,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | "In progress" list (Done · unread and Working) + "Agents ›" link | NowView In progress section | done (Agents is the next tab; no link) |
 | "This changed — refreshed" after a 409 (4 s) | AppStore.changed, NoteBanner | done |
 | "Answered: …" toast | AppStore.showToast, ToastView | done |
-| New message button, Search, Quick actions (palette) in the header | — | phase 4 (new message), phase 8 (search, palette) |
+| New message button, Search, Quick actions (palette) in the header | NewMessageButton (compose `Label` in Now's and Agents' toolbars and the sidebar's), ⌘N (scene command `NewMessageCommands`) | done (new message); phase 8 (search, palette) |
 | Got it / Undo on To read reports ("N older reports" fold) | — | phase 3 (Now's To read list; reading the report in its task marks it read now) |
 
 ## Answering requests (CatchupPane.tsx cards, Requests.tsx tray)
@@ -85,16 +85,16 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Actions view (every open request: Questions, To confirm) | Now covers it on the phone | phase 3 (as a sidebar mode on iPad) |
 | Four status names only (Needs you, Working, Blocked, Done); Blocked coral; unread and Later are marks | TaskState.word, Palette StateTone | done |
 | Row: mark, title, time; "agent · doing now"; needs-you/unread semibold; selected = rounded rowcur; no stripes, no dividers | Rows.swift, Components.mbRow | done |
-| Rows show status by mark alone (no state word; the mark's accessibility label is the status, e.g. "Working, unread"); a working task keeps its ring when unread; the Working mark (dashed ring) turns once in 3s, in unison, still under Reduce Motion (2026-12-01) | Rows.swift | needs update |
-| No "N hidden" count on an agent row; an agent with no task shown has no fold chevron (Show all in the filter brings them back) (2026-12-01) | AgentRowView | needs update |
+| Rows show status by mark alone (no state word; the mark's accessibility label is the status, e.g. "Working, unread"); a working task keeps its ring when unread; the Working mark (dashed ring) turns once in 3s, in unison, still under Reduce Motion (2026-12-01) | Rows.swift RowContent / WorkRing (angle from the clock, so every ring is in phase; TimelineView), TaskState.markLabel | done |
+| No "N hidden" count on an agent row; an agent with no task shown has no fold chevron (Show all in the filter brings them back) (2026-12-01) | AgentRowView (chevron only with tasks shown; no count) | done |
 | Agent badges: needs-you count (amber), unread (blue) | AgentRowView | done |
-| Chief hidden from the agent list (own tab) | AppStore.agentTree | done |
-| Density (Compact/Rich) and the state filter | — | phase 3 (Rich only; every state shown) |
-| Task order in the filter menu ("Sort tasks": Status (default: attention first, then recent), Recently updated, Newest first, Oldest first, Title A–Z) within each agent and each status head; agents keep the person's order; kept per browser, reset by Reset to default | — (always the Status order) | phase 3 |
-| Checklist progress as a small ring (ProgressRing.tsx: 13–14 pt, 2 pt stroke, status colour, full green ring with a check) | DesignSystem/ProgressRing | done on the task page's line; sidebar/Now rows: phase 3 |
-| Task-row hover card (desktop) → iOS: context-menu preview | — | phase 3 |
-| Task menu: Later / Later until tomorrow 9:00 / Back from Later, Mark done / Reopen, Rename…, open agent, copy title / ID | TaskScreen TaskMenuItems (toolbar ⋯ and the title menu) | done (from the task page; sidebar rows' context menu: phase 3) |
-| Manual agent order (server-persisted; coming on the web) | — | phase 3 (when the server has it) |
+| Chief hidden from the agent list (own tab); Chief's tasks not in the Status view | AppStore.orderedAgents, AgentsList.byStatus | done |
+| Density (Compact/Rich) and the state filter | — | phase 3 (Rich only; every state shown, as the filter's Show all: so the open task always stays listed) |
+| Task order in the filter menu ("Sort tasks": Status (default: attention first, then recent), Recently updated, Newest first, Oldest first, Title A–Z) within each agent and each status head; agents keep the person's order; kept per browser, reset by Reset to default | AgentsFilterMenu, TaskSort (Core/Logic/AgentOrder), Navigator.taskSort (UserDefaults, per device) | done |
+| Checklist progress as a small ring (ProgressRing.tsx: 13–14 pt, 2 pt stroke, status colour, full green ring with a check) | DesignSystem/ProgressRing (task page line; RowContent line 2, 13 pt) | done |
+| Task-row hover card (desktop) → iOS: context-menu preview (title, status, agent · project · updated, reason / summary, open requests + the first one's title, checklist next 4 steps, cached Catch up via GET /api/v3/catchup?task= (never watch / refresh; dropped on its `catchup` event), last message) | TaskPreviewCard (`.contextMenu(menuItems:preview:)` on TaskRowButton), AppStore.previewCatchups | done |
+| Task menu: Later / Later until tomorrow 9:00 / Back from Later, Mark done / Reopen, Rename…, open agent, copy title / ID | TaskScreen TaskMenuItems (toolbar ⋯ and the title menu); RowTaskMenu on list rows | done (list rows: all but Rename… and Mark unread, which need the page) |
+| Manual agent order (server-persisted, PUT /api/v3/agents/order, Session.sidebar_pos: unplaced first by activity, then by position; new agents on top; Chief excluded); drag, Move to top / up / down, an announcement | AgentsList: "Reorder agents" in the filter menu (List edit mode, drag handles, `.onMove`, Done), the agent row's context menu (Move to top / up / down) and VoiceOver actions, AppStore.moveAgent / localAgentOrder, AgentOrder | done (the web's hold-and-drag on the row itself: on iOS a hold opens the row's menu and preview, so dragging uses the system reorder mode) |
 | Agents by project, project rail, project icons/hues | — | phase 3 |
 | Stuck / stale / usage-limit agent notes | — | phase 3 |
 
@@ -121,7 +121,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | "Working on this…" with Ask for status (the fixed Markdown status request; "Sent" for 4 s) | WorkingLine, AskStatusButton | done |
 | Reply box: the words a draft per stream / task (kept across size changes and relaunches), files (photo library or any file; uploaded at once with POST /api/uploads, tiles with state and remove), Send (⌘↵), a task's reply picks its agent ("To"), "Send without task" (Send's menu) | ComposerView, DraftStore | done (camera, paste, drawing, @ files, ! commands, urgent / resume for an ended agent: phases 4–5) |
 | Help me reply: when the agent spoke last (no open question, no waiting command, not ended); folded by default on the phone, open on wide screens unless folded before; single / multi chips, Other…, dismiss; "Q: … → A: …" lines before the words | ReplyHelpPanel, Core/Logic/Conversation ReplyHelp | done |
-| Read state: marked read 400 ms after shown, only while the conversation is on screen and the app in the foreground (never on a prefetch); "Mark unread from here" | Core/Logic/Conversation ReadMarker, ReadScheduler | done |
+| Read state (main 0aa08e0, usecases.md UC12): an agent message is read only when its row is on screen (at least half, or a tall one filling the view) for 400 ms, its conversation shown and the app active; landing at New reads only what shows there; nothing else reads (Now, the dock, the Actions pane, answering a request, Catch up, previews); "Mark unread from here". The open task stays listed while open; Chief's floating panel reads only while engaged | Core/Logic/Conversation ReadMarker (onScreen / drawn), ReadScheduler, ConversationList.reportSeen | done (the list shows every state, so an open task never leaves it; Chief's panel: n/a until phase 7, Chief is its own tab) |
 | Catch up card (phone): folded to one line (remembered), bullets, refresh, watched every 30 s while shown | AnswerViews CatchupCard, CatchupModel | done |
 | Catch up / Actions pane beside a stream or task when the conversation keeps 480 pt (watched every 30 s while visible and active, refresh, "updated N ago", shown whole unless the pane is short → More / Less, stale / error / unavailable lines) | the split view's `.inspector` (InspectorPane), toggled from the toolbar | done |
 | Fold all, artifacts grid, Linear bar, fork markers, quote-reply bubble, New task / New goal, move a message | — | phases 3, 5, 8 |
@@ -131,7 +131,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 
 | Web | Native | Status |
 | --- | --- | --- |
-| New message (⇧N): routed by `/api/v3/route` from agent profiles (always the most likely agent; low confidence / fallback shown as "best guess"; asked 600 ms after typing pauses), picker, `/api/v3/new` | — | phase 4 |
+| New message (⇧N): routed by `/api/v3/route` from agent profiles (always the most likely agent; low confidence / fallback shown as "best guess"; asked 600 ms after typing pauses, never while an IME composes; only the latest words count, older requests cancelled; Send waits for the pick), To line with the reason, "Choose agent" (searchable; agent + project · kind · since…; New agent… per project with a name) and Auto, @agent mention (the server's), files, Message / Goal switch (goal: title, criteria per line, agent or No agent yet, autonomous run up to N turns), `/api/v3/new`, "Sent to X · View" | Features/NewMessage (NewMessageSheet, NewMessageModel in Navigator.compose, ComposeTextView for marked text), Core/Logic/NewMessageLogic | done (the words stay as a draft when the sheet is closed; "Kind, folder, host…" for a new agent: with the new-agent dialog, phase 8) |
 | Files pane, attachment viewer, annotations, uploads | — | phase 5 |
 | Agent terminal and companion shell (WebSocket) | — | phase 6 |
 | Chief tab: Chief's state and what it asks | ChiefView (status, needs-you count, its requests) | done (phase 1 placeholder) |

@@ -66,19 +66,22 @@ struct StandIns {
     }
 }
 
-/// Marks what the view shows read, 400 ms after it is on screen with the app active.
+/// Marks what the view shows read once it has stayed on screen 400 ms with the app active: any change
+/// (a scroll, the rows on screen, the app's state, new messages) starts the wait again, and what is due
+/// is worked out again when it ends.
 @MainActor
 final class ReadScheduler {
     private var marker = ReadMarker()
     private var task: Task<Void, Never>?
 
-    func schedule(_ messages: [StreamMessage], visible: Bool, active: Bool, store: AppStore, stillOn: @escaping @MainActor () -> Bool) {
+    func schedule(store: AppStore, due: @escaping @MainActor (ReadMarker) -> [String]) {
         task?.cancel()
-        let ids = marker.due(messages, visible: visible, active: active)
-        guard !ids.isEmpty else { return }
+        guard !due(marker).isEmpty else { return }
         task = Task { [weak self] in
             try? await Task.sleep(for: ReadMarker.delay)
-            guard let self, !Task.isCancelled, stillOn() else { return }
+            guard let self, !Task.isCancelled else { return }
+            let ids = due(self.marker)
+            guard !ids.isEmpty else { return }
             self.marker.commit(ids)
             do {
                 try await store.service.markRead(ids)
@@ -123,6 +126,9 @@ final class StreamModel: ConversationModel {
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var active = true
     @ObservationIgnored private let reads = ReadScheduler()
+    /// The message rows on screen (nil until the list says), and the messages that have a row.
+    @ObservationIgnored private var onScreen: Set<String>?
+    @ObservationIgnored private var drawn: Set<String> = []
 
     init(sessionId: String, store: AppStore) {
         self.sessionId = sessionId
@@ -248,10 +254,18 @@ final class StreamModel: ConversationModel {
         markRead()
     }
 
+    /// The list says which message rows are on screen (and which messages have a row at all).
+    func setOnScreen(_ seen: Set<String>, drawn: Set<String>) {
+        guard seen != onScreen || drawn != self.drawn else { return }
+        onScreen = seen
+        self.drawn = drawn
+        markRead()
+    }
+
     private func markRead() {
-        reads.schedule(page?.messages ?? [], visible: visible, active: active, store: store) { [weak self] in
-            guard let self else { return false }
-            return self.visible && self.active
+        reads.schedule(store: store) { [weak self] m in
+            guard let self else { return [] }
+            return m.due(self.page?.messages ?? [], visible: self.visible, active: self.active, onScreen: self.onScreen, drawn: self.drawn)
         }
     }
 
@@ -290,6 +304,9 @@ final class TaskModel: ConversationModel {
     @ObservationIgnored private var visible = false
     @ObservationIgnored private var active = true
     @ObservationIgnored private let reads = ReadScheduler()
+    /// The message rows on screen (nil until the list says), and the messages that have a row.
+    @ObservationIgnored private var onScreen: Set<String>?
+    @ObservationIgnored private var drawn: Set<String> = []
 
     init(taskId: String, store: AppStore) {
         self.taskId = taskId
@@ -475,10 +492,18 @@ final class TaskModel: ConversationModel {
         markRead()
     }
 
+    /// The list says which message rows are on screen (and which messages have a row at all).
+    func setOnScreen(_ seen: Set<String>, drawn: Set<String>) {
+        guard seen != onScreen || drawn != self.drawn else { return }
+        onScreen = seen
+        self.drawn = drawn
+        markRead()
+    }
+
     private func markRead() {
-        reads.schedule(messages, visible: visible, active: active, store: store) { [weak self] in
-            guard let self else { return false }
-            return self.visible && self.active
+        reads.schedule(store: store) { [weak self] m in
+            guard let self else { return [] }
+            return m.due(self.messages, visible: self.visible, active: self.active, onScreen: self.onScreen, drawn: self.drawn)
         }
     }
 }

@@ -69,18 +69,24 @@ struct FollowState: Equatable {
 
 // MARK: - Read state
 
-/// Marks the agent messages shown read, once each, only while the conversation is on screen and the
-/// app is in the foreground (data.ts useMarkRead: never on a prefetch, never while hidden). A send that
-/// failed lets them be tried again.
+/// The read rule (docs/v3/usecases.md UC12, data.ts useMarkRead): an agent message becomes read only
+/// once the person has seen it, that is when all of these hold for 400 ms: its conversation is the one
+/// shown (never a prefetch, never under a task pushed on top), the app is active, and its row is on
+/// screen (at least half of it, or a tall one filling the view: ConversationList). One the view draws
+/// no row for goes with the view. Nothing else reads: Now, the dock, the Actions pane, answering a
+/// request, Catch up, a fetch. Each is sent once; a send that failed lets them be tried again.
 struct ReadMarker {
     /// How long a message must stay shown before it counts as read (the web's 400 ms).
     static let delay: Duration = .milliseconds(400)
     private(set) var sent: Set<String> = []
 
-    /// The ids to mark now; empty unless the view is visible and the app active.
-    func due(_ messages: [StreamMessage], visible: Bool, active: Bool) -> [String] {
-        guard visible, active else { return [] }
-        return messages.filter { $0.isAgent && $0.readAt == nil && !$0.pending && !sent.contains($0.id) }.map(\.id)
+    /// The ids to mark now; empty unless the view is visible, the app active and the list has said
+    /// which rows are on screen (`onScreen`; `drawn`: the messages that have a row at all).
+    func due(_ messages: [StreamMessage], visible: Bool, active: Bool, onScreen: Set<String>?, drawn: Set<String> = []) -> [String] {
+        guard visible, active, let onScreen else { return [] }
+        return messages.filter {
+            $0.isAgent && $0.readAt == nil && !$0.pending && !sent.contains($0.id) && (onScreen.contains($0.id) || !drawn.contains($0.id))
+        }.map(\.id)
     }
 
     mutating func commit(_ ids: [String]) { sent.formUnion(ids) }

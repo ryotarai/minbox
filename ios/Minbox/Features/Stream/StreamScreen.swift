@@ -27,7 +27,7 @@ struct StreamScreen: View {
         let labels = store.refLabels()
         let opener = RefOpener(store: store, nav: nav)
         let items = StreamLayout.build(messages: model.shown, streamEvents: model.events, firstNew: model.firstNew, statusOf: { store.task($0)?.status })
-        ConversationList(items: items, follow: $model.follow, scrollCommand: model.scrollCommand, scrollSerial: model.scrollSerial, hasMore: model.hasMore, loadingOlder: model.loadingOlder, highlight: model.highlight, actions: actions(opener), onLoadOlder: { Task { await model.loadOlder() } }) {
+        ConversationList(items: items, follow: $model.follow, scrollCommand: model.scrollCommand, scrollSerial: model.scrollSerial, hasMore: model.hasMore, loadingOlder: model.loadingOlder, highlight: model.highlight, actions: actions(opener), onLoadOlder: { Task { await model.loadOlder() } }, onSeen: { model.setOnScreen($0, drawn: $1) }) {
             if !nav.inspectorShown { CatchupCard(target: .session(sessionId)) }
             if model.loaded && model.messages.isEmpty {
                 Text("No messages yet. Say something below: the agent decides whether it is a task.")
