@@ -26,6 +26,13 @@
 
 .sb-tree { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 2px 6px 6px; }
 .sb-ic { width: 10px; flex: none; text-align: center; font-size: 11px; }
+/* The Working mark (WorkRing.tsx): a dashed ring that turns once in 3s, linear, on a task row; calm, not a
+   spinner's urgency. Only transform animates; shimmer.ts pins every v-ring-spin to the document timeline,
+   so all rows turn in unison. Reduced motion: still. */
+.sb-ic > .sb-work-ring { display: block; margin: 0 auto; }
+.sb-work-ring.spin { animation: v-ring-spin 3s linear infinite; transform-origin: 50% 50%; }
+@keyframes v-ring-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sb-work-ring.spin { animation: none; } }
 .t-wait { color: var(--mb-wait); } .t-work { color: var(--mb-work); } .t-subtle { color: var(--mb-subtle); } .t-ok { color: var(--mb-ok); } .t-bad { color: var(--mb-danger); }
 .sb-chev { flex: none; transition: transform .12s; color: var(--mb-faint); }
 .sb-chev.open { transform: rotate(90deg); }
@@ -50,7 +57,6 @@
 .sb-fold { flex: none; display: grid; place-items: center; width: 18px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--mb-faint); }
 .sb-aname { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0; border: 0; background: none; color: var(--mb-fg); font-size: 13px; font-weight: inherit; text-align: left; }
 .sb-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-hidden { flex: none; margin-left: 2px; font-size: 11px; color: var(--mb-faint); white-space: nowrap; font-weight: 400; }
 .sb-badges { margin-left: auto; display: flex; gap: 3px; flex: none; }
 .sb-new { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-left: 2px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--mb-subtle); opacity: .55; }
 .sb-new:focus-visible { opacity: 1; }
@@ -77,9 +83,6 @@
 .sb-task.unr { font-weight: 600; }
 .sb-task.sel { background: var(--mb-rowcur); }
 .sb-time { flex: none; margin-left: auto; font-size: 11px; color: var(--mb-faint); white-space: nowrap; font-weight: 400; }
-.sb-st { flex: none; font-weight: 500; white-space: nowrap; }
-.sb-st.t-wait { color: var(--mb-waitfg); }
-.sb-st + .sb-sub::before { content: '·'; margin-right: 6px; color: var(--mb-faint); }
 .sb-task[data-menu-open] { outline: 1px solid var(--mb-linestrong); outline-offset: -1px; }
 .sb-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
 .sb-tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -88,7 +91,10 @@
 .sb-ring { display: inline-flex; align-items: center; }
 .v-ring { display: block; flex: none; }
 .sb-note { flex: none; font-size: 11px; color: var(--mb-faint); white-space: nowrap; font-weight: 400; }
-.sb-l2 { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; padding-left: 16px; font-size: 11.5px; font-weight: 400; color: var(--mb-subtle); }
+.sb-l2 { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; min-height: 1lh; padding-left: 16px; font-size: 11.5px; font-weight: 400; color: var(--mb-subtle); }
+/* Line 2 is what it is doing (the status is the mark's): the progress ring keeps the right edge, with or
+   without text before it. */
+.sb-l2 > .sb-note { margin-left: auto; }
 .sb-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* status headings, and the Actions view's */

@@ -31,6 +31,7 @@ import { useAgentDrag, useAgentOrder } from './agentOrder'
 import { ProgressRing, progressOf } from './ProgressRing'
 import { ChiefProposalsBatch } from './ChiefProposal'
 import { TaskHoverCard } from './TaskHoverCard'
+import { WorkRing } from './WorkRing'
 import { unreadText } from '../components/ProjectMenu'
 import './sidebar.css'
 
@@ -75,16 +76,18 @@ export function useSidebarPrefs() {
 // ---- a task's state ----
 
 const COL_STATE: Record<Col, SbState> = { needs: 'needs', work: 'working', read: 'unread', wait: 'waiting', later: 'later', done: 'done' }
-const COL_ICON: Record<Col, { icon: string; tone: string; label: string }> = {
-  needs: { icon: '?', tone: 'wait', label: 'Needs you' },
-  read: { icon: '●', tone: 'work', label: 'Unread' },
-  work: { icon: '◌', tone: 'work', label: 'Working' },
-  wait: { icon: '⏸', tone: 'bad', label: 'Blocked' },
-  later: { icon: '↧', tone: 'subtle', label: 'Later' },
-  done: { icon: '✓', tone: 'ok', label: 'Done' },
+/** A row's status mark (Working: the turning ring, WorkRing.tsx). */
+const COL_ICON: Record<Col, { icon: string; tone: string }> = {
+  needs: { icon: '?', tone: 'wait' },
+  read: { icon: '●', tone: 'work' },
+  work: { icon: '◌', tone: 'work' },
+  wait: { icon: '⏸', tone: 'bad' },
+  later: { icon: '↧', tone: 'subtle' },
+  done: { icon: '✓', tone: 'ok' },
 }
-/** A status in its word, coloured (a rich row's second line, before what it is doing): one of the four
- *  (Done · unread is Done; a task in Later says the status it has there). */
+/** A status in its word: one of the four (Done · unread is Done; a task in Later says the status it has
+ *  there). A row shows its status by its mark alone (COL_ICON); the word is the mark's accessible name and
+ *  tooltip (markLabel), and its tone colours the progress ring. */
 export const COL_WORD: Record<Exclude<Col, 'later'>, { label: string; tone: string }> = {
   needs: { label: 'Needs you', tone: 'wait' },
   read: { label: 'Done', tone: 'ok' },
@@ -97,6 +100,13 @@ export function wordOf(t: BoardTask, col: Col): { label: string; tone: string } 
   if (col !== 'later') return COL_WORD[col]
   const base = baseColumnOf(t)
   return COL_WORD[base && base !== 'later' ? base : 'work']
+}
+/** The row mark's name (screen readers, its tooltip): the status word, plus unread, plus Later. */
+function markLabel(t: BoardTask, col: Col, unread: boolean): string {
+  const w = wordOf(t, col).label
+  if (col === 'later') return 'Later, ' + w
+  if (col === 'read') return 'Done, unread'
+  return unread && col !== 'needs' ? w + ', unread' : w
 }
 /** Attention first: Needs you, Done · unread, Working, Blocked, Later, Done. */
 const COL_RANK: Record<Col, number> = { needs: 0, read: 1, work: 2, wait: 3, later: 4, done: 5 }
@@ -239,7 +249,7 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
                 onChange={(e) => prefs.setFilter(e.target.checked ? [...filter, s.id] : [...filter].filter((x) => x !== s.id))}
               />
               <span aria-hidden="true" className={'sb-ic t-' + s.tone}>
-                {s.icon}
+                {s.id === 'working' ? <WorkRing /> : s.icon}
               </span>
               <span>{s.label}</span>
             </label>
@@ -283,7 +293,8 @@ function useSelection() {
 }
 
 /** Agent view: each agent in the person's order (agentOrder.ts: drag a row, Alt+↑ / Alt+↓, or its menu),
- *  its shown tasks beneath; one with none shown is folded ("N hidden"). Chief is not listed (its entry is
+ *  its shown tasks beneath; one with none shown has nothing beneath and no fold (no hidden count: the filter
+ *  hides what it hides; Show all in the filter brings it back; owner decision, 2026-12-01). Chief is not listed (its entry is
  *  the float, the phone's Chief tab): its open requests stay in the Actions view and the counts. */
 function AgentView({ board }: { board: Board | null }) {
   const { sessions } = useApp()
@@ -345,8 +356,7 @@ function AgentView({ board }: { board: Board | null }) {
         const o = prefs.agentFolds[a.id]
         // A fold by hand holds while the agent's "nothing shown" stays as it was then; else the default.
         const fold = o && o.empty === empty ? o.fold : empty
-        // Unfolded with nothing shown: its hidden tasks.
-        const tasks = fold ? [] : empty ? mine : visible
+        const tasks = fold || empty ? [] : visible
         const drop = dropAt(a.id)
         return (
           <div
@@ -363,8 +373,7 @@ function AgentView({ board }: { board: Board | null }) {
               needs={ny.get(a.id) ?? NONE}
               sel={sel.agent === a.id}
               fold={fold}
-              canFold={mine.length > 0}
-              hidden={fold ? mine.length : 0}
+              canFold={!empty}
               onFold={() => prefs.setAgentFold(a.id, !fold, empty)}
               rowProps={{
                 ...agentMenu.props(a),
@@ -404,7 +413,7 @@ function AgentView({ board }: { board: Board | null }) {
 /** The Alt key's name on this keyboard. */
 const altKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt+'
 
-function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold, rowProps, onMoveKey }: { a: Session; counts?: Board['agents'][string]; needs: NeedsYou; sel: boolean; fold: boolean; canFold: boolean; hidden: number; onFold: () => void; rowProps: Record<string, unknown>; onMoveKey: (d: 'up' | 'down' | 'top') => void }) {
+function AgentLine({ a, counts, needs, sel, fold, canFold, onFold, rowProps, onMoveKey }: { a: Session; counts?: Board['agents'][string]; needs: NeedsYou; sel: boolean; fold: boolean; canFold: boolean; onFold: () => void; rowProps: Record<string, unknown>; onMoveKey: (d: 'up' | 'down' | 'top') => void }) {
   const { setOverlay, navigate, route } = useApp()
   const nav = useNav()
   const asks = needs.total
@@ -415,7 +424,7 @@ function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold, rowPr
   const u = counts?.unread ?? 0
   return (
     // Dot, name, then the fold chevron right after the name (no column of its own: it cost the tasks
-    // their width); the rest of the row (hidden count, badges) opens the stream like the name.
+    // their width); the rest of the row (badges) opens the stream like the name.
     <div
       {...rowProps}
       className={'sb-agent' + (sel ? ' sel' : '')}
@@ -448,11 +457,6 @@ function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold, rowPr
         <button type="button" className="sb-fold" data-testid="sb-agent-fold" aria-label={(fold ? 'Unfold ' : 'Fold ') + name} aria-expanded={!fold} title={fold ? 'Unfold' : 'Fold'} onClick={onFold}>
           <IconChevronRight size={11} className={'sb-chev' + (fold ? '' : ' open')} aria-hidden />
         </button>
-      )}
-      {hidden > 0 && (
-        <span className="sb-hidden" data-testid="sb-agent-hidden">
-          {hidden} hidden
-        </span>
       )}
       <span className="sb-badges">
         {asks > 0 && (
@@ -489,7 +493,10 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
   const nav = useNav()
   const { density } = useSidebarPrefs()
   const unread = isUnread(t, col)
-  const ic = col === 'work' && unread ? COL_ICON.read : COL_ICON[col]
+  // A working task keeps its ring even with something unread (the 600 weight says unread): without a
+  // status word on the row, a ● there would hide that it is working.
+  const ic = COL_ICON[col]
+  const label = markLabel(t, col, unread)
   const note = !!progressOf(t)
   const doing = standing(t)?.text ?? ''
   const sub = [agentName, doing].filter(Boolean).join(' · ')
@@ -509,8 +516,8 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
       onClick={() => nav.task(t.id)}
     >
       <span className="sb-l1">
-        <span aria-hidden="true" className={'sb-ic t-' + ic.tone} data-testid="sb-task-icon" title={ic.label}>
-          {ic.icon}
+        <span role="img" aria-label={label} className={'sb-ic t-' + ic.tone} data-testid="sb-task-icon" data-state={col} title={label}>
+          {col === 'work' ? <WorkRing spin /> : ic.icon}
         </span>
         {t.kind === 'goal' && <IconGoal size={12} className="sb-goal" aria-hidden />}
         <span className="sb-tt">{t.title}</span>
@@ -523,9 +530,6 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
       </span>
       {density === 'rich' && (
         <span className="sb-l2">
-          <span className={'sb-st t-' + word.tone + (word === COL_WORD.work ? ' shimmer-work' : '')} data-testid="sb-task-state">
-            {word.label}
-          </span>
           {sub && (
             <span className="sb-sub" data-testid="sb-task-sub">
               {sub}
@@ -644,11 +648,13 @@ function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?
   const answer = gotItAnswer(r)
   const kindLabel = r.kind === 'command' ? 'Command' : r.kind === 'action' ? 'Action' : r.kind === 'approval' ? 'Approval' : 'Question'
   const sub = [agent, r.task_title].filter(Boolean).join(' · ')
+  // The mark alone says what it is (no word on the row): its name for screen readers and its tooltip.
+  const mark = r.kind === 'question' ? 'Needs you' : kindLabel
   return (
     <div className="sb-action" data-testid="sb-action" data-request={r.id} data-kind={r.kind}>
       <button type="button" className="sb-action-main" data-testid="sb-action-open" title={`${kindLabel}: ${r.title}`} onClick={open}>
         <span className="sb-l1">
-          <span aria-hidden="true" className={'sb-ic ' + (r.kind === 'question' ? 't-wait' : 't-subtle')}>
+          <span role="img" aria-label={mark} title={mark} className={'sb-ic ' + (r.kind === 'question' ? 't-wait' : 't-subtle')} data-testid="sb-action-icon">
             {r.kind === 'question' ? '?' : r.kind === 'command' ? '$' : r.kind === 'approval' ? '✓' : '!'}
           </span>
           <span className="sb-tt">{r.title || r.command || kindLabel}</span>
@@ -656,8 +662,7 @@ function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?
         </span>
         {density === 'rich' && (
           <span className="sb-l2">
-            <span className={'sb-st ' + (r.kind === 'question' ? 't-wait' : 't-subtle')}>{r.kind === 'question' ? 'Needs you' : kindLabel}</span>
-            {sub && <span className="sb-sub">{sub}</span>}
+            <span className="sb-sub">{sub}</span>
           </span>
         )}
       </button>

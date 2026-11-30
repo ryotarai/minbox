@@ -78,7 +78,9 @@ test('Now: a card for every open request across the agents; a question answers i
   // A row: no border, no background; its state in a word and where it is from.
   const row = cards.locator(`[data-for-request="${q.id}"]`)
   await expect(row.getByTestId('now-row')).toContainText('Which session store should the fix use?')
-  await expect(row.getByTestId('now-row')).toContainText('Needs you')
+  // The mark alone says it (its accessible name), no word on the row.
+  await expect(row.getByTestId('now-row').getByRole('img', { name: 'Needs you', exact: true })).toHaveAttribute('title', 'Needs you')
+  await expect(row.getByTestId('now-row')).not.toContainText('Needs you')
   await expect(row.getByTestId('now-row')).toContainText('api-server › Login redirect loop')
   const look = await row.getByTestId('now-row').evaluate((e) => ({ b: getComputedStyle(e).borderTopWidth, bg: getComputedStyle(e).backgroundColor }))
   expect(look.b).toBe('0px')

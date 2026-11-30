@@ -117,16 +117,24 @@ test('Agent view: agents in the person\'s order (before any, most recently activ
   const titleX = (await need.locator('.sb-tt').boundingBox())!.x
   expect(Math.abs(iconX - nameX)).toBeLessThanOrEqual(2)
   expect(titleX).toBeGreaterThan(nameX + 12)
-  // idle: its only task waits on others (not shown by default): folded, "1 hidden"; quiet: folded, nothing.
-  await expect(agentRow(page, s.idle.id)).toHaveAttribute('data-folded', 'true')
-  await expect(agentRow(page, s.idle.id).getByTestId('sb-agent-hidden')).toHaveText('1 hidden')
+  // idle: its only task is Blocked (not shown by default): nothing beneath, no hidden count, no fold;
+  // quiet: the same. The filter's Show all brings it back.
   await expect(taskRow(page, s.wait.id)).toHaveCount(0)
-  await expect(agentRow(page, s.quiet.id).getByTestId('sb-agent-hidden')).toHaveCount(1)
-  // Unfolded by hand: its hidden task shows; kept across a reload.
-  await agentRow(page, s.idle.id).getByTestId('sb-agent-fold').click()
+  for (const id of [s.idle.id, s.quiet.id]) {
+    await expect(agentRow(page, id).getByTestId('sb-agent-fold')).toHaveCount(0)
+    await expect(agentRow(page, id)).not.toContainText('hidden')
+  }
+  await expect(sb(page).getByTestId('sb-agent-hidden')).toHaveCount(0)
+  await sb(page).getByTestId('sb-filter').click()
+  await page.getByTestId('sb-filter-all').click()
+  await page.keyboard.press('Escape')
   await expect(taskRow(page, s.wait.id)).toBeVisible()
+  await expect(agentRow(page, s.idle.id).getByTestId('sb-agent-fold')).toHaveCount(1)
   await page.reload()
   await expect(taskRow(page, s.wait.id)).toBeVisible()
+  await sb(page).getByTestId('sb-filter').click()
+  await page.getByTestId('sb-filter-reset').click()
+  await page.keyboard.press('Escape')
   await shot(page, 'agent-rich')
   // The new-message button: the New message dialog to that agent.
   await agentRow(page, s.busy.id).getByTestId('sb-agent-new').click()

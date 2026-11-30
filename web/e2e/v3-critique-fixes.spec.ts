@@ -115,24 +115,25 @@ test('four status names; Blocked is coral; the right-hand note is the checklist,
   const words = ['Needs you', 'Working', 'Blocked', 'Done']
   const rows = page.locator('[data-testid="sb-task"]')
   await expect(rows).toHaveCount(3)
-  for (const w of await rows.getByTestId('sb-task-state').allTextContents()) expect(words).toContain(w)
+  // The row says its status by its mark alone (its name for screen readers and its tooltip): one of the four.
+  await expect(rows.getByTestId('sb-task-state')).toHaveCount(0)
+  for (const w of await rows.getByTestId('sb-task-icon').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''))) expect(words).toContain(w)
   for (const n of await rows.getByTestId('sb-task-ring').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''))) expect(n).toMatch(/^\d+ of \d+ steps?$/)
   const brow = page.locator(`[data-testid="sb-task"][data-task="${blocked.id}"]`)
-  await expect(brow.getByTestId('sb-task-state')).toHaveText('Blocked')
+  await expect(brow.getByRole('img', { name: 'Blocked', exact: true })).toHaveAttribute('title', 'Blocked')
   await expect(brow.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', '1 of 3 steps')
   await shot(page, 'sidebar-statuses')
-  // Coral: the state word and its mark are --mb-danger, in both themes.
+  // Coral: its mark is --mb-danger, in both themes.
   for (const th of ['light', 'dark']) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), th)
-    const [word, mark, danger] = await brow.evaluate((el) => {
+    const [mark, danger] = await brow.evaluate((el) => {
       const p = document.createElement('span')
       p.style.color = 'var(--mb-danger)'
       document.body.appendChild(p)
       const d = getComputedStyle(p).color
       p.remove()
-      return [getComputedStyle(el.querySelector('[data-testid="sb-task-state"]')!).color, getComputedStyle(el.querySelector('[data-testid="sb-task-icon"]')!).color, d]
+      return [getComputedStyle(el.querySelector('[data-testid="sb-task-icon"]')!).color, d]
     })
-    expect(word).toBe(danger)
     expect(mark).toBe(danger)
   }
   // The filter's statuses and the Status view's heads use the same four (Unread and Later apart).
