@@ -95,6 +95,8 @@ export function writeFloatMode(k: FloatKind, m: FloatMode) {
 export const MIN_PANE = 240
 /** The narrowest the stream's messages get beside the side panes (else the Tasks pane folds to its strip). */
 export const MIN_STREAM = 380
+/** The narrowest the file viewer gets as a pane beside the conversation. */
+export const FILE_MIN = 360
 
 /**
  * Which of the open panes show, and how wide, in `room` (the width left for them beside a stream of

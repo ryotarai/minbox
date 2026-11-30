@@ -17,7 +17,7 @@ import { isMac } from '../lib/format'
 import { NotificationAsk } from '../components/Sidebar'
 import { V3Palette, type PaletteCtx } from './Palette'
 import { RenameAgentDialog } from './AgentActions'
-import { FLOAT_KINDS, MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
+import { FILE_MIN, FLOAT_KINDS, MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
 import { defaultNewProject, rememberNewProject } from '../lib/projects'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
@@ -156,12 +156,21 @@ export function V3App() {
   const tasksW = clamp(layout.v3TasksW ?? (isTablet ? 232 : 260), 200, 480)
   // The sidebar beside them (a tablet's only when the header's ☰ brought it back).
   const sbShownW = !isPhone && (!isTablet || sbOpen || view === 'home') ? clamp(layout.v3SidebarW ?? 236, 200, 480) : 0
+  // A file open (route f), on a desktop or tablet: the viewer is a pane at the right edge, beside the
+  // conversation (its own Full screen covers the window). Its width: dragged on its edge (kept in the
+  // layout), half the room by default; the conversation keeps MIN_STREAM beside it. The room it takes
+  // comes first: the Catch up / Actions pane and the docked side panes fit in what is left (with no room,
+  // they step aside until the file closes), so there are never three cramped columns.
+  const filePane = !!route.f && !isPhone
+  const fileMaxW = Math.max(FILE_MIN, winW - sbShownW - MIN_STREAM)
+  const fileW = filePane ? Math.round(clamp(layout.v3FileW ?? Math.min(820, (winW - sbShownW) / 2), FILE_MIN, fileMaxW)) : 0
+  const fileSpace = fileW ? fileW + 1 : 0
   // The agent's side panes (terminal | shell | files after the stream), each its own width. When the stream
   // would get narrower than MIN_STREAM beside them, the Tasks pane folds to its strip first; still too
   // narrow, the panes squeeze toward MIN_PANE and the ones opened longest ago stop showing (fitPanes).
   const wantW = (p: PaneKind) => clamp(layout.v3PaneW?.[p] ?? (p === 'files' ? 400 : layout.v3WideW ?? Math.min(winW * 0.46, 760)), MIN_PANE, 4000)
   const openW = agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0
-  const tasksCompact = winW - sbShownW - tasksW - openW < MIN_STREAM
+  const tasksCompact = winW - sbShownW - fileSpace - tasksW - openW < MIN_STREAM
   const tasksShown = tasksCompact ? tasksOver : !layout.v3TasksHidden
   const showTasks = useCallback((show: boolean) => (tasksCompact ? setTasksOver(show) : setLayout({ v3TasksHidden: !show })), [tasksCompact, setLayout])
   const tasksSpace = !hasTasks ? 0 : tasksShown && !tasksCompact ? tasksW : 34
@@ -172,15 +181,15 @@ export function V3App() {
   // the reply box answers them, under a Catch up card (PhoneNow.tsx). Never the old answer bar.
   // Its width: dragged on its edge (kept in the layout), CATCHUP_W by default.
   const cuW = clamp(layout.v3CatchupW ?? CATCHUP_W, CATCHUP_MIN, CATCHUP_MAX)
-  const cuRoom = winW - sbShownW - cuW - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0) - (isTablet ? tasksSpace : 0)
+  const cuRoom = winW - sbShownW - fileSpace - cuW - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0) - (isTablet ? tasksSpace : 0)
   const cuTarget: CatchupTarget | null =
     !isPhone && view === 'agent' && !!current && current.kind !== 'shell' && cuRoom >= 0 ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
   const dock = view === 'agent' && !!current && !cuTarget && (isPhone || isTablet)
   const cuSpace = cuTarget ? cuW + 1 : 0
-  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - cuSpace - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
+  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - fileSpace - tasksSpace - cuSpace - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
   const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
-  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - tasksSpace - cuSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
+  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - fileSpace - tasksSpace - cuSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
   // Which panes float now (the callbacks below change with it).
   const floatsNow = FLOAT_KINDS.filter(floating).join(' ')
   const hideFloat = (k: FloatKind) => setOver((o) => (o === k ? null : o))
@@ -486,6 +495,7 @@ export function V3App() {
   }
   // The Catch up / Actions pane's edge: as wide as leaves the conversation MIN_CONV.
   const dragCatchup = (dx: number, start: number) => setLayout({ v3CatchupW: Math.round(clamp(start + dx / zoom, CATCHUP_MIN, Math.max(CATCHUP_MIN, Math.min(CATCHUP_MAX, winW - sbShownW - MIN_CONV)))) })
+  const dragFile = (dx: number, start: number) => setLayout({ v3FileW: Math.round(clamp(start - dx / zoom, FILE_MIN, fileMaxW)) })
   const dragTasks = (dx: number, start: number) => setLayout({ v3TasksW: Math.round(clamp(start + dx / zoom, 200, 480)) })
   const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - 360)))) })
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
@@ -520,6 +530,14 @@ export function V3App() {
       <main className={'v-main' + (wide ? ' wide' : '') + (view === 'agent' && !wide ? ' conv' : '')}>
         {main}
       </main>
+      {filePane && (
+        <>
+          <Resizer testid="file-resizer" className="v-rz-file" measure={() => document.querySelector<HTMLElement>('.v-filepane')?.offsetWidth ?? fileW} onDrag={dragFile} onReset={() => setLayout({ v3FileW: undefined })} />
+          <aside className="v-filepane" data-testid="file-pane" aria-label="File" style={{ width: fileW }}>
+            <AttachmentViewer attachmentId={route.f!} sessionName={viewerSess?.name ?? ''} sessionCwd={viewerSess?.cwd ?? ''} />
+          </aside>
+        </>
+      )}
       {isPhone && (
         <div className="v-tabs" data-testid="phone-tabs">
           {(
@@ -564,7 +582,7 @@ export function V3App() {
           <NewMessageDialog agents={agents} tasks={board?.tasks ?? []} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
         ))}
       {overlay && (overlay as { kind: string }).kind === 'v3-help' && <HelpDialog onClose={() => setOverlay(null)} />}
-      {route.f && (
+      {route.f && isPhone && (
         <div className="v-overlay" style={{ padding: 0, alignItems: 'stretch' }} data-testid="attachment-overlay" onClick={closeViewer}>
           <div style={{ flex: 1, background: 'var(--mb-bg)', display: 'flex', flexDirection: 'column', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 6 }}>
@@ -572,8 +590,8 @@ export function V3App() {
                 Close · Esc
               </button>
             </div>
-            <div style={{ flex: 1, minHeight: 0 }}>
-              <AttachmentViewer attachmentId={route.f} sessionName={viewerSess?.name ?? ''} sessionCwd={viewerSess?.cwd ?? ''} phone={isPhone} />
+            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              <AttachmentViewer attachmentId={route.f} sessionName={viewerSess?.name ?? ''} sessionCwd={viewerSess?.cwd ?? ''} phone />
             </div>
           </div>
         </div>
