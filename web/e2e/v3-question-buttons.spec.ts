@@ -43,10 +43,11 @@ async function expectOneLineButtons(page: Page, block: ReturnType<Page['locator'
   expect(page2.s, 'no horizontal page scroll').toBeLessThanOrEqual(page2.c)
 }
 
-// The answer bar shows below a desktop's width (a desktop answers in the Catch up / Actions pane).
-for (const width of [320, 390, 768, 1050]) {
+// The answer bar shows only on a desktop window with no room for the Catch up / Actions pane (a phone or
+// a tablet answers in the dock's cards, which have none of these buttons: v3-phone-now).
+for (const width of [1100]) {
   test.describe(`${width}px`, () => {
-    test.use({ viewport: { width, height: 844 }, hasTouch: width < 600 })
+    test.use({ viewport: { width, height: 844 }, answerBar: true })
     test(`question card buttons keep their labels on one line at ${width}px`, async ({ page, minbox }) => {
       const { t } = await asked(minbox)
       for (const view of [`#v=task&k=${t.id}`]) {

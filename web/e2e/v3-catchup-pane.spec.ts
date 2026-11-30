@@ -237,7 +237,7 @@ test('the pane on an agent and on a task; Catch up states: bullets, generating, 
   await expect.poll(() => cu.calls.watch).toBeGreaterThan(once)
 })
 
-test('no pane on a narrow window, nor on a phone: the answer bar stays there', async ({ page, minbox }) => {
+test('no pane on a narrow window, nor on a phone: the dock above the reply box answers (no answer bar)', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t = await seedTask(minbox, a)
   await ask(minbox, a, t.id)
@@ -246,15 +246,18 @@ test('no pane on a narrow window, nor on a phone: the answer bar stays there', a
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   await expect(page.getByTestId('stream-view')).toBeVisible()
   await expect(pane(page)).toHaveCount(0)
-  await expect(page.getByTestId('request-tray')).toBeVisible()
+  await expect(page.getByTestId('action-dock')).toBeVisible()
+  await expect(page.getByTestId('request-tray')).toHaveCount(0)
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(pane(page)).toHaveCount(0)
-  await expect(page.getByTestId('request-tray')).toBeVisible()
+  await expect(page.getByTestId('action-dock')).toBeVisible()
+  await expect(page.getByTestId('request-tray')).toHaveCount(0)
   // A desktop: the pane, and no answer bar in the conversation.
   await page.setViewportSize({ width: 1500, height: 900 })
   await expect(pane(page)).toBeVisible()
   await expect(page.getByTestId('request-tray')).toHaveCount(0)
   await expect(page.getByTestId('request-side')).toHaveCount(0)
+  await expect(page.getByTestId('action-dock')).toHaveCount(0)
   // The history's line still says what was asked, and Open shows the card in the pane.
   const ref = page.getByTestId('request-ref').first()
   await expect(ref).toContainText('Asked')

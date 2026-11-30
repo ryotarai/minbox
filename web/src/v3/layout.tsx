@@ -114,7 +114,7 @@ export function fitPanes(open: PaneKind[], want: (p: PaneKind) => number, room: 
 }
 
 /** A column edge: drag to resize. onDrag gets the pointer's move since the press (screen px) and the width the column had then. */
-export function Resizer({ onDrag, measure, testid, className }: { onDrag: (dx: number, start: number) => void; measure: () => number; testid: string; className?: string }) {
+export function Resizer({ onDrag, measure, testid, className, onReset }: { onDrag: (dx: number, start: number) => void; measure: () => number; testid: string; className?: string; /** A double-click: back to the default width. */ onReset?: () => void }) {
   const start = useRef<{ x: number; w: number } | null>(null)
   return (
     <div
@@ -132,6 +132,7 @@ export function Resizer({ onDrag, measure, testid, className }: { onDrag: (dx: n
       }}
       onPointerUp={() => (start.current = null)}
       onPointerCancel={() => (start.current = null)}
+      onDoubleClick={onReset}
     />
   )
 }

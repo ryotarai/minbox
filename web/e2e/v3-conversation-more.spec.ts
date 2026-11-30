@@ -5,9 +5,10 @@ import { test, expect, expectTerminal, typeInTerminal } from './fixtures'
 import { agentReply, api, bindKeys, say, startAgent, taskNamed, tray } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
-// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
-// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
-test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+// The answer bar (tray / right pane) shows only on a desktop window with no room for the Catch up /
+// Actions pane (v3-catchup-pane; a phone or tablet answers in the dock, v3-phone-now), so these run with
+// answerBar (the sidebar dragged wider) on a window just wider than a tablet.
+test.use({ requestsPlace: 'bottom', answerBar: true, viewport: { width: 1100, height: 900 } })
 
 test('the Reply key (picked: ⌥R) right after a double-click selection quotes it into the reply box', async ({ page, minbox }) => {
   await bindKeys(page, { reply: { code: 'KeyR', alt: true } })
@@ -50,7 +51,7 @@ test('action items: Done and Can’t do it go with Send and reach the agent', as
   await expect(page.getByTestId('picks-chip')).toContainText('2 picks')
   await page.getByTestId('composer-send').click()
   await expect(page.getByTestId('picks-chip')).toHaveCount(0)
-  await expectTerminal(page, /Add the GitHub labels/)
+  await expectTerminal(page, /Done: Add the GitHub/)
   // Answered: they leave the tray; the message's line says how they ended.
   await expect(items).toHaveCount(0)
   await expect(page.getByTestId('request-ref').last()).toHaveAttribute('data-open', '0')

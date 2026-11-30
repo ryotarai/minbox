@@ -1,0 +1,62 @@
+/* The phone's Now, the dock above the reply box and the Catch up card (PhoneNow.tsx). The rows are the
+   sidebar's (sidebar.css: .sb-task, its --row-py): apart by whitespace, no borders, no backgrounds. */
+
+/* The answers in the phone's look: full width and at least 48px tall (a thumb's target). */
+.cu-card.ph { gap: 10px; }
+.cu-card.ph .cu-title { font-size: 16px; }
+.cu-card.ph .cu-ch { font-size: 12px; }
+.v-app .cu-card.ph .cu-choice { min-height: 48px; padding: 11px 12px; border-radius: 10px; }
+.cu-card.ph .cu-cl { font-size: 15px; }
+.cu-card.ph .cu-why, .cu-card.ph .cu-pc, .cu-card.ph .cu-body { font-size: 13.5px; }
+.v-app .cu-card.ph .cu-btn { height: 48px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
+.v-app .cu-card.ph .cu-fill > .cu-btn { flex: 1 1 0; }
+.v-app .cu-card.ph .cu-auto .cu-btn { height: 40px; flex: none; }
+.cu-card.ph .cu-autot { font-size: 13px; }
+.cu-card.ph .cu-text { font-size: 16px; }
+.cu-card.ph .cu-row:not(.end):not(.cu-more) .cu-btn.pri { flex: 1 1 0; }
+.cu-more { gap: 16px; }
+.v-app .cu-linkbtn { padding: 6px 0; border: 0; background: none; color: var(--mb-waitfg); font-size: 13px; font-weight: 600; }
+
+/* A link-like button (Open, Skip, Agents, +N more). */
+.v-app .pd-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--mb-waitfg); font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.v-app .pd-origin { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-width: 0; padding: 4px 0; border: 0; background: none; color: var(--mb-fg2); font-size: 12.5px; text-align: left; }
+.pd-origin-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-next { flex: none; font-weight: 600; color: var(--mb-waitfg); }
+
+/* Now: its rows, the open one's answers under it. */
+.pd-now .v-head .pd-sum { margin-top: 4px; font-size: 12.5px; color: var(--mb-subtle); }
+.pd-rows { padding: 8px 8px 4px; gap: 4px; }
+.pd-item { display: flex; flex-direction: column; }
+.pd-rowbody { padding: 6px 8px 10px 26px; }
+.pd-rowfoot { display: flex; justify-content: flex-end; }
+.v-app .pd-morerows { align-self: flex-start; margin: 2px 0 0 26px; }
+.pd-note { margin: 10px 16px 0; }
+.pd-empty { padding: 26px 18px 10px; color: var(--mb-subtle); font-size: 15px; }
+.pd-listhead { display: flex; align-items: center; gap: 8px; padding: 20px 18px 0; font-size: 12.5px; font-weight: 600; color: var(--mb-subtle); }
+.pd-listhead .pd-link { margin-left: auto; }
+.pd-now .sb-tree[data-testid="now-list"] { padding: 2px 8px 16px; }
+
+/* The dock: pinned above the reply box, never taller than about half the screen; set off by a soft
+   shadow rather than a line. */
+.pd-dock { flex: none; max-height: 52%; overflow-y: auto; overscroll-behavior: contain; padding: 8px 14px 10px; background: var(--mb-surface); box-shadow: 0 -6px 14px -10px rgba(0, 0, 0, .25); display: flex; flex-direction: column; gap: 6px; }
+.pd-dockh { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; color: var(--mb-subtle); }
+.pd-dockh .pd-origin { flex: 1 1 auto; }
+.pd-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-dock.pill { padding: 4px 14px; flex-direction: row; }
+.v-app .pd-pill { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--mb-wait) 16%, var(--mb-surface)); color: var(--mb-fg); font-size: 13px; font-weight: 600; }
+
+/* The Catch up at the top of the conversation: a section, folding to one line. */
+.pd-cu { flex: none; padding: 6px 16px 4px; }
+.pd-cu.open { padding-bottom: 10px; max-height: 34vh; overflow-y: auto; }
+.pd-cuh { display: flex; align-items: center; gap: 6px; }
+.v-app .pd-cut { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--mb-fg2); text-align: left; }
+.pd-cul { flex: none; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--mb-subtle); }
+.pd-cuone { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--mb-body); }
+.pd-cuw { flex: 1 1 auto; font-size: 11.5px; color: var(--mb-faint); }
+.pd-cuchev { flex: none; margin-left: auto; color: var(--mb-subtle); transition: transform .15s; }
+.pd-cuchev.open { transform: rotate(180deg); }
+.pd-cu b { font-weight: 600; color: var(--mb-fg); }
+
+/* The phone's Now and Agents tab: no line under the header; the agents by project as rows with room. */
+.pd-now .v-head, .v-app[data-layout="phone"] .v-agents .v-head { border-bottom: 0; }
+.v-app[data-layout="phone"] .v-agents .v-ag { padding-top: 12px; padding-bottom: 12px; border-radius: 8px; }

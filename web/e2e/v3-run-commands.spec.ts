@@ -5,9 +5,10 @@ import { expect, expectTerminal, test, typeInTerminal } from './fixtures'
 import { startAgent, tray } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
-// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
-// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
-test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+// The answer bar (tray / right pane) shows only on a desktop window with no room for the Catch up /
+// Actions pane (v3-catchup-pane; a phone or tablet answers in the dock, v3-phone-now), so these run with
+// answerBar (the sidebar dragged wider) on a window just wider than a tablet.
+test.use({ requestsPlace: 'bottom', answerBar: true, viewport: { width: 1100, height: 900 } })
 // The terminal as wide as the window, so the agent's lines read whole.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
@@ -86,7 +87,7 @@ test('an agent asks to run commands: Allow runs one, Deny skips one, the results
   await expect(tray(page)).toHaveCount(0)
 })
 
-test('phone: Allow all runs every command in order and the card fits the screen', async ({ page, minbox }) => {
+test('phone: the dock allows each command in turn, each card fits the screen', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'cmdp')
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   await expectTerminal(page, 'ready>')
@@ -95,19 +96,28 @@ test('phone: Allow all runs every command in order and the card fits the screen'
   await expectTerminal(page, /commands sent msg_/)
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-  const card = tray(page).getByTestId('run-commands')
-  await expect(card).toBeVisible()
-  await card.scrollIntoViewIfNeeded()
-  const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }))
-  expect(m.scroll).toBeLessThanOrEqual(m.inner)
-  const box = await card.boundingBox()
-  expect(box!.x + box!.width).toBeLessThanOrEqual(390)
-  const allow = await card.getByTestId('run-commands-allow-all').boundingBox()
-  expect(allow!.height).toBeGreaterThanOrEqual(40)
-  await snap(page, 'run-commands-phone-pending')
-  await card.getByTestId('run-commands-allow-all').click()
-  // They run (the tray keeps them meanwhile), then the results are in the message's line.
-  await expect(tray(page)).toHaveCount(0, { timeout: 20_000 })
+  // A phone answers in the dock above the reply box: one command at a time, Allow or Deny.
+  const dock = page.getByTestId('action-dock')
+  await expect(dock.getByTestId('dock-count')).toHaveText('1 of 3 here')
+  const seen: string[] = []
+  for (let i = 0; i < 3; i++) {
+    const card = dock.getByTestId('cu-confirm')
+    await expect(card).toBeVisible()
+    const id = (await card.getAttribute('data-request'))!
+    expect(seen).not.toContain(id)
+    seen.push(id)
+    const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }))
+    expect(m.scroll).toBeLessThanOrEqual(m.inner)
+    const box = (await card.boundingBox())!
+    expect(box.x + box.width).toBeLessThanOrEqual(390)
+    const allow = (await card.getByTestId('cu-allow').boundingBox())!
+    expect(allow.height).toBeGreaterThanOrEqual(48)
+    if (i === 0) await snap(page, 'run-commands-phone-pending')
+    await card.getByTestId('cu-allow').click()
+    await expect(dock.locator(`[data-testid="cu-confirm"][data-request="${id}"]`)).toHaveCount(0)
+  }
+  // They run, then the results are in the message's line.
+  await expect(page.getByTestId('action-dock')).toHaveCount(0, { timeout: 20_000 })
   const ref = page.getByTestId('request-ref').last()
   await ref.getByTestId('request-ref-more').click()
   const rows = ref.getByTestId('run-commands').getByTestId('run-command')

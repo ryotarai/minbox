@@ -1,8 +1,15 @@
 /* The Catch up / Actions pane (CatchupPane.tsx) between the sidebar and the conversation. */
-.cu-pane { flex: none; width: var(--v-cu-w, 360px); min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--mb-line); background: var(--mb-bg); }
+/* Height-locked: the Catch up stays put (clamped, More unfolds it); only the Actions list scrolls. */
+.cu-pane { flex: none; width: var(--v-cu-w, 360px); min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--mb-line); background: var(--mb-bg); }
 .cu-sec { padding: 8px 16px 14px; }
-.cu-catchup { border-bottom: 1px solid var(--mb-line); }
-.cu-actions { display: flex; flex-direction: column; gap: 10px; padding-bottom: 16px; }
+.cu-catchup { flex: none; padding-bottom: 18px; max-height: 60%; overflow-y: auto; overscroll-behavior: contain; }
+.cu-bullets.clamp { max-height: calc(13px * 1.5 * 8 + 18px); overflow: hidden; }
+.v-app .cu-cumore { margin-top: 2px; padding: 2px 0; }
+.cu-actions { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 0; }
+.cu-actions > .cu-h, .cu-actions > .cu-note { flex: none; }
+.cu-scrollwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.cu-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px; }
+.cu-list { display: flex; flex-direction: column; gap: 26px; padding: 2px 0 16px; }
 .cu-h { display: flex; align-items: center; gap: 8px; height: 30px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--mb-subtle); white-space: nowrap; }
 .cu-hn { font-weight: 400; letter-spacing: 0; color: var(--mb-faint); }
 .cu-hname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -24,11 +31,13 @@
 .cu-err { color: var(--mb-dangerfg); }
 .cu-note { padding: 6px 10px; border-radius: 6px; background: color-mix(in srgb, var(--mb-work) 12%, transparent); color: var(--mb-fg2); font-size: 12px; }
 
-.cu-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--mb-line); border-radius: 10px; background: var(--mb-surface); }
+/* An item: a section apart by whitespace (no border, no background); its choices are buttons. */
+.cu-card { display: flex; flex-direction: column; gap: 8px; padding: 0; border: 0; border-radius: 8px; background: transparent; }
 .cu-card.cu-flash { animation: cu-flash 1.6s ease-out; }
 @keyframes cu-flash { 0%, 35% { box-shadow: 0 0 0 2px var(--mb-accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .cu-ch { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--mb-faint); white-space: nowrap; }
-.cu-kind { font-weight: 600; letter-spacing: .04em; }
+.cu-kind { font-weight: 600; }
+.cu-say { font-size: 13.5px; color: var(--mb-fg); }
 .cu-kind.wait { color: var(--mb-waitfg); }
 .cu-kind.work { color: var(--mb-work); }
 .cu-task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -63,3 +72,4 @@
 .cu-autot { flex: 1; min-width: 0; }
 .cu-mono { font-family: var(--font-mono, ui-monospace, monospace); color: var(--mb-waitfg); }
 .cu-chief { flex: none; color: var(--mb-purple); font-weight: 600; }
+.v-app .cu-newpill { display: inline-flex; align-items: center; gap: 4px; color: var(--mb-onaccent); }
