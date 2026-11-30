@@ -113,7 +113,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 
 | Web | Native | Status |
 | --- | --- | --- |
-| New message (⇧N): routed by `/api/v3/route` from agent profiles, picker, `/api/v3/new` | — | phase 4 |
+| New message (⇧N): routed by `/api/v3/route` from agent profiles (always the most likely agent; low confidence / fallback shown as "best guess"; asked 600 ms after typing pauses), picker, `/api/v3/new` | — | phase 4 |
 | Files pane, attachment viewer, annotations, uploads | — | phase 5 |
 | Agent terminal and companion shell (WebSocket) | — | phase 6 |
 | Chief tab: Chief's state and what it asks | ChiefView (status, needs-you count, its requests) | done (phase 1 placeholder) |

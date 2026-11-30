@@ -109,7 +109,7 @@ export type RouteResult = {
   session_id: string
   confidence: number
   reason: string
-  /** mention (@agent) · task (a task id in the text) · llm (the helper model, from the agents' profiles) · only (the only agent) · none (unsure, or the helper failed: the person chooses) */
+  /** mention (@agent) · task (a task id in the text) · llm (the helper model, from the agents' profiles) · only (the only agent) · fallback (no helper answer: a guess from the words, else the most recently active agent) · none (no agent at all: the person chooses). confidence under 0.5 shows as a best guess */
   source: string
 }
 
