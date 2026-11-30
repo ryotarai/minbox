@@ -150,7 +150,9 @@ test('tablet 900px: the Tasks pane is beside the stream, folds and unfolds as th
   // Folded by the person: a strip, the stream wider; kept across a reload.
   await pane.getByTestId('tasks-pane-toggle').click()
   await expect(pane).toHaveAttribute('data-shown', 'false')
-  expect((await box(page, 'stream-view')).width).toBeGreaterThan(900 - 56 - 34 - 10)
+  // (With the room it frees, the Catch up / Actions pane shows beside it, as on a desktop.)
+  await expect(page.getByTestId('catchup-pane')).toBeVisible()
+  expect((await box(page, 'stream-view')).width).toBeGreaterThan(900 - 56 - 34 - 10 - 361)
   await page.reload()
   await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'false')
   await expect(page.getByTestId('tasks-pane')).not.toHaveAttribute('data-overlay', 'true')

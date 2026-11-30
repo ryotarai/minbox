@@ -10,9 +10,10 @@ import type { Page } from '@playwright/test'
 
 // Most of these drive the tray above the composer; the pane on the right (the default on a wide
 // window) has its own tests below, without this.
-// The answer bar (tray / right pane) shows below a desktop's width: a desktop answers in the Catch up /
-// Actions pane (v3-catchup-pane), so these run on a window just narrower than a desktop.
-test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+// The answer bar (tray / right pane) shows only on a desktop window with no room for the Catch up /
+// Actions pane (v3-catchup-pane; a phone or tablet answers in the dock, v3-phone-now), so these run with
+// answerBar (the sidebar dragged wider) on a window just wider than a tablet.
+test.use({ requestsPlace: 'bottom', answerBar: true, viewport: { width: 1100, height: 900 } })
 
 const shots = process.env.REQUESTS_SHOTS
 
@@ -329,28 +330,27 @@ test.describe('the pane on the right', () => {
     await shot(page, 'right-3')
   })
 
-  test('a narrow window shows the tray, without the switch', async ({ page, minbox }) => {
+  test('a tablet answers in the dock above the reply box (no tray, no pane); back on the desktop window the pane', async ({ page, minbox }) => {
     const { a } = await asked(minbox)
     await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
     await expect(page.getByTestId('request-side')).toBeVisible()
-    await page.setViewportSize({ width: 800, height: 800 })
-    await expect(page.getByTestId('request-side')).toHaveCount(0)
-    await expect(page.getByTestId('request-tray')).toBeVisible()
-    await expect(page.getByTestId('request-tray').getByTestId('requests-place')).toHaveCount(0)
-    // Wide enough for the switch, but the column has no room for the pane beside it: the tray too.
-    await page.setViewportSize({ width: 1000, height: 800 })
-    await expect(page.getByTestId('request-tray')).toBeVisible()
-    await expect(page.getByTestId('request-side')).toHaveCount(0)
-    await expect(page.getByTestId('request-tray').getByTestId('requests-place')).toHaveCount(0)
-    // Back to its width: the pane again (nothing was chosen). (A desktop answers in the Actions pane.)
-    await page.setViewportSize({ width: 1050, height: 900 })
+    for (const width of [800, 1000]) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(page.getByTestId('action-dock')).toBeVisible()
+      await expect(page.getByTestId('request-side')).toHaveCount(0)
+      await expect(page.getByTestId('request-tray')).toHaveCount(0)
+    }
+    // Back to its width: the pane again (nothing was chosen).
+    await page.setViewportSize({ width: 1100, height: 900 })
     await expect(page.getByTestId('request-side')).toHaveAttribute('data-state', 'open')
+    await expect(page.getByTestId('action-dock')).toHaveCount(0)
   })
 })
 
+// A phone answers in the dock above the reply box (v3-phone-now has the rest).
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test("the tray and Home's Actions view on a phone", async ({ page, minbox }) => {
+  test("the Agents tab's Actions view and the dock on a phone", async ({ page, minbox }) => {
     const { a } = await asked(minbox)
     const noSideways = async (box: any) => {
       const s = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }))
@@ -358,41 +358,26 @@ test.describe('phone', () => {
       const b = (await box.boundingBox())!
       expect(b.x + b.width).toBeLessThanOrEqual(390)
     }
-    // Home's Actions view: a row per request; a tap opens its task, the request in its requests.
+    // The Agents tab's Actions view: a row per request; a tap opens its task, the request in the dock.
     await page.goto(`${minbox.url}/`)
-    const home = page.getByTestId('phone-home')
-    await home.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
-    const rows = home.getByTestId('sb-action')
+    await page.getByTestId('tab-agents').tap()
+    const tree = page.getByTestId('phone-agents-tree')
+    await tree.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
+    const rows = tree.getByTestId('sb-action')
     await expect(rows).toHaveCount(5)
     await noSideways(rows.first())
     await shot(page, 'actions')
+    const first = await rows.first().getAttribute('data-request')
     await rows.first().getByTestId('sb-action-open').tap()
     await expect(page.getByTestId('task-column')).toBeVisible()
-    await expect(page.getByTestId('request-tray').getByTestId('request')).toHaveCount(1)
-    await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-    const tray = page.getByTestId('request-tray')
-    // Opening it picked nothing: the tray starts on the first question, still open.
-    await expect(tray.getByTestId('request-pos')).toHaveText('1/5')
-    await expect(tray.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Open')
-    await noSideways(tray)
-    expect((await tray.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.4 + 1)
-    await shot(page, 'tray-1of5')
-    await tray.getByRole('radio', { name: 'Postgres' }).tap()
-    await expect(tray.getByTestId('request-pos')).toHaveText('2/5')
-    await noSideways(tray)
-    await shot(page, 'tray-2of5')
-    await tray.getByText('Reject', { exact: true }).tap()
-    await expect(tray.getByTestId('request-pos')).toHaveText('3/5')
-    await tray.getByTestId('action-done').tap()
-    await expect(tray.getByTestId('request-pos')).toHaveText('4/5')
-    await tray.getByTestId('question-text-input').fill('nothing')
-    await tray.getByTestId('request-next-page').tap()
-    await expect(tray.getByTestId('request-pos')).toHaveText('5/5')
-    await tray.getByTestId('run-command-deny').tap()
-    await expect(tray.getByTestId('request-review')).toBeVisible()
-    await noSideways(tray)
-    await shot(page, 'tray-review')
-    await tray.getByTestId('requests-send').tap()
+    await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', first!)
     await expect(page.getByTestId('request-tray')).toHaveCount(0)
+    // The stream: its dock, at most about half the screen, nothing sideways.
+    await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+    const dock = page.getByTestId('action-dock')
+    await expect(dock.getByTestId('dock-count')).toHaveText('1 of 5 here')
+    await noSideways(dock)
+    expect((await dock.boundingBox())!.height).toBeLessThanOrEqual(844 * 0.55)
+    await shot(page, 'dock-1of5')
   })
 })

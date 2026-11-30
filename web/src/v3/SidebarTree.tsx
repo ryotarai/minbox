@@ -15,7 +15,7 @@ import { useListContextMenu } from '../components/ContextMenu'
 import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
 import IconCompose from 'lucide-react/icons/square-pen'
-import { leaves, standing, type Board, type BoardTask } from './data'
+import { ago, leaves, standing, type Board, type BoardTask } from './data'
 import { attentionCounts, columnOf, columns, useTaskStateOverrides, type Col } from './taskState'
 import { taskOwner, useNav } from './parts'
 import { TaskMenu } from './TaskMenu'
@@ -73,6 +73,15 @@ const COL_ICON: Record<Col, { icon: string; tone: string; label: string }> = {
   wait: { icon: '⏸', tone: 'subtle', label: 'Waiting on others' },
   later: { icon: '↧', tone: 'subtle', label: 'Later' },
   done: { icon: '✓', tone: 'ok', label: 'Done' },
+}
+/** A task's state in a word, coloured (a rich row's second line, before what it is doing). */
+export const COL_WORD: Record<Col, { label: string; tone: string }> = {
+  needs: { label: 'Needs you', tone: 'wait' },
+  read: { label: 'Review', tone: 'ok' },
+  work: { label: 'Working', tone: 'work' },
+  wait: { label: 'Waiting', tone: 'subtle' },
+  later: { label: 'Later', tone: 'subtle' },
+  done: { label: 'Done', tone: 'ok' },
 }
 /** Attention first: Needs you, To read, Working, Waiting on others, Later, Done. */
 const COL_RANK: Record<Col, number> = { needs: 0, read: 1, work: 2, wait: 3, later: 4, done: 5 }
@@ -384,6 +393,8 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
   const doing = standing(t)?.text ?? ''
   const sub = [agentName, doing].filter(Boolean).join(' · ')
   const chip = sel ? chipOf(t) : ''
+  const word = COL_WORD[col]
+  const when = density === 'rich' ? ago(t.status_at && col === 'needs' ? t.status_at : (t.last_activity ?? t.updated_at)) : ''
   return (
     <button
       type="button"
@@ -403,15 +414,32 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
         </span>
         {t.kind === 'goal' && <IconGoal size={12} className="sb-goal" aria-hidden />}
         <span className="sb-tt">{t.title}</span>
-        {note && (
+        {note && density !== 'rich' && (
           <span className="sb-note" data-testid="sb-task-note">
             {note}
           </span>
         )}
+        {when && (
+          <span className="sb-time" data-testid="sb-task-time">
+            {when === 'now' ? 'now' : when}
+          </span>
+        )}
       </span>
-      {density === 'rich' && (sub || chip) && (
-        <span className="sb-l2" data-testid="sb-task-sub">
-          <span className="sb-sub">{sub}</span>
+      {density === 'rich' && (
+        <span className="sb-l2">
+          <span className={'sb-st t-' + word.tone} data-testid="sb-task-state">
+            {word.label}
+          </span>
+          {sub && (
+            <span className="sb-sub" data-testid="sb-task-sub">
+              {sub}
+            </span>
+          )}
+          {note && (
+            <span className="sb-note" data-testid="sb-task-note">
+              {note}
+            </span>
+          )}
           {chip && (
             <span className="sb-chip" data-testid="sb-task-chip">
               {chip}
@@ -536,9 +564,10 @@ function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?
           <span className="sb-tt">{r.title || r.command || kindLabel}</span>
           {r.kind === 'question' && <AutoCountdown at={autoAtMs(r)} />}
         </span>
-        {density === 'rich' && sub && (
+        {density === 'rich' && (
           <span className="sb-l2">
-            <span className="sb-sub">{sub}</span>
+            <span className={'sb-st ' + (r.kind === 'question' ? 't-wait' : 't-subtle')}>{r.kind === 'question' ? 'Needs you' : kindLabel}</span>
+            {sub && <span className="sb-sub">{sub}</span>}
           </span>
         )}
       </button>
@@ -582,5 +611,30 @@ function AutoCountdown({ at }: { at: number | null }) {
     <span className="sb-note" data-testid="sb-action-countdown" title="Answers itself with the recommended choice then">
       {s >= 60 ? `${Math.floor(s / 60)}m` : `${s}s`}
     </span>
+  )
+}
+
+/** The phone's Now, under its cards: a flat list of tasks (their agent named under each title) as the
+ *  sidebar's rows, attention first (To read, then Working), most recent first. */
+export function TaskRows({ board, cols, testid }: { board: Board | null; cols: Col[]; testid: string }) {
+  const { sessions } = useApp()
+  const sel = useSelection()
+  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
+  const rows = useRows(board)
+    .filter((r) => cols.includes(r.col))
+    .sort((x, z) => COL_RANK[x.col] - COL_RANK[z.col] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
+  const nameOf = (t: BoardTask) => {
+    const id = taskOwner(t, sessions ?? [])
+    const s = id ? sessions?.find((x) => x.id === id) : undefined
+    return s ? (s.role === 'chief' ? 'Chief' : s.name) : ''
+  }
+  if (!rows.length) return null
+  return (
+    <div className="sb-tree" data-testid={testid} role="group" aria-label="Tasks">
+      {rows.map((r) => (
+        <TaskLine key={r.t.id} r={r} sel={sel.task === r.t.id} agentName={nameOf(r.t)} menuProps={menu.props(r.t)} />
+      ))}
+      {menu.item && <TaskMenu t={board?.tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} />}
+    </div>
   )
 }

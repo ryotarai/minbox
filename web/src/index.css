@@ -50,6 +50,10 @@
   --mb-sunken: #0e0e11;
   --mb-sel: #26262c;
   --mb-rowsel: #1f1f25;
+  /* A row's two fills, the same for every list (DESIGN.md: Whitespace Separates, No Side-Tab): hover, and
+     the selected (current) row, clearly stronger. Nothing else tints a row. */
+  --mb-rowhover: rgba(255, 255, 255, .045);
+  --mb-rowcur: rgba(255, 255, 255, .11);
   --mb-chip: #1f1f24;
   --mb-key: #2c2c33;
   --mb-line: #222227;
@@ -86,6 +90,8 @@
   --mb-sunken: #f5f5f7;
   --mb-sel: #e6e6eb;
   --mb-rowsel: #ececf1;
+  --mb-rowhover: rgba(0, 0, 0, .035);
+  --mb-rowcur: rgba(0, 0, 0, .085);
   --mb-chip: #ececf0;
   --mb-key: #e4e4e9;
   --mb-line: #e4e4e9;

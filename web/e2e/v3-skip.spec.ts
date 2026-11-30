@@ -8,7 +8,7 @@ import { agentReply, api, board, openAsks, say, startAgent, taskNamed, tray } fr
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
 // The answer bar shows below a desktop's width (a desktop answers in the Catch up / Actions pane).
-test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+test.use({ requestsPlace: 'bottom', answerBar: true, viewport: { width: 1100, height: 900 } })
 
 const TOLD = 'Skipped: the person chose not to answer this. Go on with your own judgment'
 
@@ -99,16 +99,5 @@ test('Decision mode: Skip sends the skip to the agent', async ({ page, minbox })
   await expect.poll(async () => (await board(minbox)).tasks.find((x: any) => x.id === t.id)?.open_questions).toBe(0)
 })
 
-test.describe('phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test('the card has Skip (and no Ignore) on a phone', async ({ page, minbox }) => {
-    const { a, q } = await asked(minbox)
-    await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-    const block = tray(page).getByTestId('question')
-    await expect(block.getByTestId('ignore-question')).toHaveCount(0)
-    await block.getByTestId('skip-question').tap()
-    await expect(page.locator(`[data-testid="v3-message"][data-message-id="${q.id}"]`).getByTestId('request-ref-state')).toHaveText('skipped')
-    await expect.poll(async () => openAsks(minbox, a)).toBe(0)
-    await expect.poll(async () => (await answersTo(minbox, a, q.id)).length).toBe(1)
-  })
-})
+// A phone has no answer bar: it answers in the dock's cards (v3-phone-now), which have no Skip (as the
+// desktop's Actions pane).

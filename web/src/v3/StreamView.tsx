@@ -34,6 +34,7 @@ import { ChiefNotice } from './Chief'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { keyHint } from '../lib/shortcuts'
+import { ActionDock, CatchupCard } from './PhoneNow'
 
 /** The agent's side panes as V3App fits them: the ones showing (in order) and their widths, and the
  *  actions on them (see useSidePanes). */
@@ -62,6 +63,7 @@ export function StreamView({
   sheet = false,
   panel,
   actionsPane = false,
+  dock = false,
   onOpenAttachment,
 }: {
   id: string
@@ -79,6 +81,9 @@ export function StreamView({
   /** The Catch up / Actions pane shows beside it: the requests are answered there, not in an answer
    *  bar here (a command still running keeps its Stop in the tray). */
   actionsPane?: boolean
+  /** Phone (and a tablet too narrow for the pane): the Catch up card at the top of the conversation and
+   *  the dock of open requests above the reply box (PhoneNow.tsx), in place of the pane. */
+  dock?: boolean
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
   const { error, isPhone, isTablet, toast, route, navigate } = useApp()
@@ -305,12 +310,14 @@ export function StreamView({
                 home={id}
                 bare={!!panel}
                 actionsPane={actionsPane}
+                dock={dock && !panel}
                 agentHead={!panel && side && !isPhone ? { sess, toggles: <AgentPaneToggles sess={sess} side={side} />, back: backBtn ? <BackButton tasks={tasks} fallback={{ k: null }} /> : null } : undefined}
               />
             </div>
           </div>
         ) : (
         <RequestSplit reqs={s?.requests ?? []} off={actionsPane}>
+        {dock && !panel && <CatchupCard key={id} target={{ kind: 'session', id }} />}
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div
@@ -421,6 +428,7 @@ export function StreamView({
           </div>
         </div>
         <RequestTray sessionId={id} reqs={(s?.requests ?? []).filter((r) => !actionsPane || r.status !== 'open')} phone={isPhone} alone={actionsPane} />
+        {dock && !panel && <ActionDock key={id} target={{ kind: 'session', id }} />}
         <Composer
           toId={id}
           toOptions={[sess]}

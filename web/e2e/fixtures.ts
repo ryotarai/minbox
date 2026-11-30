@@ -312,7 +312,7 @@ export class Minbox {
 
 }
 
-export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPaneMode: 'float' | 'pane'; requestsPlace: 'default' | 'bottom' | 'right'; minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
+export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPaneMode: 'float' | 'pane'; requestsPlace: 'default' | 'bottom' | 'right'; answerBar: boolean; minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
   // The agent's terminal floats over the content by default (v3-terminal-float.spec, which sets
   // test.use({ agentTerminalMode: 'float' })); elsewhere the suite has it docked as a pane, as it was
   // before, unless the page chose otherwise in this browser.
@@ -322,8 +322,13 @@ export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPane
   // Where the requests show (minbox:v3:requests-place): the app's default (the pane on the right on a
   // wide window), unless a spec that drives the tray asks for test.use({ requestsPlace: 'bottom' }).
   requestsPlace: ['default', { option: true }],
+  // The answer bar in the conversation (the tray, or the requests' pane on its right) shows only on a
+  // desktop window with no room for the Catch up / Actions pane (a phone and a tablet answer in the dock
+  // above the reply box): specs that drive it set answerBar (a sidebar dragged to 300) with a window
+  // just wider than a tablet's (1100), which leaves the conversation 800 wide.
+  answerBar: [false, { option: true }],
   // The test's own browser is this machine's paired browser (contexts made with browser.newContext() are not).
-  context: async ({ context, agentTerminalMode, filesPaneMode, requestsPlace }, use) => {
+  context: async ({ context, agentTerminalMode, filesPaneMode, requestsPlace, answerBar }, use) => {
     await trustBrowser(context)
     if (agentTerminalMode === 'pane')
       await context.addInitScript(() => {
@@ -332,6 +337,10 @@ export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPane
     if (filesPaneMode === 'pane')
       await context.addInitScript(() => {
         if (localStorage.getItem('minbox:files-pane-mode') === null) localStorage.setItem('minbox:files-pane-mode', 'pane')
+      })
+    if (answerBar)
+      await context.addInitScript(() => {
+        if (localStorage.getItem('minbox:layout') === null) localStorage.setItem('minbox:layout', JSON.stringify({ v3SidebarW: 300 }))
       })
     if (requestsPlace !== 'default')
       await context.addInitScript((v) => {

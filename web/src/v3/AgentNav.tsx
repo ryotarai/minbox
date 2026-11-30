@@ -1,6 +1,6 @@
 // The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: the agents and their
-// tasks, SidebarTree.tsx, then Agents, Search, Slack, My issues), the phone's Home tab (PhoneHome: the same list as
-// the page) and the Agents screen (AgentsList: the phone's Agents tab,
+// tasks, SidebarTree.tsx, then Agents, Search, Slack, My issues), the phone's Now (PhoneNow.tsx: NowHome)
+// and the Agents screen (AgentsList: the phone's Agents tab, under the sidebar's list there,
 // and the sidebar's Agents row wider). There is no project list or project scope: the Agents screen is
 // the one place that lists the agents by project, and projects are its headings; typed into its filter, it is a
 // switcher (the matching agents in one list, ↓ / ↑ and Enter open one). Each heading folds (remembered in this browser; folded, it sums its
@@ -197,39 +197,6 @@ export function homeAgent(agents: Session[], board: Board | null): string | null
   let best: Session | null = null
   for (const a of agents) if (!best || rank(a) < rank(best)) best = a
   return best?.id ?? null
-}
-
-/**
- * The phone's Home tab: the sidebar's list (SidebarTree: Agent / Status / Actions, its density and filter)
- * as the page, under a header with New message, Search and Quick actions. With no agent yet, a way to
- * start the first one.
- */
-export function PhoneHome({ board }: { board: Board | null }) {
-  const { setOverlay, projects } = useApp()
-  const nav = useNav()
-  const { agents, shells } = useAgentLists()
-  const col = useRef<HTMLDivElement>(null)
-  usePullToRefresh(col)
-  const none = agents.length === 0 && shells.length === 0
-  return (
-    <div className="v-col v-home" data-testid="phone-home" ref={col}>
-      <div className="v-head">
-        <div className="v-r1">
-          <h1>Home</h1>
-          <button type="button" className="v-btn" data-testid="new-message" onClick={() => setOverlay({ kind: 'v3-new' } as never)}>
-            <IconPlus size={14} /> New
-          </button>
-          <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
-            <IconSearch size={14} />
-          </button>
-          <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
-            <IconCommand size={14} />
-          </button>
-        </div>
-      </div>
-      <div className="v-scroll v-home-scroll">{none ? <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} /> : <SidebarTree board={board} />}</div>
-    </div>
-  )
 }
 
 /** Slack and My issues: the same sidebar, with the tasks loaded on its own for the counts. Those screens are
@@ -585,7 +552,7 @@ function AgentRow({ a, sel, counts, onRename }: { a: Session; sel: boolean; coun
 }
 
 /** No agents and no project yet: the New agent dialog (a folder) from here. */
-function NoAgents({ noProjects, onNewAgent }: { noProjects: boolean; onNewAgent: (projectId?: string) => void }) {
+export function NoAgents({ noProjects, onNewAgent }: { noProjects: boolean; onNewAgent: (projectId?: string) => void }) {
   const openOnboarding = useOpenOnboarding()
   if (!noProjects) return null
   return (
@@ -621,7 +588,7 @@ const agentWords = (a: Session, projects: Project[] | null) => [a.name, a.title,
  *  first: a switcher (↓ from the filter, then ↓ / ↑ between the rows; Enter opens the first match, or the
  *  row). A row opens the agent's page (its stream, terminal, shell, files, tasks). On a phone it is the
  *  Agents tab, its ⋯ holding Slack, My issues, Settings and Decide. */
-export function AgentsList({ counts, onNewAgent, onRename }: { counts: Counts; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
+export function AgentsList({ counts, board = null, onNewAgent, onRename }: { counts: Counts; /** The phone's Agents tab: the sidebar's list (its Agent / Status / Actions views) above the agents by project. */ board?: Board | null; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
   const { setOverlay, projects, isPhone, isTablet, navigate } = useApp()
   const nav = useNav()
   const { agents, shells } = useAgentLists()
@@ -718,7 +685,19 @@ export function AgentsList({ counts, onNewAgent, onRename }: { counts: Counts; o
             )}
           </div>
         ) : (
-          <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} onRename={onRename} onNewAgent={onNewAgent} />
+          <>
+            {isPhone && (agents.length > 0 || shells.length > 0) && (
+              <>
+                <div className="v-home pd-agents-tree" data-testid="phone-agents-tree">
+                  <SidebarTree board={board} />
+                </div>
+                <div className="pd-listhead" data-testid="agents-by-project">
+                  <span>BY PROJECT</span>
+                </div>
+              </>
+            )}
+            <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} onRename={onRename} onNewAgent={onNewAgent} />
+          </>
         )}
         {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={onNewAgent} />}
       </div>

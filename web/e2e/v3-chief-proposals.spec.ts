@@ -43,7 +43,7 @@ const status = async (m: Minbox, task: string, id: string) => {
 }
 
 // The answer bar (the tray above the composer) on a window just narrower than a desktop.
-test.use({ requestsPlace: 'bottom', viewport: { width: 1050, height: 900 } })
+test.use({ requestsPlace: 'bottom', answerBar: true, viewport: { width: 1100, height: 900 } })
 
 const tray = (page: Page) => page.getByTestId('request-tray')
 
@@ -134,27 +134,28 @@ test.describe('phone', () => {
     await agentReply(m, chief, /waits on the person's confirmation/)
     const confirm = (await api(m, 'GET', `/api/v3/requests?session=${chief.id}&status=open`)).requests[0]
 
-    // Home's Actions view: a tap opens Chief's request in its stream.
+    // The Agents tab's Actions view: a tap opens Chief's request in its stream, in the dock.
     await page.goto(m.url)
-    const home = page.getByTestId('phone-home')
+    await page.getByTestId('tab-agents').tap()
+    const home = page.getByTestId('phone-agents-tree')
     await home.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
     await home.locator(`[data-testid="sb-action"][data-request="${confirm.id}"]`).getByTestId('sb-action-open').tap()
     await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
-    await expect(tray(page)).toContainText('Chief wants to delete')
+    await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', confirm.id)
+    await expect(page.getByTestId('action-dock').getByTestId('request-chief-confirm')).toBeVisible()
 
-    // Asked together, the three are one card, each proposal named; one approved there with a tap.
-    await page.getByTestId('tab-home').tap()
-    await home.locator(`[data-testid="sb-action"][data-request="${a}"]`).getByTestId('sb-action-open').tap()
+    // One of the three: its proposal named on its card in the dock, approved there with a tap.
+    await page.getByTestId('tab-agents').tap()
+    await home.locator(`[data-testid="sb-action"][data-request="${c3}"]`).getByTestId('sb-action-open').tap()
     await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', task)
-    const group = tray(page)
-    await expect(group.getByTestId('chief-proposal')).toHaveCount(3)
-    await expect(group).toContainText('Tell the team:')
-    await group.locator(`[data-testid="chief-proposal"][data-request="${c3}"]`).getByTestId('chief-proposal-approve').tap()
-    await expect(group.getByTestId('chief-proposal')).toHaveCount(2)
+    const dock = page.getByTestId('action-dock')
+    await expect(dock).toHaveAttribute('data-request', c3)
+    await expect(dock.getByTestId('chief-proposal')).toHaveCount(1)
+    await dock.getByTestId('chief-proposal-approve').tap()
     await expect.poll(async () => (await status(m, task, c3)).status).toBe('answered')
 
-    // The other two together, from Home's Actions view: the list shows each before Approve all.
-    await page.getByTestId('tab-home').tap()
+    // The other two together, from the Agents tab's Actions view: the list shows each before Approve all.
+    await page.getByTestId('tab-agents').tap()
     await home.getByTestId('chief-proposals-batch').tap()
     const dlg = page.getByTestId('chief-proposals-dialog')
     await expect(dlg.getByTestId('chief-proposals-item')).toHaveCount(2)

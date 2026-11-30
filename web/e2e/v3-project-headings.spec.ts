@@ -46,12 +46,12 @@ async function expectFlush(page: Page, projectId: string, topLevel: ReturnType<P
   }
 }
 
-/** A divider above every project group but the first. */
+/** Whitespace, not a line, above every project group but the first (DESIGN.md: Whitespace Separates). */
 async function expectDividers(page: Page) {
-  const widths = await page.getByTestId('agent-group').evaluateAll((els) => els.map((e) => parseFloat(getComputedStyle(e).borderTopWidth)))
-  expect(widths.length).toBeGreaterThanOrEqual(2)
-  expect(widths[0], 'no line above the first project').toBe(0)
-  for (const w of widths.slice(1)) expect(w, 'consecutive projects are not separated').toBeGreaterThan(0)
+  const gs = await page.getByTestId('agent-group').evaluateAll((els) => els.map((e) => ({ b: parseFloat(getComputedStyle(e).borderTopWidth), m: parseFloat(getComputedStyle(e).marginTop) })))
+  expect(gs.length).toBeGreaterThanOrEqual(2)
+  for (const g of gs) expect(g.b, 'no line between projects').toBe(0)
+  for (const g of gs.slice(1)) expect(g.m, 'consecutive projects are set apart by space').toBeGreaterThanOrEqual(10)
 }
 
 async function emptyProject(m: Minbox, dir: string): Promise<{ id: string; name: string }> {
@@ -228,7 +228,7 @@ test('Agents tab: ⌘K ! a project unfolds its heading and scrolls to it (a desk
   await expect(group(page, d.project_id).getByTestId('agent-row')).toHaveCount(1)
 })
 
-test('Agents tab with a mouse: headings and their agents flush left, a line between projects; folded and while dragging too', async ({ page, minbox }) => {
+test('Agents tab with a mouse: headings and their agents flush left, space between projects; folded and while dragging too', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await agentsTab(page, minbox)
   await expect(heading(page, a.project_id)).toBeVisible()
@@ -283,7 +283,7 @@ test.describe('tablet', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('Agents tab: headings and their agents flush left, a line between projects; no grip, … last; Move down from the menu', async ({ page, minbox }) => {
+  test('Agents tab: headings and their agents flush left, space between projects; no grip, … last; Move down from the menu', async ({ page, minbox }) => {
     const { a, d } = await three(minbox)
     await page.goto(minbox.url)
     await page.getByTestId('tab-agents').tap()

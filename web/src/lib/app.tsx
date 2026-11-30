@@ -185,6 +185,8 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   v3WideW?: number
   /** v3: the agent's Tasks pane (between the agents list and the stream): its dragged width, and folded to a strip. */
   v3TasksW?: number
+  /** v3: the Catch up / Actions pane's dragged width (CatchupPane.tsx; double-click on its edge resets it). */
+  v3CatchupW?: number
   v3TasksHidden?: boolean
   /** v3 sidebar (SidebarTree): what it lists (agents with their tasks, tasks by status, open requests), its
    *  density, the task states shown, the agents folded or unfolded by hand (with whether they had no
