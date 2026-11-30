@@ -19,7 +19,7 @@ import { isMac } from '../lib/format'
 import { renderMarkdown } from '../lib/markdown'
 import { short, type V3Message } from './data'
 import { useNav } from './parts'
-import { outcomeOf, preselect, requestCounts, requestQuestion, revealRequest, sendDrafts, skipRequests, useRequestDrafts, type Request } from './requestData'
+import { outcomeOf, requestCounts, requestQuestion, revealRequest, sendDrafts, skipRequests, useRequestDrafts, type Request } from './requestData'
 import './requests.css'
 
 export const KIND_LABEL: Record<Request['kind'], string> = { question: 'Question', command: 'Command', action: 'To do', approval: 'Approval' }
@@ -935,16 +935,6 @@ export function RequestTray({ sessionId, reqs, phone }: { sessionId: string; req
 
 /** A task's open requests one at a time (the Inbox's detail, for a request of no task): the pager, then the current one. */
 export function RequestPager({ reqs, phone, testid, onSent }: { reqs: Request[]; phone?: boolean; testid: string; onSent?: (n: number) => void }) {
-  const ids = reqs.map((r) => r.id).join(' ')
-  const [ready, setReady] = useState(false)
-  useEffect(() => {
-    preselect(reqs)
-    setReady(true)
-  }, [ids]) // eslint-disable-line react-hooks/exhaustive-deps
-  return ready ? <PagerBody reqs={reqs} phone={phone} testid={testid} onSent={onSent} /> : null
-}
-
-function PagerBody({ reqs, phone, testid, onSent }: { reqs: Request[]; phone?: boolean; testid: string; onSent?: (n: number) => void }) {
   const p = usePager(reqs, onSent)
   return (
     <div className="rq-group" data-testid={testid} onKeyDown={p.keys}>

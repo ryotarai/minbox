@@ -447,22 +447,6 @@ export function draftedAnswers(m: V3Message): Answer[] {
     .filter((a): a is Answer => !!a && !answerIsEmpty(a))
 }
 
-/** Picks the recommended choice of each open question of m that has no draft yet (the Inbox's cards):
- *  a draft like any pick, so Send sends it and the person can change it first. */
-export function preselectRecommended(m: V3Message) {
-  const cur = loadAnswers(m.id)
-  let next: Record<string, Answer> | null = null
-  for (const q of openQuestions(m)) {
-    if (q.kind !== 'single' && q.kind !== 'multi') continue
-    if (cur[q.key] && !answerIsEmpty(cur[q.key])) continue
-    const rec = (q.choices ?? []).filter((c) => c.recommended).map((c) => c.label)
-    if (!rec.length) continue
-    next ??= { ...cur }
-    next[q.key] = { key: q.key, selected: q.kind === 'multi' ? rec : rec.slice(0, 1) }
-  }
-  if (next) saveAnswers(m.id, next)
-}
-
 /** Drops a message's drafted answers (once sent). */
 export function clearAnswers(id: string) {
   saveAnswers(id, {})

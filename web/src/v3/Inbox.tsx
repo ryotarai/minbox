@@ -43,7 +43,7 @@ import { ProjectChips, StatusDot, useNav, useSessionsById } from './parts'
 import { RequestPager, pageTitle } from './Requests'
 import { ChiefProposalsBatch } from './ChiefProposal'
 import { RequestCard, cardOf, laterText, requestCards, untilText, type ReqCard } from './InboxRequestCards'
-import { preselect, type Request } from './requestData'
+import { type Request } from './requestData'
 import { TaskView } from './TaskView'
 import { useDrawerSwipe } from './drawerSwipe'
 import { Resizer, clamp, useZoom } from './layout'
@@ -910,12 +910,9 @@ function InboxDetail({
   }
   // On a phone, a sideways swipe steps like j / k (drawerSwipe.ts).
   useDrawerSwipe(box, { enabled: ctx.phone, can: canStep, step: onStep })
-  // A request row of a task: the task's requests show that one (its tray or its pane), once loaded, its
-  // recommended choice picked (as a draft: nothing is sent).
+  // A request row of a task: the task's requests show that one (its tray or its pane), once loaded. Nothing
+  // is picked for the person: a recommended choice is only marked until they pick.
   const reveal = card && id ? card.reqs[0]!.id : null
-  useLayoutEffect(() => {
-    if (card) preselect(card.reqs)
-  }, [card?.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const t = task
   const agent = t ? agentOf(t, ctx.byId) : undefined
   const p = t ? ctx.projectOf(t.project_id) : undefined

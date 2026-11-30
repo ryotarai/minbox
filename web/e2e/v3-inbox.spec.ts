@@ -80,7 +80,7 @@ test('tasks land in their groups; the badge and the title count Needs you and To
   const d = detail(page)
   await expect(d).toHaveAttribute('data-request', (await q.getAttribute('data-request'))!)
   await expect(d.getByTestId('task-title')).toHaveText('Store the audit log')
-  await expect(d.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Draft')
+  await expect(d.getByTestId('question-card').first()).toHaveAttribute('data-state', 'Open')
   await expect(d.getByTestId('inbox-stopped')).toContainText('the migration')
   await expect(d.getByTestId('inbox-stopped')).toContainText('the retention job')
   await expect(d.getByTestId('task-checklist').getByTestId('step')).toHaveCount(2)
@@ -257,7 +257,10 @@ test('the detail answers a request in place, renames the task and changes its st
   await reqCard(page, s.needs).click()
   const d = detail(page)
   const qc = d.getByTestId('question-card').first()
-  await expect(qc).toHaveAttribute('data-state', 'Draft')
+  // Nothing is picked for the person: the recommended choice is only marked.
+  await expect(qc).toHaveAttribute('data-state', 'Open')
+  await expect(qc.locator('[data-testid="choice"][aria-checked="true"]')).toHaveCount(0)
+  await expect(d.getByTestId('requests-send')).toHaveCount(0)
   await qc.getByText('Postgres', { exact: false }).first().click()
   await d.getByTestId('requests-send').first().click()
   // Answered: the request row goes, the task's row shows in Working, the detail stays on the task.
@@ -319,6 +322,7 @@ test.describe('phone', () => {
       await page.screenshot({ path: join(shots, 'detail-phone-dark.png') })
       await page.emulateMedia({ colorScheme: 'light' })
     }
+    await d.getByTestId('question-card').first().getByTestId('choice').filter({ hasText: 'SQLite' }).tap()
     await d.getByTestId('requests-send').first().tap()
     await expect(reqCard(page, s.needs)).toHaveCount(0)
     await expect(group(page, 'work').locator(`[data-task="${s.needs}"]`)).toHaveCount(1)

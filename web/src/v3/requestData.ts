@@ -106,17 +106,6 @@ export function useRequestDrafts() {
   return { get: load, set: (r: Request, a: Answer) => save(r, a), clear: (r: Request) => save(r, undefined) }
 }
 
-/** Picks the recommended choice of each open question that has no draft yet (the Inbox does): a draft
- *  like any pick, so Send sends it and the person can change it first. */
-export function preselect(reqs: Request[]) {
-  for (const r of reqs) {
-    if (r.kind !== 'question' || r.style === 'text' || load(r)) continue
-    const rec = r.choices.filter((c) => c.recommended).map((c) => c.label)
-    if (!rec.length) continue
-    save(r, { key: keyOf(r), selected: r.style === 'multi' ? rec : rec.slice(0, 1) })
-  }
-}
-
 /** Sends the drafted answers of these requests (one call); clears them once sent. */
 export async function sendDrafts(reqs: Request[], words = ''): Promise<number> {
   const list: RequestAnswer[] = []
