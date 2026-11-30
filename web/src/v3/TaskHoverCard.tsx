@@ -351,7 +351,7 @@ function Card({ ref, id, t, anchor }: { ref: React.RefObject<HTMLDivElement | nu
         <span>{t.title}</span>
       </div>
       <div className="thc-meta" data-testid="thc-meta">
-        <span className={'thc-st thc-' + word.tone} data-testid="thc-status">
+        <span className={'thc-st thc-' + word.tone + (t.status === 'working' ? ' shimmer-work' : '')} data-testid="thc-status">
           {word.label}
         </span>
         {agent && <span>{agent}</span>}
