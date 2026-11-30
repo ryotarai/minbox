@@ -11,7 +11,7 @@
 .cu-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px; }
 .cu-list { display: flex; flex-direction: column; gap: 26px; padding: 2px 0 16px; }
 .cu-h { display: flex; align-items: center; gap: 8px; height: 30px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--mb-subtle); white-space: nowrap; }
-.cu-hn { font-weight: 400; letter-spacing: 0; color: var(--mb-faint); }
+.cu-hn { font-size: 11.5px; font-weight: 400; letter-spacing: 0; color: var(--mb-faint); }
 .cu-hname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .cu-live { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-weight: 400; letter-spacing: 0; color: var(--mb-subtle); }
 .cu-livedot { width: 6px; height: 6px; border-radius: 50%; background: var(--mb-ok); }
@@ -45,8 +45,8 @@
 .cu-body { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--mb-body); overflow-wrap: anywhere; white-space: pre-wrap; }
 .v-app .cu-choice { display: block; width: 100%; padding: 9px 10px; border: 1px solid var(--mb-line); border-radius: 8px; background: var(--mb-bg); color: var(--mb-fg); text-align: left; }
 .v-app .cu-choice:hover:not(:disabled) { border-color: var(--mb-linestrong); background: var(--mb-rowsel); }
-.v-app .cu-choice.rec { border-color: var(--mb-wait); }
-.v-app .cu-choice.on { border-color: var(--mb-work); background: color-mix(in srgb, var(--mb-work) 8%, var(--mb-bg)); }
+/* The recommended choice is marked by its tag alone: its border is the others', so nothing looks picked before a click. */
+.v-app .cu-choice.on, .v-app .cu-choice.on:hover:not(:disabled) { border-color: var(--mb-work); background: color-mix(in srgb, var(--mb-work) 8%, var(--mb-bg)); }
 .v-app .cu-choice:disabled { opacity: .6; }
 .cu-cl { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
 .cu-cl input { margin: 0; accent-color: var(--mb-work); }
@@ -73,3 +73,26 @@
 .cu-mono { font-family: var(--font-mono, ui-monospace, monospace); color: var(--mb-waitfg); }
 .cu-chief { flex: none; color: var(--mb-purple); font-weight: 600; }
 .v-app .cu-newpill { display: inline-flex; align-items: center; gap: 4px; color: var(--mb-onaccent); }
+
+/* A one-click answer held before it goes: "Sent · Undo", and what is left of the 5 s as a draining bar. */
+.cu-sent { display: flex; flex-direction: column; gap: 6px; }
+.cu-sentt { font-weight: 600; color: var(--mb-fg); }
+.v-app .cu-linkbtn.cu-undo { padding: 4px 2px; min-height: 24px; font-size: 12.5px; }
+.cu-holdbar > span { width: 100%; background: var(--mb-work); transform-origin: left; animation: cu-hold linear forwards; }
+@keyframes cu-hold { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .cu-holdbar { display: none; } }
+/* An optional note for the agent (Add note). */
+.v-app .cu-linkbtn.cu-addnote { align-self: flex-start; padding: 4px 0; min-height: 24px; color: var(--mb-subtle); font-size: 12px; font-weight: 500; }
+.v-app .cu-linkbtn.cu-addnote:hover:not(:disabled) { color: var(--mb-fg); }
+.cu-row.end .cu-addnote { margin-right: auto; }
+.cu-notel { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--mb-subtle); }
+.cu-notet { font-weight: 400; color: var(--mb-fg); background: var(--mb-surface); }
+.cu-hint { font-size: 11.5px; color: var(--mb-faint); }
+/* An approval's (or action's) body: Markdown, clamped to six lines; More unfolds it. */
+.cu-md { white-space: normal; }
+.cu-md.clamp { max-height: calc(12.5px * 1.5 * 6); overflow: hidden; }
+.cu-md > :first-child { margin-top: 0; }
+.cu-md > :last-child { margin-bottom: 0; }
+.v-app .cu-btn.bad { border-color: color-mix(in srgb, var(--mb-danger) 45%, var(--mb-line)); }
+/* The answer held (Sent · Undo): ringed in the selection blue. */
+.v-app .cu-btn.on { outline: 2px solid var(--mb-work); outline-offset: 1px; }
