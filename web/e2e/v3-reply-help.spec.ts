@@ -187,6 +187,8 @@ test('while the questions are being drafted, the drafting row keeps the same gap
 test('collapse and dismiss', async ({ page, minbox }) => {
   await page.goto(minbox.url)
   await seed(page, minbox)
+  // Desktop: the panel starts open, as before.
+  await expect(page.getByTestId('reply-qa-toggle')).toHaveAttribute('aria-expanded', 'true')
   await expect(page.getByTestId('reply-q')).toHaveCount(3)
   await q(page, 0).getByRole('radio', { name: /Go ahead/ }).click()
   await page.getByTestId('reply-qa-toggle').click()
@@ -199,6 +201,39 @@ test('collapse and dismiss', async ({ page, minbox }) => {
   await page.getByTestId('reply-qa-dismiss').click()
   await expect(page.getByTestId('reply-qa')).toHaveCount(0)
   await expect(page.getByTestId('composer-send')).toBeDisabled() // dismissing drops the answers
+})
+
+test('phone: the panel starts collapsed to its header line; a tap opens it and it stays open', async ({ page, minbox }) => {
+  await page.goto(minbox.url)
+  const a = await seed(page, minbox)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  await page.reload()
+  const toggle = page.getByTestId('reply-qa-toggle')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toContainText('3 questions to help you reply')
+  await expect(page.getByTestId('reply-q')).toHaveCount(0)
+  await expect(page.getByTestId('reply-qa-dismiss')).toBeVisible()
+  // Finger-sized: the header and × are 44px targets.
+  expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const x = (await page.getByTestId('reply-qa-dismiss').boundingBox())!
+  expect(Math.min(x.width, x.height)).toBeGreaterThanOrEqual(44)
+  await expectGapBelowHelp(page)
+  const shot = process.env.REPLY_HELP_SHOT
+  if (shot) await page.screenshot({ path: shot })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('reply-q')).toHaveCount(3)
+  // An answer does not fold it back.
+  await q(page, 0).getByRole('radio', { name: /Go ahead/ }).click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('reply-q')).toHaveCount(3)
+  // The phone's expand is not remembered for the desktop or the next panel: back on a desktop width
+  // (fresh load) it opens, as it always did.
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.reload()
+  await expect(page.getByTestId('reply-qa-toggle')).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.getByTestId('reply-q')).toHaveCount(3)
 })
 
 test('the setting turns the questions off', async ({ page, minbox }) => {
@@ -275,6 +310,9 @@ test("phone: a task's view has the questions above its reply box", async ({ page
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto(`${minbox.url}/#s=${current!.a.id}&v=agent&k=${t.id}`)
   const box = page.getByTestId('task-composer')
+  // On the phone the panel starts collapsed to its header line; a tap opens it.
+  await expect(box.getByTestId('reply-qa-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await box.getByTestId('reply-qa-toggle').click()
   await expect(box.getByTestId('reply-q')).toHaveCount(3)
   const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }))
   expect(m.scroll).toBeLessThanOrEqual(m.inner)
@@ -307,6 +345,8 @@ test('phone: the questions sit above the compact composer and compose on Send', 
   const a = await seed(page, minbox)
   await page.setViewportSize({ width: 390, height: 800 })
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  await page.reload()
+  await page.getByTestId('reply-qa-toggle').click()
   await expect(page.getByTestId('reply-q')).toHaveCount(3)
   const m = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, inner: window.innerWidth }))
   expect(m.scroll).toBeLessThanOrEqual(m.inner)
