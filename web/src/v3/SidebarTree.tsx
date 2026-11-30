@@ -438,7 +438,7 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
       </span>
       {density === 'rich' && (
         <span className="sb-l2">
-          <span className={'sb-st t-' + word.tone} data-testid="sb-task-state">
+          <span className={'sb-st t-' + word.tone + (word === COL_WORD.work ? ' shimmer-work' : '')} data-testid="sb-task-state">
             {word.label}
           </span>
           {sub && (

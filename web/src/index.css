@@ -72,6 +72,8 @@
   --mb-accent: #f2b14a;
   --mb-onaccent: #1a1204;
   --mb-work: #82aefc;
+  /* The shimmer's highlight band on Working Blue text (the Working word): lighter than work. */
+  --mb-work-hi: #dce8ff;
   /* Text on a work (blue) fill: the unread badge. */
   --mb-onwork: #0b0b0d;
   --mb-ok: #6fd6a0;
@@ -112,6 +114,8 @@
   --mb-accent: #f2b14a;
   --mb-onaccent: #1a1204;
   --mb-work: #2563d6;
+  /* Lighter than work (2.7:1 on bg at the band's peak only): the band passes; the word stays work (4.9:1). */
+  --mb-work-hi: #5f93f5;
   --mb-onwork: #ffffff;
   --mb-ok: #16824e;
   --mb-danger: #c2410c;

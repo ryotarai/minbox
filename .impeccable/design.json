@@ -1268,6 +1268,11 @@
         "purpose": "A working band sweeping across \"is working…\"."
       },
       {
+        "name": "working-word-shimmer",
+        "value": "2.2s linear infinite, background-position only, in unison (shimmer.ts)",
+        "purpose": "The Working status word on a row: work with a lighter work-hi band sweeping left to right (owner decision 2026-12-01; gradient-text exception)."
+      },
+      {
         "name": "reduced-motion",
         "value": "prefers-reduced-motion: reduce",
         "purpose": "Pulses, shimmers, bouncing dots and slides stop."
