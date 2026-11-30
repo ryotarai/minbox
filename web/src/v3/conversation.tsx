@@ -8,14 +8,14 @@ import { digestLabel } from './ChiefDigest'
 import { isMinboxNotice, promptUpdateLabel } from './MinboxEvent'
 import { IconArrowDown, IconClose } from '../components/icons'
 
-/** The first agent message not yet read when the conversation opened (fixed while it stays open). */
+/** The first agent message not yet read when the conversation opened (fixed while it stays open).
+ *  Known in the render that first has the messages, so the divider is there when the view lands on it
+ *  (an effect would add it a render later, after the landing looked for it and went to the end). */
 export function useFirstNew(key: string, messages: V3Message[] | null | undefined): string | null {
-  const [first, setFirst] = useState<{ key: string; id: string | null } | null>(null)
-  useEffect(() => {
-    if (!messages || (first && first.key === key)) return
-    setFirst({ key, id: messages.find((m) => m.author === 'agent' && !m.read_at && !m.pending)?.id ?? null })
-  }, [key, messages, first])
-  return first?.key === key ? first.id : null
+  const first = useRef<{ key: string; id: string | null } | null>(null)
+  // Idempotent during render: set once per key.
+  if (messages && first.current?.key !== key) first.current = { key, id: messages.find((m) => m.author === 'agent' && !m.read_at && !m.pending)?.id ?? null }
+  return first.current?.key === key ? first.current.id : null
 }
 
 /**

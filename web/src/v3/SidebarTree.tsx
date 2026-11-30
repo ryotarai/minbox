@@ -282,6 +282,39 @@ function useSelection() {
   return { agent: onAgent && !route.k ? route.s : null, task: onAgent && route.k ? route.k : null }
 }
 
+/**
+ * What the person is looking at stays listed (docs/v3/usecases.md UC12): the open task, and, while an
+ * agent's stream is open, each of that agent's tasks the list showed meanwhile, stay in the list though
+ * the filter would hide them now (read, so no longer Unread; a done one then goes to Done). They go once
+ * the person opens something else (another task, another agent, another screen). What the person did
+ * to a stream's task themselves is not undone: set aside (Later) or set done by hand, it goes. Returns,
+ * for a row the list keeps so, the column it was listed under (its row stays where it was and shows its
+ * state as it is now), else null.
+ */
+function useLookedAt(rows: Row[], filter: Set<SbState>, owner: (t: BoardTask) => string | null): (r: Row) => Col | null {
+  const { route } = useApp()
+  const onAgent = route.view === 'agent' && !!route.s
+  const open = onAgent ? route.k : null
+  const key = onAgent ? route.s + '|' + (route.k ?? '') : ''
+  const ref = useRef({ key, cols: new Map<string, Col>() })
+  const s = ref.current
+  // Idempotent updates during render (a re-render, or StrictMode's double render, changes nothing more).
+  if (s.key !== key) Object.assign(s, { key, cols: new Map<string, Col>() })
+  if (onAgent)
+    for (const r of rows) {
+      if (s.cols.has(r.t.id)) continue
+      // The open task, even one the filter hides; the stream's: the ones it listed.
+      if (open ? r.t.id === open : owner(r.t) === route.s && shown(r.t, r.col, filter)) s.cols.set(r.t.id, r.col)
+    }
+  const cols = s.cols
+  return (r) => {
+    const c = cols.get(r.t.id)
+    if (!c) return null
+    if (r.t.id !== open && (r.col === 'later' || r.t.manual_status === 'done')) return null
+    return c
+  }
+}
+
 /** Agent view: each agent in the person's order (agentOrder.ts: drag a row, Alt+↑ / Alt+↓, or its menu),
  *  its shown tasks beneath; one with none shown is folded ("N hidden"). Chief is not listed (its entry is
  *  the float, the phone's Chief tab): its open requests stay in the Actions view and the counts. */
@@ -294,7 +327,8 @@ function AgentView({ board }: { board: Board | null }) {
   const order = useAgentOrder(agents)
   // Needs you per agent, in the summary's unit, its tasks counted under the agent that shows them.
   const ny = useMemo(() => needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent, [board, sessions, rows])
-  const list = useMemo(() => {
+  const kept = useLookedAt(rows, prefs.filter, (t) => taskOwner(t, sessions ?? []))
+  const list = (() => {
     const by = new Map<string, Row[]>()
     for (const r of rows) {
       const s = taskOwner(r.t, sessions ?? [])
@@ -302,12 +336,14 @@ function AgentView({ board }: { board: Board | null }) {
       if (!by.has(s)) by.set(s, [])
       by.get(s)!.push(r)
     }
+    // A row kept though the filter hides it now (useLookedAt) sorts where it was listed.
+    const col = (r: Row) => (shown(r.t, r.col, prefs.filter) ? r.col : (kept(r) ?? r.col))
     return order.ordered.map((a) => {
-      const mine = (by.get(a.id) ?? []).sort((x, z) => COL_RANK[x.col] - COL_RANK[z.col] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
-      const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter))
+      const mine = (by.get(a.id) ?? []).sort((x, z) => COL_RANK[col(x)] - COL_RANK[col(z)] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
+      const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter) || !!kept(r))
       return { a, mine, visible }
     })
-  }, [rows, order.ordered, sessions, prefs.filter])
+  })()
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const agentMenu = useListContextMenu<Session>({ key: (a) => a.id, longPress: false })
   const wrap = useRef<HTMLDivElement>(null)
@@ -555,17 +591,20 @@ function StatusView({ board }: { board: Board | null }) {
   const prefs = useSidebarPrefs()
   const sel = useSelection()
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
-  const later = useTaskStateOverrides()
-  const cols = useMemo(() => {
-    // Chief's tasks are not listed (Chief is not one among the agents; its requests are in Actions).
-    const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
-    const tasks = (board?.tasks ?? []).filter((t) => {
-      const c = columnOf(t)
-      if (chief.size && chief.has(taskOwner(t, sessions ?? []) ?? '')) return false
-      return c && shown(t, c, prefs.filter)
-    })
-    return columns(tasks, Date.now(), 'week')
-  }, [board, prefs.filter, later, sessions]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useRows(board)
+  const kept = useLookedAt(rows, prefs.filter, (t) => taskOwner(t, sessions ?? []))
+  // Chief's tasks are not listed (Chief is not one among the agents; its requests are in Actions).
+  const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
+  const listed = rows.filter((r) => !(chief.size && chief.has(taskOwner(r.t, sessions ?? []) ?? '')))
+  // A row kept though the filter hides it now (useLookedAt) stays under the heading it was listed under.
+  const under = new Map<string, Col>()
+  for (const r of listed) if (!shown(r.t, r.col, prefs.filter) && kept(r)) under.set(r.t.id, kept(r)!)
+  const cols = columns(
+    listed.filter((r) => shown(r.t, r.col, prefs.filter) || under.has(r.t.id)).map((r) => r.t),
+    Date.now(),
+    'week',
+    (t) => under.get(t.id),
+  )
   const nameOf = (t: BoardTask) => {
     const id = taskOwner(t, sessions ?? [])
     const s = id ? sessions?.find((x) => x.id === id) : undefined
@@ -585,7 +624,7 @@ function StatusView({ board }: { board: Board | null }) {
               </span>
               <IconChevronRight size={11} className={'sb-chev' + (fold ? '' : ' open')} aria-hidden />
             </button>
-            {!fold && list.map((t) => <TaskLine key={t.id} r={{ t, col }} sel={sel.task === t.id} agentName={nameOf(t)} menuProps={menu.props(t)} />)}
+            {!fold && list.map((t) => <TaskLine key={t.id} r={{ t, col: under.has(t.id) ? (columnOf(t) ?? col) : col }} sel={sel.task === t.id} agentName={nameOf(t)} menuProps={menu.props(t)} />)}
           </div>
         )
       })}

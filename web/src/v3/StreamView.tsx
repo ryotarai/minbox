@@ -128,7 +128,7 @@ export function StreamView({
     if (pending.some(arrived)) setPending((p) => p.filter((x) => !arrived(x)))
   }, [s, older]) // eslint-disable-line react-hooks/exhaustive-deps
   const nearQ = answersNearQuestions(foldAll ? [] : shown)
-  useMarkRead(s?.messages, !detail)
+  useMarkRead(s?.messages, scroller, !detail)
   const firstNew = useFirstNew(id, s?.messages)
   const keep = useKeepPosition(scroller)
   const follow = useFollow(scroller, id, s ? shown : [], !!highlight || keep.pending())

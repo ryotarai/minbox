@@ -118,11 +118,12 @@ export function baseColumnOf(t: BoardTask, now = Date.now(), scope: DoneScope = 
   return 'work'
 }
 
-/** The tasks of each column, newest first (what just happened on top); Done by when it was done. */
-export function columns(tasks: BoardTask[], now = Date.now(), scope: DoneScope = 'today'): Record<Col, BoardTask[]> {
+/** The tasks of each column, newest first (what just happened on top); Done by when it was done.
+ *  place: a column of the caller's for a task instead of its own (the sidebar's rows kept where they were). */
+export function columns(tasks: BoardTask[], now = Date.now(), scope: DoneScope = 'today', place?: (t: BoardTask) => Col | undefined): Record<Col, BoardTask[]> {
   const out: Record<Col, BoardTask[]> = { needs: [], read: [], work: [], wait: [], later: [], done: [] }
   for (const t of tasks) {
-    const c = columnOf(t, now, scope)
+    const c = place?.(t) ?? columnOf(t, now, scope)
     if (c) out[c].push(t)
   }
   const by = (f: (t: BoardTask) => string | null | undefined) => (a: BoardTask, z: BoardTask) => ((f(a) ?? '') < (f(z) ?? '') ? 1 : -1)

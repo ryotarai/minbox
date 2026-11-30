@@ -131,7 +131,7 @@ export function TaskView({
       gone = true
     }
   }, [d, awayKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  useMarkRead(d?.messages)
+  useMarkRead(d?.messages, scroller)
   // The request linked (#r=…): its page in the requests (tray or pane) once loaded.
   const revealed = useRef<string | null>(null)
   const hasReveal = !!reveal && !!d?.requests?.some((r) => r.id === reveal)
