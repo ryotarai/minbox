@@ -865,26 +865,10 @@ function AutoBar({ r, at, label, onDone, onConflict }: { r: Request; at: number;
   )
 }
 
-/** A request's body as Markdown, clamped to a few lines with More / Less when it is longer. */
-function ClampedBody({ text }: { text: string }) {
-  const [more, setMore] = useState(false)
-  const [over, setOver] = useState(false)
-  const el = useRef<HTMLDivElement>(null)
+/** A request's body as Markdown, shown whole: the card scrolls inside the Actions pane (or the phone dock). */
+function MdBody({ text }: { text: string }) {
   const html = useMemo(() => renderMarkdown(text), [text])
-  useLayoutEffect(() => {
-    const e = el.current
-    setOver(!!e && !more && e.scrollHeight > e.clientHeight + 1)
-  }, [html, more])
-  return (
-    <>
-      <div ref={el} className={'md cu-body cu-md' + (more ? '' : ' clamp')} data-testid="cu-confirm-body" dangerouslySetInnerHTML={{ __html: html }} />
-      {(over || more) && (
-        <button type="button" className="cu-linkbtn cu-cumore" data-testid="cu-confirm-more" aria-expanded={more} onClick={() => setMore(!more)}>
-          {more ? 'Less' : 'More'}
-        </button>
-      )}
-    </>
-  )
+  return <div className="md cu-body cu-md" data-testid="cu-confirm-body" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
@@ -939,7 +923,7 @@ export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare }: 
       )}
       {!bare && <CardHead label={label} r={r} tone="work" />}
       {r.chief_proposal && <ChiefProposalBar r={r} onDone={onDone} />}
-      {r.kind !== 'command' && r.body?.trim() && <ClampedBody text={r.body.trim()} />}
+      {r.kind !== 'command' && r.body?.trim() && <MdBody text={r.body.trim()} />}
       {r.kind === 'command' && r.command && (
         <pre className="cu-cmd" data-testid="cu-command">
           {r.command}

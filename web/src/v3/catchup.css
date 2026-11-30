@@ -100,9 +100,8 @@
 .cu-notel { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 600; color: var(--mb-subtle); }
 .cu-notet { font-weight: 400; color: var(--mb-fg); background: var(--mb-surface); }
 .cu-hint { font-size: 11.5px; color: var(--mb-faint); }
-/* An approval's (or action's) body: Markdown, clamped to six lines; More unfolds it. */
+/* An approval's (or action's) body: Markdown, shown whole (the card scrolls in the pane or dock). */
 .cu-md { white-space: normal; }
-.cu-md.clamp { max-height: calc(12.5px * 1.5 * 6); overflow: hidden; }
 .cu-md > :first-child { margin-top: 0; }
 .cu-md > :last-child { margin-bottom: 0; }
 .v-app .cu-btn.bad { border-color: color-mix(in srgb, var(--mb-danger) 45%, var(--mb-line)); }
