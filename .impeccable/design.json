@@ -1,0 +1,1424 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-01T00:23:11+00:00",
+  "title": "Design System: minbox",
+  "extensions": {
+    "colorMeta": {
+      "bg": {
+        "role": "neutral",
+        "displayName": "Night Desk",
+        "canonical": "#0b0b0d",
+        "theme": "dark",
+        "cssVar": "--mb-bg",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Panel Graphite",
+        "canonical": "#111114",
+        "theme": "dark",
+        "cssVar": "--mb-surface",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Lifted Graphite",
+        "canonical": "#18181c",
+        "theme": "dark",
+        "cssVar": "--mb-raised",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "overlay": {
+        "role": "neutral",
+        "displayName": "Overlay Graphite",
+        "canonical": "#1c1c21",
+        "theme": "dark",
+        "cssVar": "--mb-overlay",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Card Graphite",
+        "canonical": "#16161a",
+        "theme": "dark",
+        "cssVar": "--mb-card",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Well",
+        "canonical": "#0e0e11",
+        "theme": "dark",
+        "cssVar": "--mb-sunken",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "sel": {
+        "role": "neutral",
+        "displayName": "Selection Grey",
+        "canonical": "#26262c",
+        "theme": "dark",
+        "cssVar": "--mb-sel",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "rowsel": {
+        "role": "neutral",
+        "displayName": "Row Tint",
+        "canonical": "#1f1f25",
+        "theme": "dark",
+        "cssVar": "--mb-rowsel",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "chip": {
+        "role": "neutral",
+        "displayName": "Chip Grey",
+        "canonical": "#1f1f24",
+        "theme": "dark",
+        "cssVar": "--mb-chip",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "key": {
+        "role": "neutral",
+        "displayName": "Key Grey",
+        "canonical": "#2c2c33",
+        "theme": "dark",
+        "cssVar": "--mb-key",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#222227",
+        "theme": "dark",
+        "cssVar": "--mb-line",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "line2": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#2c2c32",
+        "theme": "dark",
+        "cssVar": "--mb-line2",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "linestrong": {
+        "role": "neutral",
+        "displayName": "Strong Rule",
+        "canonical": "#36363d",
+        "theme": "dark",
+        "cssVar": "--mb-linestrong",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "fg": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#ededf0",
+        "theme": "dark",
+        "cssVar": "--mb-fg",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "fg2": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "#c4c4cc",
+        "theme": "dark",
+        "cssVar": "--mb-fg2",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "body": {
+        "role": "neutral",
+        "displayName": "Body Ink",
+        "canonical": "#dcdce0",
+        "theme": "dark",
+        "cssVar": "--mb-body",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "#a6a6b0",
+        "theme": "dark",
+        "cssVar": "--mb-muted",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "subtle": {
+        "role": "neutral",
+        "displayName": "Subtle Ink",
+        "canonical": "#8b8b95",
+        "theme": "dark",
+        "cssVar": "--mb-subtle",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint Ink",
+        "canonical": "#6b6b75",
+        "theme": "dark",
+        "cssVar": "--mb-faint",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Dispatch Amber",
+        "canonical": "#f2b14a",
+        "theme": "dark",
+        "cssVar": "--mb-accent",
+        "tonalRamp": [
+          "#1a0500",
+          "#3d1e00",
+          "#643a00",
+          "#8e5900",
+          "#b77c00",
+          "#d8a354",
+          "#f6c988",
+          "#ffe8b1"
+        ]
+      },
+      "onaccent": {
+        "role": "primary",
+        "displayName": "Ember Ink",
+        "canonical": "#1a1204",
+        "theme": "dark",
+        "cssVar": "--mb-onaccent",
+        "tonalRamp": [
+          "#0e0b05",
+          "#2b261c",
+          "#4b4438",
+          "#6e6555",
+          "#928876",
+          "#b6ad9d",
+          "#d8d0c2",
+          "#f4eee2"
+        ]
+      },
+      "wait": {
+        "role": "primary",
+        "displayName": "Needs-You Amber",
+        "canonical": "#f2b14a",
+        "theme": "dark",
+        "cssVar": "--mb-wait",
+        "tonalRamp": [
+          "#1a0500",
+          "#3d1e00",
+          "#643a00",
+          "#8e5900",
+          "#b77c00",
+          "#d8a354",
+          "#f6c988",
+          "#ffe8b1"
+        ]
+      },
+      "waitfg": {
+        "role": "primary",
+        "displayName": "Pale Amber Ink",
+        "canonical": "#ffe2ad",
+        "theme": "dark",
+        "cssVar": "--mb-waitfg",
+        "tonalRamp": [
+          "#120900",
+          "#322408",
+          "#54421f",
+          "#796237",
+          "#9f8555",
+          "#c2ab81",
+          "#e2ceab",
+          "#fdecce"
+        ]
+      },
+      "work": {
+        "role": "secondary",
+        "displayName": "Working Blue",
+        "canonical": "#82aefc",
+        "theme": "dark",
+        "cssVar": "--mb-work",
+        "tonalRamp": [
+          "#010923",
+          "#10254b",
+          "#284476",
+          "#4165a5",
+          "#6088d1",
+          "#8aaeee",
+          "#b2d2ff",
+          "#d4f0ff"
+        ]
+      },
+      "ok": {
+        "role": "tertiary",
+        "displayName": "Done Green",
+        "canonical": "#6fd6a0",
+        "theme": "dark",
+        "cssVar": "--mb-ok",
+        "tonalRamp": [
+          "#001203",
+          "#003118",
+          "#005432",
+          "#13794e",
+          "#399f6e",
+          "#71c296",
+          "#9fe3bc",
+          "#c5fedd"
+        ]
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Blocked Coral",
+        "canonical": "#ff9a80",
+        "theme": "dark",
+        "cssVar": "--mb-danger",
+        "tonalRamp": [
+          "#1e0100",
+          "#451408",
+          "#6f2e1e",
+          "#9c4b36",
+          "#c86b54",
+          "#e89680",
+          "#ffbdaa",
+          "#ffddcd"
+        ]
+      },
+      "dangerfg": {
+        "role": "tertiary",
+        "displayName": "Coral Ink",
+        "canonical": "#ffd3c7",
+        "theme": "dark",
+        "cssVar": "--mb-dangerfg",
+        "tonalRamp": [
+          "#140705",
+          "#34211b",
+          "#583e36",
+          "#7f5d54",
+          "#a57f74",
+          "#c8a59b",
+          "#e8c9c1",
+          "#ffe8e0"
+        ]
+      },
+      "dangerstrong": {
+        "role": "tertiary",
+        "displayName": "Alarm Red-Orange",
+        "canonical": "#e5664a",
+        "theme": "dark",
+        "cssVar": "--mb-dangerstrong",
+        "tonalRamp": [
+          "#230000",
+          "#4c0800",
+          "#79230f",
+          "#aa3d26",
+          "#d75e44",
+          "#f78c73",
+          "#ffb59f",
+          "#ffd7c4"
+        ]
+      },
+      "purple": {
+        "role": "tertiary",
+        "displayName": "Goal Violet",
+        "canonical": "#b79cff",
+        "theme": "dark",
+        "cssVar": "--mb-purple",
+        "tonalRamp": [
+          "#0f0323",
+          "#2b1a4b",
+          "#4a3677",
+          "#6d54a6",
+          "#9076d2",
+          "#b49ff0",
+          "#d6c4ff",
+          "#f2e4ff"
+        ]
+      },
+      "bubble": {
+        "role": "neutral",
+        "displayName": "My Bubble",
+        "canonical": "#17202f",
+        "theme": "dark",
+        "cssVar": "--v-bubble",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#111114",
+          "#18181c",
+          "#222227",
+          "#36363d",
+          "#6b6b75",
+          "#a6a6b0",
+          "#ededf0"
+        ]
+      },
+      "avatar-claude": {
+        "role": "tertiary",
+        "displayName": "Claude Clay",
+        "canonical": "#c8693f",
+        "theme": "dark",
+        "cssVar": "--s-av-claude",
+        "tonalRamp": [
+          "#1f0100",
+          "#451500",
+          "#6f2f10",
+          "#9d4b26",
+          "#c86c44",
+          "#e89774",
+          "#ffbea0",
+          "#ffdec4"
+        ]
+      },
+      "avatar-me": {
+        "role": "tertiary",
+        "displayName": "Owner Blue",
+        "canonical": "#3b6fd8",
+        "theme": "dark",
+        "cssVar": "--s-av-me",
+        "tonalRamp": [
+          "#00052c",
+          "#072159",
+          "#1c4089",
+          "#3361bc",
+          "#5185ec",
+          "#7dacff",
+          "#a7d1ff",
+          "#caefff"
+        ]
+      },
+      "go": {
+        "role": "tertiary",
+        "displayName": "Go Green",
+        "canonical": "#2a8a66",
+        "theme": "dark",
+        "cssVar": "--s-go",
+        "tonalRamp": [
+          "#001106",
+          "#00301e",
+          "#085239",
+          "#237757",
+          "#459c79",
+          "#78c09f",
+          "#a4e1c4",
+          "#c9fce3"
+        ]
+      },
+      "new-line": {
+        "role": "tertiary",
+        "displayName": "New-Line Red",
+        "canonical": "#e5664a",
+        "theme": "dark",
+        "cssVar": "--s-new",
+        "tonalRamp": [
+          "#230000",
+          "#4c0800",
+          "#79230f",
+          "#aa3d26",
+          "#d75e44",
+          "#f78c73",
+          "#ffb59f",
+          "#ffd7c4"
+        ]
+      },
+      "bg-light": {
+        "role": "neutral",
+        "displayName": "Night Desk (light)",
+        "canonical": "#f3f3f5",
+        "theme": "light",
+        "cssVar": "--mb-bg",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Panel Graphite (light)",
+        "canonical": "#ffffff",
+        "theme": "light",
+        "cssVar": "--mb-surface",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "raised-light": {
+        "role": "neutral",
+        "displayName": "Lifted Graphite (light)",
+        "canonical": "#f1f1f4",
+        "theme": "light",
+        "cssVar": "--mb-raised",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "overlay-light": {
+        "role": "neutral",
+        "displayName": "Overlay Graphite (light)",
+        "canonical": "#ffffff",
+        "theme": "light",
+        "cssVar": "--mb-overlay",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "card-light": {
+        "role": "neutral",
+        "displayName": "Card Graphite (light)",
+        "canonical": "#fbfbfc",
+        "theme": "light",
+        "cssVar": "--mb-card",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "sunken-light": {
+        "role": "neutral",
+        "displayName": "Well (light)",
+        "canonical": "#f5f5f7",
+        "theme": "light",
+        "cssVar": "--mb-sunken",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "sel-light": {
+        "role": "neutral",
+        "displayName": "Selection Grey (light)",
+        "canonical": "#e6e6eb",
+        "theme": "light",
+        "cssVar": "--mb-sel",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "rowsel-light": {
+        "role": "neutral",
+        "displayName": "Row Tint (light)",
+        "canonical": "#ececf1",
+        "theme": "light",
+        "cssVar": "--mb-rowsel",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "chip-light": {
+        "role": "neutral",
+        "displayName": "Chip Grey (light)",
+        "canonical": "#ececf0",
+        "theme": "light",
+        "cssVar": "--mb-chip",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "key-light": {
+        "role": "neutral",
+        "displayName": "Key Grey (light)",
+        "canonical": "#e4e4e9",
+        "theme": "light",
+        "cssVar": "--mb-key",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "line-light": {
+        "role": "neutral",
+        "displayName": "Hairline (light)",
+        "canonical": "#e4e4e9",
+        "theme": "light",
+        "cssVar": "--mb-line",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "line2-light": {
+        "role": "neutral",
+        "displayName": "Rule (light)",
+        "canonical": "#dadae0",
+        "theme": "light",
+        "cssVar": "--mb-line2",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "linestrong-light": {
+        "role": "neutral",
+        "displayName": "Strong Rule (light)",
+        "canonical": "#c6c6ce",
+        "theme": "light",
+        "cssVar": "--mb-linestrong",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "fg-light": {
+        "role": "neutral",
+        "displayName": "Ink (light)",
+        "canonical": "#17171a",
+        "theme": "light",
+        "cssVar": "--mb-fg",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "fg2-light": {
+        "role": "neutral",
+        "displayName": "Secondary Ink (light)",
+        "canonical": "#3a3a42",
+        "theme": "light",
+        "cssVar": "--mb-fg2",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "body-light": {
+        "role": "neutral",
+        "displayName": "Body Ink (light)",
+        "canonical": "#26262b",
+        "theme": "light",
+        "cssVar": "--mb-body",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "muted-light": {
+        "role": "neutral",
+        "displayName": "Muted Ink (light)",
+        "canonical": "#55555f",
+        "theme": "light",
+        "cssVar": "--mb-muted",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "subtle-light": {
+        "role": "neutral",
+        "displayName": "Subtle Ink (light)",
+        "canonical": "#676772",
+        "theme": "light",
+        "cssVar": "--mb-subtle",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "faint-light": {
+        "role": "neutral",
+        "displayName": "Faint Ink (light)",
+        "canonical": "#9a9aa4",
+        "theme": "light",
+        "cssVar": "--mb-faint",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "wait-light": {
+        "role": "primary",
+        "displayName": "Needs-You Amber (light)",
+        "canonical": "#a35f00",
+        "theme": "light",
+        "cssVar": "--mb-wait",
+        "tonalRamp": [
+          "#1b0400",
+          "#3f1c00",
+          "#673800",
+          "#91560a",
+          "#bb782f",
+          "#dca066",
+          "#fac595",
+          "#ffe5bb"
+        ]
+      },
+      "waitfg-light": {
+        "role": "primary",
+        "displayName": "Pale Amber Ink (light)",
+        "canonical": "#7a4600",
+        "theme": "light",
+        "cssVar": "--mb-waitfg",
+        "tonalRamp": [
+          "#180600",
+          "#3b1f00",
+          "#613b12",
+          "#8a5a28",
+          "#b27c46",
+          "#d3a376",
+          "#f2c8a1",
+          "#ffe7c6"
+        ]
+      },
+      "work-light": {
+        "role": "secondary",
+        "displayName": "Working Blue (light)",
+        "canonical": "#2563d6",
+        "theme": "light",
+        "cssVar": "--mb-work",
+        "tonalRamp": [
+          "#000430",
+          "#01205d",
+          "#133f8f",
+          "#2960c5",
+          "#4684f5",
+          "#75acff",
+          "#a0d1ff",
+          "#c5efff"
+        ]
+      },
+      "ok-light": {
+        "role": "tertiary",
+        "displayName": "Done Green (light)",
+        "canonical": "#16824e",
+        "theme": "light",
+        "cssVar": "--mb-ok",
+        "tonalRamp": [
+          "#001202",
+          "#003116",
+          "#03532f",
+          "#1f784a",
+          "#419e6a",
+          "#76c193",
+          "#a3e2ba",
+          "#c8feda"
+        ]
+      },
+      "danger-light": {
+        "role": "tertiary",
+        "displayName": "Blocked Coral (light)",
+        "canonical": "#c2410c",
+        "theme": "light",
+        "cssVar": "--mb-danger",
+        "tonalRamp": [
+          "#240000",
+          "#4e0600",
+          "#7b2100",
+          "#ac3c11",
+          "#da5d32",
+          "#fa8b68",
+          "#ffb596",
+          "#ffd7bc"
+        ]
+      },
+      "dangerfg-light": {
+        "role": "tertiary",
+        "displayName": "Coral Ink (light)",
+        "canonical": "#8a2a07",
+        "theme": "light",
+        "cssVar": "--mb-dangerfg",
+        "tonalRamp": [
+          "#200000",
+          "#471203",
+          "#712d17",
+          "#9f482e",
+          "#cb694c",
+          "#eb947a",
+          "#ffbba4",
+          "#ffdcc8"
+        ]
+      },
+      "dangerstrong-light": {
+        "role": "tertiary",
+        "displayName": "Alarm Red-Orange (light)",
+        "canonical": "#d9482b",
+        "theme": "light",
+        "cssVar": "--mb-dangerstrong",
+        "tonalRamp": [
+          "#260000",
+          "#510000",
+          "#7f1902",
+          "#b1331a",
+          "#e05539",
+          "#ff866c",
+          "#ffb199",
+          "#ffd4bf"
+        ]
+      },
+      "purple-light": {
+        "role": "tertiary",
+        "displayName": "Goal Violet (light)",
+        "canonical": "#7c4dde",
+        "theme": "light",
+        "cssVar": "--mb-purple",
+        "tonalRamp": [
+          "#100030",
+          "#2c0d5d",
+          "#4c2a8f",
+          "#6e46c5",
+          "#9268f5",
+          "#b496ff",
+          "#d5beff",
+          "#f2dfff"
+        ]
+      },
+      "bubble-light": {
+        "role": "neutral",
+        "displayName": "My Bubble (light)",
+        "canonical": "#eef3fd",
+        "theme": "light",
+        "cssVar": "--v-bubble",
+        "tonalRamp": [
+          "#17171a",
+          "#55555f",
+          "#9a9aa4",
+          "#c6c6ce",
+          "#dadae0",
+          "#e6e6eb",
+          "#f3f3f5",
+          "#ffffff"
+        ]
+      },
+      "go-light": {
+        "role": "tertiary",
+        "displayName": "Go Green (light)",
+        "canonical": "#1f7a5a",
+        "theme": "light",
+        "cssVar": "--s-go",
+        "tonalRamp": [
+          "#001106",
+          "#002f1f",
+          "#11513b",
+          "#2a7659",
+          "#4a9b7b",
+          "#7cbfa1",
+          "#a7e0c6",
+          "#cbfce5"
+        ]
+      },
+      "new-line-light": {
+        "role": "tertiary",
+        "displayName": "New-Line Red (light)",
+        "canonical": "#d9482b",
+        "theme": "light",
+        "cssVar": "--s-new",
+        "tonalRamp": [
+          "#260000",
+          "#510000",
+          "#7f1902",
+          "#b1331a",
+          "#e05539",
+          "#ff866c",
+          "#ffb199",
+          "#ffd4bf"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The onboarding card's step title only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "A view's header title (agent, task, agent › task)."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "A sender's name in a stream row; a question's title."
+      },
+      "body-reading": {
+        "displayName": "Body reading",
+        "purpose": "Message Markdown in the flat stream."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "The app base (13px, scaled by the text-size setting)."
+      },
+      "body-small": {
+        "displayName": "Body small",
+        "purpose": "Sidebar task titles, menu items, summaries."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Metadata, buttons, chips, hints: the most used size."
+      },
+      "label-small": {
+        "displayName": "Label small",
+        "purpose": "Timestamps, task chips, notes, second lines."
+      },
+      "overline": {
+        "displayName": "Overline",
+        "purpose": "Section heads, written in capitals."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "A request's kind, the NEW divider, pills and keys (uppercase)."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Code, commands, terminal, agent and host tags."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 16px 40px rgba(0,0,0,.5)",
+        "light": "0 16px 40px rgba(20,20,30,.18)",
+        "cssVar": "--mb-shadow",
+        "purpose": "Menus, popovers, dialogs, floating panes and Chief, pills, the phone composer."
+      },
+      {
+        "name": "toolbar",
+        "value": "0 2px 10px rgba(0,0,0,.18)",
+        "purpose": "The hover toolbar on a stream row."
+      },
+      {
+        "name": "new-pill",
+        "value": "0 4px 14px rgba(0,0,0,.25)",
+        "purpose": "The new-messages pill."
+      },
+      {
+        "name": "segment-thumb",
+        "value": "0 0 0 1px var(--mb-line)",
+        "purpose": "The selected segment of the sidebar switch."
+      },
+      {
+        "name": "arrival-ring",
+        "value": "0 0 0 2px color-mix(in srgb, var(--mb-wait) 60%, transparent)",
+        "purpose": "Flash on the requests tray or a catch-up card when something new lands (1.6s fade)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state-quick",
+        "value": ".1s–.15s (opacity, transform)",
+        "purpose": "Hover reveals, chevron rotation, key hints."
+      },
+      {
+        "name": "pane-slide",
+        "value": "transform .2s ease",
+        "purpose": "A floating side pane sliding in and out."
+      },
+      {
+        "name": "flash",
+        "value": "1.6s ease-out",
+        "purpose": "Arrival flash on a card, row or project heading."
+      },
+      {
+        "name": "live-pulse",
+        "value": "1.4s infinite ring",
+        "purpose": "A working agent's dot."
+      },
+      {
+        "name": "typing-shimmer",
+        "value": "2.2s linear infinite",
+        "purpose": "A working band sweeping across \"is working…\"."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "prefers-reduced-motion: reduce",
+        "purpose": "Pulses, shimmers, bouncing dots and slides stop."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "phone",
+        "value": "max-width: 699px",
+        "purpose": "One screen at a time, bottom tabs, 16px fields, 44px targets."
+      },
+      {
+        "name": "tablet",
+        "value": "700px–1099px",
+        "purpose": "Two panes; ☰ brings the folded sidebar back."
+      },
+      {
+        "name": "desktop",
+        "value": "min-width: 1100px",
+        "purpose": "Sidebar, Tasks pane, stream and side panes."
+      },
+      {
+        "name": "coarse-pointer",
+        "value": "pointer: coarse / hover: none",
+        "purpose": "Larger drag edges and targets; hover-only controls always shown."
+      }
+    ],
+    "textSize": {
+      "values": [
+        12,
+        13,
+        14,
+        15
+      ],
+      "default": 13,
+      "mechanism": "CSS zoom on #root = text_size / 13"
+    },
+    "themes": {
+      "attribute": "data-theme on <html>",
+      "values": [
+        "dark",
+        "light"
+      ],
+      "setting": [
+        "light",
+        "dark",
+        "system"
+      ],
+      "default": "dark tokens on :root"
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one amber action on a surface (Send, confirm). Amber fill, ember-ink text.",
+      "html": "<button class=\"ds-btn ds-btn-pri\">Send <span class=\"ds-btnkbd\">⌘↵</span></button>",
+      "css": ".ds-btn { font: 12px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); border: 1px solid var(--mb-line2); background: var(--mb-surface); color: var(--mb-fg2); border-radius: 6px; padding: 3px 10px; white-space: nowrap; cursor: default; } .ds-btn-pri { background: var(--mb-accent); border-color: var(--mb-accent); color: var(--mb-onaccent); font-weight: 600; } .ds-btn-pri:hover { filter: brightness(1.1); } .ds-btn:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 2px; } .ds-btnkbd { display: inline-block; margin-left: 6px; padding: 0 4px; border-radius: 3px; background: color-mix(in srgb, currentColor 13%, transparent); opacity: .78; font-size: 10.5px; font-weight: 500; line-height: 15px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Default outlined button in headers, bars and dialogs.",
+      "html": "<button class=\"ds-btn2\">Open terminal</button>",
+      "css": ".ds-btn2 { font: 12px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); border: 1px solid var(--mb-line2); background: var(--mb-surface); color: var(--mb-fg2); border-radius: 6px; padding: 3px 10px; cursor: default; } .ds-btn2:hover { background: var(--mb-rowsel); } .ds-btn2:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 2px; } .ds-btn2:disabled { opacity: .5; }"
+    },
+    {
+      "name": "Ghost Icon Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Borderless icon or text action in headers, toolbars and panes.",
+      "html": "<button class=\"ds-iconbtn\" aria-label=\"More\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"12\" cy=\"5\" r=\"1\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"12\" cy=\"19\" r=\"1\"/></svg></button>",
+      "css": ".ds-iconbtn { border: 0; background: none; color: var(--mb-subtle); border-radius: 6px; height: 26px; min-width: 26px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font: 12px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); cursor: default; } .ds-iconbtn:hover, .ds-iconbtn[aria-pressed=\"true\"] { color: var(--mb-fg); background: var(--mb-rowsel); } .ds-iconbtn:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Choice Buttons",
+      "kind": "button",
+      "refersTo": "button-choice",
+      "description": "A question's answers in the stream; the chosen one turns Working Blue, Allow is Go Green.",
+      "html": "<div class=\"ds-kb\"><button class=\"ds-kbtn\">SQLite <small>Recommended</small></button><button class=\"ds-kbtn on\">Postgres</button><button class=\"ds-kbtn go\">Allow</button><button class=\"ds-kbtn ghost\">Skip</button></div>",
+      "css": ".ds-kb { display: flex; flex-wrap: wrap; gap: 6px; } .ds-kbtn { min-height: 30px; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--mb-linestrong); background: var(--mb-surface); font: 700 13px/18px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); color: var(--mb-fg); display: inline-flex; gap: 6px; align-items: baseline; cursor: default; } .ds-kbtn:hover { background: var(--mb-rowsel); } .ds-kbtn small { font-weight: 600; font-size: 11px; color: var(--mb-ok); } .ds-kbtn.on { border-color: var(--mb-work); background: color-mix(in srgb, var(--mb-work) 12%, transparent); color: var(--mb-work); } .ds-kbtn.go { background: #2a8a66; border-color: #2a8a66; color: #fff; } .ds-kbtn.go:hover { background: color-mix(in srgb, #2a8a66 88%, #000); } .ds-kbtn.ghost { border-color: transparent; background: transparent; color: var(--mb-subtle); font-weight: 600; } .ds-kbtn:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Badges and Chips",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Count badges (needs-you amber, unread blue, neutral), a chip, a task chip with its status dot, a key hint.",
+      "html": "<div class=\"ds-row\"><span class=\"ds-badge w\">2</span><span class=\"ds-badge u\">1</span><span class=\"ds-badge\">4</span><span class=\"ds-chip\">audit-log</span><span class=\"ds-tchip\"><i class=\"ds-dot\"></i>Store the audit log</span><span class=\"ds-kbd\">⌘K</span></div>",
+      "css": ".ds-row { display: flex; gap: 8px; align-items: center; font: 13px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-badge { font-size: 11px; border-radius: 9px; padding: 0 6px; line-height: 17px; background: var(--mb-chip); color: var(--mb-muted); min-width: 18px; text-align: center; } .ds-badge.w { background: var(--mb-accent); color: var(--mb-onaccent); font-weight: 600; } .ds-badge.u { background: var(--mb-work); color: #fff; } .ds-chip { font-size: 12px; border-radius: 6px; padding: 1px 8px; background: var(--mb-chip); color: var(--mb-fg2); } .ds-tchip { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; background: var(--mb-chip); color: var(--mb-fg2); font-size: 12px; font-weight: 600; line-height: 20px; padding: 0 7px 0 6px; } .ds-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; background: var(--mb-wait); } .ds-kbd { min-width: 16px; padding: 0 4px; border-radius: 4px; background: var(--mb-key); color: var(--mb-fg2); font-size: 10.5px; line-height: 16px; text-align: center; }"
+    },
+    {
+      "name": "Composer",
+      "kind": "input",
+      "refersTo": "input-composer",
+      "description": "The reply box under every stream: a borderless textarea in a 10px surface box.",
+      "html": "<div class=\"ds-composer\"><div class=\"ds-to\">to <b>audit-log</b> about <u>Store the audit log</u></div><textarea placeholder=\"Message audit-log…\"></textarea><div class=\"ds-tb\"><span class=\"ds-sp\"></span><button class=\"ds-send\">Send</button></div></div>",
+      "css": ".ds-composer { border: 1px solid var(--mb-line2); background: var(--mb-surface); border-radius: 10px; padding: 8px 12px; font: 13px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); color: var(--mb-body); } .ds-to { font-size: 12px; color: var(--mb-subtle); margin-bottom: 5px; } .ds-to b { color: var(--mb-fg); font-weight: 500; } .ds-composer textarea { width: 100%; border: 0; outline: 0; resize: none; min-height: 38px; background: transparent; color: var(--mb-fg); font: inherit; } .ds-composer textarea::placeholder { color: var(--mb-faint); } .ds-tb { display: flex; gap: 10px; align-items: center; color: var(--mb-faint); font-size: 12px; } .ds-sp { flex: 1; } .ds-send { border: 1px solid var(--mb-accent); background: var(--mb-accent); color: var(--mb-onaccent); font: 600 12px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); border-radius: 6px; padding: 3px 10px; } .ds-send:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "A request answer or filter: a sunken well whose border turns amber on focus.",
+      "html": "<input class=\"ds-field\" placeholder=\"Filter agents\">",
+      "css": ".ds-field { box-sizing: border-box; width: 240px; height: 30px; border: 1px solid var(--mb-linestrong); border-radius: 7px; background: var(--mb-sunken); color: var(--mb-fg); font: 13px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); padding: 6px 9px; outline: none; } .ds-field::placeholder { color: var(--mb-faint); } .ds-field:focus { border-color: var(--mb-accent); }"
+    },
+    {
+      "name": "Sidebar List",
+      "kind": "nav",
+      "refersTo": "row-sidebar-task",
+      "description": "The sidebar switch and tree: plain, needs-you and selected task rows (selected as a rounded tint, per the whitespace direction).",
+      "html": "<nav class=\"ds-sb\"><div class=\"ds-seg\"><button class=\"on\">Status</button><button>Agents</button><button>Actions</button></div><div class=\"ds-shead\">Needs you</div><button class=\"ds-task needs\"><span>Pick the cache database</span><small>waiting on your answer</small></button><button class=\"ds-task sel\"><span>Store the audit log</span><small>Writer and tests done</small></button><button class=\"ds-task\"><span>Explain the admin role</span><small>working…</small></button></nav>",
+      "css": ".ds-sb { width: 236px; background: var(--mb-surface); padding: 4px 6px 8px; display: flex; flex-direction: column; gap: 2px; font: 13px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-seg { display: flex; padding: 2px; border-radius: 7px; background: var(--mb-chip); gap: 2px; margin-bottom: 6px; } .ds-seg button { flex: 1; border: 0; background: none; border-radius: 5px; height: 24px; font: 12px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); color: var(--mb-subtle); } .ds-seg button.on { background: var(--mb-surface); color: var(--mb-fg); font-weight: 500; box-shadow: 0 0 0 1px var(--mb-line); } .ds-shead { font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--mb-subtle); padding: 4px 8px; } .ds-task { display: flex; flex-direction: column; gap: 1px; min-height: 26px; padding: 3px 6px; border: 0; border-radius: 6px; background: transparent; color: var(--mb-fg2); text-align: left; font: 12.5px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-task small { font-size: 11.5px; color: var(--mb-subtle); font-weight: 400; } .ds-task:hover { background: color-mix(in srgb, var(--mb-rowsel) 60%, transparent); } .ds-task.needs { background: color-mix(in srgb, var(--mb-wait) 14%, transparent); color: var(--mb-waitfg); font-weight: 600; } .ds-task.sel { background: var(--mb-rowsel); color: var(--mb-fg); } .ds-task:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: -2px; }"
+    },
+    {
+      "name": "Stream Row",
+      "kind": "custom",
+      "refersTo": "title",
+      "description": "Signature: a Slack-like flat message row with avatar, name, time, task chip and Markdown body.",
+      "html": "<div class=\"ds-msg\"><div class=\"ds-av\">A</div><div><div class=\"ds-w\"><b>audit-log</b><span class=\"ds-tm\">10:06</span><span class=\"ds-tchip2\"><i></i>Store the audit log</span></div><div class=\"ds-bd\">I looked at how <code>api-gateway</code> would write its audit log; the choice is between two stores.</div></div></div>",
+      "css": ".ds-msg { display: grid; grid-template-columns: 36px minmax(0,1fr); column-gap: 10px; padding: 7px 20px 7px 18px; background: var(--mb-surface); font: 13px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-msg:hover { background: var(--s-hover, var(--mb-card)); } .ds-av { width: 36px; height: 36px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px; background: #c8693f; } .ds-w { display: flex; align-items: baseline; gap: 2px 8px; line-height: 20px; font-size: 12px; color: var(--mb-subtle); } .ds-w b { font-weight: 800; font-size: 14.5px; color: var(--mb-fg); } .ds-tm { font-size: 11.5px; color: var(--mb-faint); } .ds-tchip2 { align-self: center; display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; background: var(--mb-chip); color: var(--mb-fg2); font-size: 12px; font-weight: 600; line-height: 20px; padding: 0 7px 0 6px; } .ds-tchip2 i { width: 7px; height: 7px; border-radius: 50%; background: var(--mb-work); } .ds-bd { font-size: 14.5px; line-height: 1.55; color: var(--mb-body); } .ds-bd code { font: 0.88em ui-monospace, Menlo, monospace; background: var(--mb-chip); border: 1px solid var(--mb-line2); padding: .1em .35em; border-radius: 4px; color: var(--mb-danger); }"
+    },
+    {
+      "name": "Requests Tray",
+      "kind": "custom",
+      "refersTo": "request-tray",
+      "description": "Signature: the requests tray above the composer: amber-tinted rim, compact radio rows, chosen = amber wash.",
+      "html": "<div class=\"ds-tray\"><div class=\"ds-th\">Requests · <span class=\"ds-k\">QUESTION</span> · Store the audit log</div><div class=\"ds-q\">Which database should hold the audit log?</div><button class=\"ds-ch on\"><i></i>SQLite <em>Recommended</em></button><button class=\"ds-ch\"><i></i>Postgres</button></div>",
+      "css": ".ds-tray { border: 1px solid color-mix(in srgb, var(--mb-wait) 45%, var(--mb-line2)); border-radius: 10px; background: var(--mb-surface); padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 2px; font: 13px/1.4 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); max-width: 520px; } .ds-th { font-size: 12.5px; color: var(--mb-fg2); padding: 4px 0; } .ds-k { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; color: var(--mb-muted); } .ds-q { font-size: 13.5px; font-weight: 650; color: var(--mb-fg); margin: 4px 0; } .ds-ch { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 5px 8px 5px 6px; border: 1px solid transparent; border-radius: 7px; background: transparent; text-align: left; font: 13px/18px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); color: var(--mb-fg); cursor: default; } .ds-ch:hover { background: var(--mb-raised); } .ds-ch i { width: 15px; height: 15px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--mb-faint); } .ds-ch.on { background: color-mix(in srgb, var(--mb-wait) 12%, transparent); border-color: color-mix(in srgb, var(--mb-wait) 45%, transparent); font-weight: 600; } .ds-ch.on i { background: var(--mb-wait); border-color: var(--mb-wait); } .ds-ch em { font-style: normal; font-size: 10.5px; font-weight: 700; color: var(--mb-waitfg); background: color-mix(in srgb, var(--mb-wait) 14%, transparent); border-radius: 4px; padding: 0 5px; line-height: 16px; } .ds-ch:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 2px; }"
+    },
+    {
+      "name": "Menu",
+      "kind": "custom",
+      "refersTo": "menu",
+      "description": "A floating menu: overlay fill, rule border, the Float shadow.",
+      "html": "<div class=\"ds-menu\"><button>Copy text</button><button>Move to another task…</button><hr><button class=\"danger\">Delete</button></div>",
+      "css": ".ds-menu { width: 210px; background: var(--mb-overlay); border: 1px solid var(--mb-line2); border-radius: 8px; box-shadow: var(--mb-shadow); padding: 4px; display: flex; flex-direction: column; font: 12.5px var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif); } .ds-menu button { border: 0; background: none; text-align: left; padding: 5px 9px; border-radius: 5px; color: var(--mb-fg2); font: inherit; cursor: default; } .ds-menu button:hover, .ds-menu button:focus-visible { background: var(--mb-rowsel); outline: none; } .ds-menu button.danger { color: var(--mb-danger); } .ds-menu hr { border: 0; border-top: 1px solid var(--mb-line2); margin: 4px 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Dispatch Desk",
+    "overview": "minbox is the desk a developer keeps beside their terminals at night: several agents working at once, and one person who should only look up when they are needed. The interface is dark by default, dense and low-contrast in its chrome, with almost everything set at 11 to 13px in the system font. Panels are flat tonal layers held apart by hairlines; nothing glows, nothing is decorated. The work (an agent's stream, a task's checklist, a question) carries the page, and the chrome recedes into greys.\n\nColor is reserved for state. Blue means an agent is working, amber means something needs the person, green means done, coral means blocked, violet means a goal. Amber is the one voice that calls out: the needs-you badges, the requests tray's rim, the primary Send, the focus ring. Everything else stays grey so that a glance down the sidebar finds the amber at once.\n\nThe same system runs on the desk and on the iPhone home-screen app. Below 700px the app stops being a shrunken desktop and becomes one screen at a time with bottom tabs, finger-sized rows and 16px inputs. A text-size setting (12–15px, default 13) zooms the whole app, so sizes are written in px against a 13px base and never in rem.",
+    "keyCharacteristics": [
+      "Dark-first, with a complete light theme; both are token-for-token (`[data-theme]` on `<html>`, Light / Dark / Match system).",
+      "Dense operator UI: 13px base, 11–12.5px metadata, 26–30px rows and controls on desktop, 40–44px on the phone.",
+      "Flat tonal layering (bg → surface → raised/overlay) with 1px lines; shadows only on things that float.",
+      "Five status hues on a neutral grey ramp; amber is the only call to action.",
+      "System sans (with Japanese fallbacks) and system mono; no web fonts.",
+      "Slack-like flat message rows in streams; questions, commands and files as plain bordered blocks.",
+      "Respects `prefers-reduced-motion`; motion is limited to small state transitions, pulses and one slide."
+    ],
+    "rules": [
+      {
+        "name": "The Amber Means You Rule",
+        "body": "Amber marks only what waits on the person (needs-you rows and badges, requests, the primary action, focus). An agent's own state is never amber; if nothing needs the person, the screen has no amber except the focus ring.",
+        "section": "colors"
+      },
+      {
+        "name": "The Five States Rule",
+        "body": "Status color is a fixed vocabulary: blue working, amber needs you, coral blocked, green done, violet goal, `faint` grey idle. Do not add a sixth hue or reuse one for decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fill-or-Ink Rule",
+        "body": "`accent` is a fill and always carries `onaccent` text; amber text uses `wait` / `waitfg`, which the light theme darkens. Never put white on amber, and never use `accent` as a text color.",
+        "section": "colors"
+      },
+      {
+        "name": "The 13px Base Rule",
+        "body": "Everything is sized in px against a 13px base because the text-size setting zooms `#root` by `text_size / 13`. Do not introduce rem or viewport-based type.",
+        "section": "typography"
+      },
+      {
+        "name": "The Half-Step Rule",
+        "body": "The scale moves in half pixels between 10.5px and 14.5px (10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 14.5). Pick one of these; do not add new steps.",
+        "section": "typography"
+      },
+      {
+        "name": "The 16px Field Rule",
+        "body": "On the phone (and touch screens) every text field is 16px so iOS never zooms on focus; pinch-zoom stays disabled.",
+        "section": "typography"
+      },
+      {
+        "name": "The Whitespace Separates Rule",
+        "body": "*(Owner decision, 2026-12-01: confirmed direction.)* Rows and lists separate by whitespace, not borders or dividers. A selected row is a subtle rounded tint, never a line. Lines remain for pane edges and header bottoms only. The shipped code still has bordered rows (`.v-mt`, `.v-res`, settings rows, project groups); those are being restyled, and new work must follow the rule now.",
+        "section": "layout"
+      },
+      {
+        "name": "The One Screen on the Phone Rule",
+        "body": "Below 700px show one screen at a time with bottom tabs; never squeeze the desktop's panes side by side.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Panes, Floating Menus Rule",
+        "body": "Panes, cards, rows and blocks have no shadow. Only an element that sits over other content gets `--mb-shadow`.",
+        "section": "elevation"
+      },
+      {
+        "name": "The No Side-Tab Rule",
+        "body": "*(Owner decision, 2026-12-01: confirmed direction.)* No one-sided colored accent borders: no inset left stripe on a selected row, an unread message or a highlighted item. Show selection with a rounded tint. The shipped code still has them (`.sb-task.sel`, `.v-mt.sel`, `.v-msg.flat.hl`, the requests list's current row, `.v-msg.unr`); they are being removed. Neutral grey quote rules (a blockquote, a quoted question) are typography, not side tabs.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "**Do** use the `--mb-*` tokens (or their Tailwind names `bg-surface`, `text-subtle`, `border-line2`…) for every color; both themes must work from the same markup.",
+      "**Do** keep amber for what needs the person: needs-you, requests, the single primary action, focus.",
+      "**Do** put `onaccent` text on an `accent` fill, and use `wait` / `waitfg` when amber is text.",
+      "**Do** size type from the half-step scale (10.5–14.5px, 16px headers) in px against the 13px base.",
+      "**Do** separate rows and list items with whitespace; show selection as a subtle rounded `rowsel` tint (owner decision, 2026-12-01).",
+      "**Do** give floating things (menus, dialogs, popovers, floating panes) `--mb-shadow` and keep panes flat.",
+      "**Do** make phone targets at least 40–44px, phone text fields 16px, and show hover-only controls on touch screens.",
+      "**Do** honor `prefers-reduced-motion`: pulses, shimmers and slides stop; state still reads."
+    ],
+    "donts": [
+      "**Don't** use one-sided colored side-tab accent borders (an inset left stripe on a selected, unread or highlighted row) (owner decision, 2026-12-01).",
+      "**Don't** separate rows or list items with borders or divider lines (owner decision, 2026-12-01); lines are for pane edges and header bottoms.",
+      "**Don't** put white text on Dispatch Amber or use `accent` as text color: white on amber is 1.9:1.",
+      "**Don't** hard-code dark hexes with a `[[data-theme=light]_&]` override; add or use a token.",
+      "**Don't** add a sixth status hue or use a status color for decoration.",
+      "**Don't** use `faint` for text a person must read: it is 3.6:1 on dark and 2.8:1 on light; keep it for timestamps, placeholders and idle marks.",
+      "**Don't** add shadows to panes, cards, rows or blocks.",
+      "**Don't** introduce rem units, web fonts or new type steps."
+    ]
+  }
+}
