@@ -36,6 +36,19 @@ final class Navigator {
     /// The Agents list: grouping and folded agents (by id).
     var grouping: AgentGrouping = .byAgent
     var folded: Set<String> = []
+    /// Regular width: the Catch up / Actions inspector beside a stream or a task.
+    var inspector = true
+    /// The split view's columns (regular width).
+    var columns: NavigationSplitViewVisibility = .automatic
+    /// The detail column's width (the conversation and its inspector together): the inspector shows
+    /// only while the conversation keeps 480 pt beside its 300 pt (the web's CATCHUP_MIN_CONV);
+    /// narrower, the dock answers instead.
+    var detailWidth: CGFloat = 0
+    nonisolated static let inspectorMinDetail: CGFloat = 480 + 300
+    /// Whether the inspector can show (regular width and room for it).
+    var inspectorFits: Bool { regular && detailWidth >= Self.inspectorMinDetail }
+    /// The inspector shows now.
+    var inspectorShown: Bool { inspectorFits && inspector }
     private(set) var regular = false
 
     init(tab: AppTab = .now) {

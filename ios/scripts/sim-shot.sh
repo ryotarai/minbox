@@ -14,5 +14,5 @@ xcrun simctl ui "$udid" appearance "$appearance"
 xcrun simctl launch --terminate-running-process "$udid" "${MINBOX_BUNDLE_ID:-dev.minbox.ios}" "$@" >/dev/null
 sleep "$wait"
 mkdir -p "$(dirname "$out")"
-xcrun simctl io "$udid" screenshot "$out" >/dev/null 2>&1
+xcrun simctl io "$udid" screenshot ${SHOT_DISPLAY:+--display="$SHOT_DISPLAY"} "$out" >/dev/null 2>&1
 echo "$out"

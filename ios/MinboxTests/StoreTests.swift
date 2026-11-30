@@ -27,6 +27,33 @@ final class MockService: MinboxService, @unchecked Sendable {
     func decideCommands(messageId: String, allow: [String], deny: [String]) async throws { lock.withLock { commands.append((allow, deny)) } }
     func send(sessionId: String, words: String, taskId: String, thread: String) async throws { lock.withLock { sent.append(words) } }
     func events() -> AsyncStream<LiveEvent> { AsyncStream { _ in } }
+
+    // Phase 2: streams and tasks.
+    var page = StreamPage()
+    var detail: TaskDetail?
+    private(set) var read: [[String]] = []
+    private(set) var posts: [(String, Outgoing)] = []
+    var postError: Error?
+    func post(sessionId: String, _ o: Outgoing) async throws -> String {
+        try lock.withLock {
+            posts.append((sessionId, o))
+            if let postError { throw postError }
+        }
+        return "msg_posted"
+    }
+    func stream(sessionId: String, before: String, after: String, limit: Int) async throws -> StreamPage { lock.withLock { page } }
+    func taskDetail(id: String) async throws -> TaskDetail { try lock.withLock { guard let detail else { throw APIError.http(status: 404, code: "", message: "") }; return detail } }
+    func patchTask(id: String, _ patch: TaskPatch) async throws {}
+    func later(taskId: String, until: Date?) async throws {}
+    func unlater(id: String) async throws {}
+    func markRead(_ ids: [String]) async throws { lock.withLock { read.append(ids) } }
+    func markUnread(_ ids: [String]) async throws {}
+    func catchup(_ t: CatchupTarget, action: CatchupAction) async throws -> CatchupState { CatchupState() }
+    func suggestions(threadId: String, taskId: String) async throws -> SuggestResult { SuggestResult() }
+    func upload(name: String, data: Data) async throws -> UploadedFile { UploadedFile(uploadId: "upl_1", name: name) }
+    func attachmentData(id: String) async throws -> Data { Data() }
+    func locate(messageId: String) async throws -> Located { Located() }
+    func locate(requestId: String) async throws -> Located { Located() }
 }
 
 @MainActor

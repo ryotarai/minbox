@@ -1,11 +1,12 @@
 import SwiftUI
 
-// An agent's page and a task's page, phase 1: what the app already knows of them (status, reason,
-// checklist, report, where it runs), its open requests answered in place, and a placeholder where the
-// stream (the conversation and the reply box) comes in phase 2.
+// An agent's details (the stream's Tasks sheet): its state, where it runs, what waits on you, and its
+// tasks. The stream itself is StreamScreen; a task's page is TaskScreen.
 
 struct AgentDetailView: View {
     let id: String
+    /// Opens a task (the stream's sheet closes first).
+    var onOpenTask: ((String) -> Void)? = nil
     @Environment(AppStore.self) private var store
     @Environment(Navigator.self) private var nav
 
@@ -33,15 +34,12 @@ struct AgentDetailView: View {
                 if let node, !node.tasks.isEmpty {
                     Section("Tasks") {
                         ForEach(node.tasks) { row in
-                            Button { nav.open(.task(row.task.id)) } label: {
+                            Button { if let onOpenTask { onOpenTask(row.task.id) } else { nav.open(.task(row.task.id)) } } label: {
                                 TaskRowView(task: row.task, column: row.column)
                             }
                             .buttonStyle(.plain)
                         }
                     }
-                }
-                Section {
-                    PhaseNote(text: "Stream view comes in phase 2: the agent's messages, its terminal and the reply box.")
                 }
             } else {
                 PhaseNote(text: "This agent is not in the list anymore.")
@@ -61,87 +59,6 @@ struct AgentDetailView: View {
         case "", "claude": "Claude Code"
         default: a
         }
-    }
-}
-
-struct TaskDetailView: View {
-    let id: String
-    @Environment(AppStore.self) private var store
-    @Environment(Navigator.self) private var nav
-
-    var body: some View {
-        let task = store.task(id)
-        List {
-            if let task {
-                let column = TaskState.column(task) ?? .done
-                let word = TaskState.word(task, column: column)
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(task.title)
-                            .font(.title3.weight(.semibold))
-                            .foregroundStyle(MB.fg)
-                        HStack(spacing: 6) {
-                            StatusMark(symbol: column.mark.symbol, tone: column.mark.tone)
-                            StateWord(label: word.label, tone: word.tone)
-                            if task.isGoal { Text("Goal").font(MBFont.rowSub.weight(.medium)).foregroundStyle(MB.purple) }
-                        }
-                        if !task.reason.isEmpty, column == .needs || column == .wait {
-                            Text(task.reason).font(.subheadline).foregroundStyle(MB.muted)
-                        }
-                    }
-                    .padding(.vertical, 4)
-                    if let owner = TaskState.owner(task, sessions: store.sessions), let s = store.session(owner) {
-                        Button { nav.open(.agent(owner)) } label: {
-                            LabeledContent("Agent", value: s.displayName)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if let p = store.project(task.projectId) { LabeledContent("Project", value: p.name) }
-                }
-                let requests = store.nowRequests().filter { $0.taskId == id }
-                if !requests.isEmpty {
-                    Section("Waiting on you") {
-                        ForEach(requests, id: \.id) { r in RequestBlock(request: r) }
-                    }
-                }
-                if !task.summary.isEmpty || !task.detail.isEmpty {
-                    Section("Summary") {
-                        if !task.summary.isEmpty { Text(inlineMarkdown(task.summary)).foregroundStyle(MB.body) }
-                        if !task.detail.isEmpty { Text(inlineMarkdown(task.detail)).font(.subheadline).foregroundStyle(MB.muted) }
-                    }
-                }
-                let items = task.isGoal && !task.criteria.isEmpty ? task.criteria : task.steps
-                if !items.isEmpty {
-                    Section {
-                        ForEach(Array(items.enumerated()), id: \.offset) { _, s in
-                            StepRow(step: s, current: s == items.leaves.first { !$0.done } && task.status != .done)
-                            ForEach(Array(s.steps.enumerated()), id: \.offset) { _, sub in
-                                StepRow(step: sub, current: false).padding(.leading, 22)
-                            }
-                        }
-                    } header: {
-                        HStack {
-                            Text(task.isGoal ? "Done when" : "Checklist")
-                            Spacer()
-                            Text(TaskState.progress(task)).monospacedDigit()
-                        }
-                    }
-                }
-                if !task.report.isEmpty {
-                    Section("Report") { Text(inlineMarkdown(task.report)).foregroundStyle(MB.body) }
-                }
-                Section {
-                    PhaseNote(text: "Stream view comes in phase 2: the task's messages, its timeline and the reply box.")
-                }
-            } else {
-                PhaseNote(text: "This task is not on the Board anymore (done over a week ago, or removed).")
-            }
-        }
-        .listStyle(.insetGrouped)
-        .scrollContentBackground(.hidden)
-        .background(MB.bg)
-        .navigationTitle(task?.title ?? "Task")
-        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

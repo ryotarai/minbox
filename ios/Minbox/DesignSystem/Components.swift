@@ -18,6 +18,8 @@ enum MBFont {
     static let cardTitle = Font.callout.weight(.semibold)
     /// A list head ("In progress"): 13 pt semibold.
     static let listHead = Font.footnote.weight(.semibold)
+    /// Message text in a stream (15 pt; the web phone's 14 px body).
+    static let body = Font.subheadline
     /// Code and commands.
     static let mono = Font.footnote.monospaced()
 }

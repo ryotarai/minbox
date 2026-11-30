@@ -38,11 +38,13 @@ final class NowUITests: XCTestCase {
     }
 
     func testAgentsTabListsAgentsWithTheirTasks() {
-        app.tabBars.buttons["Agents"].tap()
+        // A tab bar, or the iPhone Duo's side rail.
+        let tab = app.tabBars.buttons["Agents"].exists ? app.tabBars.buttons["Agents"] : app.buttons["Agents"].firstMatch
+        tab.tap()
         XCTAssertTrue(app.buttons["agent-api-server"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Fix the Safari login loop"].exists)
         XCTAssertFalse(app.buttons["agent-Chief"].exists, "Chief has its own tab")
         app.staticTexts["Fix the Safari login loop"].tap()
-        XCTAssertTrue(app.staticTexts["Checklist"].waitForExistence(timeout: 5) || app.staticTexts["CHECKLIST"].exists)
+        XCTAssertTrue(app.otherElements["task-card"].waitForExistence(timeout: 5) || app.buttons["task-status"].waitForExistence(timeout: 5))
     }
 }

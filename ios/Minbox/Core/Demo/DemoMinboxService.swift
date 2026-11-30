@@ -54,7 +54,126 @@ actor DemoMinboxService: MinboxService {
         emit("requests")
     }
 
-    func send(sessionId: String, words: String, taskId: String, thread: String) async throws {}
+    func send(sessionId: String, words: String, taskId: String, thread: String) async throws {
+        _ = try await post(sessionId: sessionId, Outgoing(words: words, taskId: taskId))
+    }
+
+    func post(sessionId: String, _ o: Outgoing) async throws -> String {
+        data.serial += 1
+        let id = String(format: "msg_demo%012d", data.serial)
+        let ref = data.tasks.first { $0.id == o.taskId }.map { TaskRef(taskId: $0.id, title: $0.title, status: $0.status, source: "person") }
+        let names = o.uploads.map { u in data.uploads[u] ?? u }
+        let atts = names.enumerated().map { i, n in MessageAttachment(id: "att_\(id)_\(i)", name: n, type: n.hasSuffix(".png") || n.hasSuffix(".jpg") ? "image" : "file") }
+        let m = StreamMessage(id: id, sessionId: sessionId, author: "user", body: o.words, words: o.words, createdAt: Date(), delivery: "delivered", tasks: ref.map { [$0] } ?? [], attachments: atts)
+        data.streams[sessionId, default: []].append(m)
+        if let i = data.tasks.firstIndex(where: { $0.id == o.taskId }) { data.tasks[i].answeredAt = Date() }
+        emit("thread", session: sessionId)
+        return id
+    }
+
+    func stream(sessionId: String, before: String, after: String, limit: Int) async throws -> StreamPage {
+        let all = data.streams[sessionId] ?? []
+        var list = all
+        if !before.isEmpty, let i = list.firstIndex(where: { $0.id == before }) { list = Array(list[..<i]) }
+        if !after.isEmpty, let i = list.firstIndex(where: { $0.id == after }) { list = Array(list[(i + 1)...]) }
+        let n = limit > 0 ? limit : data.pageSize
+        let more = list.count > n
+        let page = Array(list.suffix(n))
+        let from = page.first?.createdAt ?? .distantPast
+        let events = data.events.filter { e in page.isEmpty ? false : (e.at ?? .distantPast) >= from && all.contains { $0.tasks.contains { $0.taskId == e.taskId } } }
+        let reqs = data.requests.filter { $0.sessionId == sessionId }
+        return StreamPage(messages: page.map(withRequests), hasMore: more, streamThreadId: "thr_" + sessionId, taskEvents: events, requests: reqs)
+    }
+
+    func taskDetail(id: String) async throws -> TaskDetail {
+        guard let t = data.tasks.first(where: { $0.id == id }) else { throw APIError.http(status: 404, code: "", message: "no such task") }
+        let msgs = data.streams.values.flatMap { $0 }.filter { $0.task?.taskId == id }.sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
+        let events = [TaskEvent(id: "ev_\(id)", taskId: id, at: msgs.first?.createdAt?.addingTimeInterval(-60), kind: "handoff", text: "Handed to \(data.sessions.first { $0.id == t.lastAgent }?.name ?? "the agent")")]
+        return TaskDetail(task: t, messages: msgs.map(withRequests), events: msgs.isEmpty ? [] : events, requests: data.requests.filter { $0.taskId == id })
+    }
+
+    func patchTask(id: String, _ patch: TaskPatch) async throws {
+        guard let i = data.tasks.firstIndex(where: { $0.id == id }) else { return }
+        if let t = patch.title { data.tasks[i].title = t }
+        if let st = patch.status { data.tasks[i].status = st; data.tasks[i].answeredAt = nil; data.tasks[i].statusAt = Date() }
+        if let steps = patch.steps { data.tasks[i].steps = steps }
+        if let c = patch.criteria { data.tasks[i].criteria = c }
+        emit("tasks")
+    }
+
+    func later(taskId: String, until: Date?) async throws {
+        guard let i = data.tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        data.tasks[i].laterAt = Date()
+        data.tasks[i].laterUntil = until
+        emit("tasks")
+    }
+
+    func unlater(id: String) async throws {
+        guard let i = data.tasks.firstIndex(where: { $0.id == id }) else { return }
+        data.tasks[i].laterAt = nil
+        data.tasks[i].laterUntil = nil
+        emit("tasks")
+    }
+
+    func markRead(_ ids: [String]) async throws { setRead(ids, Date()) }
+    func markUnread(_ ids: [String]) async throws { setRead(ids, nil) }
+
+    func catchup(_ t: CatchupTarget, action: CatchupAction) async throws -> CatchupState {
+        let bullets: [String]
+        switch t {
+        case .session("ses_api"): bullets = ["**Safari login loop**: the cookie is dropped on the OAuth redirect; waiting on your **SameSite** pick.", "**Retry backoff**: written with jitter; the queue's tests wait for your **Allow**."]
+        case .session("ses_web"): bullets = ["**Devices screen**: list and revoke done; the rename needs a **schema change** you approve."]
+        case .task("tsk_login"): bullets = ["Safari drops the session cookie on the **OAuth redirect**, so the login loops.", "**Lax** fixes it and keeps CSRF protection; goes ahead with it in a few minutes unless you pick."]
+        case .task(let id): bullets = data.tasks.first { $0.id == id }.map { ["**\($0.title)**: \($0.summary.isEmpty ? "in progress" : $0.summary)."] } ?? []
+        case .session: bullets = []
+        }
+        return CatchupState(bullets: bullets, status: action == .refresh ? "generating" : "fresh", updatedAt: Date().addingTimeInterval(-180))
+    }
+
+    func suggestions(threadId: String, taskId: String) async throws -> SuggestResult {
+        SuggestResult(questions: [
+            ReplyQuestion(question: "Ship the backoff behind a flag?", options: [.init(label: "Yes, off by default"), .init(label: "No, on for everyone")]),
+            ReplyQuestion(question: "Which queues should use it?", kind: "multi", options: [.init(label: "Webhooks"), .init(label: "Emails"), .init(label: "Exports")]),
+        ])
+    }
+
+    func upload(name: String, data bytes: Data) async throws -> UploadedFile {
+        data.serial += 1
+        let id = "upl_\(data.serial)"
+        data.uploads[id] = name
+        return UploadedFile(uploadId: id, name: name, size: bytes.count)
+    }
+
+    func attachmentData(id: String) async throws -> Data { Data("Demo attachment \(id)\n".utf8) }
+
+    func locate(messageId: String) async throws -> Located {
+        for (sid, list) in data.streams where list.contains(where: { $0.id == messageId }) { return Located(sessionId: sid, messageId: messageId) }
+        throw APIError.http(status: 404, code: "", message: "no such message")
+    }
+
+    func locate(requestId: String) async throws -> Located {
+        guard let r = data.requests.first(where: { $0.id == requestId }) else { throw APIError.http(status: 404, code: "", message: "no such request") }
+        return Located(sessionId: r.sessionId, taskId: r.taskId, messageId: r.messageId)
+    }
+
+    private func setRead(_ ids: [String], _ at: Date?) {
+        let set = Set(ids)
+        for k in data.streams.keys {
+            for i in data.streams[k]!.indices where set.contains(data.streams[k]![i].id) { data.streams[k]![i].readAt = at }
+        }
+        for i in data.sessions.indices {
+            data.sessions[i].unread = (data.streams[data.sessions[i].id] ?? []).filter { $0.isAgent && $0.readAt == nil }.count
+        }
+        emit("tasks")
+    }
+
+    /// A message with the requests it made (any state), as the server adds them.
+    private func withRequests(_ m: StreamMessage) -> StreamMessage {
+        var m = m
+        m.requests = data.requests.filter { $0.messageId == m.id }
+        m.open = m.requests.filter { $0.isOpen && $0.kind == .question }.count
+        return m
+    }
 
     nonisolated func events() -> AsyncStream<LiveEvent> {
         AsyncStream { c in
@@ -73,8 +192,8 @@ actor DemoMinboxService: MinboxService {
 
     private func unlisten(_ id: UUID) { listeners[id] = nil }
 
-    private func emit(_ type: String) {
-        for c in listeners.values { c.yield(.event(ServerEvent(type: type))) }
+    private func emit(_ type: String, session: String = "") {
+        for c in listeners.values { c.yield(.event(ServerEvent(type: type, sessionId: session))) }
     }
 
     private func close(_ id: String, as status: RequestStatus) {
@@ -94,6 +213,13 @@ struct DemoData: Sendable {
     var sessions: [Session]
     var tasks: [BoardTask]
     var requests: [AgentRequest]
+    /// Each agent's stream, oldest first.
+    var streams: [String: [StreamMessage]] = [:]
+    var events: [StreamTaskEvent] = []
+    var uploads: [String: String] = [:]
+    var serial = 0
+    /// How many messages a stream page holds (the server's default is larger).
+    var pageSize = 40
 
     func agentCounts() -> [String: AgentCounts] {
         var out: [String: AgentCounts] = [:]
@@ -156,6 +282,12 @@ struct DemoData: Sendable {
                          body: "Settings › Secrets › Actions › New secret `RELEASE_TOKEN`. I cannot do it: the token is yours.",
                          choices: [Choice(label: "Done"), Choice(label: "Can't do it")], createdAt: ago(14), version: 1, taskTitle: "Draft the 1.4 release notes"),
         ]
-        return DemoData(projects: [api, web], sessions: sessions, tasks: tasks, requests: requests)
+        var d = DemoData(projects: [api, web], sessions: sessions, tasks: tasks, requests: requests)
+        d.streams = DemoStreams.make(now: now, tasks: tasks)
+        d.events = [
+            StreamTaskEvent(id: "sev_1", taskId: "tsk_backoff", at: ago(95), kind: "created", title: "Write the retry backoff"),
+            StreamTaskEvent(id: "sev_2", taskId: "tsk_login", at: ago(4.5), kind: "status", title: "Fix the Safari login loop", status: .needsYou),
+        ]
+        return d
     }
 }
