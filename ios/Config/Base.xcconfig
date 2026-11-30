@@ -1,0 +1,10 @@
+// Shared build settings of every target. Nothing secret or personal lives here: the signing team and
+// your own bundle id go in Local.xcconfig (gitignored; copy Local.xcconfig.example).
+
+// The app's bundle id. A device build needs one your Apple ID can sign (override it in Local.xcconfig).
+MINBOX_BUNDLE_ID = dev.minbox.ios
+
+// The Apple developer team that signs device builds. Empty: simulator builds need no signing.
+MINBOX_DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

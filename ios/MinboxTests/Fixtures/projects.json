@@ -1,0 +1,16 @@
+[
+  {
+    "id": "prj_api",
+    "name": "api",
+    "dir": "/src/api",
+    "host_id": "local",
+    "host_name": "mac",
+    "created_at": "2026-11-01T00:00:00Z",
+    "archived_at": null,
+    "pinned_at": "2026-11-02T00:00:00Z",
+    "session_count": 3,
+    "live_sessions": 2,
+    "last_activity": "2026-12-01T00:10:00Z",
+    "position": null
+  }
+]

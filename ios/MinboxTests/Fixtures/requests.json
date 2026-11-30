@@ -1,0 +1,86 @@
+{
+  "requests": [
+    {
+      "id": "req_q1",
+      "kind": "question",
+      "style": "single",
+      "task_id": "tsk_login",
+      "session_id": "ses_api",
+      "project_id": "prj_api",
+      "thread_id": "thr_stream",
+      "message_id": "msg_1",
+      "key": "q1",
+      "title": "Which SameSite policy?",
+      "body": "Safari drops the cookie on the redirect.",
+      "choices": [
+        { "label": "Lax", "recommended": true, "pros": ["Fixes the loop"], "cons": ["Sent on top-level links"] },
+        { "label": "Strict", "description": "Safest" }
+      ],
+      "recommended": "Lax",
+      "meta": { "stopped": "the login fix", "holds_up": ["release"] },
+      "blocking": true,
+      "status": "open",
+      "source": "agent",
+      "created_at": "2026-12-01T10:22:33.123456789+09:00",
+      "version": 3,
+      "auto": true,
+      "recommended_reason": "It fixes the loop",
+      "auto_at": "2026-12-01T10:27:33.123456789+09:00",
+      "auto_stopped": false,
+      "task_title": "Fix the Safari login loop",
+      "a_field_from_the_future": { "nested": [1, 2, 3] }
+    },
+    {
+      "id": "req_cmd",
+      "kind": "command",
+      "task_id": "tsk_backoff",
+      "session_id": "ses_api",
+      "message_id": "msg_2",
+      "title": "",
+      "choices": [],
+      "meta": {},
+      "command_id": "cmd_1",
+      "command": "go test ./...",
+      "cwd": "/src/api",
+      "blocking": true,
+      "status": "open",
+      "created_at": "2026-12-01T01:00:00Z",
+      "version": 1,
+      "auto_at": null,
+      "run": { "state": "pending" }
+    },
+    {
+      "id": "req_appr",
+      "kind": "approval",
+      "task_id": "tsk_settings",
+      "session_id": "ses_web",
+      "title": "Add a name column?",
+      "body": "A migration adds **devices.name**.",
+      "choices": [{ "label": "Approve" }, { "label": "Reject" }],
+      "status": "open",
+      "created_at": "2026-12-01T01:00:00Z",
+      "later_at": "2026-12-01T02:00:00Z",
+      "later_until": null,
+      "version": 2
+    },
+    {
+      "id": "req_multi",
+      "kind": "question",
+      "multi": true,
+      "task_id": "tsk_notes",
+      "session_id": "ses_docs",
+      "title": "Which sections?",
+      "choices": [{ "label": "Fixes" }, { "label": "Thanks" }],
+      "status": "open",
+      "created_at": 1764550800000,
+      "version": "not a number"
+    },
+    {
+      "id": "req_new",
+      "kind": "survey",
+      "session_id": "ses_docs",
+      "title": "A kind this app does not know yet",
+      "status": "open"
+    }
+  ]
+}

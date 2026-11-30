@@ -10,3 +10,11 @@ ds-bundle/
 .design-sync/.cache/
 .design-sync/learnings/
 .design-sync/node_modules
+
+# iOS app (ios/): build products, Xcode user state, local signing
+ios/build/
+ios/DerivedData/
+ios/**/xcuserdata/
+ios/**/*.xcuserstate
+ios/Config/Local.xcconfig
+ios/.test-server/
