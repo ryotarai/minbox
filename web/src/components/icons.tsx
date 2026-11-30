@@ -14,6 +14,7 @@ import LChevronRight from 'lucide-react/icons/chevron-right'
 import LChevronDown from 'lucide-react/icons/chevron-down'
 import LChevronUp from 'lucide-react/icons/chevron-up'
 import LChevronLeft from 'lucide-react/icons/chevron-left'
+import LList from 'lucide-react/icons/list'
 import LSettings2 from 'lucide-react/icons/settings-2'
 import LCheck from 'lucide-react/icons/check'
 import LCopy from 'lucide-react/icons/copy'
@@ -107,6 +108,8 @@ export const IconChevronRight = /*#__PURE__*/ lucide(LChevronRight)
 export const IconChevronDown = /*#__PURE__*/ lucide(LChevronDown)
 export const IconChevronUp = /*#__PURE__*/ lucide(LChevronUp)
 export const IconBack = /*#__PURE__*/ lucide(LChevronLeft)
+export const IconChevronLeft = /*#__PURE__*/ lucide(LChevronLeft)
+export const IconList = /*#__PURE__*/ lucide(LList)
 export const IconSettings = /*#__PURE__*/ lucide(LSettings2)
 export const IconCheck = /*#__PURE__*/ lucide(LCheck)
 export const IconCopy = /*#__PURE__*/ lucide(LCopy)
