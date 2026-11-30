@@ -118,7 +118,8 @@ test('Agent view: agents needing attention first, tasks beneath; an agent with n
   // The new-message button: the New message dialog to that agent.
   await agentRow(page, s.busy.id).getByTestId('sb-agent-new').click()
   await expect(page.getByTestId('new-message-dialog')).toBeVisible()
-  await expect(page.getByTestId('new-to')).toHaveValue(s.busy.id)
+  await expect(page.getByTestId('new-to')).toHaveAttribute('data-to', s.busy.id)
+  await expect(page.getByTestId('new-to')).toHaveAttribute('data-state', 'manual')
 })
 
 test('Status view: Needs you, Working, To read open; Waiting on others and Done folded; a fold is kept', async ({ page, minbox }) => {

@@ -22,6 +22,8 @@ func TestMain(m *testing.M) {
 	}
 	os.Setenv("HOME", tmp)
 	os.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(tmp, ".claude"))
+	// Never profile agents in the background in tests (it would run the helper): tests tick by hand.
+	profilesInBackground.Store(false)
 	code := m.Run()
 	os.RemoveAll(tmp)
 	os.Exit(code)

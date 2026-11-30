@@ -326,6 +326,30 @@ shows the same one. Server: `internal/server/catchup.go`. No UI yet.
 - Each run's start and end publish SSE `{type: "catchup", session_id}` for an agent's stream or
   `{type: "catchup", thread_id: "task:<id>"}` for a task: reload with `GET`.
 
+## Agent profiles
+
+For each agent, two short lines written by the helper agent (as Catch up: `runHelper`, Claude Code with Haiku, else Pi
+or OpenCode) and stored in the `agent_profiles` table (`session_id` primary key; `summary`, `what`, `sig`,
+`attempted_sig`, `status`, `error`, `generated_at`, `updated_at`), so they survive restarts:
+
+- `summary`: what the agent is working on now and where it stands;
+- `what`: what the agent is for, its area of responsibility.
+
+The New message routing (`POST /api/v3/route`) and the project agent pick (`pickAgent`) read them. Server:
+`internal/server/agentprofile.go`, `internal/store/agentprofiles.go`.
+
+- `GET /api/v3/agent-profiles` -> `{profiles: [{session_id, summary, what, status: "ok"|"error"|"unavailable"|"",
+  error?, generating: bool, generated_at: time|null}]}` (every stored one; a failed run keeps the older text).
+- Background (polled every 10 s, over the live agents: Claude-kind sessions, not Chief, not archived, not ended, active
+  in the last 7 days): an agent's content signature is its newest message (minbox's own nudges left out), the newest
+  `updated_at` of its tasks and its title. When it differs from the stored `sig` and from the last failed run's
+  `attempted_sig`, the agent waits until it has not changed for 45 s (or 10 min after the first change was seen; content
+  found unprofiled at the first poll counts from the agent's last activity), and at most one run per agent every 5 min.
+  An unchanged agent is never run again; a failure is not retried until the content changes. Runs share Catch up's slots
+  (at most 2 helper runs at once overall), 60 s each. Input: the agent's name, project, folder, title, up to 6 tasks
+  (title, status, summary) and its newest 20 messages (500 characters each, 6000 in all). Schema:
+  `{"summary": string, "what": string}`, each cut to 200 characters.
+
 ## Browser routes (added)
 
 ```
@@ -1159,6 +1183,28 @@ POST   /api/projects/{id}/unarchive   restores the sessions that were archived w
 - Migration of existing data (startup, in `store.Open`): see "Migration notes" in `docs/ui-v2-projects.md`. The change is
   additive (table `projects`, nullable column `sessions.project_id`).
 
+### Routing a new message (the New message dialog)
+
+`POST /api/v3/route {text}` -> `{session_id, confidence, reason, source}`: the live agent (of any project) the person's new
+message is for; `session_id: ""` when minbox is not sure. `source`:
+
+- `mention`: an `@agent` in the text (its name, spaces as dashes; `@chief`), decided without a model, confidence 1;
+- `task`: a task id (`tsk_…`) of one of the agents' open tasks, without a model;
+- `only`: the only live agent;
+- `llm`: the helper model's pick (the agent pick's model, `MINBOX_PICK_MODEL` / `MINBOX_SUGGEST_COMMAND`; 20 s
+  timeout). Its prompt lists every live agent (at most 40, most recently active first; Chief included) with id, name,
+  project, status, its profile's `what` and `summary` (see Agent profiles), its title and up to 3 open task titles,
+  then the message (2000 characters), both as untrusted data. Schema: `{"agent": "<id>"|null, "confidence": 0..1,
+  "reason": string}`. Answers are cached for 10 min by the agents' ids, statuses, task counts and profile signatures
+  and the text;
+- `none`: no agent: an empty text, a text under 12 characters with no mention, the helper unsure (`null`, confidence
+  under 0.5, an id that is not a live agent), or the helper failing, timing out or not installed (`reason` says which:
+  "minbox's helper failed" / "took too long" / "is not available"; failures are not cached).
+
+There is no `task_id` in the answer and no `#project` routing any more: the dialog has no project or task to choose (the
+agent files the message itself). The dialog sends to exactly the agent it shows: while its pick is not for the current
+words it waits, and a pick by hand ("Choose agent") sticks.
+
 ### Choosing the agent for new work (no main session)
 
 Projects have no main session (removed 2026-11-19: `Session.is_main`, `Project.main_session_id`, `POST /api/sessions
@@ -1174,7 +1220,7 @@ issue or a Slack thread sent to an agent with `target: {kind: "auto", project_id
   first, at most 12. None: a new agent starts, no model call.
 - The helper (the project pick's: `Config.PickModel`, Claude Haiku by default, or Pi / OpenCode as for reply
   suggestions; empty temp dir, prompt on stdin, 20 s timeout) gets each agent's id, name, title, status, last activity
-  and up to 4 recent tasks (title — summary, "(done)"), and the work (the DM, the composer's words, or the subject,
+  and up to 4 recent tasks (title — summary, "(done)"), its profile's `what` and `summary` when stored, and the work (the DM, the composer's words, or the subject,
   request and handoff of the issue / Slack thread; cut to 2000 characters) between `<agents>` / `<work>` delimiters as
   untrusted data. Schema: `{"agent": "<id>" | "new" | null}`.
 - `"new"`: a new agent starts in the project (as `POST /api/v3/new {to: "new"}`: the project's default agent kind).
