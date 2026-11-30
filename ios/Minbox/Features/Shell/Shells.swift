@@ -34,6 +34,7 @@ struct MainShell: View {
         }
         .environment(nav)
         .onAppear { nav.setRegular(sizeClass == .regular) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.windowWidth = $0 }
         .onChange(of: sizeClass) { _, c in nav.setRegular(c == .regular) }
         .overlay(alignment: .bottom) {
             if let t = store.toast {
@@ -148,8 +149,8 @@ struct RegularShell: View {
         case .tab(.agents):
             ContentUnavailableView("Pick an agent", systemImage: "terminal", description: Text("Its tasks and what waits on you show here."))
         case .tab(.chief): ChiefView()
-        case .route(.agent(let id)): AgentDetailView(id: id).id(id)
-        case .route(.task(let id)): TaskDetailView(id: id).id(id)
+        case .route(.agent(let id)): StreamScreen(sessionId: id).id(id)
+        case .route(.task(let id)): TaskScreen(taskId: id).id(id)
         }
     }
 
@@ -180,8 +181,8 @@ extension View {
     func withRoutes() -> some View {
         navigationDestination(for: Route.self) { route in
             switch route {
-            case .agent(let id): AgentDetailView(id: id)
-            case .task(let id): TaskDetailView(id: id)
+            case .agent(let id): StreamScreen(sessionId: id)
+            case .task(let id): TaskScreen(taskId: id)
             }
         }
     }

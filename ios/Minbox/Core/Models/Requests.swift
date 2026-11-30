@@ -106,6 +106,10 @@ struct AgentRequest: Decodable, Identifiable, Hashable, Sendable {
     var autoStopped: Bool
     var autoAnswered: Bool
     var taskTitle: String
+    /// A closed request: the person's answer (requestData.ts outcomeOf reads it).
+    var answer: MessageAnswer?
+    /// A command's run (state pending | allowed | running | done | denied; exit code; stop).
+    var run: RequestRun?
 
     var kind: RequestKind? { RequestKind(rawValue: kindRaw) }
     var status: RequestStatus? { RequestStatus(rawValue: statusRaw) }
@@ -143,6 +147,7 @@ struct AgentRequest: Decodable, Identifiable, Hashable, Sendable {
         case messageId = "message_id", commandId = "command_id", createdAt = "created_at", laterAt = "later_at"
         case laterUntil = "later_until", recommendedReason = "recommended_reason", autoAt = "auto_at"
         case autoStopped = "auto_stopped", autoAnswered = "auto_answered", taskTitle = "task_title"
+        case answer, run
     }
 
     init(id: String, kind: RequestKind, style: QuestionStyle = .single, taskId: String = "", sessionId: String = "", projectId: String = "", threadId: String = "", messageId: String = "", key: String = "", title: String, body: String = "", choices: [Choice] = [], recommended: String = "", meta: RequestMeta = RequestMeta(), commandId: String = "", command: String = "", cwd: String = "", blocking: Bool = true, status: RequestStatus = .open, source: String = "agent", createdAt: Date? = nil, laterAt: Date? = nil, laterUntil: Date? = nil, version: Int? = 1, auto: Bool = false, recommendedReason: String = "", autoAt: Date? = nil, autoStopped: Bool = false, autoAnswered: Bool = false, taskTitle: String = "") {
@@ -189,7 +194,60 @@ struct AgentRequest: Decodable, Identifiable, Hashable, Sendable {
         autoStopped = c.lenient(.autoStopped, false)
         autoAnswered = c.lenient(.autoAnswered, false)
         taskTitle = c.lenient(.taskTitle, "")
+        answer = c.lenient(.answer)
+        run = c.lenient(.run)
     }
+
+    /// A closed request's outcome in a few words (requestData.ts outcomeOf).
+    var outcome: String {
+        switch statusRaw {
+        case "withdrawn", "expired", "skipped": return statusRaw
+        default: break
+        }
+        if kind == .command {
+            guard let c = run, c.state != "denied" else {
+                return answer?.selected.first == "Deny" || run?.state == "denied" ? "denied" : "allowed"
+            }
+            if c.state == "allowed" { return "allowed · queued" }
+            if c.state == "running" { return "running…" }
+            if c.stop == "skipped" { return "skipped" }
+            if c.stop == "stopped" { return "stopped" }
+            if !c.error.isEmpty { return "failed" }
+            return "exit \(c.exitCode)"
+        }
+        guard let a = answer else { return statusRaw }
+        let v = (a.selected + [a.other, a.text]).filter { !$0.trimmed.isEmpty }.joined(separator: ", ")
+        return v.isEmpty ? (a.note.isEmpty ? statusRaw : "note") : v
+    }
+}
+
+/// A command request's run (store.RunCommand: the fields the stream reads).
+struct RequestRun: Decodable, Hashable, Sendable {
+    var state: String
+    var exitCode: Int
+    var stop: String
+    var error: String
+
+    init(state: String, exitCode: Int = 0, stop: String = "", error: String = "") {
+        self.state = state; self.exitCode = exitCode; self.stop = stop; self.error = error
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: AnyKey.self)
+        state = c.lenient(AnyKey("state"), "")
+        exitCode = c.lenient(AnyKey("exit_code"), 0)
+        stop = c.lenient(AnyKey("stop"), "")
+        error = c.lenient(AnyKey("error"), "")
+    }
+}
+
+/// "2 questions, 1 command" (requestData.ts requestCounts).
+func requestCounts(_ reqs: [AgentRequest]) -> String {
+    let order: [(String, String, String)] = [("question", "question", "questions"), ("command", "command", "commands"), ("action", "action", "actions"), ("approval", "approval", "approvals")]
+    return order.compactMap { k, one, many in
+        let n = reqs.filter { $0.kindRaw == k }.count
+        return n > 0 ? "\(n) \(n == 1 ? one : many)" : nil
+    }.joined(separator: ", ")
 }
 
 /// The person's answer to one request (POST /api/v3/requests/answer `answers[]`). Empty fields are left

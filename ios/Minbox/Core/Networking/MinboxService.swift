@@ -19,10 +19,38 @@ protocol MinboxService: Sendable {
     func decideCommands(messageId: String, allow: [String], deny: [String]) async throws
     /// POST /api/v3/sessions/{id}/messages: the person writes to an agent (task_id: the task it is about).
     func send(sessionId: String, words: String, taskId: String, thread: String) async throws
+    /// POST /api/v3/sessions/{id}/messages with uploads: the composer's send. Returns the message's id.
+    func post(sessionId: String, _ o: Outgoing) async throws -> String
+    /// GET /api/v3/sessions/{id}/stream (before / after: message ids; limit 0: the server's default).
+    func stream(sessionId: String, before: String, after: String, limit: Int) async throws -> StreamPage
+    /// GET /api/v3/tasks/{id}.
+    func taskDetail(id: String) async throws -> TaskDetail
+    /// PATCH /api/v3/tasks/{id} (the person: status, title, steps).
+    func patchTask(id: String, _ patch: TaskPatch) async throws
+    /// POST /api/v3/later {kind: task, id, until?}; until nil: until anything new happens.
+    func later(taskId: String, until: Date?) async throws
+    /// DELETE /api/v3/later/{id}.
+    func unlater(id: String) async throws
+    /// POST /api/v3/read / unread {message_ids}.
+    func markRead(_ ids: [String]) async throws
+    func markUnread(_ ids: [String]) async throws
+    /// GET /api/v3/catchup; watch: POST …/watch (the pane shows it); refresh: POST …/refresh.
+    func catchup(_ t: CatchupTarget, action: CatchupAction) async throws -> CatchupState
+    /// The reply help: GET /api/threads/{thread}/suggestions, or a task's GET /api/v3/tasks/{id}/suggestions.
+    func suggestions(threadId: String, taskId: String) async throws -> SuggestResult
+    /// POST /api/uploads?name= (raw body).
+    func upload(name: String, data: Data) async throws -> UploadedFile
+    /// GET /api/attachments/{id}/raw: an attachment's bytes (the basic viewer).
+    func attachmentData(id: String) async throws -> Data
+    /// GET /api/v3/messages/{id}/locate, /api/v3/requests/{id}/locate.
+    func locate(messageId: String) async throws -> Located
+    func locate(requestId: String) async throws -> Located
     /// The server's events while connected (invalidations: refetch what they name). The stream ends when
     /// the caller's task is cancelled; it reconnects by itself and says so with `.connected`.
     func events() -> AsyncStream<LiveEvent>
 }
+
+enum CatchupAction: String, Sendable { case get, watch, refresh }
 
 /// What the event stream tells the store.
 enum LiveEvent: Sendable, Equatable {
@@ -71,5 +99,83 @@ struct LiveMinboxService: MinboxService {
         let _: Empty = try await client.call("POST", "/api/v3/sessions/\(sessionId)/messages", query: ["thread": thread], body: Body(words: words, task_id: taskId.isEmpty ? nil : taskId))
     }
 
+    func post(sessionId: String, _ o: Outgoing) async throws -> String {
+        struct Body: Encodable { var words: String; var task_id: String?; var uploads: [String]? }
+        struct R: Decodable { var id: String
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: AnyKey.self)
+                let m: Inner? = c.lenient(AnyKey("message"))
+                id = m?.id ?? c.lenient(AnyKey("id"), "")
+            }
+            struct Inner: Decodable { var id: String }
+        }
+        let r: R = try await client.post("/api/v3/sessions/\(Self.path(sessionId))/messages", Body(words: o.words, task_id: o.taskId.isEmpty ? nil : o.taskId, uploads: o.uploads.isEmpty ? nil : o.uploads))
+        return r.id
+    }
+
+    func stream(sessionId: String, before: String, after: String, limit: Int) async throws -> StreamPage {
+        try await client.get("/api/v3/sessions/\(Self.path(sessionId))/stream", query: ["before": before, "after": after, "limit": limit > 0 ? String(limit) : ""])
+    }
+
+    func taskDetail(id: String) async throws -> TaskDetail { try await client.get("/api/v3/tasks/\(Self.path(id))") }
+
+    func patchTask(id: String, _ patch: TaskPatch) async throws {
+        let _: Empty = try await client.call("PATCH", "/api/v3/tasks/\(Self.path(id))", body: patch)
+    }
+
+    func later(taskId: String, until: Date?) async throws {
+        struct Body: Encodable { var kind = "task"; var id: String; var until: String? }
+        let _: Empty = try await client.post("/api/v3/later", Body(id: taskId, until: until.map(MBDate.format)))
+    }
+
+    func unlater(id: String) async throws {
+        let _: Empty = try await client.call("DELETE", "/api/v3/later/\(Self.path(id))", body: nil as Empty?)
+    }
+
+    func markRead(_ ids: [String]) async throws {
+        struct Body: Encodable { var message_ids: [String] }
+        let _: Empty = try await client.post("/api/v3/read", Body(message_ids: ids))
+    }
+
+    func markUnread(_ ids: [String]) async throws {
+        struct Body: Encodable { var message_ids: [String] }
+        let _: Empty = try await client.post("/api/v3/unread", Body(message_ids: ids))
+    }
+
+    func catchup(_ t: CatchupTarget, action: CatchupAction) async throws -> CatchupState {
+        switch action {
+        case .get: try await client.get("/api/v3/catchup", query: t.query)
+        case .watch: try await client.call("POST", "/api/v3/catchup/watch", query: t.query, body: nil as Empty?)
+        case .refresh: try await client.call("POST", "/api/v3/catchup/refresh", query: t.query, body: nil as Empty?)
+        }
+    }
+
+    func suggestions(threadId: String, taskId: String) async throws -> SuggestResult {
+        if !taskId.isEmpty { return try await client.get("/api/v3/tasks/\(Self.path(taskId))/suggestions") }
+        return try await client.get("/api/threads/\(Self.path(threadId))/suggestions")
+    }
+
+    func upload(name: String, data: Data) async throws -> UploadedFile {
+        var req = URLRequest(url: client.url("/api/uploads", query: ["name": name]))
+        req.httpMethod = "POST"
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.httpBody = data
+        req.timeoutInterval = 300
+        let (d, _) = try await client.send(req)
+        do { return try JSONDecoder().decode(UploadedFile.self, from: d) } catch { throw APIError.decoding(String(describing: error)) }
+    }
+
+    func attachmentData(id: String) async throws -> Data {
+        var req = URLRequest(url: client.url("/api/attachments/\(Self.path(id))/raw"))
+        req.timeoutInterval = 120
+        return try await client.send(req).0
+    }
+
+    func locate(messageId: String) async throws -> Located { try await client.get("/api/v3/messages/\(Self.path(messageId))/locate") }
+    func locate(requestId: String) async throws -> Located { try await client.get("/api/v3/requests/\(Self.path(requestId))/locate") }
+
     func events() -> AsyncStream<LiveEvent> { EventStream(client: client).stream() }
+
+    /// An id as one path segment.
+    static func path(_ s: String) -> String { s.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? s }
 }

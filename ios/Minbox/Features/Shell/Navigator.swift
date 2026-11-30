@@ -36,6 +36,16 @@ final class Navigator {
     /// The Agents list: grouping and folded agents (by id).
     var grouping: AgentGrouping = .byAgent
     var folded: Set<String> = []
+    /// Regular width: the Catch up / Actions inspector beside a stream or a task.
+    var inspector = true
+    /// The window's width: the inspector shows beside the conversation only from the web's desktop
+    /// width (1100 pt: the sidebar, a 480 pt conversation and the 300 pt pane); narrower, the dock.
+    var windowWidth: CGFloat = 0
+    nonisolated static let inspectorMinWindow: CGFloat = 1100
+    /// Whether the inspector can show (regular width and room for it).
+    var inspectorFits: Bool { regular && windowWidth >= Self.inspectorMinWindow }
+    /// The inspector shows now.
+    var inspectorShown: Bool { inspectorFits && inspector }
     private(set) var regular = false
 
     init(tab: AppTab = .now) {

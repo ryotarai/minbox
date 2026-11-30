@@ -48,6 +48,18 @@ final class AppStore {
     private(set) var loadError: String?
     /// The server no longer knows this device: the app goes back to pairing.
     var onUnpaired: (@MainActor () -> Void)?
+    /// Requests answered from this app (the dock and the Actions pane move on from them at once,
+    /// before the list reloads, and do not call them "Answered elsewhere").
+    private(set) var answeredHere: Set<String> = []
+    /// Bumped (debounced) when a conversation may have changed: a stream, a task, a request, a read.
+    /// Open streams and tasks reload on it (the server's events are invalidations only).
+    private(set) var conversationTick = 0
+    /// Bumped per Catch up target ("session:<id>", "task:<id>") on the server's `catchup` events.
+    private(set) var catchupTicks: [String: Int] = [:]
+    /// Drafts of the reply boxes, outside the views (they survive a fold, a rotation, a size change).
+    let drafts = DraftStore()
+    /// The open conversations' models (StreamModel, TaskModel, Catch up, reply help).
+    @ObservationIgnored let models = ModelCache()
 
     @ObservationIgnored private var liveTask: Task<Void, Never>?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
@@ -133,7 +145,15 @@ final class AppStore {
 
     private func route(_ e: ServerEvent) {
         for r in Self.resources(for: e.type) { schedule(r) }
+        if ["thread", "threads", "tasks", "requests", "sessions"].contains(e.type) { schedule("conversation") }
+        if e.type == "catchup" {
+            let key = e.threadId.hasPrefix("task:") ? e.threadId : "session:" + e.sessionId
+            catchupTicks[key, default: 0] += 1
+        }
     }
+
+    /// A conversation changed here (a send, a tick, a read): open views reload.
+    func touchConversation() { conversationTick += 1 }
 
     private func schedule(_ resource: String) {
         debounced[resource]?.cancel()
@@ -146,6 +166,7 @@ final class AppStore {
             case "board": await self.reloadBoard()
             case "sessions": await self.reloadSessions()
             case "projects": await self.reloadProjects()
+            case "conversation": self.conversationTick += 1
             default: break
             }
         }
@@ -250,6 +271,7 @@ final class AppStore {
     func submit(_ answers: [RequestAnswer], words: String = "", toast: String? = nil) async -> AnswerOutcome {
         do {
             try await service.answer(answers, words: words)
+            answeredHere.formUnion(answers.map(\.id))
             if let toast { showToast(toast) }
             await afterAnswer()
             return .sent
@@ -275,6 +297,7 @@ final class AppStore {
     func decide(command r: AgentRequest, allow: Bool, note: String) async -> AnswerOutcome {
         do {
             try await service.decideCommands(messageId: r.messageId, allow: allow ? [r.commandId] : [], deny: allow ? [] : [r.commandId])
+            answeredHere.insert(r.id)
             if !note.isEmpty { try await service.send(sessionId: r.sessionId, words: note, taskId: r.taskId, thread: r.threadId) }
             showToast(allow ? "Answered: Allowed" : "Answered: Denied")
             await afterAnswer()
@@ -288,6 +311,28 @@ final class AppStore {
         async let r: Void = reloadRequests()
         async let b: Void = reloadBoard()
         _ = await (r, b)
+        conversationTick += 1
+    }
+
+    /// Runs a change the person made (a status, a tick, a rename, Later); reloads the Board and the
+    /// open conversations, and shows the toast. Failures go to the alert.
+    @discardableResult
+    func act(_ toast: String? = nil, _ f: () async throws -> Void) async -> Bool {
+        do {
+            try await f()
+            if let toast { showToast(toast) }
+            await reloadBoard()
+            conversationTick += 1
+            return true
+        } catch {
+            _ = await failure(error)
+            return false
+        }
+    }
+
+    /// The open requests of the Now order (Later left out), less the ones just answered here.
+    func dockRequests(now: Date = .now) -> [AgentRequest] {
+        nowRequests(now: now).filter { !answeredHere.contains($0.id) }
     }
 
     private func failure(_ error: Error) async -> AnswerOutcome {
