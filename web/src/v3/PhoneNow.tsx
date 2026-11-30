@@ -72,11 +72,11 @@ export function RequestCard({ r, onDone, onConflict, onAnswered, bare = false }:
   return r.kind === 'question' ? <QuestionCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} /> : <ConfirmCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} />
 }
 
+/** A request's mark's name (screen readers, its tooltip): the row shows the mark alone. */
 const KIND_WORD: Record<Request['kind'], string> = { question: 'Needs you', command: 'Allow?', action: 'To do', approval: 'Approve?' }
 const KIND_ICON: Record<Request['kind'], string> = { question: '?', command: '$', action: '!', approval: '✓' }
 
-/** A request's row on Now: icon, its question (or command) and when; its state in a word and where it is
- *  from. A tap unfolds its answers under it (the first one shows them unfolded). */
+/** A request's row on Now: its mark, its question (or command) and when; where it is from. A tap unfolds its answers under it (the first one shows them unfolded). */
 function RequestRow({ r, open, onToggle, onDone, onConflict, onAnswered }: { r: Request; open: boolean; onToggle: () => void; onDone: () => void; onConflict: () => void; onAnswered: (s: string) => void }) {
   const { sessions } = useApp()
   const where = [agentName(sessions, r.session_id), r.task_title].filter(Boolean).join(' › ')
@@ -86,15 +86,14 @@ function RequestRow({ r, open, onToggle, onDone, onConflict, onAnswered }: { r: 
     <div className={'pd-item' + (open ? ' open' : '')} data-testid="now-card" data-for-request={r.id} data-kind={r.kind}>
       <button type="button" className="sb-task pd-row" data-testid="now-row" aria-expanded={open} title={title} onClick={onToggle}>
         <span className="sb-l1">
-          <span aria-hidden="true" className={'sb-ic ' + (r.kind === 'question' ? 't-wait' : 't-subtle')}>
+          <span role="img" aria-label={KIND_WORD[r.kind]} title={KIND_WORD[r.kind]} className={'sb-ic ' + (r.kind === 'question' ? 't-wait' : 't-subtle')} data-testid="now-row-icon">
             {KIND_ICON[r.kind]}
           </span>
           <span className="sb-tt">{title}</span>
           <span className="sb-time">{at}</span>
         </span>
         <span className="sb-l2">
-          <span className="sb-st t-wait">{KIND_WORD[r.kind]}</span>
-          {where && <span className="sb-sub">{where}</span>}
+          <span className="sb-sub">{where}</span>
         </span>
       </button>
       {open && (
@@ -117,14 +116,13 @@ function NeedsTaskRow({ t, agent }: { t: BoardTask; agent: string }) {
     <div className="pd-item" data-testid="now-card" data-for-task={t.id}>
       <button type="button" className="sb-task pd-row needs" data-testid="now-task-open" data-task={t.id} title={t.title} onClick={() => nav.task(t.id)}>
         <span className="sb-l1">
-          <span aria-hidden="true" className="sb-ic t-wait">
+          <span role="img" aria-label="Needs you" title="Needs you" className="sb-ic t-wait" data-testid="now-row-icon">
             ?
           </span>
           <span className="sb-tt">{t.title}</span>
           <span className="sb-time">{ago(t.status_at ?? t.last_activity)}</span>
         </span>
         <span className="sb-l2">
-          <span className="sb-st t-wait">Needs you</span>
           <span className="sb-sub">{[agent, doing].filter(Boolean).join(' · ')}</span>
         </span>
       </button>

@@ -203,8 +203,9 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-typing .v-askstatus { font-style: normal; color: var(--mb-subtle); font-size: 11.5px; display: inline-flex; align-items: center; gap: 4px; margin-left: 2px; }
 /* The Working shimmer, shared: a lighter band sweeps left to right through text clipped to a gradient
    (--shimmer-base, --shimmer-hi). Only background-position animates. shimmer.ts pins every v-shimmer
-   to the document timeline, so all of them sweep in unison. .shimmer-work: the Working status word
-   (Working Blue, a lighter blue band); .v-typing-t: "Working on this" (faint, a working-blue band). */
+   to the document timeline, so all of them sweep in unison. .shimmer-work: the Working word in the task
+   hover card's meta line (Working Blue, a lighter blue band; rows show the status by their mark alone);
+   .v-typing-t: "Working on this" (faint, a working-blue band). */
 .shimmer-work, .v-typing-t {
   background: linear-gradient(90deg, var(--shimmer-base) calc(50% - var(--shimmer-band, 10%)), var(--shimmer-hi) 50%, var(--shimmer-base) calc(50% + var(--shimmer-band, 10%)));
   background-size: var(--shimmer-size, 250%) 100%; -webkit-background-clip: text; background-clip: text;

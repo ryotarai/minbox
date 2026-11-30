@@ -46,7 +46,7 @@ test('desktop: the sidebar rows and the Actions pane items have no borders or ca
   const row = sb.locator(`[data-testid="sb-task"][data-task="${login.id}"]`)
   const other = sb.locator(`[data-testid="sb-task"][data-task="${hooks.id}"]`)
   await expect(row).toHaveAttribute('aria-current', 'true')
-  await expect(row.getByTestId('sb-task-state')).toHaveText('Needs you')
+  await expect(row.getByTestId('sb-task-icon')).toHaveAttribute('aria-label', 'Needs you')
   // The hierarchy, compact: the agent's dot at the row's left content edge (no fold column before it; the
   // chevron follows the name), a task's status icon one small step in, under the agent's name, so the title
   // keeps the width (before: dot 28px, icon 43px, title 59px from the sidebar's edge; now 14, 29, 45).
@@ -63,7 +63,7 @@ test('desktop: the sidebar rows and the Actions pane items have no borders or ca
     expect(iconX - dotX).toBeLessThanOrEqual(16)
     expect((await r.locator('.sb-tt').boundingBox())!.x - sbX).toBeLessThanOrEqual(48)
   }
-  await expect(other.getByTestId('sb-task-state')).toHaveText('Working')
+  await expect(other.getByTestId('sb-task-icon')).toHaveAttribute('aria-label', /^Working\b/)
   await expect(other.getByTestId('sb-task-sub')).toContainText('Writing the backoff tests')
   await expect(other.getByTestId('sb-task-time')).toBeVisible()
   // No border, no shadow; the selected row only a background; the others none.
@@ -112,7 +112,7 @@ test('desktop: the sidebar rows and the Actions pane items have no borders or ca
   // Compact: one line a row, tighter.
   const richH = (await other.boundingBox())!.height
   await sb.getByTestId('sb-density').locator('[data-value="compact"]').click()
-  await expect(other.getByTestId('sb-task-state')).toHaveCount(0)
+  await expect(other.locator('.sb-l2')).toHaveCount(0)
   expect((await other.boundingBox())!.height).toBeLessThan(richH)
 })
 

@@ -1268,9 +1268,14 @@
         "purpose": "A working band sweeping across \"is working…\"."
       },
       {
+        "name": "working-mark-spin",
+        "value": "3s linear infinite rotate, transform only, in unison (shimmer.ts); still under reduced motion",
+        "purpose": "The Working mark on a task row: the dashed ring turns (rows show status by mark alone, owner decision 2026-12-01)."
+      },
+      {
         "name": "working-word-shimmer",
         "value": "2.2s linear infinite, background-position only, in unison (shimmer.ts)",
-        "purpose": "The Working status word on a row: work with a lighter work-hi band sweeping left to right (owner decision 2026-12-01; gradient-text exception)."
+        "purpose": "The Working word in the task hover card's meta line only: work with a lighter work-hi band sweeping left to right (gradient-text exception)."
       },
       {
         "name": "reduced-motion",
