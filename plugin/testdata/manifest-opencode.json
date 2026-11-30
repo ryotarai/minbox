@@ -1,6 +1,6 @@
 {
   "protocol": 1,
-  "version": "2bd048729e70",
+  "version": "5281784b526b",
   "tools": [
     {
       "name": "minbox_send_message",
@@ -24,9 +24,13 @@
             "type": "string"
           },
           "requests": {
-            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line naming the decision. Make every request self-contained: the person reads it cold, maybe days later, without the conversation. Its body gives the background, the current state, what you found (numbers, file names, errors), what the decision affects, and your recommendation with the reason. Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?, recommended_reason?, auto?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). A question of style single with exactly one recommended choice may set auto: true when that choice is safe to take without the person: if they do not answer within 5 minutes, minbox answers it with your recommended choice (they can stop the countdown with Wait for me), and the answer says so. Set auto only when the recommended choice is reversible and safe to proceed with; never for destructive or irreversible changes, anything external (sending, publishing, pushing, deploying), cost, or security and access decisions. recommended_reason: one short line on why you recommend it (shown with the countdown). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line naming the decision. Make every request self-contained: the person reads it cold, maybe days later, without the conversation. Its body gives the background, the current state, what you found (numbers, file names, errors), what the decision affects, and your recommendation with the reason. Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
             "items": {
               "properties": {
+                "auto": {
+                  "description": "A question of style single with exactly one recommended choice: safe to go on with that choice if the person does not answer; minbox answers it with it after 5 minutes unless they answer or ask to wait. Only for reversible, safe choices: never destructive, irreversible, external (send, publish, push, deploy), cost or security decisions. Default false.",
+                  "type": "boolean"
+                },
                 "blocking": {
                   "description": "Whether your work waits on it (default true: the task is needs_you while it is open).",
                   "type": "boolean"
@@ -98,6 +102,10 @@
                 },
                 "recommended": {
                   "description": "The label of the choice you recommend (or a suggested answer).",
+                  "type": "string"
+                },
+                "recommended_reason": {
+                  "description": "A question: one short line on why you recommend that choice.",
                   "type": "string"
                 },
                 "style": {
@@ -402,9 +410,13 @@
             "type": "string"
           },
           "requests": {
-            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line naming the decision. Make every request self-contained: the person reads it cold, maybe days later, without the conversation. Its body gives the background, the current state, what you found (numbers, file names, errors), what the decision affects, and your recommendation with the reason. Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
+            "description": "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; {kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?, recommended_reason?, auto?}; {kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); {kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). A question of style single with exactly one recommended choice may set auto: true when that choice is safe to take without the person: if they do not answer within 5 minutes, minbox answers it with your recommended choice (they can stop the countdown with Wait for me), and the answer says so. Set auto only when the recommended choice is reversible and safe to proceed with; never for destructive or irreversible changes, anything external (sending, publishing, pushing, deploying), cost, or security and access decisions. recommended_reason: one short line on why you recommend it (shown with the countdown). Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. Keep the title one line naming the decision. Make every request self-contained: the person reads it cold, maybe days later, without the conversation. Its body gives the background, the current state, what you found (numbers, file names, errors), what the decision affects, and your recommendation with the reason. Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it. Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again.",
             "items": {
               "properties": {
+                "auto": {
+                  "description": "A question of style single with exactly one recommended choice: safe to go on with that choice if the person does not answer; minbox answers it with it after 5 minutes unless they answer or ask to wait. Only for reversible, safe choices: never destructive, irreversible, external (send, publish, push, deploy), cost or security decisions. Default false.",
+                  "type": "boolean"
+                },
                 "blocking": {
                   "description": "Whether your work waits on it (default true: the task is needs_you while it is open).",
                   "type": "boolean"
@@ -476,6 +488,10 @@
                 },
                 "recommended": {
                   "description": "The label of the choice you recommend (or a suggested answer).",
+                  "type": "string"
+                },
+                "recommended_reason": {
+                  "description": "A question: one short line on why you recommend that choice.",
                   "type": "string"
                 },
                 "style": {

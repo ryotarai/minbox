@@ -42,14 +42,21 @@ export type Request = {
   /** 1 when made, +1 on every change (restated by the agent, answered, skipped, withdrawn, expired,
    *  moved). An answer that names it is refused (409) when the request changed or closed since. */
   version?: number
+  /** Auto-advance (a question of style single with one recommended choice): the agent marked it safe
+   *  to go on with its recommendation; minbox answers it with that choice at auto_at (5 minutes after
+   *  it was made or restated) unless the person answers first or stops the countdown
+   *  (POST /api/v3/requests/{id}/wait: auto_stopped, auto_at null). auto_answered: minbox answered it. */
+  auto?: boolean
+  recommended_reason?: string
+  auto_at?: string | null
+  auto_stopped?: boolean
+  auto_answered?: boolean
   /** A command: its run (state, exit code, output). */
   run?: RunCommand
   /** The views' copy: its task's title. */
   task_title?: string
   /** Chief's answer to it, waiting on the person (approve or reject it on this request's card). */
   chief_proposal?: ChiefProposal
-  /** When it answers itself with its recommended choice (auto-advance), if it does. */
-  auto_at?: string | null
 }
 
 /** Chief's proposed answer to an open request: what it would answer (and a command's line), every

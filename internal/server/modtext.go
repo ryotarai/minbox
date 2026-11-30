@@ -150,12 +150,19 @@ const selfContainedGuide = "Make every request self-contained: the person reads 
 	"Name things explicitly: never \"the above\", \"this\", \"that bug\" or \"option 2 from before\". " +
 	"Give every choice of a question its pros and cons, and mark the recommended one. An approval or action says exactly what is approved or done and what follows from it."
 
+// autoGuide: a question's `auto` (auto-advance, autoanswer.go).
+const autoGuide = "A question of style single with exactly one recommended choice may set auto: true when that choice is safe to take without the person: " +
+	"if they do not answer within 5 minutes, minbox answers it with your recommended choice (they can stop the countdown with Wait for me), and the answer says so. " +
+	"Set auto only when the recommended choice is reversible and safe to proceed with; never for destructive or irreversible changes, anything external (sending, publishing, pushing, deploying), cost, or security and access decisions. " +
+	"recommended_reason: one short line on why you recommend it (shown with the countdown)."
+
 // requestsGuide: send_message's and update_task's `requests`.
 const requestsGuide = "The task's whole set of open requests (asks of the person). Each entry is one of: {id} to keep an open request you made before; " +
-	"{kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?}; " +
+	"{kind: \"question\", title, body, choices: [{label, description?, pros?: [..], cons?: [..], recommended?}], style?: \"single\" (default) | \"multi\" | \"text\" (free answer, no choices), recommended?, recommended_reason?, auto?}; " +
 	"{kind: \"command\", command, cwd?, description?} for a shell command you cannot or should not run yourself: it runs on your host with sh -c after the person presses Allow, and its output comes back to you as a message (do not ask them to copy and run commands by hand); " +
 	"{kind: \"action\", title, body} for a thing only they can do (they mark it Done or Can't do it); {kind: \"approval\", title, body} for a yes/no sign-off (Approve or Reject). " +
 	"Each new one may set blocking: false when your work does not wait on it (default true: the task is needs_you while a blocking request is open). " +
+	autoGuide + " " +
 	"Open requests of yours on the task that you leave out are withdrawn; answered ones are history and stay. " +
 	"Keep the title one line naming the decision. " + selfContainedGuide + " " +
 	"Answers come back as the person's message under \"## Answers to your questions\"; a skipped one means: go on with your own judgment and do not ask it again."
@@ -179,7 +186,10 @@ func requestsSchema() jobj {
 					"cons":        jobj{"type": "array", "items": jobj{"type": "string"}, "description": "What speaks against it: short points."},
 					"recommended": jobj{"type": "boolean"},
 				}, "required": []string{"label"}}},
-				"recommended": jobj{"type": "string", "description": "The label of the choice you recommend (or a suggested answer)."},
+				"recommended":        jobj{"type": "string", "description": "The label of the choice you recommend (or a suggested answer)."},
+				"recommended_reason": jobj{"type": "string", "description": "A question: one short line on why you recommend that choice."},
+				"auto": jobj{"type": "boolean", "description": "A question of style single with exactly one recommended choice: safe to go on with that choice if the person does not answer; minbox answers it with it after 5 minutes unless they answer or ask to wait. " +
+					"Only for reversible, safe choices: never destructive, irreversible, external (send, publish, push, deploy), cost or security decisions. Default false."},
 				"command":     jobj{"type": "string", "description": "A command: the command line, exactly as it should run (sh -c)."},
 				"cwd":         jobj{"type": "string", "description": "A command: where it runs (absolute, or relative to your working directory). Default: your working directory."},
 				"description": jobj{"type": "string", "description": "A command: one short line on what it does, shown to the person."},

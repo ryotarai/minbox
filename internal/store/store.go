@@ -613,6 +613,9 @@ func migrate(db *sql.DB) error {
 	if err := addColumns(db, requestAddedColumns); err != nil {
 		return fmt.Errorf("requests: %w", err)
 	}
+	if _, err := db.Exec(requestAutoIndex); err != nil {
+		return fmt.Errorf("requests: %w", err)
+	}
 	if _, err := db.Exec(pushSchema); err != nil {
 		return fmt.Errorf("push_subscriptions: %w", err)
 	}

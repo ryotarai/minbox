@@ -135,6 +135,30 @@ type requestItem struct {
 	Blocking    *bool           `json:"blocking"`
 	Stopped     string          `json:"stopped"`
 	HoldsUp     []string        `json:"holds_up"`
+	// Auto: safe to go on with the recommended choice if the person does not answer (a question of
+	// style single with exactly one recommended choice; else 400). RecommendedReason: why, short.
+	Auto              *bool   `json:"auto"`
+	RecommendedReason *string `json:"recommended_reason"`
+}
+
+// maxRecommendedReason: runes of a request's recommended_reason.
+const maxRecommendedReason = 300
+
+// applyRequestAuto sets a request's auto and recommended_reason from an entry (nil: not given, kept).
+// auto on anything but a question of style single with exactly one recommended choice is refused:
+// the agent asked for something minbox cannot do, so it hears it at once.
+func applyRequestAuto(i int, r *store.Request, auto *bool, reason *string) error {
+	if reason != nil && r.Kind == store.RequestQuestion {
+		r.RecommendedReason = trimRunes(*reason, maxRecommendedReason)
+	}
+	if auto != nil {
+		r.Auto = *auto
+	}
+	if r.Auto && !r.AutoEligible() {
+		return fmt.Errorf("requests[%d]: auto needs a question of style single with exactly one recommended choice (mark it with recommended); "+
+			"leave auto out (or false) for anything else", i)
+	}
+	return nil
 }
 
 // requestPlan is an agent's `requests` checked: the ids it keeps, and the new requests (their
@@ -214,6 +238,9 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 		}
 		switch kind {
 		case store.RequestCommand:
+			if it.Auto != nil && *it.Auto {
+				return nil, fmt.Errorf("requests[%d]: auto needs a question of style single with exactly one recommended choice; a command is never run without the person", i)
+			}
 			specs = append(specs, runCommandReq{Command: it.Command, Cwd: it.Cwd, Description: firstNonEmpty(it.Description, title)})
 			p.cmdReqs = append(p.cmdReqs, store.Request{ID: id, Kind: store.RequestCommand, Title: title, Body: body, Blocking: blocking, Status: store.RequestOpen, Source: store.SourceAgent, Choices: []question.Choice{}})
 			continue
@@ -227,6 +254,9 @@ func (s *Server) planRequests(ctx context.Context, sess *store.Session, items *[
 		}
 		r := requestOfQuestion(id, kind, q)
 		r.Blocking = blocking
+		if err := applyRequestAuto(i, &r, it.Auto, it.RecommendedReason); err != nil {
+			return nil, err
+		}
 		if n := requestMaterialNote(kind, q); n != "" {
 			p.notes = append(p.notes, n)
 		}
@@ -327,7 +357,7 @@ func requestOfQuestion(id, kind string, q question.Question) store.Request {
 // keeps it as it is. Its kind, and a command's command, cannot change.
 func planRequestEdit(i int, r *store.Request, it requestItem) (*store.Request, error) {
 	given := it.Title != "" || it.Prompt != "" || it.Body != "" || it.Context != "" || it.Choices != nil || it.Style != "" || it.Multi ||
-		it.Recommended != "" || it.Blocking != nil || it.Stopped != "" || it.HoldsUp != nil || it.Command != ""
+		it.Recommended != "" || it.Blocking != nil || it.Stopped != "" || it.HoldsUp != nil || it.Command != "" || it.Auto != nil || it.RecommendedReason != nil
 	if !given {
 		return nil, nil
 	}
@@ -389,8 +419,11 @@ func planRequestEdit(i int, r *store.Request, it requestItem) (*store.Request, e
 		e.Style, e.Title, e.Body, e.Choices, e.Recommended, e.Multi = n.Style, n.Title, n.Body, n.Choices, n.Recommended, n.Multi
 		e.Meta.Stopped, e.Meta.HoldsUp = n.Meta.Stopped, n.Meta.HoldsUp
 	}
+	if err := applyRequestAuto(i, &e, it.Auto, it.RecommendedReason); err != nil {
+		return nil, err
+	}
 	if e.Style == r.Style && e.Title == r.Title && e.Body == r.Body && e.Recommended == r.Recommended && e.Blocking == r.Blocking &&
-		jsonEqual(e.Choices, r.Choices) && jsonEqual(e.Meta, r.Meta) {
+		e.Auto == r.Auto && e.RecommendedReason == r.RecommendedReason && jsonEqual(e.Choices, r.Choices) && jsonEqual(e.Meta, r.Meta) {
 		return nil, nil
 	}
 	return &e, nil
@@ -854,7 +887,7 @@ func (s *Server) v3AnswerRequests(w http.ResponseWriter, r *http.Request) {
 		qa := question.Answer{Key: rq.Key, Selected: a.Selected, Other: a.Other, Text: a.Text, Note: a.Note, Skipped: a.Skipped}
 		g.answers = append(g.answers, qa)
 		if !qa.Empty() {
-			claims = append(claims, store.RequestClaim{ID: rq.ID, Version: a.Version, Answer: qa})
+			claims = append(claims, store.RequestClaim{ID: rq.ID, Version: a.Version, Answer: qa, Auto: autoAnswering(ctx)})
 		}
 	}
 	claimed, conflict, err := s.store.ClaimRequests(ctx, claims)
@@ -915,6 +948,16 @@ func requestLine(r any) string {
 		line += ", not blocking"
 	}
 	line += "] \"" + cut(squashAny(jget(r, "title")), 120) + "\""
+	if truthy(jget(r, "auto")) {
+		switch {
+		case truthy(jget(r, "auto_answered")):
+			line += " (auto: minbox answered it with your recommendation)"
+		case truthy(jget(r, "auto_stopped")):
+			line += " (auto: the person asked to wait)"
+		case jget(r, "auto_at") != nil && jstr(jget(r, "status")) == "open":
+			line += " (auto: your recommendation is taken at " + jstr(jget(r, "auto_at")) + " unless the person answers)"
+		}
+	}
 	if st := jstr(jget(r, "status")); st != "" && st != "open" {
 		line += " — " + st
 		if a := jget(r, "answer"); a != nil {

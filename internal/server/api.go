@@ -499,6 +499,11 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		byKey[a.Key] = a
 	}
 	body := question.Compose(words, questions, byKey)
+	auto := autoAnswering(ctx)
+	if auto {
+		// minbox answered for the person (auto-advance): the agent hears so.
+		body = autoAnsweredNote + "\n\n" + body
+	}
 	if earlier != nil && len(answers) > 0 {
 		// Name the message, so Claude reads these as answers to its earlier questions, not its latest.
 		body = earlierNote(earlier) + "\n\n" + body
@@ -510,7 +515,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		body += sec
 	}
 	// Replying means the person has seen the thread.
-	if th.Kind != store.ThreadStream { // v3: the views mark what they show (POST /api/v3/read)
+	if th.Kind != store.ThreadStream && !auto { // v3: the views mark what they show (POST /api/v3/read)
 		_, _ = s.store.MarkThreadRead(ctx, id)
 	}
 

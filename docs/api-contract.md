@@ -468,6 +468,36 @@ SSE event types: `sessions`, `threads`, `thread`, `topics`, `settings`.
   project_id}` (one per distinct session/task/project; `Store.OnRequestsChange`), besides the `thread` / `tasks`
   events as before. A message moved to another task publishes `requests` for its requests and the old task.
 
+### Requests: auto-advance (`auto`, "Wait for me")
+
+- A question entry of `send_message` / `update_task` `requests` may carry `auto: true` (the agent: "safe to go on
+  with my recommended choice if the person does not answer") and `recommended_reason` (one short line, at most
+  300 characters; stored for questions only, with or without `auto`). `auto` is only valid on kind `question`, style
+  `single`, with exactly one recommended choice (a `recommended` naming no choice does not count); anywhere else
+  (multi, text, no or two recommendations, action, approval, command) the call is refused with 400 / a tool error
+  (`requests[i]: auto needs a question of style single with exactly one recommended choice …`), so the agent hears it
+  at once. No `auto` (or `false`): never answered by minbox. The tool guide (`autoGuide` in `requestsGuide` and the
+  `auto` property) tells agents to set it only when the recommendation is reversible and safe, never for
+  destructive, irreversible, external (send, publish, push, deploy), cost or security decisions.
+- Columns (migration, `addColumns`): `auto`, `recommended_reason`, `auto_at` (ms, NULL), `auto_stopped`,
+  `auto_answered`; index `requests_auto_at`. Request JSON: `auto` (bool), `recommended_reason?`, `auto_at` (time or
+  null), `auto_stopped` (bool), `auto_answered?` (bool: minbox answered it).
+- `auto_at` = made + 5 minutes (`store.RequestAutoAfter`) for an open auto question; a restatement in place
+  (`requests` entry with its id and new content, including `auto` itself) starts it over from then; `auto: false`
+  clears it. A request the person stopped keeps `auto_at` null even when restated.
+- The server's watch (`runAutoAnswers`, every 5 s, `autoanswer.go`) answers each open request with `auto_at <= now`,
+  not stopped, of a session not archived, through the same path as `POST /api/v3/requests/answer` with the request's
+  version: the claim is `UPDATE … WHERE id=? AND status='open' AND version=? AND auto=1 AND auto_stopped=0 AND
+  auto_at IS NOT NULL`, so it fires exactly once even with several watches or a person racing, and never after a
+  "Wait for me", an answer, a withdrawal or a restatement it did not see. The answer is the recommended choice;
+  it bumps the version, publishes `requests`, sets `auto_answered`, and the agent's message starts with "minbox
+  answered for the person: they did not answer within 5 minutes, and you had marked the question auto …". A
+  thread the answer cannot be posted to drops that countdown (`auto_at` null) instead of retrying every tick.
+  `list_requests` and the requests part of tool results mark auto requests (countdown, stopped, answered by minbox).
+- `POST /api/v3/requests/{id}/wait` `{version?}` ("Wait for me"): sets `auto_stopped`, clears `auto_at`, version + 1,
+  SSE `requests`; 200 `{request}`. 409 `request_conflict` (as above) when the request is no longer open or not at
+  the given version; 400 when it is not auto; 404 for an unknown id. There is no resume.
+
 ## Task tools (the agent keeps the Tasks board)
 
 Tools `create_task`, `update_task`, `list_tasks` (Claude: `mcp__minbox__*`, loaded up front; Pi and OpenCode:

@@ -50,7 +50,12 @@ CREATE TABLE IF NOT EXISTS requests (
   created_at INTEGER NOT NULL,
   answered_at INTEGER,
   closed_at INTEGER,
-  version INTEGER NOT NULL DEFAULT 1
+  version INTEGER NOT NULL DEFAULT 1,
+  auto INTEGER NOT NULL DEFAULT 0,
+  recommended_reason TEXT NOT NULL DEFAULT '',
+  auto_at INTEGER,
+  auto_stopped INTEGER NOT NULL DEFAULT 0,
+  auto_answered INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS requests_task ON requests(task_id, status);
 CREATE INDEX IF NOT EXISTS requests_session ON requests(session_id, status);
@@ -63,9 +68,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS requests_command ON requests(command_id) WHERE
 // requestAddedColumns: version, bumped on every change of the row (its content replaced by the agent,
 // answered, skipped, withdrawn, expired, moved): a client answers the version it showed, and a stale
 // one is refused (ClaimRequests, DecideCommandRequests).
+//
+// auto, recommended_reason, auto_at, auto_stopped, auto_answered: auto-advance (RequestAutoAfter).
 var requestAddedColumns = []struct{ table, column, def string }{
 	{"requests", "version", "INTEGER NOT NULL DEFAULT 1"},
+	{"requests", "auto", "INTEGER NOT NULL DEFAULT 0"},
+	{"requests", "recommended_reason", "TEXT NOT NULL DEFAULT ''"},
+	{"requests", "auto_at", "INTEGER"},
+	{"requests", "auto_stopped", "INTEGER NOT NULL DEFAULT 0"},
+	{"requests", "auto_answered", "INTEGER NOT NULL DEFAULT 0"},
 }
+
+// requestAutoIndex: the auto-advance watch's lookup of due requests (made after the columns).
+const requestAutoIndex = `CREATE INDEX IF NOT EXISTS requests_auto_at ON requests(auto_at) WHERE auto_at IS NOT NULL`
+
+// RequestAutoAfter: auto-advance. A question the agent marked auto (safe to go on with its recommended
+// choice when the person does not answer) is answered by minbox with that choice RequestAutoAfter
+// after it was made, or last restated in place (auto_at), unless the person answers first or stops
+// the countdown ("Wait for me": auto_stopped, auto_at cleared). Only a question of style single with
+// exactly one recommended choice can be auto (AutoEligible).
+const RequestAutoAfter = 5 * time.Minute
 
 // Request kinds.
 const (
@@ -141,8 +163,40 @@ type Request struct {
 	ClosedAt    *time.Time       `json:"closed_at,omitempty"`
 	// Version: 1 when made, +1 on every change of the row.
 	Version int `json:"version"`
+	// Auto: the agent marked it safe to go on with its recommended choice when the person does not
+	// answer (RequestAutoAfter). RecommendedReason: the agent's short why of its recommendation.
+	Auto              bool   `json:"auto"`
+	RecommendedReason string `json:"recommended_reason,omitempty"`
+	// AutoAt: when minbox answers it with the recommended choice (open, auto, not stopped), else null.
+	// AutoStopped: the person stopped the countdown ("Wait for me"). AutoAnswered: minbox answered it.
+	AutoAt       *time.Time `json:"auto_at"`
+	AutoStopped  bool       `json:"auto_stopped"`
+	AutoAnswered bool       `json:"auto_answered,omitempty"`
 	// Run (a command, filled by ListRequests): its state and result.
 	Run *RunCommand `json:"run,omitempty"`
+}
+
+// AutoEligible tells whether the request can be auto: a question of style single with exactly one
+// recommended choice.
+func (r *Request) AutoEligible() bool {
+	if r.Kind != RequestQuestion || (r.Style != "" && r.Style != question.Single) {
+		return false
+	}
+	return r.RecommendedChoice() != ""
+}
+
+// RecommendedChoice is the label of the one recommended choice ("" when none, or more than one).
+func (r *Request) RecommendedChoice() string {
+	label := ""
+	for _, c := range r.Choices {
+		if c.Recommended {
+			if label != "" {
+				return ""
+			}
+			label = c.Label
+		}
+	}
+	return label
 }
 
 // Question is the request as its message's question (kind question, action or approval).
@@ -175,7 +229,7 @@ func RequestFromQuestion(id string, q question.Question) Request {
 	return r
 }
 
-const requestCols = `id, kind, style, task_id, session_id, project_id, thread_id, message_id, key, title, body, choices, recommended, meta, command_id, command, cwd, blocking, status, answer, note, source, answer_message_id, created_at, answered_at, closed_at`
+const requestCols = `id, kind, style, task_id, session_id, project_id, thread_id, message_id, key, title, body, choices, recommended, meta, command_id, command, cwd, blocking, status, answer, note, source, answer_message_id, created_at, answered_at, closed_at, auto, recommended_reason, auto_at, auto_stopped, auto_answered`
 
 // requestSelectCols: requestCols (what an insert writes) and the version.
 const requestSelectCols = requestCols + `, version`
@@ -184,9 +238,10 @@ func scanRequest(row interface{ Scan(...any) error }) (*Request, error) {
 	var r Request
 	var choices, meta, answer string
 	var created int64
-	var answered, closed sql.NullInt64
+	var answered, closed, autoAt sql.NullInt64
 	if err := row.Scan(&r.ID, &r.Kind, &r.Style, &r.TaskID, &r.SessionID, &r.ProjectID, &r.ThreadID, &r.MessageID, &r.Key, &r.Title, &r.Body, &choices, &r.Recommended, &meta,
-		&r.CommandID, &r.Command, &r.Cwd, &r.Blocking, &r.Status, &answer, &r.Note, &r.Source, &r.AnswerMsgID, &created, &answered, &closed, &r.Version); err != nil {
+		&r.CommandID, &r.Command, &r.Cwd, &r.Blocking, &r.Status, &answer, &r.Note, &r.Source, &r.AnswerMsgID, &created, &answered, &closed,
+		&r.Auto, &r.RecommendedReason, &autoAt, &r.AutoStopped, &r.AutoAnswered, &r.Version); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -203,7 +258,7 @@ func scanRequest(row interface{ Scan(...any) error }) (*Request, error) {
 		}
 	}
 	r.Multi = r.Style == question.Multi
-	r.CreatedAt, r.AnsweredAt, r.ClosedAt = fromMs(created), fromNullMs(answered), fromNullMs(closed)
+	r.CreatedAt, r.AnsweredAt, r.ClosedAt, r.AutoAt = fromMs(created), fromNullMs(answered), fromNullMs(closed), fromNullMs(autoAt)
 	return &r, nil
 }
 
@@ -233,17 +288,29 @@ func insertRequest(ctx context.Context, x interface {
 		r.CreatedAt = now
 	}
 	r.Version = 1
+	if r.Auto && !r.AutoEligible() {
+		r.Auto = false
+	}
+	r.AutoAt = nil
+	if r.Auto && !r.AutoStopped && r.Status == RequestOpen {
+		at := now.Add(RequestAutoAfter)
+		r.AutoAt = &at
+	}
 	meta, _ := json.Marshal(r.Meta)
-	var answered, closed any
+	var answered, closed, autoAt any
+	if r.AutoAt != nil {
+		autoAt = ms(*r.AutoAt)
+	}
 	if r.AnsweredAt != nil {
 		answered = ms(*r.AnsweredAt)
 	}
 	if r.ClosedAt != nil {
 		closed = ms(*r.ClosedAt)
 	}
-	res, err := x.ExecContext(ctx, `INSERT OR IGNORE INTO requests(`+requestCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	res, err := x.ExecContext(ctx, `INSERT OR IGNORE INTO requests(`+requestCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.ID, r.Kind, r.Style, r.TaskID, r.SessionID, r.ProjectID, r.ThreadID, r.MessageID, r.Key, r.Title, r.Body, jsonOf(r.Choices), r.Recommended, string(meta),
-		r.CommandID, r.Command, r.Cwd, r.Blocking, r.Status, answerJSON(r.Answer), r.Note, r.Source, r.AnswerMsgID, ms(r.CreatedAt), answered, closed)
+		r.CommandID, r.Command, r.Cwd, r.Blocking, r.Status, answerJSON(r.Answer), r.Note, r.Source, r.AnswerMsgID, ms(r.CreatedAt), answered, closed,
+		r.Auto, r.RecommendedReason, autoAt, r.AutoStopped, r.AutoAnswered)
 	if err != nil {
 		return false, err
 	}
@@ -454,6 +521,9 @@ type RequestClaim struct {
 	ID      string
 	Version int
 	Answer  question.Answer
+	// Auto: minbox answers it (auto-advance): the request must also still be auto with its countdown
+	// running (not stopped); it is marked auto_answered.
+	Auto bool
 }
 
 // ClaimRequests records the person's answers on open requests (answered, or skipped), all or none:
@@ -480,9 +550,9 @@ func (s *Store) ClaimRequests(ctx context.Context, claims []RequestClaim) ([]Req
 		}
 		a := c.Answer
 		var id string
-		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, note=?, answer_message_id='', answered_at=?, closed_at=?, version=version+1
-		  WHERE id=? AND status=? AND (?=0 OR version=?) RETURNING id`,
-			st, answerJSON(&a), strings.TrimSpace(a.Note), ms(now), ms(now), c.ID, RequestOpen, c.Version, c.Version).Scan(&id)
+		err := tx.QueryRowContext(ctx, `UPDATE requests SET status=?, answer=?, note=?, answer_message_id='', answered_at=?, closed_at=?, auto_answered=?, version=version+1
+		  WHERE id=? AND status=? AND (?=0 OR version=?) AND (?=0 OR (auto=1 AND auto_stopped=0 AND auto_at IS NOT NULL)) RETURNING id`,
+			st, answerJSON(&a), strings.TrimSpace(a.Note), ms(now), ms(now), c.Auto, c.ID, RequestOpen, c.Version, c.Version, c.Auto).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			conflict, err := requestConflict(ctx, tx, `id=?`, c.ID)
 			if err != nil {
@@ -516,7 +586,7 @@ func (s *Store) ReleaseClaims(ctx context.Context, ids []string) error {
 		args = append(args, id)
 	}
 	args = append(args, RequestAnswered, RequestSkipped)
-	rows, err := s.db.QueryContext(ctx, `UPDATE requests SET status=?, answer='', note='', answered_at=NULL, closed_at=NULL, version=version+1
+	rows, err := s.db.QueryContext(ctx, `UPDATE requests SET status=?, answer='', note='', answered_at=NULL, closed_at=NULL, auto_answered=0, version=version+1
 	  WHERE id IN (`+placeholders(len(ids))+`) AND status IN (?,?) AND answer_message_id='' AND kind!='command' RETURNING id`, args...)
 	if err != nil {
 		return err
@@ -730,10 +800,16 @@ func (s *Store) ReplaceRequestContent(ctx context.Context, r Request) (*Request,
 	}
 	defer tx.Rollback()
 	meta, _ := json.Marshal(r.Meta)
+	if r.Auto && !r.AutoEligible() {
+		r.Auto = false
+	}
+	// An auto question's countdown starts over (unless the person stopped it).
+	autoAt := ms(s.now().Add(RequestAutoAfter))
 	var messageID, key string
-	err = tx.QueryRowContext(ctx, `UPDATE requests SET style=?, title=?, body=?, choices=?, recommended=?, meta=?, blocking=?, version=version+1
+	err = tx.QueryRowContext(ctx, `UPDATE requests SET style=?, title=?, body=?, choices=?, recommended=?, meta=?, blocking=?, auto=?, recommended_reason=?,
+	  auto_at=CASE WHEN ?=1 AND auto_stopped=0 THEN ? ELSE NULL END, version=version+1
 	  WHERE id=? AND status=? RETURNING message_id, key`,
-		r.Style, r.Title, r.Body, jsonOf(r.Choices), r.Recommended, string(meta), r.Blocking, r.ID, RequestOpen).Scan(&messageID, &key)
+		r.Style, r.Title, r.Body, jsonOf(r.Choices), r.Recommended, string(meta), r.Blocking, r.Auto, r.RecommendedReason, r.Auto, autoAt, r.ID, RequestOpen).Scan(&messageID, &key)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -770,6 +846,60 @@ func (s *Store) ReplaceRequestContent(ctx context.Context, r Request) (*Request,
 	}
 	s.requestsChanged([]Request{*cur})
 	return cur, nil
+}
+
+// StopAutoRequest stops an open request's auto countdown: auto_at cleared, version + 1. stopped: the
+// person asked to wait ("Wait for me": auto_stopped, the countdown never runs again, not even when the
+// agent restates it); else only this countdown is dropped (minbox could not answer it). Version 0:
+// any version; else the request must be at it. A request no longer open, or at another version,
+// changes nothing and answers the conflict.
+func (s *Store) StopAutoRequest(ctx context.Context, id string, version int, stopped bool) (*Request, *RequestConflict, error) {
+	var got string
+	err := s.db.QueryRowContext(ctx, `UPDATE requests SET auto_at=NULL, auto_stopped=CASE WHEN ?=1 THEN 1 ELSE auto_stopped END, version=version+1
+	  WHERE id=? AND status=? AND (?=0 OR version=?) RETURNING id`, stopped, id, RequestOpen, version, version).Scan(&got)
+	if errors.Is(err, sql.ErrNoRows) {
+		c, err := requestConflict(ctx, s.db, `id=?`, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, c, nil
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	r, err := s.GetRequest(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	s.requestsChanged([]Request{*r})
+	return r, nil, nil
+}
+
+// DueAutoRequests lists the open auto requests whose countdown ran out by now (auto_at <= now, not
+// stopped), of sessions not archived, earliest deadline first (at most 100).
+func (s *Store) DueAutoRequests(ctx context.Context, now time.Time) ([]Request, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id FROM requests r WHERE r.auto_at IS NOT NULL AND r.auto_at<=? AND r.status=? AND r.auto=1 AND r.auto_stopped=0
+	  AND NOT EXISTS (SELECT 1 FROM sessions s WHERE s.id=r.session_id AND s.archived_at IS NOT NULL) ORDER BY r.auto_at, r.rowid LIMIT 100`, ms(now), RequestOpen)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.ListRequests(ctx, RequestQuery{IDs: ids})
 }
 
 // SetRequestsTask puts the open and answered requests of a message in a task (the message moved).

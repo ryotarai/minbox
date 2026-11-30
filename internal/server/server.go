@@ -286,6 +286,7 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	go s.runGoals(2 * time.Second)
 	go s.runStuck()
 	go s.runIdleNudge()
+	go s.runAutoAnswers(autoAnswerTick)
 	go s.runChiefWatch()
 	go s.runCatchups()
 	return s
@@ -438,6 +439,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/v3/messages/{id}/commands", s.decideRunCommands)
 	mux.HandleFunc("GET /api/v3/requests", s.v3ListRequests)
 	mux.HandleFunc("POST /api/v3/requests/answer", s.v3AnswerRequests)
+	mux.HandleFunc("POST /api/v3/requests/{id}/wait", s.v3WaitRequest)
 	mux.HandleFunc("POST /api/v3/messages/{id}/commands/{cmd}/stop", s.stopRunCommand)
 	mux.HandleFunc("GET /api/v3/messages/{id}/locate", s.v3LocateMessage)
 	mux.HandleFunc("GET /api/v3/requests/{id}/locate", s.v3LocateRequest)
