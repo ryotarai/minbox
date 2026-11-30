@@ -1,8 +1,7 @@
-// The keys to the Agents screen and the Inbox (⌃⌥A, ⌃⌥I by default on a Mac, Alt+A, Alt+I elsewhere;
-// Settings › Keyboard). ⌃⌥A opens Agents with the keys in its filter (a switcher: type, ↓ / ↑, Enter
-// opens the agent's page); ⌃⌥I the Inbox, where j / k pick its rows. Both work from a text box too and
-// type nothing. ⌥A / ⌥I alone are the box's again on a Mac (å, the dead accent): not caught. Both are
-// in ⌘K with their keys, and in the keyboard help.
+// The key to the Agents screen (⌃⌥A by default on a Mac, Alt+A elsewhere; Settings › Keyboard). ⌃⌥A
+// opens Agents with the keys in its filter (a switcher: type, ↓ / ↑, Enter opens the agent's page). It
+// works from a text box too and types nothing. ⌥A alone is the box's again on a Mac (å): not caught. It
+// is in ⌘K with its key, and in the keyboard help. There is no Inbox any more: its key (⌃⌥I) is gone.
 import { expect, test } from './fixtures'
 import { api, startAgent, type Agent } from './v3'
 
@@ -22,11 +21,11 @@ async function setup(minbox: Parameters<typeof startAgent>[0]) {
   return { a, b, one, two }
 }
 
-test('⌃⌥A opens Agents with the keys in its filter; type, ↓ and Enter open an agent; ⌃⌥I opens the Inbox, j / k pick its rows', async ({ page, minbox }) => {
+test('⌃⌥A opens Agents with the keys in its filter; type, ↓ and Enter open an agent; ⌃⌥I does nothing', async ({ page, minbox }) => {
   const { a, b } = await setup(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url + '/')
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('stream-view')).toBeVisible()
 
   // ⌃⌥A: Agents, the filter focused.
   await page.keyboard.press(AGENTS)
@@ -42,6 +41,12 @@ test('⌃⌥A opens Agents with the keys in its filter; type, ↓ and Enter open
   await expect(view.locator(`[data-testid="agent-row"][data-session="${b.id}"]`)).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', b.id)
+  // ⌃⌥I (the Inbox's key once): nothing.
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
+  const url = page.url()
+  await page.keyboard.press(INBOX)
+  await page.waitForTimeout(200)
+  expect(page.url()).toBe(url)
   // No match: says so; Esc clears the filter (the screen stays).
   await page.keyboard.press(AGENTS)
   await expect(filter).toBeFocused()
@@ -57,29 +62,13 @@ test('⌃⌥A opens Agents with the keys in its filter; type, ↓ and Enter open
   await page.keyboard.press('ArrowDown')
   const focused = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.session)
   expect([a.id, b.id]).toContain(focused)
-
-  // ⌃⌥I: the Inbox; bare h and l do nothing there, j picks its first row.
-  await page.keyboard.press(INBOX)
-  await expect(page.getByTestId('inbox')).toBeVisible()
-  const url = page.url()
-  for (const k of ['h', 'l']) await page.keyboard.press(k)
-  await page.waitForTimeout(200)
-  expect(page.url()).toBe(url)
-  await page.keyboard.press('j')
-  await expect(page.getByTestId('inbox-detail')).toBeVisible()
-  await expect(page).toHaveURL(/[#&]k=/)
-
-  // ⌃⌥A from there again: Agents.
-  await page.keyboard.press(AGENTS)
-  await expect(page).toHaveURL(/#v=agents$/)
-  await expect(filter).toBeFocused()
 })
 
-test('⌃⌥A and ⌃⌥I from the reply box: they open Agents / the Inbox and type nothing', async ({ page, minbox }) => {
+test('⌃⌥A from the reply box: it opens Agents and types nothing', async ({ page, minbox }) => {
   const { a, one } = await setup(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
-  await page.goto(minbox.url + '/#k=' + one.id)
-  await expect(page.getByTestId('inbox-detail')).toHaveAttribute('data-task', one.id)
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${one.id}`)
+  await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', one.id)
   // Every keydown as the page saw it after the app's handlers (prevented or not, its target's text), and every input.
   await page.evaluate(() => {
     const w = window as unknown as { __keys: { code: string; prevented: boolean; value: string }[]; __inputs: number }
@@ -90,7 +79,7 @@ test('⌃⌥A and ⌃⌥I from the reply box: they open Agents / the Inbox and t
   })
   const log = () => page.evaluate(() => (window as unknown as { __keys: { code: string; prevented: boolean; value: string }[] }).__keys.slice(-1)[0])
   const inputs = () => page.evaluate(() => (window as unknown as { __inputs: number }).__inputs)
-  const box = page.getByTestId('inbox-detail').getByTestId('task-composer').getByTestId('composer-text')
+  const box = page.getByTestId('stream-view').getByTestId('composer-text')
 
   // Normal text is still text.
   await box.click()
@@ -106,26 +95,13 @@ test('⌃⌥A and ⌃⌥I from the reply box: they open Agents / the Inbox and t
   expect(await inputs()).toBe(before)
   // The keys are in its filter now.
   await expect(page.getByTestId('agents-filter')).toBeFocused()
-
-  // ⌃⌥I in an agent's reply box: the Inbox; nothing typed.
-  await page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).click()
-  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  const sbox = page.getByTestId('stream-view').getByTestId('composer-text')
-  await sbox.click()
-  await sbox.fill('draft')
-  await expect(sbox).toHaveValue('draft')
-  const before2 = await inputs()
-  await page.keyboard.press(INBOX)
-  await expect(page.getByTestId('inbox')).toBeVisible()
-  expect(await log()).toEqual({ code: 'KeyI', prevented: true, value: 'draft' })
-  expect(await inputs()).toBe(before2)
 })
 
-test('⌘K lists Open Agents and Open Inbox with their keys; the help shows them', async ({ page, minbox }) => {
+test('⌘K lists Open Agents with its key and no Open Inbox; the help shows it', async ({ page, minbox }) => {
   await setup(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url + '/')
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('stream-view')).toBeVisible()
   const alt = mac ? '⌃⌥' : 'Alt+'
 
   await page.keyboard.press(`${mod}+k`)
@@ -140,30 +116,28 @@ test('⌘K lists Open Agents and Open Inbox with their keys; the help shows them
 
   await page.keyboard.press(`${mod}+k`)
   await page.getByTestId('palette-input').fill('>inbox')
-  const inbox = page.locator('[data-testid="palette-item"][data-id="inbox"]')
-  await expect(inbox).toContainText(alt + 'I')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.locator('[data-testid="palette-item"][data-id="inbox"]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
 
-  // The help lists both keys and the Inbox's moves; nothing of All agents.
+  // The help lists the key; nothing of All agents or the Inbox.
   await page.keyboard.press(`${mod}+k`)
   await page.getByTestId('palette-input').fill('>keyboard shortcuts')
   await page.keyboard.press('Enter')
   const help = page.getByTestId('help-dialog')
   await expect(help).toBeVisible()
   await expect(help).toContainText(alt + 'A')
-  await expect(help).toContainText(alt + 'I')
-  await expect(help).toContainText('J / K')
+  await expect(help).not.toContainText(alt + 'I')
+  await expect(help).not.toContainText('Inbox')
   await expect(help).not.toContainText('All agents')
   await expect(help).not.toContainText('H / L')
 })
 
-test('⌥A and ⌥I alone in the reply box on a Mac are the box\'s (å, the dead accent): not caught, the view stays', async ({ page, minbox }) => {
+test('⌥A alone in the reply box on a Mac is the box\'s (å): not caught, the view stays', async ({ page, minbox }) => {
   test.skip(!mac, 'a Mac key: elsewhere Alt+A is the shortcut')
-  const { one } = await setup(minbox)
+  const { a, one } = await setup(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
-  await page.goto(minbox.url + '/#k=' + one.id)
-  const box = page.getByTestId('inbox-detail').getByTestId('task-composer').getByTestId('composer-text')
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${one.id}`)
+  const box = page.getByTestId('stream-view').getByTestId('composer-text')
   await expect(box).toBeVisible()
   await page.evaluate(() => {
     const w = window as unknown as { __keys: { code: string; prevented: boolean }[] }
@@ -178,8 +152,6 @@ test('⌥A and ⌥I alone in the reply box on a Mac are the box\'s (å, the dead
 
   await page.keyboard.press('Alt+KeyA')
   await expect.poll(last).toEqual({ code: 'KeyA', prevented: false })
-  await page.keyboard.press('Alt+KeyI')
-  await expect.poll(last).toEqual({ code: 'KeyI', prevented: false })
   await page.waitForTimeout(200)
   expect(page.url()).toBe(url)
   await expect(box).toBeFocused()

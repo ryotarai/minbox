@@ -230,8 +230,8 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
     // The ☰ in the agent's header brings the sidebar back; picking a row folds it again.
     await page.getByTestId('sidebar-toggle').click()
     await expect(page.getByTestId('sidebar')).toBeVisible()
-    await page.getByTestId('nav-inbox').click()
-    await expect(page.getByTestId('inbox')).toBeVisible()
+    await page.getByTestId('nav-agents').click()
+    await expect(page.getByTestId('agents-view')).toBeVisible()
     await expect(page.getByTestId('sidebar')).toBeVisible()
     void a
   })
@@ -305,7 +305,7 @@ test('the notification ask in the sidebar: Allow asks the browser once; × dismi
   expect(await page.evaluate(() => [Notification.permission, localStorage.getItem('minbox:notify-asked')])).toEqual(['granted', '1'])
   // Asked once: not again (this stand-in forgets the grant on a reload, the key does not).
   await page.reload()
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('sidebar')).toBeVisible()
   await expect(ask).toHaveCount(0)
   // × dismisses it for good.
   await page.evaluate(() => localStorage.removeItem('minbox:notify-asked'))
@@ -314,7 +314,7 @@ test('the notification ask in the sidebar: Allow asks the browser once; × dismi
   await page.getByTestId('sidebar').getByRole('button', { name: 'Dismiss' }).click()
   await expect(ask).toHaveCount(0)
   await page.reload()
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('sidebar')).toBeVisible()
   await expect(ask).toHaveCount(0)
 })
 

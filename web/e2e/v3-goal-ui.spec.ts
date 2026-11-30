@@ -1,5 +1,4 @@
-// The person sets goals from the UI: the Inbox's "New goal" (and ⇧N's Message / Goal switch, ⌘K › New
-// goal) with criteria one per line, its agent and optionally its run; the goal's "Done when" list is
+// The person sets goals from the UI: ⌘K › New goal (and New message's Message / Goal switch) with criteria one per line, its agent and optionally its run; the goal's "Done when" list is
 // edited in place (add, edit, delete, tick; all ticked: done); a task becomes a goal from its menu (its sidebar row);
 // the create flow fits a phone.
 import { mkdirSync } from 'node:fs'
@@ -20,10 +19,13 @@ async function snap(page: Page, name: string) {
 
 const criteriaTexts = (page: Page) => page.getByTestId('criterion').allInnerTexts()
 
-test('New goal from the Inbox: criteria one per line; it shows as a card; criteria edited inline; all ticked is done', async ({ page, minbox }) => {
+test('New goal from ⌘K: criteria one per line; it shows in the sidebar; criteria edited inline; all ticked is done', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
-  await page.getByTestId('new-goal').click()
+  await expect(page.getByTestId('stream-view')).toBeVisible()
+  await page.keyboard.press(`${MOD}+k`)
+  await page.getByTestId('palette-input').fill('new goal')
+  await page.keyboard.press('Enter')
   const dlg = page.getByTestId('new-goal-dialog')
   await expect(dlg).toBeVisible()
   await expect(page.getByTestId('new-goal-title')).toBeFocused()
@@ -74,14 +76,14 @@ test('New goal from the Inbox: criteria one per line; it shows as a card; criter
   await page.getByTestId('criterion-row').nth(0).hover()
   await snap(page, 'criteria-editing')
 
-  // In the Inbox: a card in Working.
+  // In the sidebar: a row in Working.
   await page.goto(minbox.url)
-  const row = page.getByTestId('inbox-group-work').locator(`[data-testid="inbox-card"][data-task="${id}"]`)
+  const row = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${id}"]`)
   await expect(row).toContainText('Checkout is fast')
+  await expect(row).toHaveAttribute('data-state', 'work')
 
   // Ticking every criterion makes it done.
   await row.click()
-  await page.getByTestId('inbox-detail').getByTestId('inbox-open-task').click()
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
   await page.getByTestId('task-bar').getByTestId('task-progress').click()
   for (let i = 0; i < 3; i++) {
@@ -96,7 +98,7 @@ test('New goal from the Inbox: criteria one per line; it shows as a card; criter
 test('New message switches to Goal and ⌘K › New goal; the run can start at once with its turns', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('stream-view')).toBeVisible()
   await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-message-dialog')).toBeVisible()
   await page.getByTestId('new-mode-goal').click()
@@ -159,7 +161,7 @@ test.describe('phone', () => {
   test('the New goal dialog fits a phone, no horizontal scroll', async ({ page, minbox }) => {
     await startAgent(minbox, 'api')
     await page.goto(minbox.url)
-    // A phone's Inbox header has one New button; the dialog switches to Goal.
+    // The phone's Home header has one New button; the dialog switches to Goal.
     await page.getByTestId('new-message').tap()
     await page.getByTestId('new-mode-goal').tap()
     const dlg = page.getByTestId('new-goal-dialog').locator('.v-dialog')

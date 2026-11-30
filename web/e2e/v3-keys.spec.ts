@@ -1,5 +1,5 @@
-// No single-key shortcuts: a bare key (or ⇧ + a key) does nothing on the Inbox (apart from its list's j / k / o)
-// or an agent's page, and typing in a text box is untouched; ⌘K and Ctrl+` still work. The actions that had a
+// No single-key shortcuts: a bare key (or ⇧ + a key) does nothing on the home landing (an agent's page, the
+// sidebar's list beside it) or an agent's page, and typing in a text box is untouched; ⌘K and Ctrl+` still work. The actions that had a
 // single key (next unread agent, undo…) take a key with a modifier picked in Settings › Keyboard.
 // The one exception: R with text selected in a message replies quoting it (a key of the selection).
 import { expect, test } from './fixtures'
@@ -8,20 +8,20 @@ import { agentReply, bindKeys, board, openHelp, say, startAgent, taskNamed } fro
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control'
 const BARE = ['t', 'r', 'j', 'k', 'n', 'x', 'z', 'e', 'q', 'o', 'f', '[', ']', '/', 'Shift+Slash', 'Shift+N', 'Shift+T', 'Shift+F', 'Shift+D', 'g', 'b', 'F2']
 
-test('bare keys do nothing on the Inbox and an agent page; typing is unaffected; ⌘K still works', async ({ page, minbox }) => {
+test('bare keys do nothing on the home landing and an agent page; typing is unaffected; ⌘K still works', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'alpha')
   await say(minbox, a, 'please fix the gauge reading')
   const t = await taskNamed(minbox, 'Fix the gauge reading')
   await agentReply(minbox, a, /created a task/)
 
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
-  await expect(page.locator(`[data-testid="inbox-card"][data-task="${t.id}"]`)).toBeVisible()
+  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
+  await expect(page.locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toBeVisible()
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
   const url = page.url()
-  // The Inbox list's own moves (j / k pick a row, o the reply box) aside.
-  for (const k of BARE.filter((x) => !['j', 'k', 'o'].includes(x))) await page.keyboard.press(k)
+  for (const k of BARE) await page.keyboard.press(k)
   await page.waitForTimeout(300)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
   expect(page.url()).toBe(url)
   await expect(page.getByTestId('help-dialog')).toHaveCount(0)
   await expect(page.getByTestId('search-view')).toHaveCount(0)
@@ -63,23 +63,25 @@ test('a picked key with a modifier: next unread agent', async ({ page, minbox })
   await say(minbox, b, 'please fix the gauge reading')
   await taskNamed(minbox, 'Fix the gauge reading')
   await agentReply(minbox, b, /created a task/)
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  // From the Agents screen (the home address would land on beta itself: it has unread messages).
+  await page.goto(minbox.url + '/#v=agents')
+  await expect(page.getByTestId('agents-view')).toBeVisible()
+  await page.locator('body').click({ position: { x: 900, y: 10 } })
   await page.keyboard.press('n')
   await page.waitForTimeout(200)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.keyboard.press('Alt+KeyN')
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', b.id)
   void a
 
   await page.keyboard.press('Escape')
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
 })
 
 test('the help lists only keys with a modifier (and the fixed ones)', async ({ page, minbox }) => {
   await startAgent(minbox, 'alpha')
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('stream-view')).toBeVisible()
   await openHelp(page)
   const help = page.getByTestId('help-dialog')
   const keys = await help.locator('td .v-kbd').allTextContents()

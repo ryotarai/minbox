@@ -97,6 +97,7 @@ test('the mark-read key (picked: ⌥E; a bare E does nothing) marks the conversa
   await page.waitForTimeout(200)
   await expect(page.getByTestId('stream-view')).toBeVisible()
   await page.keyboard.press('Alt+KeyE')
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  // Marked read: the stream stays (there is no Inbox to go back to).
+  await expect(page.getByTestId('stream-view')).toBeVisible()
   await expect.poll(async () => (await api(minbox, 'GET', `/api/threads/${st}`)).marked_read_at).not.toBeNull()
 })

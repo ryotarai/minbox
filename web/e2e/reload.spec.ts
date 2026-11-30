@@ -1,6 +1,6 @@
 // Reloading the app (web/src/lib/reload.ts). The installed home-screen app (display: standalone) has
 // no browser chrome: Settings › General › App and Quick actions reload it; in the installed app the
-// phone's ⋯ menu does too, and a pull down at the top of the Inbox, the Agents tab or Search; a newer
+// phone's ⋯ menu does too, and a pull down at the top of the Home tab, the Agents tab or Search; a newer
 // build on the server shows a "minbox was updated" toast with Reload.
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
@@ -48,12 +48,6 @@ async function pullOn(page: Page, testid: string, dy: number) {
   await pull(page, box.x + box.width / 2, box.y + 30, dy)
 }
 
-/** The Inbox scrolls in its sections under the header (a phone): pull there. */
-async function pullOnInbox(page: Page, dy: number) {
-  const box = (await page.locator('[data-scroll="inbox"]').boundingBox())!
-  await pull(page, box.x + box.width / 2, box.y + 20, dy)
-}
-
 test('Settings › General › App: Reload reloads the page', async ({ page, minbox }) => {
   await page.goto(`${minbox.url}/#v=settings&ss=general`)
   await expect(page.getByTestId('settings-reload')).toBeVisible()
@@ -65,7 +59,7 @@ test('Settings › General › App: Reload reloads the page', async ({ page, min
 
 test('Quick actions: "Reload minbox" reloads the page', async ({ page, minbox }) => {
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await mark(page)
   await page.keyboard.press(`${MOD}+k`)
   await page.getByTestId('palette-input').fill('reload')
@@ -73,26 +67,26 @@ test('Quick actions: "Reload minbox" reloads the page', async ({ page, minbox })
   await expect(item).toBeVisible()
   await item.click()
   await expectReloaded(page)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
 })
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('installed app: a pull down at the top of the Inbox, the Agents tab and Search reloads; a short one does not', async ({ page, minbox }) => {
+  test('installed app: a pull down at the top of Home, the Agents tab and Search reloads; a short one does not', async ({ page, minbox }) => {
     await standalone(page)
     await page.goto(minbox.url)
-    await expect(page.getByTestId('inbox')).toBeVisible()
+    await expect(page.getByTestId('phone-home')).toBeVisible()
 
     // Too short: the indicator shows while pulling, nothing reloads.
     await mark(page)
-    await pullOnInbox(page, 40)
+    await pullOn(page, 'phone-home', 40)
     await expectNotReloaded(page)
     await expect(page.getByTestId('pull-refresh')).toHaveCount(0)
 
-    await pullOnInbox(page, 160)
+    await pullOn(page, 'phone-home', 160)
     await expectReloaded(page)
-    await expect(page.getByTestId('inbox')).toBeVisible()
+    await expect(page.getByTestId('phone-home')).toBeVisible()
 
     await page.getByTestId('tab-agents').tap()
     await expect(page.getByTestId('agents-view')).toBeVisible()
@@ -122,9 +116,9 @@ test.describe('phone', () => {
 
   test('in the browser: no pull to refresh, no Reload in ⋯ (the browser has its own)', async ({ page, minbox }) => {
     await page.goto(minbox.url)
-    await expect(page.getByTestId('inbox')).toBeVisible()
+    await expect(page.getByTestId('phone-home')).toBeVisible()
     await mark(page)
-    await pullOnInbox(page, 160)
+    await pullOn(page, 'phone-home', 160)
     await expectNotReloaded(page)
     await expect(page.getByTestId('pull-refresh')).toHaveCount(0)
 
@@ -154,7 +148,7 @@ async function comeBack(page: Page) {
 
 test('a newer build on the server: "minbox was updated" with Reload', async ({ page, minbox }) => {
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await newerBuildOnServer(page)
   await comeBack(page)
   const notice = page.getByTestId('notice').filter({ hasText: 'minbox was updated' })
@@ -163,13 +157,13 @@ test('a newer build on the server: "minbox was updated" with Reload', async ({ p
   await mark(page)
   await notice.getByRole('button', { name: 'Reload' }).click()
   await expectReloaded(page)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await expect(page.getByTestId('notice').filter({ hasText: 'minbox was updated' })).toHaveCount(0)
 })
 
 test('the same build on the server: no update notice', async ({ page, minbox }) => {
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   const checked = page.waitForRequest((r) => new URL(r.url()).pathname === '/' && r.resourceType() === 'fetch')
   await comeBack(page)
   await checked
@@ -185,7 +179,7 @@ async function loseConnection(page: Page) {
 
 test('"Lost the connection to the server": Reload reloads the page; the banner is gone after it', async ({ page, minbox }) => {
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await loseConnection(page)
   const banner = page.getByTestId('connection-banner')
   await expect(banner).toContainText('Lost the connection to the server')
@@ -194,13 +188,13 @@ test('"Lost the connection to the server": Reload reloads the page; the banner i
   await mark(page)
   await banner.getByRole('button', { name: 'Reload' }).click()
   await expectReloaded(page)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await expect(page.getByTestId('connection-banner')).toHaveCount(0)
 })
 
 test('"Lost the connection to the server": without Reload, it goes away when the stream comes back', async ({ page, minbox }) => {
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await loseConnection(page)
   await expect(page.getByTestId('connection-banner')).toBeVisible()
   await mark(page)
@@ -215,7 +209,7 @@ test.describe('phone: connection banner', () => {
 
   test('Reload is a 44 px tap target inside the screen and reloads the page', async ({ page, minbox }) => {
     await page.goto(minbox.url)
-    await expect(page.getByTestId('inbox')).toBeVisible()
+    await expect(page.getByTestId('phone-home')).toBeVisible()
     await loseConnection(page)
     const reload = page.getByTestId('connection-banner').getByTestId('connection-reload')
     await expect(reload).toBeVisible()
@@ -227,6 +221,6 @@ test.describe('phone: connection banner', () => {
     await mark(page)
     await reload.tap()
     await expectReloaded(page)
-    await expect(page.getByTestId('inbox')).toBeVisible()
+    await expect(page.getByTestId('phone-home')).toBeVisible()
   })
 })

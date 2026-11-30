@@ -1,7 +1,7 @@
 // No project list: the agent list (the phone's Agents tab; the desktop sidebar has none) is the navigation and
 // projects are its headings (web/src/v3/AgentNav.tsx). Each heading folds (kept in this browser), has ＋ (New
 // agent in it) and … (the project menu), and drags to reorder with a mouse (kept on the server). Every live
-// project is a heading, one with no agents too. The Inbox and Search have their own project chips; ⇧N picks
+// project is a heading, one with no agents too. Search has its own project chips; ⇧N picks
 // a project in the dialog. Phone: ⋯ on the Agents tab. A narrow window (390 wide) shows the phone layout.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -168,25 +168,12 @@ test('Agents tab with a mouse: drag a heading below another; the order is kept a
   void d
 })
 
-test('the Inbox and Search have their own project chips; Inbox cards name their project', async ({ page, minbox }) => {
+test('Search has its own project chips', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Fix the api login', session_id: a.id })
   await api(minbox, 'POST', '/api/v3/tasks', { project_id: d.project_id, title: 'Write the docs index', session_id: d.id })
   await page.goto(minbox.url)
-  const inbox = page.getByTestId('inbox')
-  const rows = inbox.getByTestId('inbox-card')
-  await expect(rows).toHaveCount(2)
-  // A card names its project.
-  await expect(rows.filter({ hasText: 'Fix the api login' }).locator('.w')).toContainText('api')
-  const chips = page.getByTestId('inbox-project-chips')
-  await expect(chips.getByTestId('project-chip')).toHaveCount(4) // All + 3 projects
-  await expect(chips.locator('[data-project=""]')).toHaveAttribute('aria-checked', 'true')
-  await chips.locator(`[data-project="${d.project_id}"]`).click()
-  await expect(rows).toHaveCount(1)
-  await expect(rows.first()).toContainText('Write the docs index')
-  await shot(page, 'desktop-inbox-chips')
-  await chips.locator('[data-project=""]').click()
-  await expect(rows).toHaveCount(2)
+  await expect(page.getByTestId('sidebar').getByTestId('sb-task')).toHaveCount(2)
 
   // Search: every project, or one.
   await page.getByTestId('nav-search').click()
@@ -201,7 +188,7 @@ test('the Inbox and Search have their own project chips; Inbox cards name their 
 test('New message: a project picker in the dialog, the open agent\'s project by default, else the one used last', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await expect(page.getByTestId('sidebar')).toBeVisible()
   // From an agent's page: that agent and its project.
   await openAgent(page, 'docs-main')
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', d.id)
@@ -214,8 +201,9 @@ test('New message: a project picker in the dialog, the open agent\'s project by 
   await page.getByTestId('new-body').fill('is the staging server up?')
   await page.getByTestId('new-send').click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  // From the Inbox: the project used last; To is minbox's pick from the words (none yet).
-  await page.getByTestId('nav-inbox').click()
+  // From the Agents screen (no agent open): the project used last; To is minbox's pick from the words (none yet).
+  await page.getByTestId('nav-agents').click()
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.getByTestId('new-message').click()
   await expect(page.getByTestId('new-project')).toHaveValue(a.project_id)
   await expect(page.getByTestId('new-to')).toHaveValue('')
@@ -277,11 +265,11 @@ test.describe('tablet', () => {
   test.use({ viewport: { width: 1024, height: 768 } })
   test('the ☰ is in the agent header; the sidebar lists no projects', async ({ page, minbox }) => {
     const { a } = await three(minbox)
-    await page.goto(minbox.url)
+    await page.goto(minbox.url + '/#v=agents')
     await expect(page.getByTestId('sidebar')).toBeVisible()
     await expect(page.getByTestId('rail-column')).toHaveCount(0)
-    await expect(page.getByTestId('agent-group-head')).toHaveCount(0)
-    await shot(page, 'tablet-inbox')
+    await expect(page.getByTestId('sidebar').getByTestId('agent-group-head')).toHaveCount(0)
+    await shot(page, 'tablet-agents')
     await openAgent(page, 'api-main')
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     const toggle = page.getByTestId('stream-view').getByTestId('sidebar-toggle')

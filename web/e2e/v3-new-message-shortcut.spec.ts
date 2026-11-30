@@ -29,8 +29,8 @@ async function lastUserMessage(minbox: any, id: string) {
 
 test('⌘N / Ctrl+N and the second key open the dialog, from a text box too; open already, they focus it', async ({ page, minbox }) => {
   const { a } = await two(minbox)
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await page.goto(minbox.url + '/#v=agents')
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   const dlg = page.getByTestId('new-message-dialog')
 
   await page.keyboard.press(MOD_N)
@@ -76,8 +76,8 @@ test('⌘N / Ctrl+N and the second key open the dialog, from a text box too; ope
 
 test('the words pick the agent and its task ("auto"); a pick by hand sticks; Send posts to it', async ({ page, minbox }) => {
   const { a, b, t } = await two(minbox)
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await page.goto(minbox.url + '/#v=agents')
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.keyboard.press(MOD_N)
   const to = page.getByTestId('new-to')
   await expect(to).toHaveValue('')
@@ -129,8 +129,8 @@ test('the words pick the agent and its task ("auto"); a pick by hand sticks; Sen
 
 test('words that fit no agent: a notice, Send waits for a choice; @agent and the helper model pick too', async ({ page, minbox }) => {
   const { a, b } = await two(minbox)
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('inbox')).toBeVisible()
+  await page.goto(minbox.url + '/#v=agents')
+  await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.keyboard.press(ALT_N)
   const to = page.getByTestId('new-to')
   await page.getByTestId('new-body').pressSequentially('what should we have for lunch')

@@ -126,6 +126,8 @@ export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; tit
   fallback ??= isPhone && route.view === 'agent' ? AGENTS_TAB : undefined
   // route: re-read history.state when it changes; with a fallback (opened directly), where that leads.
   const to = backTarget()
+  // Opened directly, the Agents screen is where ‹ would lead: it has none.
+  if (!to && !fallback && route.view === 'agents') return null
   const label = fallback && !to ? routeLabel({ ...route, ...fallback }, tasks, byId) : routeLabel(to, tasks, byId)
   return (
     <button type="button" className="v-back" data-testid="back" data-to={to ? to.view : fallback ? (fallback.view ?? route.view) : 'agents'} aria-label={`Back to ${label}`} title={`Back to ${label} (Esc)`} onClick={() => goBack(fallback)}>
