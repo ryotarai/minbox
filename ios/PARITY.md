@@ -74,6 +74,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Actions pane: one card at a time with ‹ "2 of 5" › pager (oldest first, no wrap, new ones appended without moving the current), list menu to jump, auto-advance after answering, "Answered elsewhere" (743d14c) | InspectorPane ActionsSection (regular-width inspector), Core/Logic/Conversation PagerState | done ([ ] / ← → keys: phase 8 with the other shortcuts); Now keeps the phone's list of rows |
 | Command run state (running, exit code, Stop) | outcome words on the stream's request line ("exit 2", "running…", "denied") | partly: Stop and the output card in phase 5 |
 | Later on a request (set aside) | honoured in counts and lists (later_at / later_until) | done (reading); setting Later on a request: phase 3 (tasks: done, task menu) |
+| Snooze a request (a card's foot "Snooze": 30 minutes, 1 hour, 3 hours, Tomorrow 9:00, Pick a time…; the Actions view's row menu Snooze ▸; `POST`/`DELETE /api/v3/requests/{id}/snooze`); hidden from the pager, Now, the dock and every count until its time; "Snoozed (N)" fold at the end of the Actions list / Now with when it comes back and Unsnooze; back by itself (SSE `requests`); an auto countdown paused meanwhile | — (snoozed requests already left out of the counts and lists: they carry later_at / later_until) | phase 4 |
 
 ## Agents list / sidebar (SidebarTree.tsx, AgentNav.tsx)
 

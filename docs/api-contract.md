@@ -528,6 +528,29 @@ SSE event types: `sessions`, `threads`, `thread`, `topics`, `settings`.
 - `POST /api/v3/requests/{id}/wait` `{version?}` ("Wait for me"): sets `auto_stopped`, clears `auto_at`, version + 1,
   SSE `requests`; 200 `{request}`. 409 `request_conflict` (as above) when the request is no longer open or not at
   the given version; 400 when it is not auto; 404 for an unknown id. There is no resume.
+- **Snooze** (the Actions' Snooze; `web/src/v3/Snooze.tsx`, `internal/store/later.go`, `internal/server/later.go`):
+  - `POST /api/v3/requests/{id}/snooze` `{until}` (RFC 3339; in the future, within a year): the person (a paired
+    browser; 403 otherwise, 401 for an agent token) snoozes an open request until then. 200 `{request}` (the
+    request with `later_at`, `later_until`); 400 for a missing or bad `until`; 404 for an unknown id; 409 when it is
+    no longer open. Snoozing again replaces the time. Stored as the request's Later item (`inbox_later`, kind
+    `request`, with `until_at`), so `POST /api/v3/later {kind: "request", id, until?}` is the same operation
+    (Chief's `chief_task later` with a `request_id`; without `until` it stays until the request changes).
+  - `DELETE /api/v3/requests/{id}/snooze` (Unsnooze; the same as `DELETE /api/v3/later/{id}`): back now.
+    200 `{cleared}` (false when it was not snoozed).
+  - While snoozed an open request carries `later_at` / `later_until` in `GET /api/v3/requests` and on the board
+    (`GET /api/v3/board`); it counts nowhere: not in the agent's `requests` / `needs_you`, not in a project's
+    `needs_you`, not in the web's one Needs-you unit (`needsYou.ts`: a task whose requests are all snoozed is set
+    aside with them). The web lists it at the end of the Actions (the pane's list menu, the sidebar's Actions view,
+    the phone's Now) under "Snoozed (N)" with when it comes back and Unsnooze.
+  - It comes back when `until` passes (the auto-advance watch, every 5 s, wakes it: `WakeSnoozedRequests`; reading
+    the board does too), when the agent restates it in place, or on Unsnooze; its task's activity does not wake it
+    (unlike a Later without a time). Coming back publishes SSE `requests` and `tasks`; no notification is sent.
+    Answered, skipped, withdrawn or expired meanwhile, its snooze is dropped quietly.
+  - The version does not change on snooze or unsnooze, so an answer the person already sent (with the version it
+    saw) still lands. An auto question's countdown pauses: `auto_at` is cleared (no version bump) and what was left
+    is kept (`inbox_later.auto_left_ms`); on coming back `auto_at` = now + what was left, at least 1 minute
+    (`store.SnoozeAutoMin`), unless "Wait for me" stopped it or a restatement started a new countdown meanwhile.
+  - Agents never see it (the agent API and `list_requests` say nothing of it).
 
 ## Task tools (the agent keeps the Tasks board)
 

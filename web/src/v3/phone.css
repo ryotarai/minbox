@@ -16,6 +16,8 @@
 .cu-card.ph .cu-row:not(.end):not(.cu-more) .cu-btn.pri { flex: 1 1 0; }
 .cu-more { gap: 16px; }
 .v-app .cu-linkbtn { padding: 6px 0; border: 0; background: none; color: var(--mb-waitfg); font-size: 13px; font-weight: 600; }
+/* The card's foot (Add note, Snooze): quiet, but a thumb's target. */
+.v-app .cu-card.ph .cu-foot .cu-linkbtn { min-height: 40px; font-size: 13px; }
 
 /* A link-like button (Open, Skip, Agents, +N more). */
 .v-app .pd-link { display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 2px; border: 0; background: none; color: var(--mb-waitfg); font-size: 13px; font-weight: 600; letter-spacing: 0; }
@@ -155,3 +157,6 @@
   .v-app .v-sev { grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; }
   .v-app .v-flatconv > .v-msg.cont, .v-app .v-flatconv > .v-delivery, .v-app .v-flatconv > [data-kind="command"], .v-app .v-flatconv > .v-typing { margin-left: 46px; }
 }
+/* Snoozed (N) under the rows (Snooze.tsx): its head and Unsnooze, a thumb's target. */
+.v-home .sz-group .sb-shead { height: 40px; font-size: 12.5px; }
+.v-home .sz-row .sb-gotit { height: 36px; padding: 0 12px; font-size: 13px; border-radius: 8px; }

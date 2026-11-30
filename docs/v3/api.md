@@ -49,6 +49,8 @@ and `usecases.md` for what the screens do with them.
 | POST | `/api/v3/messages/{id}/ignore` | `{key? | keys?}` (none: every question). Legacy, for older clients: Ignore is Skip now. The named questions still open are skipped in one reply to the agent (answers `{key, skipped: true}`, as `POST /api/v3/sessions/{id}/messages` with `answers_for` does; **201** with the message); none left open: **200** `{ok, sent: false}`. 400 for a key the message lacks or a message without questions, 404 for no message. `POST .../unignore` reopens questions an older minbox closed as ignored. Questions closed that way read as `closed: "skipped"`. |
 | POST | `/api/v3/messages/{id}/move` | `{to? | title}` (`from` is accepted and ignored): "Move to another task…" under an agent reply — moves the reply, and its `turn_of` messages that were in the reply's task or in none, to `to` or to a new task named `title`; a task created in that turn left with no messages is deleted (`removed_task`). |
 | GET | `/api/v3/messages/{id}/locate` | `{message_id, session_id}`, 404 for an unknown message: where a linked `msg_…` id in a message's text leads (web/src/lib/refLinks.ts). Ids only. |
+| POST | `/api/v3/requests/{id}/snooze` | `{until}` → `{request}`: Snooze (a paired browser): hidden from the Actions and every Needs-you count until `until` (future, within a year; 400 otherwise), the version unchanged, an auto countdown paused; 404 unknown, 409 not open. Back by itself at `until` (SSE `requests`, `tasks`), on a restatement, or on Unsnooze. The request's `later_at` / `later_until` say it (docs/api-contract.md, "Snooze"). |
+| DELETE | `/api/v3/requests/{id}/snooze` | `{cleared}`: Unsnooze, back now (its auto countdown resumes). |
 | GET | `/api/v3/requests/{id}/locate` | `{request_id, task_id, session_id, message_id, status}`, 404 for an unknown request: where a linked `req_…` id leads. Ids only. |
 | POST | `/api/v3/read` | `{message_ids}` → `{marked}`. The only way messages become read (no GET marks anything): the web UI sends the agent messages the person has seen, by the read rule in usecases.md UC12. |
 | POST | `/api/v3/unread` | `{message_ids}` → `{marked}`: "Mark unread from here" (agent messages count as new again). |
@@ -62,7 +64,9 @@ SSE: `tasks` (any task, message–task link or read change) besides the older `t
 The Inbox page is gone (its `#v=inbox` / `#v=board` links open the home address: the agent that most
 needs the person, or Agents). The sidebar's list (`web/src/v3/SidebarTree.tsx`; the phone's Agents tab; the phone's Now tab is `web/src/v3/PhoneNow.tsx`)
 puts every task in one state by its data (`taskState.ts`); nothing is dragged but Later (a task's
-menu: Later / Move back, `POST /api/v3/later`, `DELETE /api/v3/later/{id}`).
+menu: Later / Move back, `POST /api/v3/later`, `DELETE /api/v3/later/{id}`). A request's Later is its Snooze
+(`POST /api/v3/requests/{id}/snooze`): set from the Actions' cards and the Actions view's row menu, listed under
+"Snoozed (N)", back at its time.
 
 - **Needs you**: status `needs_you`, unless the person answered since (`answered_at`: then Working).
   The card shows the `reason` ("No reason given" for older tasks), `Stopped:` / `Holds up:` of its open

@@ -44,7 +44,8 @@ func autoAnswering(ctx context.Context) bool {
 	return v
 }
 
-// runAutoAnswers is the auto-advance watch: every `every` it answers the due auto requests.
+// runAutoAnswers is the auto-advance watch: every `every` it brings back the snoozed requests whose
+// time passed (later.go) and answers the due auto requests.
 func (s *Server) runAutoAnswers(every time.Duration) {
 	tk := time.NewTicker(every)
 	defer tk.Stop()
@@ -53,7 +54,9 @@ func (s *Server) runAutoAnswers(every time.Duration) {
 		case <-s.closing:
 			return
 		case <-tk.C:
-			s.autoAnswerPass(s.nowFn())
+			now := s.nowFn()
+			s.wakeSnoozedPass(now)
+			s.autoAnswerPass(now)
 		}
 	}
 }

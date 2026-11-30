@@ -743,7 +743,8 @@ func (s *Server) agentListRequests(w http.ResponseWriter, r *http.Request, sess 
 type V3Request struct {
 	store.Request
 	TaskTitle string `json:"task_title,omitempty"`
-	// LaterAt, LaterUntil: the person deferred it to the Inbox's Later column (the board only).
+	// LaterAt, LaterUntil: the person snoozed it (the Actions' Snooze: a request's Later) at, until (no
+	// until: Chief's Later, until it changes). An open request's; absent when not snoozed.
 	LaterAt    *time.Time `json:"later_at,omitempty"`
 	LaterUntil *time.Time `json:"later_until,omitempty"`
 	// ChiefProposal: Chief's answer to it waiting on the person (an open request's).
@@ -769,11 +770,23 @@ func (s *Server) v3Requests(ctx context.Context, q store.RequestQuery) ([]V3Requ
 		}
 	}
 	props := s.chiefProposals(ctx)
+	// Snoozed (the store's Later of a request), as the board's copy says it.
+	snoozed := map[string]store.Later{}
+	if ls, err := s.store.ListLater(ctx); err == nil {
+		for _, l := range ls {
+			if l.Kind == store.LaterRequest {
+				snoozed[l.ItemID] = l
+			}
+		}
+	}
 	out := make([]V3Request, len(rs))
 	for i, r := range rs {
 		out[i] = V3Request{Request: r, TaskTitle: titles[r.TaskID]}
 		if c, ok := props[r.ID]; ok && r.Status == store.RequestOpen {
 			out[i].ChiefProposal = proposalOn(c, r)
+		}
+		if l, ok := snoozed[r.ID]; ok && r.Status == store.RequestOpen {
+			out[i].LaterAt, out[i].LaterUntil = &l.At, l.Until
 		}
 	}
 	return out, nil

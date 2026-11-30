@@ -816,6 +816,10 @@ func (s *Store) ReplaceRequestContent(ctx context.Context, r Request) (*Request,
 	if err != nil {
 		return nil, err
 	}
+	// Restated: something new, so it comes back from Later / Snooze (its countdown started over above).
+	if _, err := tx.ExecContext(ctx, `DELETE FROM inbox_later WHERE item_id=?`, r.ID); err != nil {
+		return nil, err
+	}
 	if messageID != "" && key != "" {
 		var qs string
 		err := tx.QueryRowContext(ctx, `SELECT questions FROM messages WHERE id=?`, messageID).Scan(&qs)
