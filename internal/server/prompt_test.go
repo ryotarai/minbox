@@ -59,7 +59,7 @@ func TestHelloReturnsOrchestrator(t *testing.T) {
 	ctx := context.Background()
 	sess := e.createSession()
 	_, hello, _ := e.do("POST", "/api/agent/hello", map[string]any{}, bearer(sess))
-	if hello["orchestrator"] != OrchestratorPrompt {
+	if hello["orchestrator"] != claudeOrchestrator {
 		t.Fatalf("on: hello = %v", hello)
 	}
 	_ = e.st.PutSettings(ctx, map[string]json.RawMessage{"orchestrator_prompt": json.RawMessage("false")})
@@ -69,11 +69,15 @@ func TestHelloReturnsOrchestrator(t *testing.T) {
 	}
 }
 
+// claudeOrchestrator is Claude Code's orchestration section: OrchestratorPrompt followed by
+// ClaudeSubagentResultsPrompt (OpenCode gets OrchestratorPrompt alone).
+const claudeOrchestrator = OrchestratorPrompt + "\n" + ClaudeSubagentResultsPrompt
+
 func TestBuildInstructions(t *testing.T) {
 	if got := buildInstructions(false, ""); got != AgentSystemPrompt {
 		t.Fatalf("off: %q", got)
 	}
-	if got := buildInstructions(true, "  "); got != AgentSystemPrompt+"\n\n"+OrchestratorPrompt {
+	if got := buildInstructions(true, "  "); got != AgentSystemPrompt+"\n\n"+claudeOrchestrator {
 		t.Fatalf("on: %q", got)
 	}
 	got := buildInstructions(true, " be brief ")

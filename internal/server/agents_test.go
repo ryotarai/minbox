@@ -93,7 +93,7 @@ func TestPiSessionSpawnsPiWithTheExtension(t *testing.T) {
 		t.Fatalf("Claude's orchestration text in the Pi prompt: %q", p)
 	}
 	// Claude's text is exactly what it was: no Pi section.
-	if c := buildInstructionsFor(agent.Must(agent.Claude), true, ""); c != AgentSystemPrompt+"\n\n"+OrchestratorPrompt || strings.Contains(c, "subagent.ts") || strings.Contains(c, "minbox_subagent") || strings.Contains(c, "Several minbox tasks") {
+	if c := buildInstructionsFor(agent.Must(agent.Claude), true, ""); c != AgentSystemPrompt+"\n\n"+claudeOrchestrator || strings.Contains(c, "subagent.ts") || strings.Contains(c, "minbox_subagent") || strings.Contains(c, "Several minbox tasks") {
 		t.Fatal("Claude's instructions changed")
 	}
 	if want := buildInstructionsFor(agent.Must(agent.Pi), true, ""); p != want {
@@ -154,7 +154,7 @@ func TestHelloIsAgentAware(t *testing.T) {
 	// The Claude mod's old key still works, and its hello says claude.
 	c := e.createSession()
 	_, h, _ := e.do("POST", "/api/agent/hello", map[string]any{"claude_session_id": "old-key"}, bearer(c))
-	if h["agent"] != "claude" || h["orchestrator"] != OrchestratorPrompt {
+	if h["agent"] != "claude" || h["orchestrator"] != claudeOrchestrator {
 		t.Fatalf("claude hello = %v", h)
 	}
 	if got, _ := e.st.GetSession(context.Background(), c.ID); got.ClaudeSessionID != "old-key" {
