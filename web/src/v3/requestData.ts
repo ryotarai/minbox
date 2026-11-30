@@ -34,7 +34,8 @@ export type Request = {
   note?: string
   source: string
   created_at: string
-  /** Later (the board only): when the person set it aside, and until when. */
+  /** Snoozed (the request's Later; Snooze.tsx): when the person snoozed it, and until when it is
+   *  hidden from the Actions and the counts (no until: Chief's Later, until it changes). */
   later_at?: string | null
   later_until?: string | null
   answered_at?: string
@@ -76,6 +77,10 @@ export const requestsApi = {
   answer: (answers: RequestAnswer[], words = '') => call<{ messages: unknown[] }>('POST', '/api/v3/requests/answer', { answers, words }),
   /** "Wait for me": stops an auto question's countdown (409 when it changed since `version`). */
   wait: (id: string, version?: number) => call<{ request: Request }>('POST', `/api/v3/requests/${encodeURIComponent(id)}/wait`, { version }),
+  /** Snooze: hidden from the Actions and the counts until `until` (its auto countdown paused); the
+   *  version does not change. Unsnooze: back now. */
+  snooze: (id: string, until: string) => call<{ request: Request | null }>('POST', `/api/v3/requests/${encodeURIComponent(id)}/snooze`, { until }),
+  unsnooze: (id: string) => call<{ cleared: boolean }>('DELETE', `/api/v3/requests/${encodeURIComponent(id)}/snooze`),
   /** Approves (from a paired browser) or rejects Chief's proposals, each once. */
   decideProposals: (ids: string[], approve: boolean) => call<{ results: ProposalResult[] }>('POST', '/api/chief/proposals', { ids, approve }),
 }

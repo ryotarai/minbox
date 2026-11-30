@@ -10,7 +10,8 @@
 //    first. "Add note" adds a note for the agent to any answer (a pick-one choice then waits for Send).
 //    Every answer names the version it saw; one that changed meanwhile (409) reloads the list and says so.
 //    An auto question counts down to when minbox answers it with the recommended choice, unless
-//    "Wait for me" stops it.
+//    "Wait for me" stops it. "Snooze" (Snooze.tsx) hides one until a time (its countdown paused); the
+//    snoozed ones are listed at the end of the list button's menu ("Snoozed (N)", with Unsnooze).
 // While it shows, the conversation has no answer bar of its own (the requests are answered here).
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, call } from '../api'
@@ -25,6 +26,7 @@ import { taskOwner } from './parts'
 import { useOpenActions } from './openActions'
 import { ChiefProposalBar } from './ChiefProposal'
 import { autoAtMs, requestsApi, type Request } from './requestData'
+import { backWords, SnoozeButton, useSnooze } from './Snooze'
 import './catchup.css'
 
 export type CatchupTarget = { kind: 'session' | 'task'; id: string }
@@ -126,7 +128,9 @@ export function CatchupPane({ target, name, board }: { target: CatchupTarget; /*
   const actions = useOpenActions()
   const { sessions } = useApp()
   // Oldest first: the one that has waited longest comes first (the pager opens on it).
-  const mine = (actions.requests ?? []).filter((r) => (target.kind === 'session' ? r.session_id === target.id : r.task_id === target.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))
+  const isMine = (r: Request) => (target.kind === 'session' ? r.session_id === target.id : r.task_id === target.id)
+  const mine = (actions.requests ?? []).filter(isMine).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))
+  const snoozed = actions.snoozed.filter(isMine)
   const { note, changed } = useChangedNote(actions.reload)
   // The head counts what waits on the person here as the sidebar does (needsYou.ts).
   const ny = board ? (target.kind === 'session' ? needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent : needsYouOf(board).byTask).get(target.id) : undefined
@@ -146,7 +150,7 @@ export function CatchupPane({ target, name, board }: { target: CatchupTarget; /*
             {note}
           </div>
         )}
-        <ActionsPager key={target.kind + ':' + target.id} loaded={actions.requests !== null} requests={mine} target={target} onDone={actions.reload} onConflict={changed} />
+        <ActionsPager key={target.kind + ':' + target.id} loaded={actions.requests !== null} requests={mine} snoozed={snoozed} target={target} onDone={actions.reload} onConflict={changed} />
       </section>
     </aside>
   )
@@ -163,7 +167,7 @@ const kindWord = (r: Pick<Request, 'kind'>) => (r.kind === 'question' ? 'Questio
  * none: "Nothing to answer."); one closed elsewhere does the same and says "Answered elsewhere". New
  * requests join the end without moving the one shown.
  */
-function ActionsPager({ loaded, requests, target, onDone, onConflict }: { loaded: boolean; requests: Request[]; target: CatchupTarget; onDone: () => void; onConflict: () => void }) {
+function ActionsPager({ loaded, requests, snoozed, target, onDone, onConflict }: { loaded: boolean; requests: Request[]; /** Snoozed here: at the end of the list button's menu. */ snoozed: Request[]; target: CatchupTarget; onDone: () => void; onConflict: () => void }) {
   const { sessions } = useApp()
   // Answered here: hidden at once (before the list reloads), so the next one shows without a beat.
   const [mineDone, setMineDone] = useState<ReadonlySet<string>>(() => new Set())
@@ -184,14 +188,15 @@ function ActionsPager({ loaded, requests, target, onDone, onConflict }: { loaded
       lastIdx.current = idx
       return
     }
-    if (cur && !mineDone.has(cur)) {
+    // Gone because it was snoozed (here or elsewhere): not "answered".
+    if (cur && !mineDone.has(cur) && !snoozed.some((x) => x.id === cur)) {
       setGone(true)
       clearTimeout(goneTimer.current)
       goneTimer.current = setTimeout(() => setGone(false), 4000)
     }
     setCur(r?.id ?? null)
     if (r) lastIdx.current = idx
-  }, [loaded, cur, list, idx, r, mineDone])
+  }, [loaded, cur, list, idx, r, mineDone, snoozed])
   const go = (i: number) => {
     const next = list[Math.max(0, Math.min(list.length - 1, i))]
     if (!next) return
@@ -244,19 +249,29 @@ function ActionsPager({ loaded, requests, target, onDone, onConflict }: { loaded
   const who = (x: Request) => (target.kind === 'session' ? (x.task_title ?? '') : (sessions?.find((s) => s.id === x.session_id)?.name ?? ''))
   return (
     <div className="cu-pager" ref={pane} data-testid="cu-pager" onKeyDown={onKey} aria-keyshortcuts="[ ] ArrowLeft ArrowRight">
-      {list.length > 1 && (
+      {(list.length > 1 || snoozed.length > 0) && (
         <div className="cu-pagerbar">
-          <button type="button" className="cu-iconbtn cu-step" data-testid="cu-prev" aria-label="Previous request" title="Previous ([)" aria-disabled={atFirst} onClick={() => !atFirst && go(idx - 1)}>
-            <IconChevronLeft size={15} />
-          </button>
-          <span className="cu-pos" data-testid="cu-pos">
-            {idx + 1} of {list.length}
-          </span>
-          <button type="button" className="cu-iconbtn cu-step" data-testid="cu-next" aria-label="Next request" title="Next (])" aria-disabled={atLast} onClick={() => !atLast && go(idx + 1)}>
-            <IconChevronRight size={15} />
-          </button>
+          {list.length > 1 && (
+            <>
+              <button type="button" className="cu-iconbtn cu-step" data-testid="cu-prev" aria-label="Previous request" title="Previous ([)" aria-disabled={atFirst} onClick={() => !atFirst && go(idx - 1)}>
+                <IconChevronLeft size={15} />
+              </button>
+              <span className="cu-pos" data-testid="cu-pos">
+                {idx + 1} of {list.length}
+              </span>
+              <button type="button" className="cu-iconbtn cu-step" data-testid="cu-next" aria-label="Next request" title="Next (])" aria-disabled={atLast} onClick={() => !atLast && go(idx + 1)}>
+                <IconChevronRight size={15} />
+              </button>
+            </>
+          )}
+          {list.length <= 1 && (
+            <span className="cu-pos cu-pos-sz" data-testid="cu-snoozed-count">
+              {snoozed.length} snoozed
+            </span>
+          )}
           <RequestList
             items={list}
+            snoozed={snoozed}
             cur={r?.id ?? null}
             open={open}
             setOpen={setOpen}
@@ -279,20 +294,25 @@ function ActionsPager({ loaded, requests, target, onDone, onConflict }: { loaded
             Nothing to answer.
           </div>
         )}
-        {r && (r.kind === 'question' ? <QuestionCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={onDone} onConflict={onConflict} onAnswered={() => answered(r.id)} /> : <ConfirmCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={onDone} onConflict={onConflict} onAnswered={() => answered(r.id)} />)}
+        {r && (r.kind === 'question' ? <QuestionCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={onDone} onConflict={onConflict} onAnswered={() => answered(r.id)} onSnoozed={() => answered(r.id)} /> : <ConfirmCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={onDone} onConflict={onConflict} onAnswered={() => answered(r.id)} onSnoozed={() => answered(r.id)} />)}
       </div>
     </div>
   )
 }
 
 /** The list button and its menu: every open request (its title; the kind, its task or agent, how long
- *  it has waited), the one shown checked; picking one shows it. ↑/↓ walk it, Esc closes it. */
-function RequestList({ items, cur, open, setOpen, who, onPick }: { items: Request[]; cur: string | null; open: boolean; setOpen: (v: boolean) => void; who: (r: Request) => string; onPick: (id: string) => void }) {
+ *  it has waited), the one shown checked; picking one shows it. At the end, "Snoozed (N)" folds the
+ *  snoozed ones (each: when it comes back, Unsnooze). ↑/↓ walk it, Esc closes it. */
+function RequestList({ items, snoozed, cur, open, setOpen, who, onPick }: { items: Request[]; snoozed: Request[]; cur: string | null; open: boolean; setOpen: (v: boolean) => void; who: (r: Request) => string; onPick: (id: string) => void }) {
   const btn = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const { unsnooze } = useSnooze()
+  // Folded until opened (open at once when nothing else is listed).
+  const [szOpen, setSzOpen] = useState(false)
+  const showSz = szOpen || items.length === 0
   useEffect(() => {
     if (!open) return
-    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+    ;(menu.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? menu.current?.querySelector<HTMLElement>('[role^="menuitem"]'))?.focus()
     const away = (e: PointerEvent) => {
       if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false)
     }
@@ -312,14 +332,14 @@ function RequestList({ items, cur, open, setOpen, who, onPick }: { items: Reques
     }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return
     e.preventDefault()
-    const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+    const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"],[role="menuitem"]') ?? [])]
     const at = all.indexOf(document.activeElement as HTMLElement)
     const to = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : e.key === 'ArrowDown' ? Math.min(all.length - 1, at + 1) : Math.max(0, at - 1)
     all[to]?.focus()
   }
   return (
     <>
-      <button ref={btn} type="button" className={'cu-iconbtn cu-listbtn' + (open ? ' on' : '')} data-testid="cu-list" aria-label="All open requests" title="All open requests" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={btn} type="button" className={'cu-iconbtn cu-listbtn' + (open ? ' on' : '')} data-testid="cu-list" aria-label={snoozed.length ? `All open requests, ${snoozed.length} snoozed` : 'All open requests'} title="All open requests" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
         <IconList size={15} />
       </button>
       {open && (
@@ -350,6 +370,37 @@ function RequestList({ items, cur, open, setOpen, who, onPick }: { items: Reques
               </button>
             )
           })}
+          {snoozed.length > 0 && (
+            <>
+              {items.length > 0 && <div className="cu-msep" aria-hidden="true" />}
+              <button type="button" role="menuitem" className="cu-mi cu-szhead" data-testid="cu-snoozed-head" aria-expanded={showSz} onClick={() => setSzOpen(!showSz)}>
+                <span className="cu-szh">
+                  Snoozed ({snoozed.length})
+                  <IconChevronRight size={11} className={'sb-chev' + (showSz ? ' open' : '')} aria-hidden />
+                </span>
+              </button>
+              {showSz &&
+                snoozed.map((x) => {
+                  const title = x.kind === 'command' ? x.title || x.command || 'Run this command?' : x.title
+                  const sub = who(x)
+                  return (
+                    <div key={x.id} className="cu-szrow" data-testid="cu-snoozed-item" data-request={x.id}>
+                      <span className="cu-szt">
+                        <span className="cu-mit">{title}</span>
+                        <span className="cu-ch">
+                          <span className={'cu-kind ' + (x.kind === 'question' ? 'wait' : 'work')}>{kindWord(x)}</span>
+                          {sub && <span className="cu-task">{sub}</span>}
+                          <span data-testid="cu-snoozed-when">{backWords(x)}</span>
+                        </span>
+                      </span>
+                      <button type="button" role="menuitem" className="cu-btn cu-unsnooze" data-testid="cu-unsnooze" aria-label={`Unsnooze: ${title}`} onClick={() => unsnooze(x)}>
+                        Unsnooze
+                      </button>
+                    </div>
+                  )
+                })}
+            </>
+          )}
         </div>
       )}
     </>
@@ -586,7 +637,12 @@ function NoteField({ open, value, onOpen, onChange, onSubmit, disabled }: { open
 
 /** What the phone's cards (Now, the dock) add to the pane's: the phone's look (full-width answers at least 48px tall, the choices past
  *  the first three and the pros and cons behind "+N more" / "Why?"), and a word on each answer. */
-export type CardOpts = { phone?: boolean; onAnswered?: (said: string) => void; /** Under its row (Now): without its head and title (the row shows them). */ bare?: boolean }
+export type CardOpts = {
+  phone?: boolean
+  onAnswered?: (said: string) => void
+  /** Under its row (Now): without its head and title (the row shows them). */ bare?: boolean
+  /** Snoozed from its card (it leaves at once). */ onSnoozed?: () => void
+}
 
 /** An item's meta line, under its title (never a label above it): what kind, its task, when. */
 function CardHead({ label, r, tone }: { label: string; r: Request; tone: 'wait' | 'work' }) {
@@ -606,7 +662,7 @@ function CardHead({ label, r, tone }: { label: string; r: Request; tone: 'wait' 
 
 const isMacKeys = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-export function QuestionCard({ r, onDone, onConflict, phone, onAnswered, bare }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
+export function QuestionCard({ r, onDone, onConflict, phone, onAnswered, bare, onSnoozed }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
   const app = useApp()
   const { busy, run } = useAnswer(onDone, onConflict)
   // The phone's card: the first three choices (the recommended one among them), the rest and every
@@ -817,7 +873,13 @@ export function QuestionCard({ r, onDone, onConflict, phone, onAnswered, bare }:
       )}
       {style === 'text' && <textarea className="cu-text" data-testid="cu-text" aria-label="Your answer" rows={3} placeholder="Your answer…" value={text} onChange={(e) => setText(e.target.value)} />}
       {held.held && <SentUndo held={held.held} onUndo={undo} />}
-      {!holding && style !== 'text' && <NoteField open={noteOpen} value={note} disabled={busy} onOpen={() => setNoteOpen(true)} onChange={setNote} onSubmit={send} />}
+      {!holding && style !== 'text' && noteOpen && <NoteField open value={note} disabled={busy} onOpen={() => {}} onChange={setNote} onSubmit={send} />}
+      {!holding && (
+        <div className="cu-row cu-foot">
+          {style !== 'text' && !noteOpen && <NoteField open={false} value="" disabled={busy} onOpen={() => setNoteOpen(true)} onChange={() => {}} onSubmit={() => {}} />}
+          <SnoozeButton r={r} disabled={busy} onSnoozed={onSnoozed} />
+        </div>
+      )}
       {!holding && explicit && (
         <div className="cu-row">
           <button type="button" className="cu-btn pri" data-testid="cu-send" disabled={!canSend} title={`Send (${sendKey} in the text)`} onClick={send}>
@@ -871,7 +933,7 @@ function MdBody({ text }: { text: string }) {
   return <div className="md cu-body cu-md" data-testid="cu-confirm-body" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
+export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare, onSnoozed }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
   const app = useApp()
   const { busy, run } = useAnswer(onDone, onConflict)
   const said = (w: string) => (onAnswered ? () => onAnswered(w) : undefined)
@@ -932,7 +994,12 @@ export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare }: 
       {noteOpen && !holding && <NoteField open value={note} disabled={busy} onOpen={() => {}} onChange={setNote} onSubmit={() => (r.kind === 'action' ? gotIt() : undefined)} />}
       {held.held && <SentUndo held={held.held} onUndo={undo} />}
       <div className={'cu-row end' + (phone ? ' cu-fill' : '')}>
-        {!noteOpen && !holding && <NoteField open={false} value="" disabled={busy} onOpen={() => setNoteOpen(true)} onChange={() => {}} onSubmit={() => {}} />}
+        {!holding && (
+          <span className="cu-foot cu-footl">
+            {!noteOpen && <NoteField open={false} value="" disabled={busy} onOpen={() => setNoteOpen(true)} onChange={() => {}} onSubmit={() => {}} />}
+            <SnoozeButton r={r} disabled={busy} onSnoozed={onSnoozed} />
+          </span>
+        )}
         {r.kind === 'command' ? (
           <>
             <button type="button" className="cu-btn bad" data-testid="cu-deny" disabled={busy || !r.command_id} onClick={() => decide(false)}>

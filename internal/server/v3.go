@@ -458,6 +458,7 @@ func (s *Server) v3Board(w http.ResponseWriter, r *http.Request) {
 	}
 	for i := range reqs {
 		r := &reqs[i]
+		r.LaterAt, r.LaterUntil = nil, nil // the rules applied (inboxLater) say, not the stored copy
 		if l, ok := later[r.ID]; ok && l.Kind == store.LaterRequest {
 			r.LaterAt, r.LaterUntil = &l.At, l.Until
 			continue

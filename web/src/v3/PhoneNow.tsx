@@ -3,8 +3,9 @@
 //    (the sidebar's rows: apart by whitespace, no cards): each open request (a question answered by
 //    tapping a choice; a command, an action or an approval to confirm) and each task set to Needs you
 //    with nothing to answer (a tap opens it). The first question shows its answers under its row (one
-//    tap answers it); a tap on another row unfolds its own. More than four fold behind "+N more". Under
-//    them, the tasks in progress (To read, Working); the Agents tab has the whole sidebar.
+//    tap answers it); a tap on another row unfolds its own. More than four fold behind "+N more". The
+//    snoozed requests (a card's Snooze, Snooze.tsx) fold under "Snoozed (N)" after them, each with
+//    Unsnooze. Under them, the tasks in progress (To read, Working); the Agents tab has the whole sidebar.
 //  - ActionDock: in an agent's stream or a task, pinned above the reply box, the open request of that
 //    stream or task (answered there). After an answer it moves on to the next one waiting, also of
 //    another task ("Next · agent › task": a tap opens it; Skip passes it). While the person types it
@@ -26,6 +27,7 @@ import { BoldText, ConfirmCard, QuestionCard, useCatchup, useChangedNote, type C
 import { columnOf, laterOf, needsYouOf, useTaskStateOverrides } from './taskState'
 import { needsYouTitle, needsYouWords } from './needsYou'
 import { NoAgents, useAgentLists } from './AgentNav'
+import { SnoozedList } from './Snooze'
 import { TaskRows } from './SidebarTree'
 import { taskOwner, useNav } from './parts'
 import { openRef } from './refs'
@@ -68,8 +70,12 @@ function OpenLink({ r }: { r: Request }) {
 }
 
 /** A request as a card (the dock: its head and title; under a Now row: bare), the phone's look (big answers). */
-export function RequestCard({ r, onDone, onConflict, onAnswered, bare = false }: { r: Request; onDone: () => void; onConflict: () => void; onAnswered?: (said: string) => void; bare?: boolean }) {
-  return r.kind === 'question' ? <QuestionCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} /> : <ConfirmCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} />
+export function RequestCard({ r, onDone, onConflict, onAnswered, onSnoozed, bare = false }: { r: Request; onDone: () => void; onConflict: () => void; onAnswered?: (said: string) => void; onSnoozed?: () => void; bare?: boolean }) {
+  return r.kind === 'question' ? (
+    <QuestionCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} onSnoozed={onSnoozed} />
+  ) : (
+    <ConfirmCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} onSnoozed={onSnoozed} />
+  )
 }
 
 /** A request's mark's name (screen readers, its tooltip): the row shows the mark alone. */
@@ -221,6 +227,11 @@ export function NowHome({ board }: { board: Board | null }) {
                 )}
               </div>
             )}
+            {actions.snoozed.length > 0 && (
+              <div className="sb-tree pd-rows pd-snoozed">
+                <SnoozedList items={actions.snoozed} where={(r) => [agentName(sessions, r.session_id), r.task_title].filter(Boolean).join(' › ')} testid="now-snoozed" />
+              </div>
+            )}
             <div className="pd-listhead">
               <span>In progress</span>
               <button type="button" className="pd-link" data-testid="now-agents" onClick={nav.agents}>
@@ -324,6 +335,11 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
     setPin(null)
     app.toast(s ? `Answered: ${s}` : 'Answered')
   }
+  // Snoozed from the dock: it moves on as after an answer (the snooze says its own toast).
+  const onSnoozed = () => {
+    setAdvanced(true)
+    setPin(null)
+  }
   return (
     <div className="pd-dock" ref={box} data-testid="action-dock" data-request={r.id} data-next={next ? 'true' : undefined} data-title-full={titleFull || undefined}>
       <div className="pd-dockh">
@@ -362,7 +378,7 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
           {note}
         </div>
       )}
-      <RequestCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} onAnswered={onAnswered} />
+      <RequestCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} onAnswered={onAnswered} onSnoozed={onSnoozed} />
     </div>
   )
 }

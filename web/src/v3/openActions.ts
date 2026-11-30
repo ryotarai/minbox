@@ -2,14 +2,20 @@
 // them (and, later, the Actions pane): the questions, and what is only to confirm (a command, an action,
 // an approval). Always the server's list: loaded again on the v3 events (tasks, thread, requests), a
 // "requests" event, every 30 s while the page is visible, and after an answer from here. Nothing is
-// kept or removed locally.
+// kept or removed locally, except a snooze made here (Snooze.tsx), which moves at once.
+// Snoozed requests are not among `requests` (nor questions, confirms): they are in `snoozed` until their
+// time, when the server brings them back (a "requests" event; a timer here as well).
 import { useCallback, useEffect } from 'react'
 import { useLive } from './data'
 import { requestsApi, type Request } from './requestData'
+import { laterOf, useTaskStateOverrides } from './taskState'
+import { snoozedOf } from './Snooze'
 
 export type OpenActions = {
-  /** null until the first load. */
+  /** null until the first load. Not the snoozed ones. */
   requests: Request[] | null
+  /** Snoozed: hidden until their time (soonest back first). */
+  snoozed: Request[]
   /** kind question. */
   questions: Request[]
   /** kinds command, action, approval. */
@@ -28,7 +34,22 @@ export function gotItAnswer(r: Pick<Request, 'kind'>): string | null {
 }
 
 export function useOpenActions(): OpenActions {
-  const [requests, reload] = useLive<Request[]>('open-actions', () => requestsApi.list({ status: 'open' }).then((r) => r.requests ?? []))
+  const [all, reload] = useLive<Request[]>('open-actions', () => requestsApi.list({ status: 'open' }).then((r) => r.requests ?? []))
+  useTaskStateOverrides()
+  const now = Date.now()
+  const requests = all === null ? null : all.filter((r) => !laterOf(r.id, r, now))
+  const snoozed = snoozedOf(all ?? [], now)
+  // The soonest snooze ends: loaded again then (the server's event says so too; this is for a clock ahead).
+  const wake = snoozed.reduce((m, r) => {
+    const u = laterOf(r.id, r, now)?.until
+    const t = u ? Date.parse(u) : NaN
+    return Number.isFinite(t) && t < m ? t : m
+  }, Infinity)
+  useEffect(() => {
+    if (!Number.isFinite(wake)) return
+    const t = setTimeout(reload, Math.min(2 ** 31 - 1, Math.max(0, wake - Date.now()) + 250))
+    return () => clearTimeout(t)
+  }, [wake, reload])
   useEffect(() => {
     let t: ReturnType<typeof setTimeout> | null = null
     const on = () => {
@@ -57,5 +78,5 @@ export function useOpenActions(): OpenActions {
     [reload],
   )
   const list = requests ?? []
-  return { requests, questions: list.filter((r) => r.kind === 'question'), confirms: list.filter((r) => r.kind !== 'question'), reload, gotIt }
+  return { requests, snoozed, questions: list.filter((r) => r.kind === 'question'), confirms: list.filter((r) => r.kind !== 'question'), reload, gotIt }
 }

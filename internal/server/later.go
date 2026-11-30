@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"log"
 	"net/http"
 	"time"
 
@@ -11,6 +13,10 @@ import (
 // The Inbox's Later column (store/later.go): the person defers a task card or a request card, from a
 // paired browser only; agents neither see nor set it. An item comes back when something new happens on
 // its task (a message, a new request, a status change), when its time to come back passes, or on Move back.
+//
+// Snooze (the Actions' Snooze) is a request's Later with a time (store.SnoozeRequest): it comes back at
+// that time only (the auto-advance watch wakes it: wakeSnoozedPass), or when the agent restates it, or
+// on Unsnooze. Its auto countdown pauses meanwhile.
 
 // laterMax: how far ahead "Later until" may go.
 const laterMax = 366 * 24 * time.Hour
@@ -70,20 +76,19 @@ func (s *Server) v3SetLater(w http.ResponseWriter, r *http.Request) {
 		}
 		l.TaskID = t.ID
 	case store.LaterRequest:
-		rs, err := s.store.ListRequests(ctx, store.RequestQuery{IDs: []string{body.ID}})
+		// A request's Later is its Snooze (until: optional here; the Actions always give one).
+		got, err := s.store.SnoozeRequest(ctx, body.ID, body.Until)
+		if errors.Is(err, store.ErrRequestNotOpen) {
+			httpError(w, 409, err.Error())
+			return
+		}
 		if err != nil {
 			storeError(w, err)
 			return
 		}
-		if len(rs) == 0 {
-			httpError(w, 404, "not found")
-			return
-		}
-		if rs[0].Status != store.RequestOpen {
-			httpError(w, 409, "the request is no longer open")
-			return
-		}
-		l.TaskID = rs[0].TaskID
+		s.publishTasks()
+		writeJSON(w, 200, got)
+		return
 	default:
 		httpError(w, 400, store.ErrInvalidLater.Error())
 		return
@@ -94,6 +99,63 @@ func (s *Server) v3SetLater(w http.ResponseWriter, r *http.Request) {
 	}
 	s.publishTasks()
 	writeJSON(w, 200, l)
+}
+
+// POST /api/v3/requests/{id}/snooze {until}: the person snoozes an open request until a time (in the
+// future, within a year): it leaves the Actions and every count until then (its auto countdown paused,
+// the version unchanged). Again: the new time replaces the old one. 200 {request} (with later_at,
+// later_until); 400 bad until; 403 not from a paired browser; 404; 409 no longer open.
+func (s *Server) v3SnoozeRequest(w http.ResponseWriter, r *http.Request) {
+	if trustOf(r).device == nil && store.ViaOf(r.Context()) != store.ViaChief {
+		httpError(w, http.StatusForbidden, "only the person, from a paired browser, can snooze a request")
+		return
+	}
+	var body struct {
+		Until *time.Time `json:"until"`
+	}
+	if !decode(w, r, &body) {
+		return
+	}
+	now := time.Now()
+	if body.Until == nil || !body.Until.After(now) || body.Until.After(now.Add(laterMax)) {
+		httpError(w, 400, "until must be in the future (within a year)")
+		return
+	}
+	ctx := r.Context()
+	id := r.PathValue("id")
+	if _, err := s.store.SnoozeRequest(ctx, id, body.Until); errors.Is(err, store.ErrRequestNotOpen) {
+		httpError(w, 409, err.Error())
+		return
+	} else if err != nil {
+		storeError(w, err)
+		return
+	}
+	s.publishTasks()
+	rs, err := s.v3Requests(ctx, store.RequestQuery{IDs: []string{id}})
+	if err != nil || len(rs) == 0 {
+		writeJSON(w, 200, map[string]any{"request": nil})
+		return
+	}
+	writeJSON(w, 200, map[string]any{"request": rs[0]})
+}
+
+// DELETE /api/v3/requests/{id}/snooze: Unsnooze: it is back in the Actions now (its countdown resumes).
+// 200 {cleared: false} when it was not snoozed.
+func (s *Server) v3UnsnoozeRequest(w http.ResponseWriter, r *http.Request) {
+	s.v3ClearLater(w, r)
+}
+
+// wakeSnoozedPass brings back the snoozed requests whose time passed (run by the auto-advance watch,
+// before it answers: a countdown resumed now is never due at once); it answers how many came back.
+func (s *Server) wakeSnoozedPass(now time.Time) int {
+	n, err := s.store.WakeSnoozedRequests(context.Background(), now)
+	if err != nil {
+		log.Printf("snooze: %v", err)
+	}
+	if n > 0 {
+		s.publishTasks()
+	}
+	return n
 }
 
 // DELETE /api/v3/later/{id}: Move back: the card returns to its column now.

@@ -26,6 +26,7 @@ import { TaskMenu } from './TaskMenu'
 import { gotItAnswer, useOpenActions, type OpenActions } from './openActions'
 import { openRef } from './refs'
 import { autoAtMs, type Request } from './requestData'
+import { RequestRowMenu, SnoozedList } from './Snooze'
 import { useAgentLists } from './AgentNav'
 import { useAgentDrag, useAgentOrder } from './agentOrder'
 import { ProgressRing, progressOf } from './ProgressRing'
@@ -695,19 +696,27 @@ function StatusView({ board }: { board: Board | null }) {
 // ---- Actions view ----
 
 /** Actions view: every agent's open requests, Questions then To confirm (Got it answers from here); with
- *  two or more of Chief's proposed answers waiting, a button to review and approve them together. */
+ *  two or more of Chief's proposed answers waiting, a button to review and approve them together. A
+ *  row's menu (right-click, long-press, Shift+F10) opens it or snoozes it; the snoozed ones fold under
+ *  "Snoozed (N)" at the end, each with Unsnooze. */
 function ActionsView({ actions }: { actions: OpenActions }) {
-  const { sessions, isPhone } = useApp()
+  const app = useApp()
+  const { sessions, isPhone } = app
+  const menu = useListContextMenu<Request>({ key: (r) => r.id })
   const nameOf = (r: Request) => {
     const s = sessions?.find((x) => x.id === r.session_id)
     return s ? (s.role === 'chief' ? 'Chief' : s.name) : ''
   }
   if (actions.requests === null) return null
+  const snoozed = <SnoozedList items={actions.snoozed} where={(r) => [nameOf(r), r.task_title].filter(Boolean).join(' · ')} testid="sb-snoozed" />
   if (!actions.requests.length)
     return (
-      <div className="sb-empty" data-testid="sb-actions-empty">
-        No open requests.
-      </div>
+      <>
+        <div className="sb-empty" data-testid="sb-actions-empty">
+          No open requests.
+        </div>
+        {snoozed}
+      </>
     )
   return (
     <>
@@ -718,7 +727,7 @@ function ActionsView({ actions }: { actions: OpenActions }) {
         <div className="sb-sgroup" data-testid="sb-actions-questions">
           <div className="sb-shead static">Questions · {actions.questions.length}</div>
           {actions.questions.map((r) => (
-            <ActionLine key={r.id} r={r} agent={nameOf(r)} />
+            <ActionLine key={r.id} r={r} agent={nameOf(r)} menuProps={menu.props(r)} />
           ))}
         </div>
       )}
@@ -726,15 +735,17 @@ function ActionsView({ actions }: { actions: OpenActions }) {
         <div className="sb-sgroup" data-testid="sb-actions-confirm">
           <div className="sb-shead static">To confirm · {actions.confirms.length}</div>
           {actions.confirms.map((r) => (
-            <ActionLine key={r.id} r={r} agent={nameOf(r)} onGotIt={actions.gotIt} />
+            <ActionLine key={r.id} r={r} agent={nameOf(r)} onGotIt={actions.gotIt} menuProps={menu.props(r)} />
           ))}
         </div>
       )}
+      {snoozed}
+      {menu.item && <RequestRowMenu r={menu.item} at={menu.at} onClose={menu.close} onOpen={() => void openRef(menu.item!.id, app, true)} />}
     </>
   )
 }
 
-function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?: (r: Request) => Promise<boolean> }) {
+function ActionLine({ r, agent, onGotIt, menuProps }: { r: Request; agent: string; onGotIt?: (r: Request) => Promise<boolean>; menuProps?: Record<string, unknown> }) {
   const app = useApp()
   const { density } = useSidebarPrefs()
   const [busy, setBusy] = useState(false)
@@ -746,7 +757,7 @@ function ActionLine({ r, agent, onGotIt }: { r: Request; agent: string; onGotIt?
   const mark = r.kind === 'question' ? 'Needs you' : kindLabel
   return (
     <div className="sb-action" data-testid="sb-action" data-request={r.id} data-kind={r.kind}>
-      <button type="button" className="sb-action-main" data-testid="sb-action-open" title={`${kindLabel}: ${r.title}`} onClick={open}>
+      <button type="button" className="sb-action-main" data-testid="sb-action-open" title={`${kindLabel}: ${r.title}`} onClick={open} {...menuProps}>
         <span className="sb-l1">
           <span role="img" aria-label={mark} title={mark} className={'sb-ic ' + (r.kind === 'question' ? 't-wait' : 't-subtle')} data-testid="sb-action-icon">
             {r.kind === 'question' ? '?' : r.kind === 'command' ? '$' : r.kind === 'approval' ? '✓' : '!'}
