@@ -5,5 +5,20 @@
       "maxFindings": 5,
       "maxChars": 8000
     }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "web/src/v3/v3.css"
+        ],
+        "createdAt": "2026-12-01T01:27:18.252Z",
+        "reason": "Agent: intentional typing-indicator shimmer (.v-typing-t), documented in DESIGN.md as the Working Blue expression"
+      }
+    ]
   }
 }
