@@ -84,13 +84,23 @@ test('the switch: Agent × Rich by default; grouping and density are kept across
   await expect(sb(page).getByTestId('sb-agent').first()).toBeVisible()
 })
 
-test('Agent view: agents needing attention first, tasks beneath; an agent with nothing shown is folded with "N hidden"', async ({ page, minbox }) => {
+test('Agent view: agents in the person\'s order (before any, most recently active first), tasks beneath; an agent with nothing shown is folded with "N hidden"', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
   const rows = sb(page).getByTestId('sb-agent')
   await expect(rows).toHaveCount(4)
-  // asks (needs you) first, then busy (unread), then the rest.
-  await expect.poll(async () => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-session')))).toEqual([s.asks.id, s.busy.id, expect.any(String), expect.any(String)])
+  const shown = () => rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-session')))
+  // Never reordered: most recently active first (attention does not move an agent: its badges say it).
+  const recent = async () =>
+    ((await api(minbox, 'GET', '/api/sessions')) as { id: string; last_activity: string; role?: string }[])
+      .filter((x) => !x.role)
+      .sort((a, b) => (a.last_activity < b.last_activity ? 1 : -1))
+      .map((x) => x.id)
+  await expect.poll(async () => JSON.stringify(await shown()) === JSON.stringify(await recent())).toBe(true)
+  // The person's order (agentOrder.ts), whatever needs them.
+  const order = [s.quiet.id, s.busy.id, s.idle.id, s.asks.id]
+  await api(minbox, 'PUT', '/api/v3/agents/order', { ids: order })
+  await expect.poll(shown).toEqual(order)
   // Its tasks beneath, the one that needs you tinted and bold; the unread report bold with a dot.
   const need = taskRow(page, s.need.id)
   await expect(need).toHaveAttribute('data-state', 'needs')
@@ -156,11 +166,11 @@ test('Compact is one line; Rich adds "agent · doing now" (no agent in Agent vie
   const work = taskRow(page, s.work.id)
   // Rich, Agent view: the second line is what it is doing now, without the agent's name.
   await expect(work.getByTestId('sb-task-sub')).toHaveText('Adding the backoff')
-  await expect(work.getByTestId('sb-task-note')).toHaveText('1/3')
+  await expect(work.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', '1 of 3 steps')
   // Selected: still only the count, no "Checklist 1/3" chip beside it.
   await work.click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', s.busy.id)
-  await expect(work.getByTestId('sb-task-note')).toHaveText('1/3')
+  await expect(work.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', '1 of 3 steps')
   await expect(work.locator('.sb-chip')).toHaveCount(0)
   // Status view: the agent's name first.
   await pick(page, 'sb-group', 'status').click()
@@ -169,7 +179,7 @@ test('Compact is one line; Rich adds "agent · doing now" (no agent in Agent vie
   // Compact: one line (state icon, title, note), no second line.
   await pick(page, 'sb-density', 'compact').click()
   await expect(work.getByTestId('sb-task-sub')).toHaveCount(0)
-  await expect(work.getByTestId('sb-task-note')).toHaveText('1/3')
+  await expect(work.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', '1 of 3 steps')
   const h = (await work.boundingBox())!.height
   expect(h).toBeLessThan(30)
   await pick(page, 'sb-group', 'agent').click()

@@ -116,10 +116,10 @@ test('four status names; Blocked is coral; the right-hand note is the checklist,
   const rows = page.locator('[data-testid="sb-task"]')
   await expect(rows).toHaveCount(3)
   for (const w of await rows.getByTestId('sb-task-state').allTextContents()) expect(words).toContain(w)
-  for (const n of await rows.getByTestId('sb-task-note').allTextContents()) expect(n).toMatch(/^\d+\/\d+$/)
+  for (const n of await rows.getByTestId('sb-task-ring').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''))) expect(n).toMatch(/^\d+ of \d+ steps?$/)
   const brow = page.locator(`[data-testid="sb-task"][data-task="${blocked.id}"]`)
   await expect(brow.getByTestId('sb-task-state')).toHaveText('Blocked')
-  await expect(brow.getByTestId('sb-task-note')).toHaveText('1/3')
+  await expect(brow.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', '1 of 3 steps')
   await shot(page, 'sidebar-statuses')
   // Coral: the state word and its mark are --mb-danger, in both themes.
   for (const th of ['light', 'dark']) {

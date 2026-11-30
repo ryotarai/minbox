@@ -30,7 +30,7 @@ test('triage in the sidebar: a working task with a question stays in Working; it
   await expect(group('needs')).toHaveCount(0)
   const row = group('work').locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)
   await expect(row).toBeVisible()
-  await expect(row.getByTestId('sb-task-note')).toHaveText(/^\d+\/\d+$/) // its checklist
+  await expect(row.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', /^\d+ of \d+ steps?$/) // its checklist
   await shot(page, 'uc1-sidebar', 'dark')
   await shot(page, 'uc1-sidebar', 'light')
 

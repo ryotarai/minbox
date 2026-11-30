@@ -94,6 +94,8 @@ export type Session = {
   custom_agent_deleted?: boolean
   /** 'chief': minbox's operator agent (one at most; its own row in the sidebar). */
   role?: 'chief'
+  /** The person's place for it in the sidebar's Agent view (PUT /api/v3/agents/order); null: never placed. */
+  sidebar_pos?: number | null
   exit_code: number | null
   created_at: string
   updated_at: string
@@ -1073,6 +1075,7 @@ export const api = {
   patchProject: (id: string, p: { name?: string; pinned?: boolean; dir?: string; host_id?: string; default_agent?: AgentKind | '' }) => call<Project>('PATCH', `/api/projects/${id}`, p),
   projectDeletePreview: (id: string) => call<{ sessions: number; running_sessions: number; threads: number; messages: number }>('GET', `/api/projects/${id}/delete-preview`),
   setProjectOrder: (ids: string[]) => call<Ok>('PUT', '/api/projects/order', { ids }),
+  setAgentOrder: (ids: string[]) => call<Ok>('PUT', '/api/v3/agents/order', { ids }),
   deleteProject: (id: string) => call<Ok>('DELETE', `/api/projects/${id}`),
   archiveProject: (id: string, archive = true) => call<Ok>('POST', `/api/projects/${id}/${archive ? 'archive' : 'unarchive'}`),
   hosts: () => call<Host[]>('GET', '/api/hosts'),

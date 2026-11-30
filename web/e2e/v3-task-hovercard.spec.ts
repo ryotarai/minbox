@@ -137,6 +137,34 @@ test('keyboard focus on a task row opens its card; no cached catch up says so', 
   expect(calls.watch + calls.refresh).toBe(0)
 })
 
+test('no card while an agent is dragged to reorder it (pointer drag over a task row)', async ({ page, minbox }) => {
+  const a = await startAgent(minbox, 'alpha')
+  const b = await startAgent(minbox, 'bravo')
+  await api(minbox, 'PUT', '/api/v3/agents/order', { ids: [a.id, b.id] })
+  const t = await seedTask(minbox, b)
+  await mockCatchup(page, ['Something'])
+  await page.setViewportSize({ width: 1400, height: 860 })
+  await page.goto(minbox.url)
+  const sbar = page.getByTestId('sidebar')
+  const row = sbar.locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
+  await expect(row).toBeVisible()
+  const from = (await sbar.locator(`[data-testid="sb-agent"][data-session="${a.id}"]`).boundingBox())!
+  const to = (await row.boundingBox())!
+  // alpha held and dragged down onto bravo's task row; the pointer rests there.
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2 + ((to.y + to.height / 2 - from.y - from.height / 2) * i) / 8)
+  await expect(sbar.getByTestId('sb-agents')).toHaveAttribute('data-dragging', a.id)
+  await page.waitForTimeout(900)
+  await expect(card(page)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  // After the drag a plain hover shows it again.
+  await page.mouse.move(0, 0)
+  await row.hover()
+  await expect(card(page)).toBeVisible()
+})
+
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
   test('never shows a hover card', async ({ page, minbox }) => {

@@ -10,15 +10,15 @@
 // the person set a task aside. What waits on the person is counted in one unit (needsYou.ts).
 // A task's state is its column (taskState.ts: columnOf), so a task is in the same place here and
 // there. The row of the open agent (its stream) or of the open task is the selected one.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Session } from '../api'
 import { useApp } from '../lib/app'
-import { Popover } from '../components/ui'
-import { useListContextMenu } from '../components/ContextMenu'
+import { Kbd, MenuItem, Popover } from '../components/ui'
+import { ContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
 import IconCompose from 'lucide-react/icons/square-pen'
-import { ago, leaves, standing, type Board, type BoardTask } from './data'
+import { ago, standing, type Board, type BoardTask } from './data'
 import { attentionCounts, baseColumnOf, columnOf, columns, needsYouOf, useTaskStateOverrides, type Col } from './taskState'
 import { NONE, needsYouTitle, type NeedsYou } from './needsYou'
 import { taskOwner, useNav } from './parts'
@@ -27,6 +27,8 @@ import { gotItAnswer, useOpenActions, type OpenActions } from './openActions'
 import { openRef } from './refs'
 import { autoAtMs, type Request } from './requestData'
 import { useAgentLists } from './AgentNav'
+import { useAgentDrag, useAgentOrder } from './agentOrder'
+import { ProgressRing, progressOf } from './ProgressRing'
 import { ChiefProposalsBatch } from './ChiefProposal'
 import { TaskHoverCard } from './TaskHoverCard'
 import { unreadText } from '../components/ProjectMenu'
@@ -108,11 +110,17 @@ export function shown(t: BoardTask, col: Col, filter: Set<SbState>): boolean {
   return col !== 'later' && filter.has('unread') && isUnread(t, col)
 }
 
-/** A task's note at the right of its row: its checklist's progress (a goal: its criteria) as done / all,
- *  never its status again (the status word and the mark say it). */
-function noteOf(t: BoardTask): string {
-  const items = t.kind === 'goal' && t.criteria?.length ? t.criteria : leaves(t.steps ?? [])
-  return items.length ? `${items.filter((s) => s.done).length}/${items.length}` : ''
+/** A task's note at the right of its row: its checklist's progress (a goal: its criteria) as a ring
+ *  (ProgressRing.tsx; "2 of 10 steps" in its label), never its status again (the status word and the
+ *  mark say it). */
+function Note({ t, tone }: { t: BoardTask; tone: string }) {
+  const p = progressOf(t)
+  if (!p) return null
+  return (
+    <span className="sb-note sb-ring" data-testid="sb-task-note">
+      <ProgressRing done={p.done} all={p.all} tone={tone} goal={t.kind === 'goal' && !!t.criteria?.length} testid="sb-task-ring" />
+    </span>
+  )
 }
 
 // ---- the list ----
@@ -122,10 +130,15 @@ type Row = { t: BoardTask; col: Col }
 /** The view switch and the list. board: V3App's (or the standalone sidebar's). */
 export function SidebarTree({ board }: { board: Board | null }) {
   const { group } = useSidebarPrefs()
+  const { sessions } = useApp()
   // A task set aside (its menu's Later) moves at once.
   useTaskStateOverrides()
   const att = attentionCounts(board)
-  const needs: Mark = { n: att.needs, icon: '?', tone: 'wait', label: needsYouTitle(att.needsYou), testid: 'sb-summary-needs' }
+  // Chief is not listed in the Agent and Status views, but what it waits on still counts: said in the title.
+  const chief = (sessions ?? []).find((s) => s.role === 'chief')
+  const fromChief = useMemo(() => (chief ? (needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent.get(chief.id)?.total ?? 0) : 0), [board, sessions, chief])
+  const needsLabel = needsYouTitle(att.needsYou) + (fromChief && group !== 'actions' ? ` (${fromChief} from Chief, in Actions)` : '')
+  const needs: Mark = { n: att.needs, icon: '?', tone: 'wait', label: needsLabel, testid: 'sb-summary-needs' }
   if (group === 'actions') return <ActionsMode needs={needs} />
   const marks: Mark[] = [needs, { n: att.read, icon: '●', tone: 'work', label: `${att.read} done, unread`, testid: 'sb-summary-unread' }]
   return (
@@ -269,14 +282,16 @@ function useSelection() {
   return { agent: onAgent && !route.k ? route.s : null, task: onAgent && route.k ? route.k : null }
 }
 
-/** Agent view: each agent (attention first), its shown tasks beneath; one with none shown is folded ("N hidden"). */
+/** Agent view: each agent in the person's order (agentOrder.ts: drag a row, Alt+↑ / Alt+↓, or its menu),
+ *  its shown tasks beneath; one with none shown is folded ("N hidden"). Chief is not listed (its entry is
+ *  the float, the phone's Chief tab): its open requests stay in the Actions view and the counts. */
 function AgentView({ board }: { board: Board | null }) {
   const { sessions } = useApp()
   const prefs = useSidebarPrefs()
   const { agents } = useAgentLists()
   const rows = useRows(board)
   const sel = useSelection()
-  const chief = (sessions ?? []).find((s) => s.role === 'chief' && !s.archived_at)
+  const order = useAgentOrder(agents)
   // Needs you per agent, in the summary's unit, its tasks counted under the agent that shows them.
   const ny = useMemo(() => needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent, [board, sessions, rows])
   const list = useMemo(() => {
@@ -287,33 +302,61 @@ function AgentView({ board }: { board: Board | null }) {
       if (!by.has(s)) by.set(s, [])
       by.get(s)!.push(r)
     }
-    // Chief is listed only while it has a task (its own entry is the float).
-    const all: Session[] = [...agents, ...(chief && by.has(chief.id) ? [chief] : [])]
-    const counts = board?.agents ?? {}
-    const out = all.map((a) => {
+    return order.ordered.map((a) => {
       const mine = (by.get(a.id) ?? []).sort((x, z) => COL_RANK[x.col] - COL_RANK[z.col] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
       const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter))
-      const c = counts[a.id]
-      const needs = (ny.get(a.id)?.total ?? 0) > 0 || mine.some((r) => r.col === 'needs')
-      const unread = (c?.unread ?? 0) > 0 || mine.some((r) => r.col === 'read')
-      return { a, mine, visible, rank: needs ? 0 : unread ? 1 : 2 }
+      return { a, mine, visible }
     })
-    // Stable: attention first, else as useAgentLists has them (most recently active first).
-    return out.map((x, i) => ({ ...x, i })).sort((x, z) => x.rank - z.rank || x.i - z.i)
-  }, [rows, agents, chief, sessions, board, prefs.filter, ny]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rows, order.ordered, sessions, prefs.filter])
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
+  const agentMenu = useListContextMenu<Session>({ key: (a) => a.id, longPress: false })
+  const wrap = useRef<HTMLDivElement>(null)
+  // After a move from the keyboard or the menu: the moved agent keeps (or gets) the focus.
+  const refocus = useRef<string | null>(null)
+  const moveTo = (id: string, index: number, focus = false) => {
+    if (focus) refocus.current = id
+    order.move(id, index)
+  }
+  useEffect(() => {
+    const id = refocus.current
+    if (!id) return
+    refocus.current = null
+    wrap.current?.querySelector<HTMLElement>(`[data-agent-group][data-session="${CSS.escape(id)}"] [data-testid="sb-agent-open"]`)?.focus()
+  }, [order.ordered])
+  const dnd = useAgentDrag(wrap, (id, index) => moveTo(id, index))
+  const ids = list.map((x) => x.a.id)
+  // Where the dragged agent would land: a line before the agent at that index among the others (or after the last).
+  const dropAt = (id: string): 'before' | 'after' | null => {
+    const d = dnd.drag
+    if (!d || id === d.id) return null
+    const others = ids.filter((x) => x !== d.id)
+    const i = others.indexOf(id)
+    if (i === d.over) return 'before'
+    if (i === others.length - 1 && d.over === others.length) return 'after'
+    return null
+  }
+  const menuAgent = agentMenu.item ? list.find((x) => x.a.id === agentMenu.item!.id)?.a : undefined
+  const menuIndex = menuAgent ? ids.indexOf(menuAgent.id) : -1
   if (!list.length) return null
   return (
-    <>
-      {list.map(({ a, mine, visible }) => {
+    <div ref={wrap} className="sb-agents" data-testid="sb-agents" data-dragging={dnd.drag?.id} onClickCapture={dnd.clickCapture}>
+      {list.map(({ a, mine, visible }, index) => {
         const empty = visible.length === 0
         const o = prefs.agentFolds[a.id]
         // A fold by hand holds while the agent's "nothing shown" stays as it was then; else the default.
         const fold = o && o.empty === empty ? o.fold : empty
         // Unfolded with nothing shown: its hidden tasks.
         const tasks = fold ? [] : empty ? mine : visible
+        const drop = dropAt(a.id)
         return (
-          <div key={a.id} className="sb-agroup" data-testid="sb-agent-group" data-session={a.id}>
+          <div
+            key={a.id}
+            className={'sb-agroup' + (drop ? ' drop-' + drop : '') + (dnd.drag?.id === a.id ? ' dragging' : '')}
+            data-testid="sb-agent-group"
+            data-agent-group=""
+            data-session={a.id}
+            data-drop={drop ?? undefined}
+          >
             <AgentLine
               a={a}
               counts={board?.agents?.[a.id]}
@@ -323,6 +366,11 @@ function AgentView({ board }: { board: Board | null }) {
               canFold={mine.length > 0}
               hidden={fold ? mine.length : 0}
               onFold={() => prefs.setAgentFold(a.id, !fold, empty)}
+              rowProps={{
+                ...agentMenu.props(a),
+                onPointerDown: (e: React.PointerEvent<HTMLElement>) => dnd.start(a.id, e),
+              }}
+              onMoveKey={(d) => moveTo(a.id, d === 'top' ? 0 : index + (d === 'up' ? -1 : 1), true)}
             />
             {tasks.map((r) => (
               <TaskLine key={r.t.id} r={r} indent sel={sel.task === r.t.id} menuProps={menu.props(r.t)} />
@@ -330,12 +378,33 @@ function AgentView({ board }: { board: Board | null }) {
           </div>
         )
       })}
+      <span className="sr-only" aria-live="polite" data-testid="sb-agent-order-said">
+        {order.said}
+      </span>
       {menu.item && <TaskMenu t={board?.tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} />}
-    </>
+      <ContextMenu at={menuAgent ? agentMenu.at : null} onClose={agentMenu.close} testid="sb-agent-menu">
+        {menuAgent && (
+          <>
+            <MenuItem testid="sb-agent-move-top" disabled={menuIndex <= 0} hint={<Kbd>{altKey}⇧↑</Kbd>} onClick={() => (agentMenu.close(), moveTo(menuAgent.id, 0, true))}>
+              Move to top
+            </MenuItem>
+            <MenuItem testid="sb-agent-move-up" disabled={menuIndex <= 0} hint={<Kbd>{altKey}↑</Kbd>} onClick={() => (agentMenu.close(), moveTo(menuAgent.id, menuIndex - 1, true))}>
+              Move up
+            </MenuItem>
+            <MenuItem testid="sb-agent-move-down" disabled={menuIndex >= ids.length - 1} hint={<Kbd>{altKey}↓</Kbd>} onClick={() => (agentMenu.close(), moveTo(menuAgent.id, menuIndex + 1, true))}>
+              Move down
+            </MenuItem>
+          </>
+        )}
+      </ContextMenu>
+    </div>
   )
 }
 
-function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold }: { a: Session; counts?: Board['agents'][string]; needs: NeedsYou; sel: boolean; fold: boolean; canFold: boolean; hidden: number; onFold: () => void }) {
+/** The Alt key's name on this keyboard. */
+const altKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt+'
+
+function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold, rowProps, onMoveKey }: { a: Session; counts?: Board['agents'][string]; needs: NeedsYou; sel: boolean; fold: boolean; canFold: boolean; hidden: number; onFold: () => void; rowProps: Record<string, unknown>; onMoveKey: (d: 'up' | 'down' | 'top') => void }) {
   const { setOverlay, navigate, route } = useApp()
   const nav = useNav()
   const asks = needs.total
@@ -348,6 +417,7 @@ function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold }: { a
     // Dot, name, then the fold chevron right after the name (no column of its own: it cost the tasks
     // their width); the rest of the row (hidden count, badges) opens the stream like the name.
     <div
+      {...rowProps}
       className={'sb-agent' + (sel ? ' sel' : '')}
       data-testid="sb-agent"
       data-session={a.id}
@@ -357,7 +427,20 @@ function AgentLine({ a, counts, needs, sel, fold, canFold, hidden, onFold }: { a
         if (!(e.target as Element).closest('button')) nav.agent(a.id)
       }}
     >
-      <button type="button" className="sb-aname" data-testid="sb-agent-open" title={`${name}: open its stream`} onClick={() => nav.agent(a.id)}>
+      <button
+        type="button"
+        className="sb-aname"
+        data-testid="sb-agent-open"
+        title={`${name}: open its stream\nDrag to reorder (or ${altKey}↑ / ${altKey}↓)`}
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        onClick={() => nav.agent(a.id)}
+        onKeyDown={(e) => {
+          if (!e.altKey || e.metaKey || e.ctrlKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+          e.preventDefault()
+          e.stopPropagation()
+          onMoveKey(e.key === 'ArrowUp' ? (e.shiftKey ? 'top' : 'up') : 'down')
+        }}
+      >
         <span className={'v-dot ' + dot} data-testid="sb-agent-dot" data-state={dotTitle} role="img" aria-label={dotTitle} title={dotTitle} />
         <span className="sb-nm">{name}</span>
       </button>
@@ -407,7 +490,7 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
   const { density } = useSidebarPrefs()
   const unread = isUnread(t, col)
   const ic = col === 'work' && unread ? COL_ICON.read : COL_ICON[col]
-  const note = noteOf(t)
+  const note = !!progressOf(t)
   const doing = standing(t)?.text ?? ''
   const sub = [agentName, doing].filter(Boolean).join(' · ')
   const word = wordOf(t, col)
@@ -431,11 +514,7 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
         </span>
         {t.kind === 'goal' && <IconGoal size={12} className="sb-goal" aria-hidden />}
         <span className="sb-tt">{t.title}</span>
-        {note && density !== 'rich' && (
-          <span className="sb-note" data-testid="sb-task-note">
-            {note}
-          </span>
-        )}
+        {note && density !== 'rich' && <Note t={t} tone={word.tone} />}
         {when && (
           <span className="sb-time" data-testid="sb-task-time">
             {when === 'now' ? 'now' : when}
@@ -452,11 +531,7 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
               {sub}
             </span>
           )}
-          {note && (
-            <span className="sb-note" data-testid="sb-task-note">
-              {note}
-            </span>
-          )}
+          {note && <Note t={t} tone={word.tone} />}
         </span>
       )}
     </button>
@@ -482,12 +557,15 @@ function StatusView({ board }: { board: Board | null }) {
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const later = useTaskStateOverrides()
   const cols = useMemo(() => {
+    // Chief's tasks are not listed (Chief is not one among the agents; its requests are in Actions).
+    const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
     const tasks = (board?.tasks ?? []).filter((t) => {
       const c = columnOf(t)
+      if (chief.size && chief.has(taskOwner(t, sessions ?? []) ?? '')) return false
       return c && shown(t, c, prefs.filter)
     })
     return columns(tasks, Date.now(), 'week')
-  }, [board, prefs.filter, later]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [board, prefs.filter, later, sessions]) // eslint-disable-line react-hooks/exhaustive-deps
   const nameOf = (t: BoardTask) => {
     const id = taskOwner(t, sessions ?? [])
     const s = id ? sessions?.find((x) => x.id === id) : undefined

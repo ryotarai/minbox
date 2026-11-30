@@ -1,7 +1,7 @@
 // A task's details in a floating card beside its sidebar row (desktop with a mouse only: never on a touch
 // screen or the phone). Hovering a task row (or focusing it from the keyboard) for 400 ms opens it to the
 // right of the sidebar (flipped left / shifted to stay on screen); the pointer can move into it; leaving
-// both closes it after 150 ms; Esc, a press, a context menu, a drag or a scroll close it. One at a time.
+// both closes it after 150 ms; Esc, a press, a context menu, a drag (HTML5 or the agent reorder's pointer drag) or a scroll close it. One at a time.
 //
 // It reads what the sidebar already has (the Board: title, status, agent, project, summary, checklist, the
 // newest agent line) plus two things fetched once per task and kept for the session, refetched on their
@@ -127,7 +127,10 @@ function HoverCardHost({ board }: { board: Board | null }) {
     let hushed: HTMLElement | null = null
     const rowOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>(ROW) : null)
     const inCard = (t: EventTarget | null) => t instanceof Node && !!cardRef.current?.contains(t)
-    const blocked = () => pressed || dragging || !!document.querySelector('[role="menu"], [data-menu-open]')
+    // Agent reorder (agentOrder.ts) drags with pointer events, not HTML5 drag: the Agent view carries
+    // data-dragging while an agent is held or dragged, and no card opens then.
+    const blocked = () =>
+      pressed || dragging || !!document.querySelector('[role="menu"], [data-menu-open], .sb-agents[data-dragging]')
     const cancelOpen = () => {
       clearTimeout(openT)
       pending = null
