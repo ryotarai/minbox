@@ -30,7 +30,7 @@ and `usecases.md` for what the screens do with them.
 
 | Method | Path | |
 | --- | --- | --- |
-| GET | `/api/v3/board?project=` | `{tasks: [BoardTask], agents: {session_id: {unread, needs_you}}}`. BoardTask = Task + `open_questions, unread, message_count, last_activity, last_agent, criteria_done, task_ids` (a goal's tasks), and for the Inbox's cards: `open_messages` (a needs_you task: its agent messages whose questions, actions or commands still wait, oldest first, the newest 4), `report_message` and `unread_ids` (a done task with an unread agent message: its newest agent message, and its unread ones), `answered_at` (the person spoke last, after the agent's latest message and the last status change). Task carries `reason` (needs_you: what the person is needed for; blocked: what it waits on) and `status_at`. Done tasks with an unread agent message stay listed past the 7 days. `open_questions` is only the `? n` mark: NEEDS YOU is the tasks whose `status` is `needs_you`. An agent's `needs_you` counts its open tasks set to needs_you (by `last_agent`): the amber dot in the agent list. Done tasks of the last 7 days. |
+| GET | `/api/v3/board?project=` | `{tasks: [BoardTask], agents: {session_id: {unread, needs_you}}}`. BoardTask = Task + `open_questions, unread, message_count, last_activity, last_agent, criteria_done, task_ids` (a goal's tasks), and for the task lists: `open_messages` (a needs_you task: its agent messages whose questions, actions or commands still wait, oldest first, the newest 4), `report_message` and `unread_ids` (a done task with an unread agent message: its newest agent message, and its unread ones), `answered_at` (the person spoke last, after the agent's latest message and the last status change). Task carries `reason` (needs_you: what the person is needed for; blocked: what it waits on) and `status_at`. Done tasks with an unread agent message stay listed past the 7 days. `open_questions` is only the `? n` mark: NEEDS YOU is the tasks whose `status` is `needs_you`. An agent's `needs_you` counts its open tasks set to needs_you (by `last_agent`): the amber dot in the agent list. Done tasks of the last 7 days. |
 | GET | `/api/v3/tasks/{id}` | `{task: BoardTask, messages: [V3Message + gap], events, tasks: [BoardTask] (a goal's), goal: Task?}`. `gap`: other messages of the same stream (about other tasks or none) since its previous message about this task. |
 | GET | `/api/v3/tasks/{id}/suggestions` | The reply help of a task's view (docs/api-contract.md "Reply suggestions"): questions for the task's latest agent message. A stream's help is `GET /api/threads/{stream_thread_id}/suggestions`. |
 | PATCH | `/api/v3/tasks/{id}` | `{title?, status?, summary?, steps?, criteria?, parent_id?, kind?}` by the person (status is marked manual). A new title is a timeline event `title` ("Renamed: old → new (you)") and makes `title_by` `person`. `kind: "goal"` makes a task a goal (`"task"` or `""` back, ending its run). A goal's `criteria` all ticked (without `status`) makes it done and stops its run (reason `met`). |
@@ -55,10 +55,12 @@ and `usecases.md` for what the screens do with them.
 
 SSE: `tasks` (any task, message–task link or read change) besides the older `thread`, `threads`, `sessions`.
 
-### What the Inbox shows
+### A task's state (the sidebar's list)
 
-The Inbox (home, `web/src/v3/Inbox.tsx`; it replaced the Board, whose `#v=board` links open it) puts
-every task in one of five columns by its data (`inboxState.ts`); nothing is dragged.
+The Inbox page is gone (its `#v=inbox` / `#v=board` links open the home address: the agent that most
+needs the person, or Agents). The sidebar's list (`web/src/v3/SidebarTree.tsx`; the phone's Home tab)
+puts every task in one state by its data (`taskState.ts`); nothing is dragged but Later (a task's
+menu: Later / Move back, `POST /api/v3/later`, `DELETE /api/v3/later/{id}`).
 
 - **Needs you**: status `needs_you`, unless the person answered since (`answered_at`: then Working).
   The card shows the `reason` ("No reason given" for older tasks), `Stopped:` / `Holds up:` of its open
@@ -69,9 +71,8 @@ every task in one of five columns by its data (`inboxState.ts`); nothing is drag
 - **Working**: status `working`. **Waiting on others**: status `blocked`, with its `reason`.
 - **Done**: done and read, done in the last 24 hours.
 
-The sidebar's Inbox badges, the phone's Inbox tab, the tab title and the favicon count Needs you plus
-To read. A footer lists what left Needs you / To read today without the person acting there, with why
-(kept in the browser).
+The sidebar's summary, the phone's Home tab, the tab title and the favicon count Needs you plus
+To read.
 
 ### Composer
 
