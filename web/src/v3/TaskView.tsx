@@ -59,7 +59,7 @@ export function TaskView({
   /** Phone: the Catch up card and the dock of open requests (see StreamView). */
   dock?: boolean
   /** In its agent's page (not on a phone): the one-line header "agent › task" with the agent's pane
-   *  buttons, and the thin bar (status, checklist, now, Ask status, Fold all, ⋯) for the task's card. */
+   *  buttons, and the thin bar (status, checklist, now, Fold all, ⋯) for the task's card. */
   agentHead?: { sess: Session; toggles: ReactNode; back: ReactNode }
 }) {
   const { error, sessions, toast } = useApp()
@@ -348,7 +348,7 @@ export function TaskView({
     <>
       <div className="v-col v-column" data-testid="task-column" data-task={t.id} data-detail data-quote-scope="">
         {lineHead}
-        {lineHead && <TaskBar t={t} reload={reload} askTo={askTo} onAsk={askStatus} foldAll={foldAll} onFoldAll={() => setFoldAll(!foldAll)} />}
+        {lineHead && <TaskBar t={t} reload={reload} foldAll={foldAll} onFoldAll={() => setFoldAll(!foldAll)} />}
         {!bare && !lineHead && head}
         {/* Outside its agent's page: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
@@ -451,7 +451,7 @@ export function TaskView({
                 }
                 return <Fragment key={m.id}>{out}</Fragment>
               })}
-              {t.status === 'working' && <WorkingLine after={!lineHead && askTo && <AskStatus key={t.id} onAsk={askStatus} />} />}
+              {t.status === 'working' && <WorkingLine after={askTo && <AskStatus key={t.id} onAsk={askStatus} />} />}
             </div>
           </div>
         </div>
@@ -482,9 +482,9 @@ export function TaskView({
 /**
  * The thin bar above a task's conversation in its agent's page (one line, never wrapping): its status
  * (set here), its checklist's progress (a click unfolds the steps under the bar), what it is doing now,
- * Ask status, Fold all, and ⋯ (Later).
+ * Fold all, and ⋯ (Later). Ask for status is not here: it sits beside the working line at the chat's bottom.
  */
-function TaskBar({ t, reload, askTo, onAsk, foldAll, onFoldAll }: { t: TaskDetail['task']; reload: () => void; askTo: string; onAsk: () => Promise<void>; foldAll: boolean; onFoldAll: () => void }) {
+function TaskBar({ t, reload, foldAll, onFoldAll }: { t: TaskDetail['task']; reload: () => void; foldAll: boolean; onFoldAll: () => void }) {
   const { error, toast } = useApp()
   const [steps, setSteps] = useState(false)
   const [more, setMore] = useState<HTMLElement | null>(null)
@@ -529,7 +529,6 @@ function TaskBar({ t, reload, askTo, onAsk, foldAll, onFoldAll }: { t: TaskDetai
         <span className="v-tb-now" data-testid="column-subtitle" data-from={st?.from ?? ''} title={st?.text}>
           {st ? (st.from === 'step' ? 'now: ' : '') + st.text : ''}
         </span>
-        {askTo && <AskStatus key={t.id} onAsk={onAsk} label="Ask status" />}
         <button type="button" className="v-iconbtn" data-testid="fold-all" aria-pressed={foldAll} aria-label={foldAll ? 'Unfold all' : 'Fold all'} title={foldAll ? 'Unfold all' : 'Fold all'} onClick={onFoldAll}>
           {foldAll ? <IconUnfold size={14} /> : <IconFold size={14} />}
         </button>
@@ -680,7 +679,7 @@ const ASK_STATUS = `What's the status of this task? Reply with a short Markdown 
 
 /** Beside the working line: asks the agent where the task stands (a person message about the task, sent as
  *  the composer sends one, its draft untouched). "Sent" for a few seconds after, disabled meanwhile. */
-function AskStatus({ onAsk, label = 'Ask for status' }: { onAsk: () => Promise<void>; label?: string }) {
+function AskStatus({ onAsk }: { onAsk: () => Promise<void> }) {
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle')
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -697,7 +696,7 @@ function AskStatus({ onAsk, label = 'Ask for status' }: { onAsk: () => Promise<v
   return (
     <button type="button" className="v-btn sm v-askstatus" data-testid="ask-status" data-state={state} disabled={state !== 'idle'} title="Ask the agent for a short status report on this task" onClick={ask}>
       {state === 'sent' ? <IconCheck size={12} /> : <IconAskStatus size={12} />}
-      {state === 'sent' ? 'Sent' : label}
+      {state === 'sent' ? 'Sent' : 'Ask for status'}
     </button>
   )
 }

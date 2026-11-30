@@ -427,7 +427,7 @@ Small, quiet and rectangular; only one is ever amber.
 - **Placeholder:** `faint`.
 
 ### Navigation
-- **Sidebar:** `surface`, a segmented switch (Status / Agents / Actions) on a `chip` track with a `surface` thumb, then a tree: agent rows 28px (13px `fg`, fold chevron, badges), task rows 26px (12.5px `fg2`, two lines: title and a 11.5px `subtle` summary), status heads as 11px/600 `subtle` overlines. Hover = 60% `rowsel` (mouse only); selected = `rowsel`; needs-you = amber wash with `waitfg` 600 text; unread = `fg` 600.
+- **Sidebar:** `surface`, a segmented switch (Status / Agents / Actions) on a `chip` track with a `surface` thumb, then a tree: agent rows 28px (dot at the row's left edge, 13px `fg` name, a small `faint` fold chevron right after the name, badges), task rows 26px indented one 15px step (status icon under the agent's name) (12.5px `fg2`, two lines: title and a 11.5px `subtle` summary), status heads as 11px/600 `subtle` overlines. Hover = 60% `rowsel` (mouse only); selected = `rowsel`; needs-you = amber wash with `waitfg` 600 text; unread = `fg` 600.
 - **Headers:** 16px/600 title, a ‹ back control (30px; 44px on the phone), ghost icon buttons on the right; second row 12px `subtle`.
 - **Tabs (in panes):** 12px `subtle` text with a 2px amber underline when on.
 - **Phone tabs:** Home · Agents · Chief, icon over an 11px label, `subtle` → `fg` with a heavier stroke when on.

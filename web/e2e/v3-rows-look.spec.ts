@@ -47,14 +47,21 @@ test('desktop: the sidebar rows and the Actions pane items have no borders or ca
   const other = sb.locator(`[data-testid="sb-task"][data-task="${hooks.id}"]`)
   await expect(row).toHaveAttribute('aria-current', 'true')
   await expect(row.getByTestId('sb-task-state')).toHaveText('Needs you')
-  // The hierarchy: a task's status icon sits under its agent's name, right of the agent's dot (one indent step).
+  // The hierarchy, compact: the agent's dot at the row's left content edge (no fold column before it; the
+  // chevron follows the name), a task's status icon one small step in, under the agent's name, so the title
+  // keeps the width (before: dot 28px, icon 43px, title 59px from the sidebar's edge; now 14, 29, 45).
   const agentRow = sb.locator(`[data-testid="sb-agent"][data-session="${a.id}"]`)
+  const sbX = (await sb.boundingBox())!.x
   const nameX = (await agentRow.locator('.sb-nm').boundingBox())!.x
   const dotX = (await agentRow.getByTestId('sb-agent-dot').boundingBox())!.x
+  expect(dotX - (await agentRow.boundingBox())!.x).toBeLessThanOrEqual(10)
+  expect((await agentRow.getByTestId('sb-agent-fold').boundingBox())!.x).toBeGreaterThan(nameX)
   for (const r of [row, other]) {
     const iconX = (await r.getByTestId('sb-task-icon').boundingBox())!.x
     expect(Math.abs(iconX - nameX)).toBeLessThanOrEqual(2)
     expect(iconX).toBeGreaterThan(dotX + 8)
+    expect(iconX - dotX).toBeLessThanOrEqual(16)
+    expect((await r.locator('.sb-tt').boundingBox())!.x - sbX).toBeLessThanOrEqual(48)
   }
   await expect(other.getByTestId('sb-task-state')).toHaveText('Working')
   await expect(other.getByTestId('sb-task-sub')).toContainText('Writing the backoff tests')
