@@ -7,7 +7,7 @@ import { hm, plural } from '../lib/format'
 import { useHotkeys } from '../lib/hotkeys'
 import { renderMarkdown } from '../lib/markdown'
 import { Diagram } from './Diagram'
-import { IconCheck, IconChevronDown, IconClose, IconComment, IconExpand, IconFileText, IconImage, IconInfo, IconPackage, IconPanelRight, IconPen, IconSelect } from './icons'
+import { IconCheck, IconChevronDown, IconClose, IconComment, IconExpand, IconFileText, IconImage, IconInfo, IconPackage, IconPen, IconSelect } from './icons'
 import { Button, DownloadLink, IconButton, MenuItem, MenuLabel, Popover, cx, startDownload } from './ui'
 import { useThread } from './ThreadView'
 
@@ -20,27 +20,6 @@ type Pending = Omit<Annotation, 'comment'> & { x: number; y: number }
 const MARKUP_ONLY_TEXT = 'See the marked-up image.'
 export const CODE_HIGHLIGHT_MAX_CHARS = 100_000
 export const CODE_WRAP_LINE_CHARS = 1000
-const FOLD_PANEL_BELOW = 780
-// The Annotations pane hidden (the file gets the full width): one choice for every viewer, kept in this browser.
-const PANE_HIDDEN_KEY = 'minbox:viewer-annotations-hidden'
-
-function readPaneHidden(): boolean {
-  try {
-    return localStorage.getItem(PANE_HIDDEN_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
-function writePaneHidden(v: boolean) {
-  try {
-    if (v) localStorage.setItem(PANE_HIDDEN_KEY, '1')
-    else localStorage.removeItem(PANE_HIDDEN_KEY)
-  } catch {
-    /* storage off: the choice lasts until the page reloads */
-  }
-}
-
 type ViewerProps = { attachmentId: string; sessionName: string; sessionCwd: string; phone?: boolean }
 
 // A crash anywhere in the viewer stays in the viewer (an inline message with a way out) instead of
@@ -92,13 +71,11 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
   const [pending, setPending] = useState<Pending | null>(null)
   const [listAnchor, setListAnchor] = useState<HTMLElement | null>(null)
   const [openAnchor, setOpenAnchor] = useState<HTMLElement | null>(null)
-  const [paneW, setPaneW] = useState(1000)
   const [sheet, setSheet] = useState(false)
-  const [paneHidden, setPaneHiddenState] = useState(readPaneHidden)
-  const setPaneHidden = (v: boolean) => {
-    setPaneHiddenState(v)
-    writePaneHidden(v)
-  }
+  // Desktop and tablet: the Annotations float over the file, from the header's button (closed at first;
+  // Esc, the button or a press outside closes them). A comment saved opens them, to show it there.
+  const [notes, setNotes] = useState(false)
+  const notesRef = useRef<HTMLElement>(null)
   const paneRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -120,13 +97,16 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
     }
   }, [attachmentId, error])
 
-  useLayoutEffect(() => {
-    const el = paneRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setPaneW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  useEffect(() => {
+    if (!notes) return
+    const down = (e: PointerEvent) => {
+      const t = e.target as HTMLElement
+      if (notesRef.current?.contains(t) || t.closest?.('[data-notes-keep]')) return
+      setNotes(false)
+    }
+    document.addEventListener('pointerdown', down, true)
+    return () => document.removeEventListener('pointerdown', down, true)
+  }, [notes])
 
   const [thread] = useThread(detail?.thread_id ?? null)
   const siblings = useMemo(() => steppable(thread?.messages ?? []), [thread])
@@ -148,6 +128,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
     escape: () => {
       if (pending) setPending(null)
       else if (sheet) setSheet(false)
+      else if (notes) setNotes(false)
       else if (full) setFull(false)
       else close()
     },
@@ -156,6 +137,7 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
   const addAnnotation = (a: Annotation) => {
     if (!detail) return
     updateReplyDraft(detail.thread_id, (d) => ({ ...d, annotations: [...d.annotations, { ...a, attachment_id: detail.id, name: detail.name, version, at: Date.now() }] }))
+    if (!phone) setNotes(true)
   }
   const savePending = (comment: string, images?: { path: string; name: string }[]) => {
     if (!pending) return
@@ -168,7 +150,11 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
   }
 
   const t = detail ? typeOf(detail) : null
-  const folded = phone || paneW < FOLD_PANEL_BELOW
+  // A comment being written: the Annotations step aside so they do not cover its box (a save opens them).
+  const startComment = (p: Pending) => {
+    setNotes(false)
+    setPending(p)
+  }
 
   return (
     // One position class only: with both, Tailwind's .relative comes later in the CSS and wins over .fixed.
@@ -192,14 +178,9 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           </div>
         ) : (
         <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line bg-surface pl-4 pr-2.5">
-          <div role="tablist" className="flex min-w-0 gap-0.5 rounded-lg bg-bg p-[3px]">
-            <button type="button" role="tab" aria-selected={false} data-testid="tab-terminal" onClick={close} className="h-7 shrink-0 rounded-[6px] border-0 bg-transparent px-2.5 text-[12.5px] text-muted hover:text-fg">
-              Terminal
-            </button>
-            <button type="button" role="tab" aria-selected className="h-7 min-w-0 max-w-[260px] truncate rounded-[6px] border-0 bg-sel px-2.5 text-[12.5px] font-semibold">
-              {detail?.name ?? '…'}
-            </button>
-          </div>
+          <span className="min-w-0 max-w-[360px] shrink truncate text-[13px] font-semibold" data-testid="viewer-file-name" title={detail?.name}>
+            {detail?.name ?? '…'}
+          </span>
           <span className="hidden truncate text-[12.5px] text-subtle xl:inline">from {detail?.author === 'user' ? 'you' : `Claude Code in ${sessionName}`}</span>
           <span className="flex-1" />
           {siblings.length > 1 && (
@@ -210,23 +191,23 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           <Button size="sm" onClick={(e) => setOpenAnchor(e.currentTarget)}>
             Open in <IconChevronDown size={14} />
           </Button>
-          {!folded && (
-            <IconButton
-              aria-label={paneHidden ? 'Show the Annotations pane' : 'Hide the Annotations pane'}
-              title={paneHidden ? 'Show the Annotations pane' : 'Hide the Annotations pane (the file gets the full width)'}
-              aria-pressed={!paneHidden}
-              data-testid="annotations-pane-toggle"
-              onClick={() => setPaneHidden(!paneHidden)}
-              className="relative"
-            >
-              <IconPanelRight />
-              {paneHidden && annotations.length > 0 && (
-                <span data-testid="annotations-pane-count" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-onaccent">
-                  {annotations.length}
-                </span>
-              )}
-            </IconButton>
-          )}
+          <IconButton
+            aria-label={notes ? 'Hide annotations' : `Show annotations (${annotations.length})`}
+            title={notes ? 'Hide the annotations' : 'Annotations: your comments on this file, sent with your reply'}
+            aria-pressed={notes}
+            aria-expanded={notes}
+            data-testid="annotations-pane-toggle"
+            data-notes-keep
+            onClick={() => setNotes((v) => !v)}
+            className="relative"
+          >
+            <IconComment size={16} />
+            {annotations.length > 0 && (
+              <span data-testid="annotations-pane-count" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent px-1 text-center text-[10px] font-semibold leading-4 text-onaccent">
+                {annotations.length}
+              </span>
+            )}
+          </IconButton>
           <Button size="sm" onClick={() => setFull((v) => !v)} data-testid="fullscreen">
             <IconExpand size={14} /> {full ? 'Exit full screen' : 'Full screen'}
           </Button>
@@ -264,17 +245,17 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
           ) : t === 'pdf' || t === 'file' ? (
             <DownloadCard d={detail} version={version} />
           ) : t === 'image' ? (
-            <ImageView d={detail} version={version} onComment={(p) => setPending(p)} onMarkup={addAnnotation} />
+            <ImageView d={detail} version={version} onComment={startComment} onMarkup={addAnnotation} />
           ) : t === 'video' ? (
-            <VideoView d={detail} version={version} annotations={annotations} onComment={(p) => setPending(p)} />
+            <VideoView d={detail} version={version} annotations={annotations} onComment={startComment} />
           ) : t === 'html' ? (
-            <HtmlView d={detail} version={version} bodyRef={bodyRef} onPin={(p) => setPending(p)} />
+            <HtmlView d={detail} version={version} bodyRef={bodyRef} onPin={startComment} />
           ) : t === 'mermaid' || t === 'graphviz' ? (
-            <DiagramView d={detail} version={version} bodyRef={bodyRef} onPart={(p) => setPending(p)} />
+            <DiagramView d={detail} version={version} bodyRef={bodyRef} onPart={startComment} />
           ) : viewsAsCode(detail) ? (
-            <CodeView d={detail} version={version} annotations={annotations} bodyRef={bodyRef} onLines={(p) => setPending(p)} />
+            <CodeView d={detail} version={version} annotations={annotations} bodyRef={bodyRef} onLines={startComment} />
           ) : (
-            <DocView d={detail} version={version} quotes={annotations.map((a) => a.quote ?? '')} bodyRef={bodyRef} onComment={(p) => setPending(p)} sessionCwd={sessionCwd} />
+            <DocView d={detail} version={version} quotes={annotations.map((a) => a.quote ?? '')} bodyRef={bodyRef} onComment={startComment} sessionCwd={sessionCwd} />
           )}
           </ViewerBoundary>
 
@@ -282,25 +263,30 @@ function AttachmentViewerInner({ attachmentId, sessionName, sessionCwd, phone }:
         </div>
       </div>
 
-      {folded ? (
+      {phone ? (
         <>
           <button
             type="button"
             onClick={() => setSheet((v) => !v)}
-            className={cx('absolute z-10 rounded-lg border border-linestrong bg-overlay px-3 shadow-pop', phone ? 'bottom-[max(12px,env(safe-area-inset-bottom))] right-3 h-11 text-[14px]' : 'bottom-3 right-3 h-9 text-[12.5px]')}
+            className="absolute bottom-[max(12px,env(safe-area-inset-bottom))] right-3 z-10 h-11 rounded-lg border border-linestrong bg-overlay px-3 text-[14px] shadow-pop"
             data-testid="comments-toggle"
           >
             Comments {annotations.length}
           </button>
           {sheet && (
-            <aside data-testid="comments-sheet" className={cx('absolute z-10 overflow-y-auto border border-linestrong bg-surface shadow-pop', phone ? 'inset-x-0 bottom-0 max-h-[65%] rounded-t-xl pb-[calc(60px+env(safe-area-inset-bottom))]' : 'bottom-14 right-3 max-h-[60%] w-[300px] rounded-xl')}>
+            <aside data-testid="comments-sheet" className="absolute inset-x-0 bottom-0 z-10 max-h-[65%] overflow-y-auto rounded-t-xl border border-linestrong bg-surface pb-[calc(60px+env(safe-area-inset-bottom))] shadow-pop">
               <CommentsPanel annotations={annotations} threadId={detail?.thread_id ?? ''} pending={pending} onSeek={seekVideo} />
             </aside>
           )}
         </>
       ) : (
-        // Hidden, it stays mounted: a comment being edited in it is still there when it comes back.
-        <aside aria-label="Annotations" data-testid="annotations-pane" className={cx('w-[300px] shrink-0 flex-col border-l border-line bg-surface', paneHidden ? 'hidden' : 'flex')}>
+        // Closed, it stays mounted: a comment being edited in it is still there when it opens again.
+        <aside
+          ref={notesRef}
+          aria-label="Annotations"
+          data-testid="annotations-pane"
+          className={cx('absolute right-3 top-[54px] z-20 max-h-[min(70%,560px)] w-[320px] max-w-[calc(100%-24px)] flex-col overflow-y-auto rounded-xl border border-linestrong bg-surface shadow-pop', notes ? 'flex' : 'hidden')}
+        >
           <CommentsPanel annotations={annotations} threadId={detail?.thread_id ?? ''} pending={pending} onSeek={seekVideo} />
         </aside>
       )}
@@ -487,7 +473,7 @@ function DocView({
             .catch(() => {})
         }}
         className={cx(
-          'md max-w-[640px] text-[14.5px] leading-[1.7] [&_h1]:text-[24px]',
+          'md text-[14.5px] leading-[1.7] [&_h1]:text-[24px]',
           tool === 'comment' &&
             !linked &&
             'cursor-default [&_:is(p,li,h1,h2,h3,h4,h5,h6,pre,tr,blockquote):hover]:rounded-[4px] [&_:is(p,li,h1,h2,h3,h4,h5,h6,pre,tr,blockquote):hover]:bg-wait/10 [&_:is(p,li,h1,h2,h3,h4,h5,h6,pre,tr,blockquote):hover]:outline [&_:is(p,li,h1,h2,h3,h4,h5,h6,pre,tr,blockquote):hover]:outline-1 [&_:is(p,li,h1,h2,h3,h4,h5,h6,pre,tr,blockquote):hover]:outline-wait/40',

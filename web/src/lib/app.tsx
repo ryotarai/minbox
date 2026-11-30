@@ -187,6 +187,8 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   v3TasksW?: number
   /** v3: the Catch up / Actions pane's dragged width (CatchupPane.tsx; double-click on its edge resets it). */
   v3CatchupW?: number
+  /** v3: the file viewer's dragged width, as a pane beside the conversation (desktop and tablet; double-click on its edge resets it). */
+  v3FileW?: number
   v3TasksHidden?: boolean
   /** v3 sidebar (SidebarTree): what it lists (agents with their tasks, tasks by status, open requests), its
    *  density, the task states shown, the agents folded or unfolded by hand (with whether they had no

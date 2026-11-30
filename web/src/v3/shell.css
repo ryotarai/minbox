@@ -125,3 +125,6 @@
 .v-pchip:focus-visible { outline: 2px solid var(--mb-accent, currentColor); outline-offset: 1px; }
 /* A Board row's project (two projects or more, every project shown). */
 .v-rowproj { display: inline-flex; align-items: center; gap: 4px; color: var(--mb-fg2); white-space: nowrap; }
+/* The file viewer as a pane at the window's right edge, beside the conversation (desktop and tablet; V3App). */
+.v-filepane { flex: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--mb-line); background: var(--mb-sunken); overflow: hidden; }
+.v-filepane > [data-testid="attachment-viewer"] { flex: 1; min-height: 0; }
