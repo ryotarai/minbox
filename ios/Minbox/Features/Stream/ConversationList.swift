@@ -19,6 +19,8 @@ struct ConversationList<Header: View, Footer: View>: View {
     let actions: ConversationActions
     var onLoadOlder: () -> Void = {}
     var contextShown: Set<String> = []
+    /// The message rows on screen now (the read rule), and the messages that have a row.
+    var onSeen: (Set<String>, Set<String>) -> Void = { _, _ in }
     @ViewBuilder var header: () -> Header
     @ViewBuilder var footer: () -> Footer
 
@@ -28,6 +30,8 @@ struct ConversationList<Header: View, Footer: View>: View {
     @State private var userScrolled = false
     /// The rows on screen now.
     @State private var visible: Set<String> = []
+    /// The rows at least half on screen.
+    @State private var half: Set<String> = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppStore.self) private var store
 
@@ -78,7 +82,15 @@ struct ConversationList<Header: View, Footer: View>: View {
             }
             follow.scrolled(distanceFromBottom: new.distance)
         }
-        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in visible = Set(ids) }
+        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.01) { ids in
+            visible = Set(ids)
+            reportSeen()
+        }
+        .onScrollTargetVisibilityChange(idType: String.self, threshold: 0.5) { ids in
+            half = Set(ids)
+            reportSeen()
+        }
+        .onChange(of: items.count) { _, _ in reportSeen() }
         .onScrollPhaseChange { _, phase in
             if phase == .interacting { userScrolled = true }
         }
@@ -155,6 +167,16 @@ struct ConversationList<Header: View, Footer: View>: View {
             .padding(.top, 8)
             .transition(.move(edge: .top).combined(with: .opacity))
         }
+    }
+
+    /// A message is seen when at least half of its row shows, or when it is the only message on screen
+    /// (a tall one filling the view: the web's "half the scroller").
+    private func reportSeen() {
+        let drawn = Set(items.compactMap { if case .message(let r) = $0 { r.message.id } else { nil } })
+        var seen = half.intersection(drawn)
+        let shown = visible.intersection(drawn)
+        if shown.count == 1, let only = shown.first { seen.insert(only) }
+        onSeen(seen, drawn)
     }
 
     private func apply(_ c: ScrollCommand?) {

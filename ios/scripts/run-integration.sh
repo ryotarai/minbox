@@ -24,4 +24,4 @@ echo "test server: $url"
 # xcodebuild passes TEST_RUNNER_-prefixed variables to the test process (without the prefix).
 TEST_RUNNER_MINBOX_IT_URL=$url TEST_RUNNER_MINBOX_IT_KEY=$key \
   xcodebuild test -scheme Minbox -destination "$dest" -derivedDataPath "$here/build/DerivedData" \
-  -only-testing:MinboxTests/IntegrationTests -only-testing:MinboxTests/StreamIntegrationTests
+  -only-testing:MinboxTests/IntegrationTests -only-testing:MinboxTests/StreamIntegrationTests -only-testing:MinboxTests/Phase3IntegrationTests

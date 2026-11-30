@@ -62,6 +62,8 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
     var lastActivity: Date?
     var unread: Int
     var openQuestions: Int
+    /// The person's place for it in the Agents list (PUT /api/v3/agents/order); nil: never placed.
+    var sidebarPos: Int?
 
     var isChief: Bool { role == "chief" }
     var isShell: Bool { kind == "shell" }
@@ -73,13 +75,15 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
         case id, name, cwd, status, kind, agent, title, role, unread
         case hostName = "host_name", projectId = "project_id", archivedAt = "archived_at", createdAt = "created_at"
         case updatedAt = "updated_at", lastActivity = "last_activity", openQuestions = "open_questions"
+        case sidebarPos = "sidebar_pos"
     }
 
-    init(id: String, name: String, cwd: String = "", status: String = "idle", kind: String = "claude", agent: String = "claude", title: String = "", hostName: String = "", projectId: String = "", role: String = "", archivedAt: Date? = nil, createdAt: Date? = nil, updatedAt: Date? = nil, lastActivity: Date? = nil, unread: Int = 0, openQuestions: Int = 0) {
+    init(id: String, name: String, cwd: String = "", status: String = "idle", kind: String = "claude", agent: String = "claude", title: String = "", hostName: String = "", projectId: String = "", role: String = "", archivedAt: Date? = nil, createdAt: Date? = nil, updatedAt: Date? = nil, lastActivity: Date? = nil, unread: Int = 0, openQuestions: Int = 0, sidebarPos: Int? = nil) {
         self.id = id; self.name = name; self.cwd = cwd; self.status = status; self.kind = kind; self.agent = agent
         self.title = title; self.hostName = hostName; self.projectId = projectId; self.role = role
         self.archivedAt = archivedAt; self.createdAt = createdAt; self.updatedAt = updatedAt
         self.lastActivity = lastActivity; self.unread = unread; self.openQuestions = openQuestions
+        self.sidebarPos = sidebarPos
     }
 
     init(from decoder: Decoder) throws {
@@ -100,6 +104,7 @@ struct Session: Decodable, Identifiable, Hashable, Sendable {
         lastActivity = c.lenientDate(.lastActivity)
         unread = c.lenient(.unread, 0)
         openQuestions = c.lenient(.openQuestions, 0)
+        sidebarPos = c.lenient(.sidebarPos)
     }
 }
 

@@ -28,6 +28,7 @@ struct MainShell: View {
 
     var body: some View {
         @Bindable var store = store
+        @Bindable var nav = nav
         Group {
             if sizeClass == .regular {
                 RegularShell(showSettings: $showSettings)
@@ -39,16 +40,23 @@ struct MainShell: View {
         .onAppear {
             nav.setRegular(sizeClass == .regular)
             seedDraft()
+            seedCompose()
         }
         .onChange(of: sizeClass) { _, c in nav.setRegular(c == .regular) }
         .overlay(alignment: .bottom) {
             if let t = store.toast {
-                ToastView(text: t)
+                ToastView(text: t, action: store.toastAction.map { a in (a.label, { openToast(a) }) })
                     .padding(.bottom, 72)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.snappy, value: store.toast)
+        .sheet(item: $nav.compose, onDismiss: { nav.compose?.close() }) { m in
+            NewMessageSheet(model: m)
+                .environment(store)
+                .environment(nav)
+        }
+        .focusedSceneValue(\.newMessage, NewMessageAction { if nav.compose == nil { nav.compose = NewMessageModel(store: store) } })
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model).environment(store)
         }
@@ -61,6 +69,28 @@ struct MainShell: View {
 }
 
 extension MainShell {
+    /// The toast's action: View opens the message just sent, in its agent's stream.
+    func openToast(_ a: ToastAction) {
+        store.dismissToast()
+        if case .agent(let sid) = a.route, let m = a.highlight {
+            RefOpener(store: store, nav: nav).openMessage(session: sid, message: m, task: "")
+        } else {
+            nav.open(a.route)
+        }
+    }
+
+    /// -MinboxCompose message|goal / -MinboxComposeText <words> / -MinboxComposeTo <id|choose>: the
+    /// sheet open at launch (screenshots, UI tests).
+    func seedCompose() {
+        guard let mode = model.options.compose else { return }
+        let m = NewMessageModel(store: store, mode: mode == "goal" ? .goal : .message)
+        if let w = model.options.composeText { m.setWords(w) }
+        if let to = model.options.composeTo {
+            if to == "choose" { m.choosing = true } else { m.choose(to) }
+        }
+        nav.compose = m
+    }
+
     /// -MinboxDraft / -MinboxDraftFile: a reply box filled at launch (screenshots, UI tests).
     func seedDraft() {
         guard let d = model.options.detail, model.options.draft != nil || model.options.draftFile != nil else { return }
@@ -96,7 +126,7 @@ struct CompactShell: View {
             Tab("Now", systemImage: "checklist", value: AppTab.now) {
                 NavigationStack(path: nav.path(.now)) {
                     NowView()
-                        .toolbar { settingsItem }
+                        .toolbar { composeItem; settingsItem }
                         .withRoutes()
                 }
             }
@@ -106,7 +136,7 @@ struct CompactShell: View {
             Tab("Agents", systemImage: "terminal", value: AppTab.agents) {
                 NavigationStack(path: nav.path(.agents)) {
                     AgentsView()
-                        .toolbar { settingsItem }
+                        .toolbar { composeItem; settingsItem }
                         .withRoutes()
                 }
             }
@@ -121,6 +151,10 @@ struct CompactShell: View {
             .badge(chiefCount)
         }
         .tint(MB.fg)
+    }
+
+    private var composeItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) { NewMessageButton() }
     }
 
     private var settingsItem: some ToolbarContent {
@@ -150,13 +184,16 @@ struct RegularShell: View {
                 }
             }
             .mbList()
+            .reorderMode(nav.reordering)
             .refreshable { await store.refreshAll() }
             .navigationTitle("minbox")
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { NewMessageButton() }
                 ToolbarItem(placement: .topBarTrailing) {
-                    GroupingMenu(grouping: $nav.grouping)
+                    AgentsFilterMenu()
                 }
+                ReorderDoneItem()
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
                 }

@@ -215,13 +215,26 @@ final class FollowAndReadTests: XCTestCase {
         var pending = m("p", "agent", 3)
         pending.pending = true
         let list = [m("1", "agent", 0), m("2", "agent", 1, read: true), m("3", "user", 2), pending]
-        XCTAssertEqual(r.due(list, visible: false, active: true), [], "a prefetched or hidden view marks nothing")
-        XCTAssertEqual(r.due(list, visible: true, active: false), [], "the app in the background marks nothing")
-        XCTAssertEqual(r.due(list, visible: true, active: true), ["1"])
+        let all: Set<String> = ["1", "2", "3", "p"]
+        XCTAssertEqual(r.due(list, visible: false, active: true, onScreen: all, drawn: all), [], "a prefetched or hidden view marks nothing")
+        XCTAssertEqual(r.due(list, visible: true, active: false, onScreen: all, drawn: all), [], "the app in the background marks nothing")
+        XCTAssertEqual(r.due(list, visible: true, active: true, onScreen: nil), [], "nothing before the list says what is on screen")
+        XCTAssertEqual(r.due(list, visible: true, active: true, onScreen: all, drawn: all), ["1"])
         r.commit(["1"])
-        XCTAssertEqual(r.due(list, visible: true, active: true), [], "once each")
+        XCTAssertEqual(r.due(list, visible: true, active: true, onScreen: all, drawn: all), [], "once each")
         r.rollback(["1"])
-        XCTAssertEqual(r.due(list, visible: true, active: true), ["1"], "a failed mark is tried again")
+        XCTAssertEqual(r.due(list, visible: true, active: true, onScreen: all, drawn: all), ["1"], "a failed mark is tried again")
+    }
+
+    func testReadsOnlyTheRowsOnScreen() {
+        let r = ReadMarker()
+        let list = [m("1", "agent", 0), m("2", "agent", 1), m("3", "agent", 2)]
+        let drawn: Set<String> = ["1", "2", "3"]
+        // Landing at "New" (2) reads what shows there; 3 below stays unread until scrolled to.
+        XCTAssertEqual(r.due(list, visible: true, active: true, onScreen: ["2"], drawn: drawn), ["2"])
+        XCTAssertEqual(r.due(list, visible: true, active: true, onScreen: [], drawn: drawn), [])
+        // A message the view draws no row for goes with the view.
+        XCTAssertEqual(r.due(list, visible: true, active: true, onScreen: ["2"], drawn: ["2", "3"]), ["1", "2"])
     }
 }
 
@@ -424,6 +437,9 @@ final class ConversationModelTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(600))
         XCTAssertTrue(svc.read.isEmpty, "in the background: nothing is read")
         model.setActive(true)
+        try? await Task.sleep(for: .milliseconds(600))
+        XCTAssertTrue(svc.read.isEmpty, "its row is not on screen yet")
+        model.setOnScreen(["msg_a"], drawn: ["msg_a"])
         try? await Task.sleep(for: .milliseconds(700))
         XCTAssertEqual(svc.read, [["msg_a"]])
     }

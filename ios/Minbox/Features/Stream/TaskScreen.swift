@@ -32,7 +32,7 @@ struct TaskScreen: View {
         let opener = RefOpener(store: store, nav: nav)
         let items = StreamLayout.build(messages: model.shown, taskEvents: model.detail?.events ?? [], firstNew: model.firstNew, statusOf: { id in id == taskId ? task?.status : store.task(id)?.status }, context: model.context, gapSessions: true)
         let mixed = Set(model.shown.map(\.sessionId)).count > 1
-        ConversationList(items: items, follow: $model.follow, scrollCommand: model.scrollCommand, scrollSerial: model.scrollSerial, hasMore: false, loadingOlder: false, inTask: taskId, showAgent: mixed, highlight: model.highlight, actions: actions(opener), contextShown: Set(model.context.keys)) {
+        ConversationList(items: items, follow: $model.follow, scrollCommand: model.scrollCommand, scrollSerial: model.scrollSerial, hasMore: false, loadingOlder: false, inTask: taskId, showAgent: mixed, highlight: model.highlight, actions: actions(opener), contextShown: Set(model.context.keys), onSeen: { model.setOnScreen($0, drawn: $1) }) {
             if !nav.inspectorShown { CatchupCard(target: .task(taskId)) }
             if model.detail != nil && items.isEmpty {
                 Text("No messages about this task yet. Write to an agent below: your message is about this task.")

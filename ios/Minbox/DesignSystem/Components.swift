@@ -238,19 +238,29 @@ struct ChoiceButtonStyle: ButtonStyle {
 
 // MARK: - Misc
 
-/// A transient line at the bottom of the screen ("Answered: Lax"), announced to VoiceOver.
+/// A transient line at the bottom of the screen ("Answered: Lax"; "Sent to web-ui · View"), announced to
+/// VoiceOver.
 struct ToastView: View {
     var text: String
+    var action: (label: String, run: () -> Void)?
     var body: some View {
-        Text(text)
+        HStack(spacing: 12) {
+            Text(text)
+                .foregroundStyle(MB.fg)
+            if let action {
+                Button(action.label, action: action.run)
+                    .foregroundStyle(MB.waitInk)
+                    .frame(minHeight: 32)
+                    .accessibilityIdentifier("toast-action")
+            }
+        }
             .font(.footnote.weight(.semibold))
-            .foregroundStyle(MB.fg)
             .padding(.horizontal, 14)
-            .padding(.vertical, 10)
+            .padding(.vertical, action == nil ? 10 : 4)
             .background(MB.overlay, in: Capsule())
             .overlay(Capsule().strokeBorder(MB.line2))
             .shadow(color: .black.opacity(0.25), radius: 16, y: 8)
-            .accessibilityAddTraits(.isStaticText)
+            .accessibilityElement(children: .contain)
             .onAppear { AccessibilityNotification.Announcement(text).post() }
     }
 }

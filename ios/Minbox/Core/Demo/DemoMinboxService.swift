@@ -156,6 +156,85 @@ actor DemoMinboxService: MinboxService {
         return Located(sessionId: r.sessionId, taskId: r.taskId, messageId: r.messageId)
     }
 
+    func route(text: String) async throws -> RouteResult {
+        // A short pause, as the helper model takes one (the To line shows "Picking an agent…").
+        try await Task.sleep(for: .milliseconds(350))
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cands = data.sessions.filter { $0.archivedAt == nil && !$0.isShell }
+            .sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) }
+        guard !words.isEmpty else { return RouteResult(sessionId: "", confidence: 0, reason: "no text yet", source: "none") }
+        guard let recent = cands.first else { return RouteResult(sessionId: "", confidence: 0, reason: "no agent is running", source: "none") }
+        // @name decides at once.
+        if let m = words.range(of: #"@([A-Za-z0-9_.-]+)"#, options: .regularExpression) {
+            let name = words[m].dropFirst().lowercased()
+            if let a = cands.first(where: { $0.displayName.lowercased() == name }) {
+                return RouteResult(sessionId: a.id, confidence: 1, reason: "you wrote @\(a.displayName)", source: "mention")
+            }
+        }
+        // The agent whose name, title and tasks share the most words with the text.
+        let lower = words.lowercased()
+        let tokens = Set(lower.split { !$0.isLetter }.map(String.init).filter { $0.count >= 4 })
+        let scored = cands.map { a -> (Session, [String]) in
+            let mine = data.tasks.filter { $0.agents.contains { $0.sessionId == a.id } }.map { $0.title + " " + $0.summary }.joined(separator: " ")
+            let doc = (a.name + " " + a.title + " " + mine).lowercased()
+            return (a, tokens.filter { doc.contains($0) }.sorted())
+        }.sorted { $0.1.count > $1.1.count }
+        if let best = scored.first, !best.1.isEmpty, scored.count == 1 || best.1.count > scored[1].1.count {
+            return RouteResult(sessionId: best.0.id, confidence: 0.85, reason: "its work is about " + best.1.prefix(3).joined(separator: ", "), source: "llm")
+        }
+        return RouteResult(sessionId: recent.id, confidence: 0.3, reason: "nothing matches, so the most recent one", source: "llm")
+    }
+
+    func newMessage(_ r: NewMessageRequest) async throws -> SentMessage {
+        var to = r.to
+        if to == "new" {
+            data.serial += 1
+            let id = "ses_new\(data.serial)"
+            let name = (r.name ?? "").isEmpty ? "agent-\(data.serial)" : r.name!
+            let top = (data.sessions.compactMap(\.sidebarPos).min() ?? 0) - 1
+            data.sessions.append(Session(id: id, name: name, status: "starting", projectId: r.projectId, createdAt: Date(), lastActivity: Date(),
+                                         sidebarPos: data.sessions.contains { $0.sidebarPos != nil } ? top : nil))
+            to = id
+            emit("sessions")
+        }
+        guard data.sessions.contains(where: { $0.id == to }) else { throw APIError.http(status: 400, code: "", message: "pick an agent, or a project for the message") }
+        let id = try await post(sessionId: to, Outgoing(words: r.words, uploads: r.uploads ?? []))
+        if let i = data.sessions.firstIndex(where: { $0.id == to }) { data.sessions[i].lastActivity = Date() }
+        return SentMessage(id: id, threadId: "thr_" + to, sessionId: to)
+    }
+
+    func createTask(_ r: NewTaskRequest) async throws -> BoardTask {
+        data.serial += 1
+        let t = BoardTask(id: "tsk_new\(data.serial)", projectId: r.projectId, title: r.title, status: .working, createdAt: Date(), updatedAt: Date(),
+                          agents: r.sessionId.map { [TaskAgent(sessionId: $0, role: "assigned")] } ?? [], kind: r.kind, criteria: r.criteria,
+                          lastActivity: Date(), lastAgent: r.sessionId ?? "")
+        data.tasks.append(t)
+        emit("tasks")
+        return t
+    }
+
+    func setAgentOrder(_ ids: [String]) async throws {
+        guard !ids.isEmpty, Set(ids).count == ids.count, ids.allSatisfy({ id in data.sessions.contains { $0.id == id } }) else {
+            throw APIError.http(status: 400, code: "", message: "ids: unknown agent")
+        }
+        // The listed sessions trade the slots they held; then every session is placed 0..n-1 (store.SetSessionOrder).
+        let current = data.sessions.enumerated().sorted { a, b in
+            let x = a.element.sidebarPos.map(Double.init) ?? -.infinity, y = b.element.sidebarPos.map(Double.init) ?? -.infinity
+            return x != y ? x < y : (a.element.lastActivity ?? .distantPast) > (b.element.lastActivity ?? .distantPast)
+        }.map(\.element.id)
+        let listed = Set(ids)
+        var it = ids.makeIterator()
+        let next = current.map { listed.contains($0) ? it.next()! : $0 }
+        for (pos, id) in next.enumerated() {
+            if let i = data.sessions.firstIndex(where: { $0.id == id }) { data.sessions[i].sidebarPos = pos }
+        }
+        emit("sessions")
+    }
+
+    func threadSession(_ threadId: String) async throws -> String {
+        threadId.hasPrefix("thr_") ? String(threadId.dropFirst(4)) : ""
+    }
+
     private func setRead(_ ids: [String], _ at: Date?) {
         let set = Set(ids)
         for k in data.streams.keys {
