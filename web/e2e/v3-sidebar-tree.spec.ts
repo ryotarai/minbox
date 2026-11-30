@@ -100,10 +100,12 @@ test('Agent view: agents needing attention first, tasks beneath; an agent with n
   await expect(report.getByTestId('sb-task-icon')).toHaveText('●')
   expect(await report.evaluate((e) => getComputedStyle(e).fontWeight)).toBe('600')
   await expect(taskRow(page, s.work.id)).toBeVisible()
-  // Shallow indent: the task's title starts about where the agent's name does.
+  // One indent step: the task's status icon sits under the agent's name, its title further in.
   const nameX = (await agentRow(page, s.asks.id).locator('.sb-nm').boundingBox())!.x
+  const iconX = (await need.getByTestId('sb-task-icon').boundingBox())!.x
   const titleX = (await need.locator('.sb-tt').boundingBox())!.x
-  expect(Math.abs(titleX - nameX)).toBeLessThanOrEqual(8)
+  expect(Math.abs(iconX - nameX)).toBeLessThanOrEqual(2)
+  expect(titleX).toBeGreaterThan(nameX + 12)
   // idle: its only task waits on others (not shown by default): folded, "1 hidden"; quiet: folded, nothing.
   await expect(agentRow(page, s.idle.id)).toHaveAttribute('data-folded', 'true')
   await expect(agentRow(page, s.idle.id).getByTestId('sb-agent-hidden')).toHaveText('1 hidden')

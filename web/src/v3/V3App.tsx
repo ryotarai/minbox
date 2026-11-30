@@ -2,8 +2,10 @@
 // Agents, Search; AgentNav), and an agent's stream (a task: selected in its agent's page) / the Agents
 // screen (pick an agent) / Search. There is no Inbox: the home address (#, view main) opens the agent that
 // most needs the person (see homeAgent), or the Agents screen with no agent. On a phone: one column with
-// bottom tabs Home (the sidebar's list as the page) · Agents · Chief; Search is a button on the Home and
-// Agents headers. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by
+// bottom tabs Now (Home: cards for everything waiting on the person, then the tasks in progress;
+// PhoneNow.tsx) · Agents (the sidebar's list, then the agents by project) · Chief; Search is a button on
+// the Now and Agents headers. In a stream or a task on a phone (or a tablet too narrow for the Catch up /
+// Actions pane) the open requests are answered in a dock above the reply box, under a Catch up card. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by
 // default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
@@ -24,8 +26,9 @@ import { attentionCounts, useTaskStateOverrides } from './taskState'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
 import { TasksPane } from './AgentTasks'
-import { CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
-import { AgentsList, PhoneHome, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
+import { CATCHUP_MAX, CATCHUP_MIN, CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
+import { AgentsList, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
+import { NowHome } from './PhoneNow'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { Switcher } from './Switcher'
@@ -165,10 +168,15 @@ export function V3App() {
   // The Catch up / Actions pane (desktop, an agent's page: its stream, or a task in it), between the
   // sidebar and the conversation, while the conversation keeps its room beside it (and the docked side
   // panes theirs: with no room for both, the pane goes first and the answer bar is back in the conversation).
-  const cuRoom = winW - sbShownW - CATCHUP_W - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0)
+  // A tablet too when there is room for it beside its Tasks pane; else (and on a phone) the dock above
+  // the reply box answers them, under a Catch up card (PhoneNow.tsx). Never the old answer bar.
+  // Its width: dragged on its edge (kept in the layout), CATCHUP_W by default.
+  const cuW = clamp(layout.v3CatchupW ?? CATCHUP_W, CATCHUP_MIN, CATCHUP_MAX)
+  const cuRoom = winW - sbShownW - cuW - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0) - (isTablet ? tasksSpace : 0)
   const cuTarget: CatchupTarget | null =
-    !isPhone && !isTablet && view === 'agent' && !!current && current.kind !== 'shell' && cuRoom >= 0 ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
-  const cuSpace = cuTarget ? CATCHUP_W + 1 : 0
+    !isPhone && view === 'agent' && !!current && current.kind !== 'shell' && cuRoom >= 0 ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
+  const dock = view === 'agent' && !!current && !cuTarget && (isPhone || isTablet)
+  const cuSpace = cuTarget ? cuW + 1 : 0
   const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - tasksSpace - cuSpace - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
   const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
@@ -437,10 +445,10 @@ export function V3App() {
     floats: { terminal: floatCtl('terminal'), shell: floatCtl('shell'), files: floatCtl('files') },
   }
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
-  else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget} onOpenAttachment={onOpenAttachment} />
+  else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget || dock} dock={dock} onOpenAttachment={onOpenAttachment} />
   else if (view === 'search') main = <SearchView />
-  else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} onNewAgent={newAgentIn} onRename={setRenaming} />
-  else if (isPhone) main = <PhoneHome board={board} />
+  else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} board={board} onNewAgent={newAgentIn} onRename={setRenaming} />
+  else if (isPhone) main = <NowHome board={board} />
   else main = <div className="v-empty" data-testid="home-redirect" />
   const viewerSess = byId.get(viewerSession ?? route.s ?? '')
   // A viewer pushed on top of the view goes back (no duplicate entry of the view stays behind).
@@ -459,6 +467,7 @@ export function V3App() {
   const style = {
     '--v-sb-w': sbW + 'px',
     '--v-tasks-w': tasksW + 'px',
+    '--v-cu-w': cuW + 'px',
     ...(layout.v3SideW ? { '--v-side-w': layout.v3SideW + 'px' } : {}),
     ...(layout.v3WideW ? { '--v-wide-w': layout.v3WideW + 'px' } : {}),
   } as React.CSSProperties
@@ -475,6 +484,8 @@ export function V3App() {
       setLayout({ v3PaneW: { ...layout.v3PaneW, ...others, [p]: Math.round(w) } })
     }
   }
+  // The Catch up / Actions pane's edge: as wide as leaves the conversation MIN_CONV.
+  const dragCatchup = (dx: number, start: number) => setLayout({ v3CatchupW: Math.round(clamp(start + dx / zoom, CATCHUP_MIN, Math.max(CATCHUP_MIN, Math.min(CATCHUP_MAX, winW - sbShownW - MIN_CONV)))) })
   const dragTasks = (dx: number, start: number) => setLayout({ v3TasksW: Math.round(clamp(start + dx / zoom, 200, 480)) })
   const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - 360)))) })
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
@@ -496,6 +507,7 @@ export function V3App() {
       )}
       {showSidebar && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
       {cuTarget && <CatchupPane target={cuTarget} name={cuTarget.kind === 'task' ? (board?.tasks.find((t) => t.id === cuTarget.id)?.title ?? '') : (current?.name ?? '')} />}
+      {cuTarget && <Resizer testid="catchup-resizer" className="v-rz-cu" measure={() => document.querySelector<HTMLElement>('.cu-pane')?.offsetWidth ?? cuW} onDrag={dragCatchup} onReset={() => setLayout({ v3CatchupW: undefined })} />}
       {hasTasks && view === 'agent' && <TasksPane tasks={board?.tasks ?? []} sessionId={route.s!} shown={tasksShown} overlay={tasksCompact} onToggle={showTasks} />}
       {hasTasks && tasksShown && !tasksCompact && <Resizer testid="tasks-resizer" className="v-rz-tasks" measure={() => document.querySelector<HTMLElement>('.v-tasks')?.offsetWidth ?? tasksW} onDrag={dragTasks} />}
       {isPhone && (
@@ -512,7 +524,7 @@ export function V3App() {
         <div className="v-tabs" data-testid="phone-tabs">
           {(
             [
-              ['home', IconTabHome, 'Home', attention, 'w'],
+              ['home', IconTabHome, 'Now', attention, 'w'],
               ['agents', IconTabAgents, 'Agents', unread, 'u'],
             ] as const
           ).map(([v, I, l, c, k]) => (

@@ -312,7 +312,10 @@ test('fold all, the artifacts grid, O and ] [ open the files; a code comment goe
 })
 
 test('a pick and typed words go in one message on Send', async ({ page, minbox }) => {
-  await page.setViewportSize({ width: 1050, height: 900 }) // the answer bar: below a desktop's width (a desktop answers in the Actions pane)
+  // The answer bar: a desktop window with no room for the Catch up / Actions pane (its sidebar dragged
+  // wider); a phone or tablet answers in the dock (v3-phone-now).
+  await page.addInitScript(() => localStorage.getItem('minbox:layout') === null && localStorage.setItem('minbox:layout', JSON.stringify({ v3SidebarW: 300 })))
+  await page.setViewportSize({ width: 1100, height: 900 })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'ASK about the deploy')
   const q = await agentReply(minbox, a, /One decision first/)
@@ -330,7 +333,10 @@ test('a pick and typed words go in one message on Send', async ({ page, minbox }
 })
 
 test('task view: a pick and words go together to the agent, about the task; its delivery status shows on the bubble', async ({ page, minbox }) => {
-  await page.setViewportSize({ width: 1050, height: 900 }) // the answer bar: below a desktop's width (a desktop answers in the Actions pane)
+  // The answer bar: a desktop window with no room for the Catch up / Actions pane (its sidebar dragged
+  // wider); a phone or tablet answers in the dock (v3-phone-now).
+  await page.addInitScript(() => localStorage.getItem('minbox:layout') === null && localStorage.setItem('minbox:layout', JSON.stringify({ v3SidebarW: 300 })))
+  await page.setViewportSize({ width: 1100, height: 900 })
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const t = await taskNamed(minbox, /Fix the gauge reading/)

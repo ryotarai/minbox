@@ -19,7 +19,7 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   await expect(page.getByTestId('sidebar')).toHaveCount(0)
   await expect(page.getByTestId('tab-home')).toHaveClass(/on/)
   // The tab counts Needs you and unread reports: the open question on a working task adds nothing.
-  await expect(page.getByTestId('tab-home')).toHaveText('Home')
+  await expect(page.getByTestId('tab-home')).toHaveText('Now')
   await shot(page, 'uc11-phone-board', 'dark')
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   expect(await noHScroll()).toBe(true)

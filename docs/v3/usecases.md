@@ -8,7 +8,8 @@ Screens and the one question each answers first:
 
 | Screen | Answers first | Way back |
 | --- | --- | --- |
-| **Sidebar list** (always beside the screens; the phone's Home tab) | What needs me, and what is moving? Agents with their tasks (Agent), tasks by status (Status), open requests (Actions) | — (always there; phone: the Home tab) |
+| **Sidebar list** (always beside the screens; the phone's Agents tab) | What needs me, and what is moving? Agents with their tasks (Agent), tasks by status (Status), open requests (Actions) | — (always there; phone: the Agents tab) |
+| **Now** (the phone's Home tab) | What waits on me, right now? A row per open request and per task set to Needs you (the first question's answers unfolded: one tap answers), then the tasks in progress | 0 (it is the phone's first screen) |
 | **Agents** | Which agent do I want? (a switcher: type, `Enter`) | `Esc`; browser back |
 | **Agent** (stream; the home address opens the one that most needs me) | What is this agent doing / saying? | `Esc` → where it came from, else Agents |
 | **Search** | Where was that said? Tasks done before this week | `Esc` |
@@ -20,7 +21,7 @@ is *about* one or more tasks (or none).
 ---
 
 ## UC1. Morning triage: what needs me
-- **Entry**: open minbox. Desktop: lands on the agent that most needs the person (the sidebar's Agent view order), the sidebar beside it; with no agent, Agents. Phone: the Home tab (the sidebar's list).
+- **Entry**: open minbox. Desktop: lands on the agent that most needs the person (the sidebar's Agent view order), the sidebar beside it; with no agent, Agents. Phone: the Now tab (a row for everything waiting on the person; answered in place).
 - *The rest of this use case describes the removed Inbox; the sidebar's Status view now groups the tasks the same way.*
 - **Shown first**: NEEDS YOU (tasks set to *needs you*, and each open blocking request as a row), TO READ (finished work whose report is unread), WORKING (its quiet tasks, read and still for 24 h, folded inside it as "Quiet for 24h+ · n"), WAITING ON OTHERS, LATER, DONE (Today or This week). Each group folds.
 - **Actions**: `J/K` walk the rows (folded ones skipped), a click selects one (its task beside the list), `O`/`Enter` its reply box, `⇧L` Later; a row's right-click / long press: rename, done, its agent's page.
@@ -35,7 +36,7 @@ is *about* one or more tasks (or none).
 - Spec: `v3-answer.spec.ts` (desktop + phone viewport).
 
 ## UC3. Give a new request without thinking where it goes
-- **Entry**: ⌘N / ⌃⌥N anywhere (or an agent's ✎ in the sidebar, "New" on the phone's Home tab, ⌘K).
+- **Entry**: ⌘N / ⌃⌥N anywhere (or an agent's ✎ in the sidebar, "New" on the phone's Now tab, ⌘K).
 - **Shown first**: a composer: *To* = **Let minbox choose** with a project selected (the helper picks one of its agents whose work fits, else a new agent), else the most recently active agent (changeable to any agent or **New agent**), the text box focused.
 - **Actions**: type, `⌘↵`. The view moves to that agent's stream; the agent decides: an open task (the message is about it) or new work (creates a task). Every message is about a task: chit-chat that fits no task gets a small task of its own, done at once (straight to DONE). The reply shows the task it is about as a plain link (`in: <task>`); a note appears under it only when the agent created a task (`→ new task <task>`) or the person moved it. A message the agent has not placed yet says "waiting for <agent> to place it in a task"; minbox does not ask the agent about it after the turn (agents place their messages on their own).
 - **Must not be required**: picking or naming a task; choosing "send as task"; picking a thread.
@@ -91,7 +92,7 @@ is *about* one or more tasks (or none).
 - Spec: `v3-triage.spec.ts` (X).
 
 ## UC11. Get notified and act from the phone
-- **Entry**: a notification / the tab badge (count = NEEDS YOU: the tasks set to needs you). Phone opens on the Home tab (the sidebar's list) with bottom tabs Home · Agents · Chief (search is a button on the Home and the Agents tab's headers).
+- **Entry**: a notification / the tab badge (count = NEEDS YOU: the tasks set to needs you). Phone opens on the Now tab with bottom tabs Now · Agents · Chief (search is a button on the Now and the Agents tab's headers); a notification opens the task with its open request in the dock above the reply box, which moves on to the next one waiting after an answer.
 - **Shown first**: the NEEDS YOU rows; a tap opens the task, where its question is answered with one tap.
 - **Actions**: tap a choice; tap a row to open the task full screen (status + checklist folded on top, messages, reply at the bottom); long press for its menu; Agents tab → an agent → its stream.
 - **Must not be required**: horizontal scrolling; a desktop-only gesture (drag, hover) to do any of the above.

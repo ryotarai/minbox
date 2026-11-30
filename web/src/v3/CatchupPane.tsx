@@ -10,11 +10,12 @@
 //    An auto question counts down to when minbox answers it with the recommended choice, unless
 //    "Wait for me" stops it.
 // While it shows, the conversation has no answer bar of its own (the requests are answered here).
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ApiError, call } from '../api'
 import { useApp } from '../lib/app'
-import { IconRefresh } from '../components/icons'
-import { ago, v3 } from './data'
+import { IconArrowDown, IconRefresh } from '../components/icons'
+import { ago, v3, type V3Message } from './data'
+import { useFollow } from './conversation'
 import { useOpenActions } from './openActions'
 import { ChiefProposalBar } from './ChiefProposal'
 import { autoAtMs, requestsApi, type Request } from './requestData'
@@ -42,11 +43,14 @@ export const catchupApi = {
 
 /** The pane's width (the design's 340–380). */
 export const CATCHUP_W = 360
+/** Its edge drags between these. */
+export const CATCHUP_MIN = 280
+export const CATCHUP_MAX = 560
 /** The conversation keeps at least this much beside it, else the pane does not show. */
 export const CATCHUP_MIN_CONV = 480
 
 /** The target's Catch up: loaded, watched every 30 s while shown, reloaded on its "catchup" events. */
-function useCatchup(t: CatchupTarget) {
+export function useCatchup(t: CatchupTarget) {
   const [st, setSt] = useState<CatchupState | null>(null)
   const [failed, setFailed] = useState(false)
   const key = t.kind + ':' + t.id
@@ -98,19 +102,32 @@ export function BoldText({ text }: { text: string }) {
   )
 }
 
-export function CatchupPane({ target, name }: { target: CatchupTarget; /** The agent's name or the task's title (the heading's note). */ name: string }) {
-  const actions = useOpenActions()
-  const mine = (actions.requests ?? []).filter((r) => (target.kind === 'session' ? r.session_id === target.id : r.task_id === target.id))
-  // "This changed — refreshed": an answer refused as stale (409), the list loaded again.
+/** "This changed — refreshed": an answer refused as stale (409), the list loaded again (for 4 s). */
+export function useChangedNote(reload: () => void) {
   const [note, setNote] = useState('')
   const noteTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(noteTimer.current), [])
   const changed = () => {
-    actions.reload()
+    reload()
     setNote('This changed — refreshed')
     clearTimeout(noteTimer.current)
     noteTimer.current = setTimeout(() => setNote(''), 4000)
   }
+  return { note, changed }
+}
+
+export function CatchupPane({ target, name }: { target: CatchupTarget; /** The agent's name or the task's title (the heading's note). */ name: string }) {
+  const actions = useOpenActions()
+  // Oldest first, the newest at the bottom (as a chat).
+  const mine = (actions.requests ?? []).filter((r) => (target.kind === 'session' ? r.session_id === target.id : r.task_id === target.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))
+  const { note, changed } = useChangedNote(actions.reload)
+  // Only the Actions list scrolls (the Catch up stays put above it), as the conversation does: opened at
+  // its bottom, kept there as requests come and go while the person is at the bottom; scrolled up, they
+  // stay where they are and a "↓ N new" brings them down (conversation.tsx: useFollow).
+  const scroller = useRef<HTMLDivElement>(null)
+  const loaded = actions.requests !== null
+  const asItems = useMemo(() => (loaded ? mine.map((r) => ({ id: r.id, created_at: r.created_at, author: 'agent' }) as unknown as V3Message) : []), [loaded, mine.map((r) => r.id + ':' + (r.version ?? 0)).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const follow = useFollow(scroller, target.kind + ':' + target.id, asItems, false)
   // The history's "Open" on an asking message: its card here, flashed.
   const box = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -119,6 +136,7 @@ export function CatchupPane({ target, name }: { target: CatchupTarget; /** The a
       const el = box.current?.querySelector<HTMLElement>(`[data-request="${CSS.escape(id)}"]`)
       if (!el) return
       el.scrollIntoView({ block: 'nearest' })
+      follow.onScroll()
       el.classList.remove('cu-flash')
       void el.offsetWidth
       el.classList.add('cu-flash')
@@ -145,12 +163,23 @@ export function CatchupPane({ target, name }: { target: CatchupTarget; /** The a
             {note}
           </div>
         )}
-        {actions.requests && mine.length === 0 && (
-          <div className="cu-empty" data-testid="cu-actions-empty">
-            Nothing to answer.
+        <div className="cu-scrollwrap">
+          <div className="cu-scroll" ref={scroller} data-testid="cu-actions-scroll" onScroll={follow.onScroll}>
+            <div className="cu-list">
+            {actions.requests && mine.length === 0 && (
+              <div className="cu-empty" data-testid="cu-actions-empty">
+                Nothing to answer.
+              </div>
+            )}
+            {mine.map((r) => (r.kind === 'question' ? <QuestionCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} /> : <ConfirmCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} />))}
+            </div>
           </div>
-        )}
-        {mine.map((r) => (r.kind === 'question' ? <QuestionCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} /> : <ConfirmCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} />))}
+          {follow.unseen > 0 && (
+            <button type="button" className="v-convpill cu-newpill" data-testid="cu-new-pill" onClick={follow.toBottom}>
+              <IconArrowDown size={13} aria-hidden /> {follow.unseen} new
+            </button>
+          )}
+        </div>
       </section>
     </aside>
   )
@@ -166,6 +195,14 @@ function CatchupSection({ target, name }: { target: CatchupTarget; name: string 
   }, [])
   const status = st?.status ?? (failed ? 'error' : 'loading')
   const bullets = st?.bullets ?? []
+  // It stays put above the Actions list (which scrolls): a long one is clamped, More shows it all.
+  const [more, setMore] = useState(false)
+  const [over, setOver] = useState(false)
+  const list = useRef<HTMLUListElement>(null)
+  useLayoutEffect(() => {
+    const el = list.current
+    setOver(!!el && !more && el.scrollHeight > el.clientHeight + 1)
+  }, [bullets.join('\n'), more])
   const when = st?.updated_at ? (ago(st.updated_at) === 'now' ? 'updated just now' : `updated ${ago(st.updated_at)} ago`) : ''
   let body: ReactNode = null
   if (!st && !failed) body = <div className="cu-empty">Loading…</div>
@@ -196,13 +233,18 @@ function CatchupSection({ target, name }: { target: CatchupTarget; name: string 
       </div>
       {body}
       {bullets.length > 0 && status !== 'unavailable' && (
-        <ul className={'cu-bullets' + (status === 'stale' || status === 'generating' ? ' old' : '')} data-testid="cu-bullets">
+        <ul ref={list} className={'cu-bullets' + (status === 'stale' || status === 'generating' ? ' old' : '') + (more ? '' : ' clamp')} data-testid="cu-bullets">
           {bullets.map((b, i) => (
             <li key={i} data-testid="cu-bullet">
               <BoldText text={b} />
             </li>
           ))}
         </ul>
+      )}
+      {(over || more) && bullets.length > 0 && status !== 'unavailable' && (
+        <button type="button" className="cu-linkbtn cu-cumore" data-testid="cu-more" aria-expanded={more} onClick={() => setMore(!more)}>
+          {more ? 'Less' : 'More'}
+        </button>
       )}
       {status === 'stale' && bullets.length > 0 && (
         <div className="cu-small" data-testid="cu-stale">
@@ -222,11 +264,14 @@ function CatchupSection({ target, name }: { target: CatchupTarget; name: string 
 function useAnswer(onDone: () => void, onConflict: () => void) {
   const app = useApp()
   const [busy, setBusy] = useState(false)
-  const run = (p: () => Promise<unknown>) => {
+  const run = (p: () => Promise<unknown>, after?: () => void) => {
     if (busy) return
     setBusy(true)
     p()
-      .then(onDone)
+      .then(() => {
+        after?.()
+        onDone()
+      })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 409) onConflict()
         else app.error(e)
@@ -236,6 +281,11 @@ function useAnswer(onDone: () => void, onConflict: () => void) {
   return { busy, run }
 }
 
+/** What the phone's cards (Now, the dock) add to the pane's: the phone's look (full-width answers at least 48px tall, the choices past
+ *  the first three and the pros and cons behind "+N more" / "Why?"), and a word on each answer. */
+export type CardOpts = { phone?: boolean; onAnswered?: (said: string) => void; /** Under its row (Now): without its head and title (the row shows them). */ bare?: boolean }
+
+/** An item's meta line, under its title (never a label above it): what kind, its task, when. */
 function CardHead({ label, r, tone }: { label: string; r: Request; tone: 'wait' | 'work' }) {
   return (
     <div className="cu-ch">
@@ -251,26 +301,39 @@ function CardHead({ label, r, tone }: { label: string; r: Request; tone: 'wait' 
   )
 }
 
-function QuestionCard({ r, onDone, onConflict }: { r: Request; onDone: () => void; onConflict: () => void }) {
+export function QuestionCard({ r, onDone, onConflict, phone, onAnswered, bare }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
   const { busy, run } = useAnswer(onDone, onConflict)
+  // The phone's card: the first three choices (the recommended one among them), the rest and every
+  // choice's pros and cons behind "+N more" / "Why?".
+  const [more, setMore] = useState(false)
+  const [why, setWhy] = useState(false)
   const style = r.style ?? (r.multi ? 'multi' : 'single')
   const recLabel = r.choices.find((c) => c.recommended)?.label ?? (r.recommended && r.choices.some((c) => c.label === r.recommended) ? r.recommended : undefined)
   const [picked, setPicked] = useState<string[]>([])
   const [text, setText] = useState('')
-  const answer = (a: { selected?: string[]; text?: string }) => run(() => requestsApi.answer([{ id: r.id, ...a, version: r.version }]))
+  const answer = (a: { selected?: string[]; text?: string }) =>
+    run(
+      () => requestsApi.answer([{ id: r.id, ...a, version: r.version }]),
+      onAnswered && (() => onAnswered(a.text ?? (a.selected ?? []).join(', '))),
+    )
   const autoAt = autoAtMs(r)
+  const PH_MAX = 3
+  const choices = phone && !more && r.choices.length > PH_MAX + 1 ? r.choices.slice(0, PH_MAX) : r.choices
+  const hidden = r.choices.length - choices.length
+  const hasWhy = !!phone && (!!r.body?.trim() || !!r.recommended_reason || r.choices.some((c) => (c.pros?.length ?? 0) > 0 || (c.cons?.length ?? 0) > 0 || !!c.description))
+  const showWhy = !phone || why
   return (
-    <article className="cu-card" data-testid="cu-question" data-request={r.id} data-version={r.version ?? ''} data-style={style} aria-label={`Question: ${r.title}`}>
-      <CardHead label="QUESTION" r={r} tone="wait" />
+    <article className={'cu-card' + (phone ? ' ph' : '') + (bare ? ' bare' : '')} data-testid="cu-question" data-request={r.id} data-version={r.version ?? ''} data-style={style} aria-label={`Question: ${r.title}`}>
+      {!bare && <h3 className="cu-title">{r.title}</h3>}
+      {!bare && <CardHead label="Question" r={r} tone="wait" />}
       {r.chief_proposal && <ChiefProposalBar r={r} onDone={onDone} />}
-      <h3 className="cu-title">{r.title}</h3>
-      {r.body?.trim() && (
+      {r.body?.trim() && showWhy && (
         <p className="cu-body">
           <BoldText text={r.body.trim()} />
         </p>
       )}
       {style !== 'text' &&
-        r.choices.map((c) => {
+        choices.map((c) => {
           const rec = c.label === recLabel
           const on = picked.includes(c.label)
           const inner = (
@@ -284,13 +347,13 @@ function QuestionCard({ r, onDone, onConflict }: { r: Request; onDone: () => voi
                   </span>
                 )}
               </span>
-              {c.description && <span className="cu-why">{c.description}</span>}
-              {rec && r.recommended_reason && (
+              {c.description && showWhy && <span className="cu-why">{c.description}</span>}
+              {rec && r.recommended_reason && showWhy && (
                 <span className="cu-why" data-testid="cu-recommended-reason">
                   Why: {r.recommended_reason}
                 </span>
               )}
-              {((c.pros?.length ?? 0) > 0 || (c.cons?.length ?? 0) > 0) && (
+              {showWhy && ((c.pros?.length ?? 0) > 0 || (c.cons?.length ?? 0) > 0) && (
                 <span className="cu-pc">
                   {c.pros?.slice(0, 1).map((p, i) => (
                     <Fragment key={'p' + i}>
@@ -335,6 +398,20 @@ function QuestionCard({ r, onDone, onConflict }: { r: Request; onDone: () => voi
             </button>
           )
         })}
+      {(hidden > 0 || hasWhy) && (
+        <div className="cu-row cu-more">
+          {hidden > 0 && (
+            <button type="button" className="cu-linkbtn" data-testid="cu-more-choices" onClick={() => setMore(true)}>
+              +{hidden} more
+            </button>
+          )}
+          {hasWhy && (
+            <button type="button" className="cu-linkbtn" data-testid="cu-why" aria-expanded={why} onClick={() => setWhy(!why)}>
+              {why ? 'Less' : 'Why?'}
+            </button>
+          )}
+        </div>
+      )}
       {style === 'text' && <textarea className="cu-text" data-testid="cu-text" aria-label="Your answer" rows={3} placeholder="Your answer…" value={text} onChange={(e) => setText(e.target.value)} />}
       {(style === 'multi' || style === 'text') && (
         <div className="cu-row">
@@ -381,34 +458,37 @@ function AutoBar({ r, at, label, onDone, onConflict }: { r: Request; at: number;
   )
 }
 
-function ConfirmCard({ r, onDone, onConflict }: { r: Request; onDone: () => void; onConflict: () => void }) {
+export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
   const { busy, run } = useAnswer(onDone, onConflict)
-  const label = r.kind === 'command' ? 'COMMAND' : r.kind === 'approval' ? 'APPROVAL' : 'TO CONFIRM'
+  const said = (w: string) => (onAnswered ? () => onAnswered(w) : undefined)
+  const label = r.kind === 'command' ? 'Command' : r.kind === 'approval' ? 'Approval' : 'To confirm'
   const say = r.kind === 'command' ? r.title || 'Run this command?' : r.title
   return (
-    <article className="cu-card" data-testid="cu-confirm" data-request={r.id} data-kind={r.kind} data-version={r.version ?? ''} aria-label={`${label === 'TO CONFIRM' ? 'To confirm' : label[0] + label.slice(1).toLowerCase()}: ${say}`}>
-      <CardHead label={label} r={r} tone="work" />
+    <article className={'cu-card' + (phone ? ' ph' : '') + (bare ? ' bare' : '')} data-testid="cu-confirm" data-request={r.id} data-kind={r.kind} data-version={r.version ?? ''} aria-label={`${label}: ${say}`}>
+      {!bare && (
+        <p className="cu-body cu-say">
+          <BoldText text={say} />
+        </p>
+      )}
+      {!bare && <CardHead label={label} r={r} tone="work" />}
       {r.chief_proposal && <ChiefProposalBar r={r} onDone={onDone} />}
-      <p className="cu-body">
-        <BoldText text={say} />
-      </p>
       {r.kind === 'command' && r.command && (
         <pre className="cu-cmd" data-testid="cu-command">
           {r.command}
         </pre>
       )}
-      <div className="cu-row end">
+      <div className={'cu-row end' + (phone ? ' cu-fill' : '')}>
         {r.kind === 'command' ? (
           <>
-            <button type="button" className="cu-btn bad" data-testid="cu-deny" disabled={busy || !r.command_id} onClick={() => run(() => v3.decideCommands(r.message_id, { deny: [r.command_id!] }))}>
+            <button type="button" className="cu-btn bad" data-testid="cu-deny" disabled={busy || !r.command_id} onClick={() => run(() => v3.decideCommands(r.message_id, { deny: [r.command_id!] }), said('Denied'))}>
               Deny
             </button>
-            <button type="button" className="cu-btn pri" data-testid="cu-allow" disabled={busy || !r.command_id} onClick={() => run(() => v3.decideCommands(r.message_id, { allow: [r.command_id!] }))}>
+            <button type="button" className="cu-btn pri" data-testid="cu-allow" disabled={busy || !r.command_id} onClick={() => run(() => v3.decideCommands(r.message_id, { allow: [r.command_id!] }), said('Allowed'))}>
               Allow
             </button>
           </>
         ) : (
-          <button type="button" className="cu-btn" data-testid="cu-gotit" disabled={busy} title={r.kind === 'action' ? 'Got it: answers Done' : 'Got it: answers Approve'} onClick={() => run(() => requestsApi.answer([{ id: r.id, selected: [r.kind === 'action' ? 'Done' : 'Approve'], version: r.version }]))}>
+          <button type="button" className="cu-btn" data-testid="cu-gotit" disabled={busy} title={r.kind === 'action' ? 'Got it: answers Done' : 'Got it: answers Approve'} onClick={() => run(() => requestsApi.answer([{ id: r.id, selected: [r.kind === 'action' ? 'Done' : 'Approve'], version: r.version }]), said(r.kind === 'action' ? 'Done' : 'Approved'))}>
             Got it
           </button>
         )}
