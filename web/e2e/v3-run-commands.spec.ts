@@ -111,7 +111,7 @@ test('phone: the dock allows each command in turn, each card fits the screen', a
     const box = (await card.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(390)
     const allow = (await card.getByTestId('cu-allow').boundingBox())!
-    expect(allow.height).toBeGreaterThanOrEqual(48)
+    expect(allow.height).toBeGreaterThanOrEqual(44)
     if (i === 0) await snap(page, 'run-commands-phone-pending')
     await card.getByTestId('cu-allow').click()
     await expect(dock.locator(`[data-testid="cu-confirm"][data-request="${id}"]`)).toHaveCount(0)

@@ -71,25 +71,17 @@ test("desktop: the one-line header and the thin bar (the checklist under its pro
 
   const card = page.getByTestId('task-card')
   const check = card.getByTestId('task-checklist')
-  // Narrow (a phone): the checklist below the title.
+  // Narrow (a phone): the card is one row (its progress a 2px line); its chevron shows the checklist
+  // below the title.
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-layout', 'phone')
+  await expect(check).toHaveCount(0)
+  await expect(card.getByTestId('task-progress-line')).toBeVisible()
+  await card.getByTestId('task-card-more').click()
+  await expect(check.getByTestId('step')).toHaveCount(4)
   const t2 = (await card.getByTestId('task-title').boundingBox())!
   const l2 = (await check.boundingBox())!
   expect(l2.y).toBeGreaterThan(t2.y + t2.height - 1)
-  // Four steps start folded on a phone: the progress bar (no count) and a chevron.
-  const toggle = check.getByTestId('task-checklist-toggle')
-  await expect(toggle.getByTestId('progress').locator('i')).toHaveCount(4)
-  await expect(toggle).toHaveText('')
-  await toggle.click()
-  await expect(check.getByTestId('step')).toHaveCount(4)
-  // Open: no bar, only a small chevron at the list's top right.
-  await expect(check.getByTestId('progress')).toHaveCount(0)
-  const cb = (await toggle.boundingBox())!
-  const lb = (await check.boundingBox())!
-  expect(cb.width).toBeLessThan(30)
-  expect(Math.abs(cb.x + cb.width - (lb.x + lb.width))).toBeLessThan(2)
-  expect(Math.abs(cb.y - lb.y)).toBeLessThan(2)
   await shot(page, 'card-phone')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 })
@@ -149,46 +141,34 @@ test('a task no agent has touched opens in its project\'s most recently active a
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-  test('the checklist folds to its progress bar (a tap on it; open, a chevron at the top right folds it), the choice kept for every task across reloads; a short list starts open, a long one folded', async ({ page, minbox }) => {
+  test('the card is one row (status, title, the status chip) with a 2px progress line; its chevron shows where it stands and the steps', async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api')
-    const mk = async (title: string, n: number) => {
-      const t = await api(minbox, 'POST', '/api/v3/tasks', { title, session_id: a.id })
-      await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { steps: Array.from({ length: n }, (_, i) => ({ text: `${title} step ${i + 1}`, done: i === 0 })) })
-      return t
-    }
-    const short = await mk('Short one', 3)
-    const long = await mk('Long one', 6)
-    const check = page.getByTestId('task-checklist')
-    const toggle = check.getByTestId('task-checklist-toggle')
-
-    // No choice yet: three steps open (no bar), six folded (only the bar, no count).
-    await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${short.id}`)
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(check.getByTestId('step')).toHaveCount(3)
-    await expect(check.getByTestId('progress')).toHaveCount(0)
-    await shot(page, 'card-phone-open')
-    await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${long.id}`)
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await expect(check.getByTestId('step')).toHaveCount(0)
-    await expect(toggle.getByTestId('progress').locator('i')).toHaveCount(6)
-    await expect(toggle).toHaveText('')
+    const t = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Long one', session_id: a.id })
+    await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { summary: 'Writing the second step', steps: Array.from({ length: 6 }, (_, i) => ({ text: `Long one step ${i + 1}`, done: i < 2 })) })
+    await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${t.id}`)
+    const card = page.getByTestId('task-card')
+    const more = card.getByTestId('task-card-more')
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect((await card.boundingBox())!.height).toBeLessThanOrEqual(52)
+    await expect(card.getByTestId('task-status')).toHaveValue('working')
+    await expect(card.getByTestId('column-subtitle')).toBeHidden()
+    await expect(card.getByTestId('task-checklist')).toHaveCount(0)
+    // The line: two of six done, then the current step.
+    const line = card.getByTestId('task-progress-line')
+    await expect(line).toHaveAttribute('aria-label', '2 of 6 done')
     await shot(page, 'card-phone-folded')
-
-    // Open it: kept across a reload, and for the other task too.
-    await toggle.tap()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    await expect(check.getByTestId('step')).toHaveCount(6)
-    await page.reload()
-    await expect(check.getByTestId('step')).toHaveCount(6)
-    // Fold it: the short one is folded as well now.
-    await toggle.tap()
-    await expect(check.getByTestId('step')).toHaveCount(0)
-    await expect(toggle.getByTestId('progress')).toBeVisible()
-    await page.reload()
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${short.id}`)
-    await expect(toggle.getByTestId('progress').locator('i')).toHaveCount(3)
-    await expect(check.getByTestId('step')).toHaveCount(0)
+    // The status chip sets the status (the select lies over it).
+    await card.getByTestId('task-status').selectOption('blocked')
+    await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.status).toBe('blocked')
+    // Open: where it stands and the steps; closed again: one row.
+    await more.tap()
+    await expect(more).toHaveAttribute('aria-expanded', 'true')
+    await expect(card.getByTestId('column-subtitle')).toContainText('Writing the second step')
+    await expect(card.getByTestId('task-checklist').getByTestId('step')).toHaveCount(6)
+    await expect(line).toHaveCount(0)
+    await shot(page, 'card-phone-open')
+    await more.tap()
+    await expect(card.getByTestId('task-checklist')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   })
 })

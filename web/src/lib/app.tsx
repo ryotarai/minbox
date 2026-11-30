@@ -156,6 +156,14 @@ function useQuery(q: MediaQueryList): boolean {
 export const useIsPhone = () => useQuery(phoneQuery)
 /** The phone width band now (outside React: a label that differs on a phone). */
 export const isPhoneWidth = () => phoneQuery.matches
+
+/** How much the text-size setting (12–15, 13 the base) zooms #root. The setting is saved on the server,
+ *  so a size picked for a desk monitor reaches the phone too; the phone has its own type scale (DESIGN.md ›
+ *  Phone type and spacing), so there it only ever shrinks, never enlarges. */
+export function textZoom(size: number | undefined, phone: boolean): number {
+  const z = (size || 13) / 13
+  return phone ? Math.min(1, z) : z
+}
 export const useIsTablet = () => useQuery(tabletQuery)
 
 // ---- layout preferences (this browser) ----
@@ -545,9 +553,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener('change', apply)
   }, [settings.theme])
   useEffect(() => {
-    const z = (settings.text_size || 13) / 13
+    const z = textZoom(settings.text_size, isPhone)
     ;(document.getElementById('root') as HTMLElement).style.zoom = z === 1 ? '' : String(z)
-  }, [settings.text_size])
+  }, [settings.text_size, isPhone])
 
   // Layout.
   const setLayout = useCallback((patch: Partial<Layout>) => {

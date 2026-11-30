@@ -29,11 +29,12 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   await page.getByTestId('phone-home').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t.id}`))
-  const check = page.getByTestId('task-card').getByTestId('task-checklist')
-  // Four steps: folded to the progress bar (no count) at first; a tap on it shows them.
-  await expect(check.getByTestId('progress')).toBeVisible()
-  await expect(check.getByTestId('step')).toHaveCount(0)
-  await check.getByTestId('task-checklist-toggle').tap()
+  const card = page.getByTestId('task-card')
+  const check = card.getByTestId('task-checklist')
+  // The card is one row with a 2px progress line; its chevron shows the four steps.
+  await expect(card.getByTestId('task-progress-line')).toBeVisible()
+  await expect(check).toHaveCount(0)
+  await card.getByTestId('task-card-more').tap()
   await expect(check.getByTestId('step')).toHaveCount(4)
   const title = (await page.getByTestId('task-title').boundingBox())!
   expect((await check.boundingBox())!.y).toBeGreaterThan(title.y + title.height - 1)
