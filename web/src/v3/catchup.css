@@ -1,20 +1,33 @@
 /* The Catch up / Actions pane (CatchupPane.tsx) between the sidebar and the conversation. */
-/* Height-locked: the Catch up stays put (clamped, More unfolds it); only the Actions list scrolls. */
-.cu-pane { flex: none; width: var(--v-cu-w, 360px); min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--mb-line); background: var(--mb-bg); }
+/* Height-locked: the Catch up stays put above (whole; clamped to 40% of the pane, with More, only when the
+   pane is short); the Actions below show one request at a time, which scrolls inside itself when long. */
+.cu-pane { container-type: size; flex: none; width: var(--v-cu-w, 360px); min-width: 0; display: flex; flex-direction: column; min-height: 0; overflow: hidden; border-right: 1px solid var(--mb-line); background: var(--mb-bg); }
 .cu-sec { padding: 8px 16px 14px; }
 .cu-catchup { flex: none; padding-bottom: 18px; max-height: 60%; overflow-y: auto; overscroll-behavior: contain; }
-.cu-bullets.clamp { max-height: calc(13px * 1.5 * 8 + 18px); overflow: hidden; }
+.cu-bullets.clamp { max-height: 40cqh; overflow: hidden; }
 .v-app .cu-cumore { margin-top: 2px; padding: 2px 0; }
 .cu-actions { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 0; }
 .cu-actions > .cu-h, .cu-actions > .cu-note { flex: none; }
-.cu-scrollwrap { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.cu-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px; }
-.cu-list { display: flex; flex-direction: column; gap: 26px; padding: 2px 0 16px; }
+/* The pager: one request at a time; ‹ 2 of 5 › and the list button above it. */
+.cu-pager { position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.cu-pagerbar { position: relative; flex: none; display: flex; align-items: center; gap: 2px; height: 28px; margin: -4px -6px 0; }
+.v-app .cu-iconbtn.cu-step { margin-left: 0; width: 28px; height: 28px; }
+.v-app .cu-iconbtn[aria-disabled="true"] { opacity: .35; cursor: default; }
+.v-app .cu-iconbtn[aria-disabled="true"]:hover { background: transparent; color: var(--mb-subtle); }
+.cu-pos { min-width: 44px; text-align: center; font-size: 12px; color: var(--mb-fg2); font-variant-numeric: tabular-nums; }
+.v-app .cu-iconbtn.cu-listbtn { width: 28px; height: 28px; }
+.v-app .cu-iconbtn.cu-listbtn.on { background: var(--mb-rowsel); color: var(--mb-fg); }
+.cu-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: min(420px, 70cqh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 1px; padding: 4px; border: 1px solid var(--mb-line2); border-radius: 8px; background: var(--mb-overlay); box-shadow: var(--mb-shadow); }
+.v-app .cu-mi { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 9px; border: 0; border-radius: 6px; background: transparent; text-align: left; }
+.v-app .cu-mi:hover { background: var(--mb-rowhover); }
+.v-app .cu-mi.on { background: var(--mb-rowcur); }
+.cu-mit { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--mb-fg); }
+.cu-mi .cu-ch { width: 100%; }
+.cu-gone { flex: none; font-size: 11.5px; color: var(--mb-faint); }
+.cu-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px 16px; }
 .cu-h { display: flex; align-items: center; gap: 8px; height: 30px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--mb-subtle); white-space: nowrap; }
 .cu-hn { font-size: 11.5px; font-weight: 400; letter-spacing: 0; color: var(--mb-faint); }
 .cu-hname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cu-live { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-weight: 400; letter-spacing: 0; color: var(--mb-subtle); }
-.cu-livedot { width: 6px; height: 6px; border-radius: 50%; background: var(--mb-ok); }
 .v-app .cu-iconbtn { flex: none; margin-left: auto; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--mb-subtle); }
 .v-app .cu-iconbtn:hover:not(:disabled) { background: var(--mb-rowsel); color: var(--mb-fg); }
 .v-app .cu-iconbtn:disabled { opacity: .45; cursor: default; }
@@ -72,7 +85,6 @@
 .cu-autot { flex: 1; min-width: 0; }
 .cu-mono { font-family: var(--font-mono, ui-monospace, monospace); color: var(--mb-waitfg); }
 .cu-chief { flex: none; color: var(--mb-purple); font-weight: 600; }
-.v-app .cu-newpill { display: inline-flex; align-items: center; gap: 4px; color: var(--mb-onaccent); }
 
 /* A one-click answer held before it goes: "Sent · Undo", and what is left of the 5 s as a draining bar. */
 .cu-sent { display: flex; flex-direction: column; gap: 6px; }
@@ -96,3 +108,5 @@
 .v-app .cu-btn.bad { border-color: color-mix(in srgb, var(--mb-danger) 45%, var(--mb-line)); }
 /* The answer held (Sent · Undo): ringed in the selection blue. */
 .v-app .cu-btn.on { outline: 2px solid var(--mb-work); outline-offset: 1px; }
+/* "Other…": an answer of the person's own; quieter than the choices (it is not one of them). */
+.cu-otherbtn .cu-clt { font-weight: 500; color: var(--mb-fg2); }

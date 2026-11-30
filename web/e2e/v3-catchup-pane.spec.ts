@@ -10,7 +10,7 @@
 // CATCHUP_SHOTS=<dir> saves screenshots (light and dark).
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page, Route } from '@playwright/test'
+import type { Locator, Page, Route } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
 import { api, asAgent, board, startAgent, type Agent } from './v3'
 
@@ -78,6 +78,15 @@ async function mockCatchup(page: Page, initial: Record<string, unknown>) {
 }
 
 const pane = (page: Page) => page.getByTestId('catchup-pane')
+/** The Actions show one request at a time: this one, picked from the list when another is shown. */
+async function show(acts: Locator, id: string) {
+  const card = acts.locator(`.cu-card[data-request="${id}"]`)
+  await expect(acts.locator('.cu-card')).toHaveCount(1)
+  if (await card.count()) return
+  await acts.getByTestId('cu-list').click()
+  await acts.locator(`[data-testid="cu-list-item"][data-request="${id}"]`).click()
+  await expect(card).toBeVisible()
+}
 
 test('a task: one header line with no ‹, the thin bar (38 px, one line), steps unfold from its progress', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api-server')
@@ -276,6 +285,10 @@ test('Actions: answered from the pane with the version; answered elsewhere or wi
   const acts = pane(page).getByTestId('cu-actions')
   const card = (id: string) => acts.locator(`[data-request="${id}"]`)
   await expect(acts.getByTestId('cu-actions-count')).toHaveText('3')
+  await expect(acts.getByTestId('cu-pos')).toHaveText(/ of 3$/)
+  await show(acts, r.action.id)
+  await expect(card(r.action.id).getByTestId('cu-gotit')).toBeVisible()
+  await show(acts, r.question.id)
   const q = card(r.question.id)
   await expect(q.locator('h3')).toHaveText('Which SameSite policy should the session cookie use?')
   await expect(q.locator('.cu-body b')).toHaveText('SameSite=Strict')
@@ -284,7 +297,6 @@ test('Actions: answered from the pane with the version; answered elsewhere or wi
   await expect(lax).toContainText('Fixes the loop and still blocks cross-site POSTs')
   await expect(lax).toContainText('Sent when someone follows a link from another site')
   await expect(q.getByTestId('cu-auto')).toHaveCount(0)
-  await expect(card(r.action.id).getByTestId('cu-gotit')).toBeVisible()
   // No answer bar in the conversation while the pane shows.
   await expect(page.getByTestId('request-tray')).toHaveCount(0)
   await shot(page, 'task-view')
@@ -323,7 +335,8 @@ test('Actions: a version mismatch is refused (409), the list reloads with a note
   })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const acts = pane(page).getByTestId('cu-actions')
-  const q = acts.locator(`[data-request="${r.question.id}"]`)
+  const q = acts.locator(`.cu-card[data-request="${r.question.id}"]`)
+  await show(acts, r.question.id)
   await expect(q).toHaveAttribute('data-version', String(r.question.version + 99))
   stale = false
   await q.locator('[data-testid="cu-choice"][data-label="Lax"]').click()
@@ -336,7 +349,8 @@ test('Actions: a version mismatch is refused (409), the list reloads with a note
   page.on('request', (rq) => {
     if (rq.url().endsWith('/api/v3/requests/answer')) sent.push(rq.postDataJSON())
   })
-  await acts.locator(`[data-request="${r.action.id}"]`).getByTestId('cu-gotit').click()
+  await show(acts, r.action.id)
+  await acts.locator(`.cu-card[data-request="${r.action.id}"]`).getByTestId('cu-gotit').click()
   await expect(acts.locator(`[data-request="${r.action.id}"]`)).toHaveCount(0)
   expect(sent[0].answers[0]).toMatchObject({ id: r.action.id, selected: ['Done'], version: r.action.version })
 })
@@ -372,6 +386,7 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const acts = pane(page).getByTestId('cu-actions')
   const q = acts.locator(`[data-request="${cap.id}"]`)
+  await show(acts, cap.id)
   await expect(q.getByTestId('cu-recommended-reason')).toHaveText('Why: Five covers a minute of outage')
   await expect(q.getByTestId('cu-auto')).toContainText('Goes ahead with 5 tries in')
   await expect(q.getByTestId('cu-countdown')).toHaveText(/^4:[0-5]\d$/)
@@ -387,6 +402,7 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
   expect(after).toMatchObject({ auto_stopped: true, auto_at: null, status: 'open' })
   // Multi: ticks, then Send.
   const m = acts.locator(`[data-request="${multi.id}"]`)
+  await show(acts, multi.id)
   await expect(m.getByTestId('cu-send')).toBeDisabled()
   await m.locator('[data-label="email"]').click()
   await m.locator('[data-label="push"]').click()
@@ -395,6 +411,7 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
   await expect(m).toHaveCount(0)
   // Text: a box, then Send.
   const tx = acts.locator(`[data-request="${text.id}"]`)
+  await show(acts, text.id)
   await tx.getByTestId('cu-text').fill('Webhooks are failing')
   await tx.getByTestId('cu-send').click()
   await expect(tx).toHaveCount(0)
@@ -403,6 +420,7 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
   expect(all.find((x) => x.id === text.id)).toMatchObject({ status: 'answered', answer: { text: 'Webhooks are failing' } })
   // A command: Allow / Deny, never a Got it; denied here.
   const c = acts.locator(`[data-request="${cmd.id}"]`)
+  await show(acts, cmd.id)
   await expect(c.getByTestId('cu-command')).toHaveText('echo warm')
   await expect(c.getByTestId('cu-gotit')).toHaveCount(0)
   await expect(c.getByTestId('cu-allow')).toBeVisible()

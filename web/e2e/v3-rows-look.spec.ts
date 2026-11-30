@@ -73,18 +73,18 @@ test('desktop: the sidebar rows and the Actions pane items have no borders or ca
   expect(sel.bg).not.toBe('rgba(0, 0, 0, 0)')
   expect((await other.evaluate(look)).bg).toBe('rgba(0, 0, 0, 0)')
   // Rows apart by whitespace: the next row starts below the first's bottom, nothing drawn between.
-  // The pane's items: sections, no border, no background; apart by at least 20px.
+  // The pane's item (one at a time, the pager over it): a section, no border, no background.
   const pane = page.getByTestId('catchup-pane')
   const items = pane.getByTestId('cu-actions').locator('.cu-card')
-  await expect(items).toHaveCount(2)
+  await expect(pane.getByTestId('cu-pos')).toHaveText('1 of 2')
   for (const i of [0, 1]) {
-    const l = await items.nth(i).evaluate(look)
+    await expect(items).toHaveCount(1)
+    const l = await items.evaluate(look)
     expect(l.border).toEqual(['0px', '0px', '0px', '0px'])
     expect(l.bg).toBe('rgba(0, 0, 0, 0)')
+    if (i === 0) await pane.getByTestId('cu-next').click()
   }
-  const b0 = (await items.nth(0).boundingBox())!
-  const b1 = (await items.nth(1).boundingBox())!
-  expect(b1.y - (b0.y + b0.height)).toBeGreaterThanOrEqual(20)
+  await pane.getByTestId('cu-prev').click()
   expect((await pane.getByTestId('cu-catchup').evaluate(look)).border).toEqual(['0px', '0px', '0px', '0px'])
   if (SHOTS) {
     mkdirSync(SHOTS, { recursive: true })

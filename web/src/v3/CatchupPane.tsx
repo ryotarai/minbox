@@ -16,12 +16,12 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { ApiError, call } from '../api'
 import { renderMarkdown } from '../lib/markdown'
 import { useApp } from '../lib/app'
-import { IconArrowDown, IconRefresh } from '../components/icons'
-import { ago, v3, type Board, type V3Message } from './data'
+import { IconChevronLeft, IconChevronRight, IconList, IconRefresh } from '../components/icons'
+import { isTyping } from '../lib/hotkeys'
+import { ago, v3, type Board } from './data'
 import { needsYouOf } from './taskState'
 import { needsYouTitle } from './needsYou'
 import { taskOwner } from './parts'
-import { useFollow } from './conversation'
 import { useOpenActions } from './openActions'
 import { ChiefProposalBar } from './ChiefProposal'
 import { autoAtMs, requestsApi, type Request } from './requestData'
@@ -125,37 +125,14 @@ export function useChangedNote(reload: () => void) {
 export function CatchupPane({ target, name, board }: { target: CatchupTarget; /** The agent's name or the task's title (the heading's note). */ name: string; /** For the head's count (Needs you, in its one unit). */ board?: Board | null }) {
   const actions = useOpenActions()
   const { sessions } = useApp()
-  // Oldest first, the newest at the bottom (as a chat).
+  // Oldest first: the one that has waited longest comes first (the pager opens on it).
   const mine = (actions.requests ?? []).filter((r) => (target.kind === 'session' ? r.session_id === target.id : r.task_id === target.id)).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))
   const { note, changed } = useChangedNote(actions.reload)
-  // Only the Actions list scrolls (the Catch up stays put above it), as the conversation does: opened at
-  // its bottom, kept there as requests come and go while the person is at the bottom; scrolled up, they
-  // stay where they are and a "↓ N new" brings them down (conversation.tsx: useFollow).
-  const scroller = useRef<HTMLDivElement>(null)
-  const loaded = actions.requests !== null
-  const asItems = useMemo(() => (loaded ? mine.map((r) => ({ id: r.id, created_at: r.created_at, author: 'agent' }) as unknown as V3Message) : []), [loaded, mine.map((r) => r.id + ':' + (r.version ?? 0)).join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
-  const follow = useFollow(scroller, target.kind + ':' + target.id, asItems, false)
   // The head counts what waits on the person here as the sidebar does (needsYou.ts).
   const ny = board ? (target.kind === 'session' ? needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent : needsYouOf(board).byTask).get(target.id) : undefined
   const count = ny ? ny.total : mine.length
-  // The history's "Open" on an asking message: its card here, flashed.
-  const box = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const on = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail
-      const el = box.current?.querySelector<HTMLElement>(`[data-request="${CSS.escape(id)}"]`)
-      if (!el) return
-      el.scrollIntoView({ block: 'nearest' })
-      follow.onScroll()
-      el.classList.remove('cu-flash')
-      void el.offsetWidth
-      el.classList.add('cu-flash')
-    }
-    window.addEventListener('minbox:reveal-request', on)
-    return () => window.removeEventListener('minbox:reveal-request', on)
-  }, [])
   return (
-    <aside ref={box} className="cu-pane" data-testid="catchup-pane" data-target-kind={target.kind} data-target={target.id} aria-label={`Catch up and actions for ${name}`}>
+    <aside className="cu-pane" data-testid="catchup-pane" data-target-kind={target.kind} data-target={target.id} aria-label={`Catch up and actions for ${name}`}>
       <CatchupSection key={target.kind + target.id} target={target} name={name} />
       <section className="cu-sec cu-actions" aria-label="Actions" data-testid="cu-actions">
         <div className="cu-h">
@@ -163,35 +140,219 @@ export function CatchupPane({ target, name, board }: { target: CatchupTarget; /*
           <span className="cu-hn" data-testid="cu-actions-count" data-n={count} title={ny ? needsYouTitle(ny) : undefined}>
             {actions.requests && count ? count : ''}
           </span>
-          <span className="cu-live" title="Always matches the agent's current state. Answered or outdated items disappear on their own">
-            <span className="cu-livedot" aria-hidden="true" />
-            Live
-          </span>
         </div>
         {note && (
           <div className="cu-note" role="status" data-testid="cu-changed">
             {note}
           </div>
         )}
-        <div className="cu-scrollwrap">
-          <div className="cu-scroll" ref={scroller} data-testid="cu-actions-scroll" onScroll={follow.onScroll}>
-            <div className="cu-list">
-            {actions.requests && mine.length === 0 && (
-              <div className="cu-empty" data-testid="cu-actions-empty">
-                Nothing to answer.
-              </div>
-            )}
-            {mine.map((r) => (r.kind === 'question' ? <QuestionCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} /> : <ConfirmCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} />))}
-            </div>
-          </div>
-          {follow.unseen > 0 && (
-            <button type="button" className="v-convpill cu-newpill" data-testid="cu-new-pill" onClick={follow.toBottom}>
-              <IconArrowDown size={13} aria-hidden /> {follow.unseen} new
-            </button>
-          )}
-        </div>
+        <ActionsPager key={target.kind + ':' + target.id} loaded={actions.requests !== null} requests={mine} target={target} onDone={actions.reload} onConflict={changed} />
       </section>
     </aside>
+  )
+}
+
+/** The kind as the cards' meta line words it. */
+const kindWord = (r: Pick<Request, 'kind'>) => (r.kind === 'question' ? 'Question' : r.kind === 'command' ? 'Command' : r.kind === 'approval' ? 'Approval' : 'To confirm')
+
+/**
+ * The target's open requests one at a time: ‹ / › (and [ / ], ← / → while the pane has focus and no
+ * text field does) step through them, "2 of 5" says where; the list button lists them all to jump to one.
+ * No wrap: at the ends the arrow is off, so "1 of 5" is always the oldest. It opens on the first (the
+ * oldest: it has waited longest). An answer from here moves on (the one after it, else the one before;
+ * none: "Nothing to answer."); one closed elsewhere does the same and says "Answered elsewhere". New
+ * requests join the end without moving the one shown.
+ */
+function ActionsPager({ loaded, requests, target, onDone, onConflict }: { loaded: boolean; requests: Request[]; target: CatchupTarget; onDone: () => void; onConflict: () => void }) {
+  const { sessions } = useApp()
+  // Answered here: hidden at once (before the list reloads), so the next one shows without a beat.
+  const [mineDone, setMineDone] = useState<ReadonlySet<string>>(() => new Set())
+  const list = useMemo(() => requests.filter((r) => !mineDone.has(r.id)), [requests, mineDone])
+  const [cur, setCur] = useState<string | null>(null)
+  const lastIdx = useRef(0)
+  let idx = cur ? list.findIndex((r) => r.id === cur) : 0
+  if (idx < 0) idx = Math.min(lastIdx.current, list.length - 1)
+  const r = idx >= 0 ? list[idx] : undefined
+  const [gone, setGone] = useState(false)
+  const goneTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(goneTimer.current), [])
+  // The one shown is kept by its id: found, remember where; gone, take its neighbour (and say why when
+  // it was not answered here).
+  useEffect(() => {
+    if (!loaded) return
+    if (cur && list.some((x) => x.id === cur)) {
+      lastIdx.current = idx
+      return
+    }
+    if (cur && !mineDone.has(cur)) {
+      setGone(true)
+      clearTimeout(goneTimer.current)
+      goneTimer.current = setTimeout(() => setGone(false), 4000)
+    }
+    setCur(r?.id ?? null)
+    if (r) lastIdx.current = idx
+  }, [loaded, cur, list, idx, r, mineDone])
+  const go = (i: number) => {
+    const next = list[Math.max(0, Math.min(list.length - 1, i))]
+    if (!next) return
+    setGone(false)
+    setCur(next.id)
+  }
+  const [open, setOpen] = useState(false)
+  const pane = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
+  // Another item starts at its top.
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0
+  }, [r?.id])
+  // The history's "Open" on an asking message: that one shown here, flashed.
+  const [flash, setFlash] = useState<{ id: string; n: number } | null>(null)
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail
+      if (!list.some((x) => x.id === id)) return
+      setOpen(false)
+      setGone(false)
+      setCur(id)
+      setFlash({ id, n: Date.now() })
+    }
+    window.addEventListener('minbox:reveal-request', on)
+    return () => window.removeEventListener('minbox:reveal-request', on)
+  }, [list])
+  useEffect(() => {
+    if (!flash) return
+    const el = pane.current?.querySelector<HTMLElement>(`.cu-card[data-request="${CSS.escape(flash.id)}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'nearest' })
+    el.classList.remove('cu-flash')
+    void el.offsetWidth
+    el.classList.add('cu-flash')
+  }, [flash])
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || (e.target as Element).closest?.('[role="menu"]')) return
+    if (e.key === '[' || e.key === 'ArrowLeft') {
+      if (idx > 0) go(idx - 1)
+      e.preventDefault()
+    } else if (e.key === ']' || e.key === 'ArrowRight') {
+      if (idx < list.length - 1) go(idx + 1)
+      e.preventDefault()
+    }
+  }
+  const answered = (id: string) => setMineDone((s) => new Set(s).add(id))
+  const atFirst = idx <= 0
+  const atLast = idx >= list.length - 1
+  const who = (x: Request) => (target.kind === 'session' ? (x.task_title ?? '') : (sessions?.find((s) => s.id === x.session_id)?.name ?? ''))
+  return (
+    <div className="cu-pager" ref={pane} data-testid="cu-pager" onKeyDown={onKey} aria-keyshortcuts="[ ] ArrowLeft ArrowRight">
+      {list.length > 1 && (
+        <div className="cu-pagerbar">
+          <button type="button" className="cu-iconbtn cu-step" data-testid="cu-prev" aria-label="Previous request" title="Previous ([)" aria-disabled={atFirst} onClick={() => !atFirst && go(idx - 1)}>
+            <IconChevronLeft size={15} />
+          </button>
+          <span className="cu-pos" data-testid="cu-pos">
+            {idx + 1} of {list.length}
+          </span>
+          <button type="button" className="cu-iconbtn cu-step" data-testid="cu-next" aria-label="Next request" title="Next (])" aria-disabled={atLast} onClick={() => !atLast && go(idx + 1)}>
+            <IconChevronRight size={15} />
+          </button>
+          <RequestList
+            items={list}
+            cur={r?.id ?? null}
+            open={open}
+            setOpen={setOpen}
+            who={who}
+            onPick={(id) => {
+              setGone(false)
+              setCur(id)
+            }}
+          />
+        </div>
+      )}
+      {gone && (
+        <div className="cu-gone" role="status" data-testid="cu-gone">
+          Answered elsewhere
+        </div>
+      )}
+      <div className="cu-scroll" ref={scroller} data-testid="cu-actions-scroll">
+        {loaded && !r && (
+          <div className="cu-empty" data-testid="cu-actions-empty">
+            Nothing to answer.
+          </div>
+        )}
+        {r && (r.kind === 'question' ? <QuestionCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={onDone} onConflict={onConflict} onAnswered={() => answered(r.id)} /> : <ConfirmCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={onDone} onConflict={onConflict} onAnswered={() => answered(r.id)} />)}
+      </div>
+    </div>
+  )
+}
+
+/** The list button and its menu: every open request (its title; the kind, its task or agent, how long
+ *  it has waited), the one shown checked; picking one shows it. ↑/↓ walk it, Esc closes it. */
+function RequestList({ items, cur, open, setOpen, who, onPick }: { items: Request[]; cur: string | null; open: boolean; setOpen: (v: boolean) => void; who: (r: Request) => string; onPick: (id: string) => void }) {
+  const btn = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    menu.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+    const away = (e: PointerEvent) => {
+      if (!menu.current?.contains(e.target as Node) && !btn.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open, setOpen])
+  const close = () => {
+    setOpen(false)
+    btn.current?.focus()
+  }
+  const onKey = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      close()
+      return
+    }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return
+    e.preventDefault()
+    const all = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? [])]
+    const at = all.indexOf(document.activeElement as HTMLElement)
+    const to = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : e.key === 'ArrowDown' ? Math.min(all.length - 1, at + 1) : Math.max(0, at - 1)
+    all[to]?.focus()
+  }
+  return (
+    <>
+      <button ref={btn} type="button" className={'cu-iconbtn cu-listbtn' + (open ? ' on' : '')} data-testid="cu-list" aria-label="All open requests" title="All open requests" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <IconList size={15} />
+      </button>
+      {open && (
+        <div ref={menu} className="cu-menu" role="menu" aria-label="Open requests" data-testid="cu-list-menu" onKeyDown={onKey}>
+          {items.map((x) => {
+            const on = x.id === cur
+            const sub = who(x)
+            return (
+              <button
+                key={x.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={on}
+                className={'cu-mi' + (on ? ' on' : '')}
+                data-testid="cu-list-item"
+                data-request={x.id}
+                onClick={() => {
+                  onPick(x.id)
+                  close()
+                }}
+              >
+                <span className="cu-mit">{x.kind === 'command' ? x.title || x.command || 'Run this command?' : x.title}</span>
+                <span className="cu-ch">
+                  <span className={'cu-kind ' + (x.kind === 'question' ? 'wait' : 'work')}>{kindWord(x)}</span>
+                  {sub && <span className="cu-task">{sub}</span>}
+                  <span>{ago(x.created_at)}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </>
   )
 }
 
@@ -205,13 +366,21 @@ function CatchupSection({ target, name }: { target: CatchupTarget; name: string 
   }, [])
   const status = st?.status ?? (failed ? 'error' : 'loading')
   const bullets = st?.bullets ?? []
-  // It stays put above the Actions list (which scrolls): a long one is clamped, More shows it all.
+  // It stays put above the Actions: shown whole, unless it would take more than 40% of the pane's height
+  // (a short window): then it is clamped there and More shows it all (catchup.css: 40cqh), so the
+  // request below always keeps the larger part. Measured again as the pane grows or shrinks.
   const [more, setMore] = useState(false)
   const [over, setOver] = useState(false)
   const list = useRef<HTMLUListElement>(null)
   useLayoutEffect(() => {
     const el = list.current
-    setOver(!!el && !more && el.scrollHeight > el.clientHeight + 1)
+    const measure = () => setOver(!!el && !more && el.scrollHeight > el.clientHeight + 1)
+    measure()
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    if (el.closest('.cu-pane')) ro.observe(el.closest('.cu-pane')!)
+    return () => ro.disconnect()
   }, [bullets.join('\n'), more])
   const when = st?.updated_at ? (ago(st.updated_at) === 'now' ? 'updated just now' : `updated ${ago(st.updated_at)} ago`) : ''
   let body: ReactNode = null
@@ -450,9 +619,18 @@ export function QuestionCard({ r, onDone, onConflict, phone, onAnswered, bare }:
   const [text, setText] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
   const [note, setNote] = useState('')
-  const said = (a: { selected?: string[]; text?: string }) => a.text ?? (a.selected ?? []).join(', ')
-  const body = (a: { selected?: string[]; text?: string }) => ({ id: r.id, ...a, ...(note.trim() ? { note: note.trim() } : {}), version: r.version })
-  const answer = (a: { selected?: string[]; text?: string }, failed?: () => void) =>
+  // "Other…": an answer of the person's own instead of (pick-one) or beside (multi) the choices; it is
+  // the answer itself (sent as `other`), where a note only goes with one. Always sent with Send (⌘↵).
+  const [otherOpen, setOtherOpen] = useState(false)
+  const [other, setOther] = useState('')
+  const otherRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (otherOpen) otherRef.current?.focus()
+  }, [otherOpen])
+  type Ans = { selected?: string[]; text?: string; other?: string }
+  const said = (a: Ans) => a.text ?? [...(a.selected ?? []), ...(a.other ? [a.other] : [])].join(', ')
+  const body = (a: Ans) => ({ id: r.id, ...a, ...(note.trim() ? { note: note.trim() } : {}), version: r.version })
+  const answer = (a: Ans, failed?: () => void) =>
     run(
       () => requestsApi.answer([body(a)]),
       onAnswered && (() => onAnswered(said(a))),
@@ -480,16 +658,26 @@ export function QuestionCard({ r, onDone, onConflict, phone, onAnswered, bare }:
   const hasWhy = !!phone && (!!r.body?.trim() || !!r.recommended_reason || r.choices.some((c) => (c.pros?.length ?? 0) > 0 || (c.cons?.length ?? 0) > 0 || !!c.description))
   const showWhy = !phone || why
   // With the note open a pick-one choice only selects; Send (or ⌘↵) sends it with the note.
-  const explicit = style === 'multi' || style === 'text' || noteOpen
-  const canSend = !busy && !holding && (style === 'text' ? !!text.trim() : picked.length > 0)
+  // With "Other…" open (pick-one) the answer is the typed text, sent with Send.
+  const explicit = style === 'multi' || style === 'text' || noteOpen || otherOpen
+  const own = otherOpen ? other.trim() : ''
+  const canSend = !busy && !holding && (style === 'text' ? !!text.trim() : style === 'single' && otherOpen ? !!own : picked.length > 0 || !!own)
   const send = () => {
     if (!canSend) return
-    answer(style === 'text' ? { text: text.trim() } : { selected: picked })
+    if (style === 'text') return answer({ text: text.trim() })
+    if (style === 'single' && otherOpen) return answer({ other: own })
+    answer({ selected: picked, ...(own ? { other: own } : {}) })
   }
   const pick = (label: string) => {
     if (style === 'multi') return setPicked((p) => (p.includes(label) ? p.filter((x) => x !== label) : [...p, label]))
+    // A choice instead of the own answer: back to one click (or, with the note open, a pick for Send).
+    if (otherOpen) setOtherOpen(false)
     if (noteOpen) return setPicked([label])
     held.hold(label)
+  }
+  const toggleOther = () => {
+    if (style === 'single') setPicked([])
+    setOtherOpen(!otherOpen)
   }
   const undo = () => {
     const label = held.held?.label
@@ -589,15 +777,54 @@ export function QuestionCard({ r, onDone, onConflict, phone, onAnswered, bare }:
           )}
         </div>
       )}
+      {style !== 'text' && !holding && (
+        <button
+          type="button"
+          className={'cu-choice cu-otherbtn' + (otherOpen ? ' on' : '')}
+          data-testid="cu-other-open"
+          role={style === 'multi' ? 'checkbox' : undefined}
+          aria-checked={style === 'multi' ? otherOpen : undefined}
+          aria-pressed={style !== 'multi' ? otherOpen : undefined}
+          aria-expanded={otherOpen}
+          disabled={busy}
+          title={style === 'multi' ? 'Add an answer of your own' : 'Answer in your own words instead, then Send'}
+          onClick={toggleOther}
+        >
+          <span className="cu-cl">
+            {style === 'multi' && <input type="checkbox" tabIndex={-1} readOnly checked={otherOpen} aria-hidden="true" />}
+            <span className="cu-clt">Other…</span>
+          </span>
+        </button>
+      )}
+      {style !== 'text' && otherOpen && !holding && (
+        <textarea
+          ref={otherRef}
+          className="cu-text"
+          data-testid="cu-other"
+          aria-label="Your own answer"
+          rows={2}
+          placeholder="Your own answer…"
+          value={other}
+          disabled={busy}
+          onChange={(e) => setOther(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault()
+              send()
+            }
+          }}
+        />
+      )}
       {style === 'text' && <textarea className="cu-text" data-testid="cu-text" aria-label="Your answer" rows={3} placeholder="Your answer…" value={text} onChange={(e) => setText(e.target.value)} />}
       {held.held && <SentUndo held={held.held} onUndo={undo} />}
       {!holding && style !== 'text' && <NoteField open={noteOpen} value={note} disabled={busy} onOpen={() => setNoteOpen(true)} onChange={setNote} onSubmit={send} />}
       {!holding && explicit && (
         <div className="cu-row">
-          <button type="button" className="cu-btn pri" data-testid="cu-send" disabled={!canSend} title={`Send (${sendKey} in the note)`} onClick={send}>
+          <button type="button" className="cu-btn pri" data-testid="cu-send" disabled={!canSend} title={`Send (${sendKey} in the text)`} onClick={send}>
             Send
           </button>
-          {style === 'single' && !picked.length && <span className="cu-hint">Pick an option, then Send</span>}
+          {style === 'single' && !picked.length && !otherOpen && <span className="cu-hint">Pick an option, then Send</span>}
+          {style === 'single' && otherOpen && !own && <span className="cu-hint">Type your answer, then Send</span>}
         </div>
       )}
       {autoAt !== null && recLabel && !holding && <AutoBar r={r} at={autoAt} label={recLabel} onDone={onDone} onConflict={onConflict} />}
@@ -664,7 +891,7 @@ export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare }: 
   const app = useApp()
   const { busy, run } = useAnswer(onDone, onConflict)
   const said = (w: string) => (onAnswered ? () => onAnswered(w) : undefined)
-  const label = r.kind === 'command' ? 'Command' : r.kind === 'approval' ? 'Approval' : 'To confirm'
+  const label = kindWord(r)
   const say = r.kind === 'command' ? r.title || 'Run this command?' : r.title
   const [noteOpen, setNoteOpen] = useState(false)
   const [note, setNote] = useState('')
