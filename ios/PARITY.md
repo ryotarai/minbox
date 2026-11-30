@@ -86,6 +86,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Agent badges: needs-you count (amber), unread (blue) | AgentRowView | done |
 | Chief hidden from the agent list (own tab) | AppStore.agentTree | done |
 | Density (Compact/Rich) and the state filter | — | phase 2 (Rich only; every state shown) |
+| Task order in the filter menu ("Sort tasks": Status (default: attention first, then recent), Recently updated, Newest first, Oldest first, Title A–Z) within each agent and each status head; agents keep the person's order; kept per browser, reset by Reset to default | — (always the Status order) | phase 2 |
 | Checklist progress as a small ring (was "2/10") | — | phase 2 (row note); task page shows done/all |
 | Task-row hover card (desktop) → iOS: context-menu preview | — | phase 2 |
 | Task menu: Later / Move back, rename, status | — | phase 2 |

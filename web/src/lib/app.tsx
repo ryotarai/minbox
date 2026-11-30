@@ -204,6 +204,8 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   v3SbGroup?: 'agent' | 'status' | 'actions'
   v3SbDensity?: 'compact' | 'rich'
   v3SbFilter?: string[]
+  /** v3 sidebar: the order of the tasks within an agent or a heading (SidebarTree.tsx: SbSort). */
+  v3SbSort?: string
   v3SbFold?: Record<string, { fold: boolean; empty: boolean }>
   v3SbStatusFold?: Record<string, boolean>
 }
