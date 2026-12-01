@@ -257,16 +257,39 @@ kbd {
   font-family: var(--font-mono);
 }
 
-/* Phone: text fields at 16px keep iOS from zooming on focus (maximum-scale=1 in index.html also
-   stops it; this holds if a browser ignores that). Tablets keep the app's text size and rely on the
-   viewport meta. */
-@media (max-width: 767px) {
+/* Phone: text fields at the body's 14px, never larger than the conversation's text (owner, 2026-12-02:
+   "最大でも チャットヒストリーのテキストサイズぐらい"). iOS does not zoom on focus because of the viewport
+   meta in index.html: WebKit's focus zoom obeys user-scalable=no / maximum-scale=1 (it reads the page's own
+   limits, "ignoring always scalable"), so a field under 16px is safe there; v3-phone-type.spec.ts keeps the
+   meta. Tablets keep the app's text size and rely on the same meta. */
+@media (max-width: 699px) {
   input,
   textarea,
   select,
   [contenteditable=''],
   [contenteditable='true'] {
-    font-size: 16px !important;
+    font-size: 14px !important;
+  }
+  /* Nothing on a phone is larger than a message (14px): the components' larger arbitrary sizes (dialog and
+     page titles, phone-only buttons) come down to it, set apart by their weight; Markdown headings keep
+     the text's own size. Exempt: pictures drawn with text (.mb-glyph: emoji choices, a file tile's
+     extension) and pairing codes (30px+, read off one screen and typed on another). */
+  :is(
+      .text-\[14\.5px\],
+      .text-\[15px\],
+      .text-\[15\.5px\],
+      .text-\[16px\],
+      .text-\[17px\],
+      .text-\[18px\],
+      .text-\[19px\],
+      .text-\[20px\],
+      .text-\[22px\],
+      .text-\[24px\]
+    ):not(.mb-glyph) {
+    font-size: 14px !important;
+  }
+  .md :is(h1, h2, h3, h4, h5, h6) {
+    font-size: 1em !important;
   }
 }
 

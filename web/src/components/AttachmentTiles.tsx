@@ -323,7 +323,7 @@ function Preview({ a, className }: { a: Attachment; className?: string }) {
         </pre>
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-1 text-muted">
-          <span className="mono text-[18px] font-bold">{(/\.([^.]+)$/.exec(a.name)?.[1] ?? 'FILE').toUpperCase().slice(0, 5)}</span>
+          <span className="mb-glyph mono text-[18px] font-bold">{(/\.([^.]+)$/.exec(a.name)?.[1] ?? 'FILE').toUpperCase().slice(0, 5)}</span>
         </div>
       )}
     </div>

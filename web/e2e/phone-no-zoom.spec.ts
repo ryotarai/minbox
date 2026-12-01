@@ -1,6 +1,7 @@
 // The page never zooms on a phone: the viewport meta forbids it, pinches (WebKit gesture events and
-// two-finger touch moves) are cancelled, double-tap zoom is off (touch-action: manipulation), and text
-// fields are at least 16px so iOS has no reason to zoom on focus. No real gestures: the events are
+// two-finger touch moves) are cancelled, double-tap zoom is off (touch-action: manipulation). Text fields
+// are at a message's 14px (owner, 2026-12-02: nothing larger than the conversation's text): iOS's focus
+// zoom obeys the viewport meta's user-scalable=no / maximum-scale=1, so they need not be 16px. No real gestures: the events are
 // dispatched and their defaultPrevented read.
 import { test, expect } from './fixtures'
 import { startAgent } from './v3'
@@ -42,16 +43,16 @@ test('pinch gestures and two-finger moves are cancelled; one-finger moves are no
   expect(r.one).toBe(false)
 })
 
-test('the composer, the Agents filter and the search box are at least 16px and still fit the screen', async ({ page, minbox: m }) => {
+test('the composer, the Agents filter and the search box are at a message\'s 14px and still fit the screen', async ({ page, minbox: m }) => {
   const a = await startAgent(m, 'api')
   await page.goto(m.url)
   await page.getByTestId('nav-agents').tap()
-  expect(await page.getByTestId('agents-filter').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
+  expect(await page.getByTestId('agents-filter').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBe(14)
   await page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).tap()
   const text = page.getByTestId('composer-text')
   await expect(text).toBeVisible()
   const size = (l: typeof text) => l.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
-  expect(await size(text)).toBeGreaterThanOrEqual(16)
+  expect(await size(text)).toBe(14)
   const box = (await text.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
@@ -60,6 +61,6 @@ test('the composer, the Agents filter and the search box are at least 16px and s
   await page.getByTestId('sidebar').getByTestId('nav-search').tap()
   const search = page.getByTestId('search-input')
   await expect(search).toBeVisible()
-  expect(await size(search)).toBeGreaterThanOrEqual(16)
+  expect(await size(search)).toBe(14)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 })

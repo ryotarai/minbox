@@ -7,7 +7,7 @@
 .v-searchdlg-field { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; }
 .v-searchdlg-field input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--mb-fg); font-size: 16px; outline: none; }
 .v-searchdlg-field input::placeholder { color: var(--mb-faint); }
-.v-searchdlg-cancel { flex: none; border: 0; background: none; color: var(--mb-fg2); font-size: 15px; font-weight: 500; padding: 0 2px; min-height: 44px; }
+.v-searchdlg-cancel { flex: none; border: 0; background: none; color: var(--mb-fg2); font-size: 14px; font-weight: 500; padding: 0 2px; min-height: 44px; }
 .v-searchdlg-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 8px; }
 .v-searchdlg-list:has(.v-searchdlg-empty:only-child) { padding: 0; }
 .v-searchdlg-sec { display: flex; align-items: baseline; gap: 6px; padding: 12px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mb-subtle); }

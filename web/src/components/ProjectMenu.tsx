@@ -232,7 +232,7 @@ export function ProjectIconDialog({ project, onClose }: { project: Project; onCl
             aria-label={em}
             aria-pressed={!file && emoji.trim() === em}
             onClick={() => (setEmoji(em), setFile(null))}
-            className={cx('flex h-8 items-center justify-center rounded-md border-0 text-[18px] leading-none hover:bg-raised', !file && emoji.trim() === em ? 'bg-sel' : 'bg-transparent')}
+            className={cx('mb-glyph flex h-8 items-center justify-center rounded-md border-0 text-[18px] leading-none hover:bg-raised', !file && emoji.trim() === em ? 'bg-sel' : 'bg-transparent')}
           >
             {em}
           </button>

@@ -42,14 +42,14 @@
 .v-cmp-to:hover { background: var(--mb-rowcur); }
 .v-cmp-to:hover .v-cmp-to-x { color: var(--mb-fg); }
 
-/* The phone: a full-height sheet; bigger rows and a 16px field (no zoom on focus). */
+/* The phone: a full-height sheet; bigger rows; text at 14px at most (the conversation's size). */
 .v-overlay.v-cmp-ov.phone { padding: 0; align-items: stretch; }
 .v-cmp-ov.phone .v-dialog.v-cmp { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); animation: none; }
 .v-cmp-ov.phone .v-cmp-pick { flex: 1; }
 .v-cmp-ov.phone .v-cmp-list { flex: 1; max-height: none; }
-.v-cmp-ov.phone .v-cmp-pick input.v-cmp-q { height: 42px; font-size: 16px; }
+.v-cmp-ov.phone .v-cmp-pick input.v-cmp-q { height: 42px; font-size: 14px; }
 .v-cmp-ov.phone .v-cmp-opt { min-height: 44px; }
-.v-cmp-ov.phone .v-cmp-nm { max-width: 55%; font-size: 15px; }
+.v-cmp-ov.phone .v-cmp-nm { max-width: 55%; font-size: 14px; }
 .v-cmp-ov.phone .v-cmp-pj { max-width: 45%; font-size: 13px; }
 .v-cmp-ov.phone .v-cmp-doing, .v-cmp-ov.phone .v-cmp-keys { display: none; }
 .v-cmp-ov.phone .v-cmp-x { width: 40px; height: 40px; }
