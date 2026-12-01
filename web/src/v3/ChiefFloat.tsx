@@ -7,11 +7,11 @@
 // items nor the panel show while Chief's own page is the view (the bar stays). Whether it is open and its task are kept in this browser.
 // Switching Chief's tasks stays in the panel: a task of Chief's opened from anywhere (a chip, a task link
 // in the panel or in the main view, the palette, a notification) shows in it, the main view staying where
-// it is (chiefRoute.ts); its ‹ goes back to Chief's whole conversation.
+// it is (chiefRoute.ts); its header reads `Chief › task`, Chief a link to its whole conversation.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Attachment } from '../api'
 import { useApp } from '../lib/app'
-import { IconBack, IconClose, IconSparkle } from '../components/icons'
+import { IconChevronRight, IconClose, IconSparkle } from '../components/icons'
 import IconMinimize from 'lucide-react/icons/minus'
 import IconExpandFull from 'lucide-react/icons/maximize-2'
 import IconHistory from 'lucide-react/icons/history'
@@ -205,8 +205,8 @@ export function useChiefFloat({
         >
           <div className={'v-chieffloat-head' + (state.task ? ' has-back' : '')}>
             {state.task && (
-              <button type="button" className="v-iconbtn" data-testid="chief-float-back" aria-label="Back to all of Chief" title="All of Chief: its whole conversation" onClick={() => open(null)}>
-                <IconBack size={15} aria-hidden />
+              <button type="button" className="v-chieffloat-crumb" data-testid="chief-float-all" title="All of Chief: its whole conversation" onClick={() => open(null)}>
+                Chief <IconChevronRight size={11} aria-hidden />
               </button>
             )}
             <span className="v-chieffloat-tt" data-testid="chief-float-title" title={title}>

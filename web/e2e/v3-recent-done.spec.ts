@@ -30,10 +30,10 @@ test('done today: between open and earlier this week, muted, and folded once the
     await new Promise((r) => setTimeout(r, 15))
   }
   await page.clock.install()
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
-  await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
+  await page.setViewportSize({ width: 390, height: 844 }) // a phone: the agent's sheet lists its tasks (a desktop and a tablet list them in the sidebar)
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&tab=tasks`)
 
-  const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
+  const list = page.getByTestId('agent-side').getByTestId('agent-tasks')
   const recent = list.getByTestId('agent-tasks-recent')
   const folded = list.locator('details.v-donelist')
   const rowOf = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]`)
@@ -72,8 +72,10 @@ test('done today: between open and earlier this week, muted, and folded once the
   // Still a task: its row (no checkbox) opens it.
   await expect(list.locator('input[type="checkbox"]')).toHaveCount(0)
   await r1.click()
-  await expect(r1).toHaveAttribute('aria-current', 'true')
-  await r1.click()
+  await expect(page).toHaveURL(new RegExp(`[#&]k=${done[5].id}`))
+  await expect(page.getByTestId('agent-task-detail')).toBeVisible()
+  await page.goBack()
+  await expect(list).toBeVisible()
 
   // A day later they all fold into EARLIER THIS WEEK.
   await page.clock.fastForward('24:01:00')

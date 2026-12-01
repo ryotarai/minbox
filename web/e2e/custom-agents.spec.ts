@@ -61,7 +61,7 @@ test('custom coding agents: create, edit and delete in Settings; New agent start
   if (shots) await page.screenshot({ path: join(shots, 'custom-agents-settings.png') })
 
   // New agent: the custom agent is offered; the Advanced env field stays and is added on top.
-  await page.getByTestId('settings-back').click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await runAction(page, 'new agent', 'new-agent')
   const dlg = page.getByRole('dialog', { name: 'New agent' })
   await expect(dlg).toBeVisible()
@@ -119,7 +119,7 @@ test('custom coding agents: create, edit and delete in Settings; New agent start
   await expect(row.getByTestId('custom-agent-summary')).toContainText('--e2e-edited')
   await expect(row).toContainText('1 agent started from it')
 
-  await page.getByTestId('settings-back').click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await openAgent(page, 'custom-one')
   const banner = page.getByTestId('stale-agent-banner')
   await expect(banner).toBeVisible()
@@ -141,7 +141,7 @@ test('custom coding agents: create, edit and delete in Settings; New agent start
   await page.getByTestId('custom-agent-delete-confirm').click()
   await expect(page.getByTestId('custom-agent-empty')).toBeVisible()
   await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((x: any) => x.name === 'custom-one')?.custom_agent_deleted).toBe(true)
-  await page.getByTestId('settings-back').click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await runAction(page, 'new agent', 'new-agent')
   await expect(page.getByRole('dialog', { name: 'New agent' })).toBeVisible()
   await expect(page.getByTestId('new-session-custom-agent-option')).toHaveCount(0)
@@ -206,7 +206,7 @@ test('custom coding agent executable: set in the editor, shown in the list, run 
   await expect.poll(async () => (await api(minbox, 'GET', '/api/sessions')).find((x: any) => x.id === s.id)?.stale_reasons ?? []).toContain('custom_agent')
 
   // Missing: New agent shows the server's message (no agent is created), and so does a restart.
-  await page.getByTestId('settings-back').click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await runAction(page, 'new agent', 'new-agent')
   const dlg = page.getByRole('dialog', { name: 'New agent' })
   await dlg.getByTestId('new-session-custom-agent-option').click()

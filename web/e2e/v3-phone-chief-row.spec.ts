@@ -36,7 +36,8 @@ test("the home's Chief row starts Chief, opens its stream in one tap and counts 
   // Away (another agent's stream), back home, one tap brings Chief's stream back.
   await page.goto(m.url + `/#v=agent&s=${worker.id}`)
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', worker.id)
-  await page.getByTestId('back').tap()
+  await page.getByTestId('sidebar-toggle').tap()
+  await expect(page.getByTestId('sidebar').getByTestId('nav-chief')).toBeVisible()
   await expect(page.getByTestId('nav-chief-badge')).toHaveCount(0)
 
   // A confirmation of Chief's waits on the person: the row counts it.

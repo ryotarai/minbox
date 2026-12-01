@@ -188,7 +188,11 @@ test('the side pane and sidebar edges drag; the widths are kept', async ({ page,
 })
 
 for (const width of [700, 768, 820, 900, 1024, 1099]) {
-  test(`tablet ${width}px: two panes; the sidebar folds away on an agent; the terminal beside the stream`, async ({ page, minbox }) => {
+  // The desktop's sidebar stays beside the stream when 700px are left beside it (from 936px with its
+  // 236px); narrower, it folds away on an agent's page and ☰ brings it back as a drawer. Never the old
+  // Tasks pane.
+  const pinned = width - 236 >= 700
+  test(`tablet ${width}px: the desktop sidebar ${pinned ? 'beside the stream' : 'folds away on an agent (☰ drawer)'}; the terminal beside the stream`, async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'alpha')
     await page.setViewportSize({ width, height: 800 })
     await page.goto(minbox.url + '/#v=agents')
@@ -199,17 +203,17 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
 
     await openAgent(page, 'alpha')
     await expect(page.getByTestId('stream-view')).toBeVisible()
-    await expect(page.getByTestId('sidebar')).toHaveCount(0)
-    // The Tasks pane beside the stream (the stream keeps MIN_STREAM)...
-    await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
-    await expect(page.getByTestId('tasks-pane')).not.toHaveAttribute('data-overlay', 'true')
+    if (pinned) {
+      await expect(page.getByTestId('sidebar')).toBeVisible()
+      await expect(page.getByTestId('sidebar')).not.toHaveAttribute('data-drawer', 'true')
+      await expect(page.getByTestId('sidebar').getByTestId('sb-tree')).toBeVisible()
+      await expect(page.getByTestId('sidebar-toggle')).toHaveCount(0)
+    } else await expect(page.getByTestId('sidebar')).toHaveCount(0)
+    await expect(page.getByTestId('agent-tasks')).toHaveCount(0)
     expect((await box(page, 'stream-view')).width).toBeGreaterThanOrEqual(380)
     await noOverflow(page)
     await page.getByTestId('terminal-toggle').click()
     await expect(page.getByTestId('terminal-session-name')).toHaveText('alpha')
-    // ...folded to its strip while a side pane takes the room.
-    await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-overlay', 'true')
-    await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'false')
     const s = await box(page, 'stream-view')
     const t = await box(page, 'side-terminal')
     expect(s.width).toBeGreaterThanOrEqual(300)
@@ -223,8 +227,7 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
     await noOverflow(page)
     await page.getByTestId('files-close').click()
     await expect(page.locator('[data-side-pane]')).toHaveCount(0)
-    await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
-    await expect(page.getByTestId('tasks-pane')).not.toHaveAttribute('data-overlay', 'true')
+    if (pinned) return void a
 
     // The ☰ in the agent's header brings the sidebar back as a drawer over the content (the stream keeps
     // its width); a tap outside or Esc closes it; picking a row opens it and folds the drawer.
@@ -288,17 +291,19 @@ test('#v=agents is the Agents screen at every width: beside the sidebar (its Age
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.getByTestId('agent-row').filter({ hasText: 'alpha' }).click()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  // Unfolded to a tablet: ‹ names Agents and leads there, beside the sidebar.
+  // Unfolded to a tablet: no back button; ☰ opens the sidebar, whose Agents leads there (beside it).
   await page.setViewportSize({ width: 900, height: 800 })
-  await expect(page.getByTestId('back')).toHaveAccessibleName('Back to Agents')
-  await page.getByTestId('back').click()
+  await expect(page.getByTestId('back')).toHaveCount(0)
+  await page.getByTestId('sidebar-toggle').click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await expect(page.getByTestId('sidebar')).toBeVisible()
 
-  // Folded again: the same place, the Agents screen (‹ Home).
+  // Folded again: the same place, the Agents screen, with ☰ (no back).
   await page.setViewportSize({ width: 390, height: 800 })
   await expect(page.getByTestId('agents-view')).toBeVisible()
-  await expect(page.getByTestId('back')).toBeVisible()
+  await expect(page.getByTestId('sidebar-toggle')).toBeVisible()
+  await expect(page.getByTestId('back')).toHaveCount(0)
 })
 
 test('the notification ask in the sidebar: Allow asks the browser once; × dismisses it for good', async ({ page, minbox }) => {
@@ -367,7 +372,7 @@ test.describe('phone', () => {
     await page.locator('[data-testid="agent-group-head"]', { hasText: 'api' }).getByTestId('project-fold').tap()
     await expect(page.getByTestId('agent-row')).toHaveCount(1)
     await expect(page.getByTestId('agent-row')).toContainText('web-agent')
-    await page.getByTestId('back').tap()
+    await page.getByTestId('sidebar-toggle').tap()
     await page.getByTestId('sidebar').getByTestId('open-settings').tap()
     await expect(page).toHaveURL(/v=settings/)
   })

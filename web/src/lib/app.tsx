@@ -74,7 +74,7 @@ function routeHash(r: Route): string {
   if (r.view === 'settings' && r.ss !== 'general') p.set('ss', r.ss)
   if (r.view === 'issues' && r.issue) p.set('issue', r.issue)
   if (r.view === 'slack' && r.slack) p.set('thread', r.slack)
-  // k on an agent: the task shown in its page (picked in its Tasks pane); on the home address (an old Inbox link): the task to open in its agent's page.
+  // k on an agent: the task shown in its page (picked in the sidebar, or the phone's sheet); on the home address (an old Inbox link): the task to open in its agent's page.
   if ((r.view === 'task' || r.view === 'agent' || r.view === 'main') && r.k) p.set('k', r.k)
   if (r.m && (r.view === 'task' || r.view === 'agent')) p.set('m', r.m)
   // A debug switch in the address (#debug=viewport…, lib/viewportDebug) stays as the app moves (the home
@@ -87,16 +87,12 @@ function routeHash(r: Route): string {
 
 // ---- in-app history ----
 //
-// Every history entry the app makes carries its depth in the app (mb: 0 for the entry the app was
-// opened on, +1 per push) and the hash it was pushed from (from). The ‹ back control (and Esc) goes
-// back through the browser's history while the previous entry is the app's own (mb > 0), so the
-// button and the browser's back / swipe-back walk the same entries; on the first entry (a deep link,
-// a reload of one, a hash typed in) it replaces the entry with the fallback (the Agents screen): no new
-// entry, and a browser back from there leaves the app instead of bouncing back.
-
-// base: the depth of the first entry of the current screen's run (an issue picked after another stays
-// on My issues), so ‹ on a screen with its own selection can leave the whole screen in one step.
-type HistState = { mb?: number; from?: string; base?: number; baseFrom?: string; viewer?: boolean }
+// Navigation pushes real history entries, so the browser's back (and the OS's: an iOS edge swipe) walks
+// them as it would on any site; the app adds no back rules of its own (no ‹ back button: the sidebar, or
+// its ☰ drawer, is the way between places). Each entry the app makes carries its depth in the app (mb: 0
+// for the entry it was opened on, +1 per push), so something the app pushed over a screen (the phone's
+// agent sheet, a file viewer: viewer) can close by going back to the entry under it instead of stacking.
+type HistState = { mb?: number; viewer?: boolean }
 
 function histState(): HistState {
   const st = history.state as unknown
@@ -106,20 +102,7 @@ function histState(): HistState {
 /** Marks an entry the app did not make (the first one, a typed hash) as the app's first. */
 function stampEntry() {
   const st = histState()
-  if (typeof st.mb !== 'number') history.replaceState({ ...st, mb: 0, base: 0 }, '')
-}
-
-/** Where ‹ back leads from here: the previous in-app entry's route, or null (the fallback: the Agents screen). */
-export function backTarget(): Route | null {
-  const st = histState()
-  return (st.mb ?? 0) > 0 && st.from != null ? readRoute(st.from) : null
-}
-
-/** Where leaving the current screen (all its entries) leads: the entry it was opened from, or null. */
-export function leaveTarget(): Route | null {
-  const st = histState()
-  const base = Math.min(st.mb ?? 0, st.base ?? 0)
-  return base > 0 && st.baseFrom != null ? readRoute(st.baseFrom) : null
+  if (typeof st.mb !== 'number') history.replaceState({ ...st, mb: 0 }, '')
 }
 
 /** The home address, with nothing selected (spread under a view to clear the rest of the route). */
@@ -191,13 +174,10 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   v3SidebarW?: number
   v3SideW?: number
   v3WideW?: number
-  /** v3: the agent's Tasks pane (between the agents list and the stream): its dragged width, and folded to a strip. */
-  v3TasksW?: number
   /** v3: the Catch up / Actions pane's dragged width (CatchupPane.tsx; double-click on its edge resets it). */
   v3CatchupW?: number
   /** v3: the file viewer's dragged width, as a pane beside the conversation (desktop and tablet; double-click on its edge resets it). */
   v3FileW?: number
-  v3TasksHidden?: boolean
   /** v3 sidebar (SidebarTree): its filter menu's Group by (agents with their tasks, tasks by status, or
    *  None: every task in one list, stored as 'all'; a stored 'actions', the view that is gone, reads as
    *  'all': SidebarTree.tsx groupOf), its
@@ -273,8 +253,9 @@ export type AppState = {
   route: Route
   navigate: (patch: Partial<Route>, opts?: { push?: boolean }) => void
   back: () => void
-  /** ‹ back (and Esc): the previous in-app entry (history.back()), else replace with fallback (the Agents screen). */
-  goBack: (fallback?: Partial<Route>, opts?: { leave?: boolean }) => void
+  /** Close what the app pushed over the screen (the phone's agent sheet): the previous in-app entry
+   *  (history.back()), else replace with fallback (opened directly). Not a back button: there is none. */
+  goBack: (fallback: Partial<Route>) => void
   sessions: Session[] | null
   setSessions: React.Dispatch<React.SetStateAction<Session[] | null>>
   reloadSessions: () => Promise<void>
@@ -375,11 +356,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const push = (opts?.push ?? isPhone) && h !== here
       const st = histState()
       const depth = st.mb ?? 0
-      const same = next.view === routeRef.current.view
       // An attachment viewer opened by a push is marked, so closing it can go back instead of stacking entries.
-      const from = routeHash(routeRef.current)
-      if (push) history.pushState({ mb: depth + 1, from, base: same ? (st.base ?? 0) : depth + 1, baseFrom: same ? st.baseFrom : from, viewer: next.f && !routeRef.current.f ? true : undefined }, '', h)
-      else history.replaceState({ mb: depth, from: st.from, base: same ? st.base : depth, baseFrom: same ? st.baseFrom : st.from, viewer: next.f ? st.viewer : undefined }, '', h)
+      if (push) history.pushState({ mb: depth + 1, viewer: next.f && !routeRef.current.f ? true : undefined }, '', h)
+      else history.replaceState({ mb: depth, viewer: next.f ? st.viewer : undefined }, '', h)
       routeRef.current = next
       setRoute(next)
     },
@@ -387,14 +366,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
   const back = useCallback(() => history.back(), [])
   const goBack = useCallback(
-    (fallback?: Partial<Route>, opts?: { leave?: boolean }) => {
-      const st = histState()
-      const depth = st.mb ?? 0
-      // leave: back past every entry of this screen (to the one it was opened from).
-      const base = opts?.leave ? Math.min(depth, st.base ?? 0) : depth
-      if (base > 0) history.go(base - depth - 1)
-      // Nothing to go back to: the Agents screen (a phone: its home, the sidebar).
-      else navigate(fallback ?? (isPhoneWidth() ? { ...HOME, tab: 'inbox' } : { ...HOME, view: 'agents', tab: 'inbox' }), { push: false })
+    (fallback: Partial<Route>) => {
+      // Closing something the app pushed over the screen (the phone's agent sheet): the entry under it;
+      // opened directly (a link, a reload), the fallback in place.
+      if ((histState().mb ?? 0) > 0) history.back()
+      else navigate(fallback, { push: false })
     },
     [navigate],
   )

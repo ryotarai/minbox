@@ -1,7 +1,6 @@
 // A done task with an unread agent message about it stays in the agent's OPEN TASKS (its status says
-// Done), so it is not missed. Opening it reads it, yet its row does not move under the click: it moves
-// to the done ones once it is no longer looked at (another task selected, the selected one closed, the
-// list folded or left, the page hidden).
+// Done), so it is not missed. Read, its row does not move while the list shows it: it moves to the done
+// ones once it is no longer looked at (the list left: on a phone, the agent's sheet; the page hidden).
 import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { expect, test } from './fixtures'
@@ -28,7 +27,7 @@ async function doneByAgent(m: Minbox, a: Agent, t: { id: string; title: string }
 
 const unread = async (m: Minbox, id: string) => (await board(m)).tasks.find((t: any) => t.id === id)?.unread ?? -1
 
-test('an unread done task stays in OPEN TASKS; read, it moves only when another is selected, the pane folds or the page hides', async ({ page, minbox }) => {
+test('an unread done task stays in OPEN TASKS; read and the list left, it moves to DONE TODAY', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const made: Record<string, any> = {}
   for (const [key, words, re] of [
@@ -45,9 +44,9 @@ test('an unread done task stays in OPEN TASKS; read, it moves only when another 
   for (const k of ['gauge', 'billing', 'cache']) expect(await unread(minbox, made[k].id)).toBeGreaterThan(0)
 
   // The agent's page with the plain task open (not the stream, which would read every message).
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
-  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${other.id}`)
-  const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
+  await page.setViewportSize({ width: 390, height: 844 }) // a phone: the agent's sheet lists its tasks (a desktop and a tablet list them in the sidebar)
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${other.id}&tab=tasks`)
+  const list = page.getByTestId('agent-side').getByTestId('agent-tasks')
   const row = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]`)
   const inOpen = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]:not([data-recent-done])`)
   const recent = list.getByTestId('agent-tasks-recent')
@@ -63,45 +62,20 @@ test('an unread done task stays in OPEN TASKS; read, it moves only when another 
   await expect(list.locator('.v-sec').first()).toContainText('OPEN TASKS 4')
   await snap(page, 'unread-done-open')
 
-  // Selecting it reads it, and its row stays where it is (no longer bold).
-  const before = await row(made.gauge.id).boundingBox()
+  // Opening it (its row closes the sheet, the task shows) reads it; back in the sheet (the list left and
+  // shown again) it is in DONE TODAY; the unread ones stay open.
   await row(made.gauge.id).click()
-  await expect(row(made.gauge.id)).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId('agent-task-detail').getByTestId('task-title')).toHaveText(/Fix the gauge reading/)
   await expect.poll(() => unread(minbox, made.gauge.id)).toBe(0)
-  await expect(row(made.gauge.id).locator('.v-a')).not.toHaveAttribute('data-unread', /.*/)
-  await page.waitForTimeout(600) // a reload or two after the read
-  await expect(inOpen(made.gauge.id)).toBeVisible()
-  expect((await row(made.gauge.id).boundingBox())!.y).toBe(before!.y)
-  await expect(recent).toHaveCount(0)
-
-  // Another task selected: the read one moves to DONE TODAY; the unread ones stay open.
-  await row(other.id).click()
-  await expect(row(other.id)).toHaveAttribute('aria-current', 'true')
+  await page.goBack()
+  await expect(list).toBeVisible()
   await expect(recent.locator(`[data-task="${made.gauge.id}"]`)).toBeVisible()
   await expect(inOpen(made.billing.id)).toBeVisible()
   await expect(inOpen(made.cache.id)).toBeVisible()
-
-  // The selected one closed (its row again): it moves too.
-  await row(made.billing.id).click()
-  await expect.poll(() => unread(minbox, made.billing.id)).toBe(0)
-  await expect(row(made.billing.id).locator('.v-a')).not.toHaveAttribute('data-unread', /.*/)
-  await expect(inOpen(made.billing.id)).toBeVisible()
-  await row(made.billing.id).click()
-  await expect(recent.locator(`[data-task="${made.billing.id}"]`)).toBeVisible()
-
-  // Unmounted (the pane folded and unfolded) while selected: it is in DONE TODAY when the list shows again.
-  await row(made.cache.id).click()
-  await expect.poll(() => unread(minbox, made.cache.id)).toBe(0)
-  await expect(row(made.cache.id).locator('.v-a')).not.toHaveAttribute('data-unread', /.*/)
-  await expect(inOpen(made.cache.id)).toBeVisible()
-  await page.getByTestId('tasks-pane-toggle').first().click()
-  await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'false')
-  await page.getByTestId('tasks-pane-toggle').first().click()
-  await expect(recent.locator(`[data-task="${made.cache.id}"]`)).toBeVisible()
-  await expect(row(made.cache.id)).toHaveAttribute('aria-current', 'true')
+  await expect(list.locator('.v-sec').first()).toContainText('OPEN TASKS 3')
 })
 
-test('a read done task still selected moves to the done ones when the page is hidden', async ({ page, minbox }) => {
+test('a done task read while the list shows it moves to the done ones when the page is hidden', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -110,17 +84,18 @@ test('a read done task still selected moves to the done ones when the page is hi
   await doneByAgent(minbox, a, gauge)
   expect(await unread(minbox, gauge.id)).toBeGreaterThan(0)
 
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
-  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${other.id}`)
-  const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
+  await page.setViewportSize({ width: 390, height: 844 }) // a phone: the agent's sheet lists its tasks (a desktop and a tablet list them in the sidebar)
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${other.id}&tab=tasks`)
+  const list = page.getByTestId('agent-side').getByTestId('agent-tasks')
   const row = list.locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`)
   await expect(row).not.toHaveAttribute('data-recent-done', /.*/)
-  await row.click()
-  await expect.poll(() => unread(minbox, gauge.id)).toBe(0)
-  await expect(row.locator('.v-a')).not.toHaveAttribute('data-unread', /.*/)
+  // Read elsewhere (another device) while the list shows it: it stays where it was seen.
+  const d = await api(minbox, 'GET', `/api/v3/tasks/${gauge.id}`)
+  await api(minbox, 'POST', '/api/v3/read', { message_ids: d.messages.map((m: any) => m.id) })
+  await expect(row.locator('.v-a')).not.toHaveAttribute('data-unread', /.*/, { timeout: 15_000 })
   await expect(row).not.toHaveAttribute('data-recent-done', /.*/)
 
-  // Hidden (another browser tab): it moves; back again, it is in DONE TODAY, still selected.
+  // Hidden (another browser tab): it moves; back again, it is in DONE TODAY.
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
     document.dispatchEvent(new Event('visibilitychange'))
@@ -130,5 +105,4 @@ test('a read done task still selected moves to the done ones when the page is hi
     document.dispatchEvent(new Event('visibilitychange'))
   })
   await expect(list.getByTestId('agent-tasks-recent').locator(`[data-task="${gauge.id}"]`)).toBeVisible()
-  await expect(row).toHaveAttribute('aria-current', 'true')
 })

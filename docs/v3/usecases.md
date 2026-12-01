@@ -6,12 +6,12 @@ keys/taps, and what must **not** be required. These drive the screens and the e2
 
 Screens and the one question each answers first:
 
-| Screen | Answers first | Way back |
+| Screen | Answers first | Way out (no ‹ back button: the sidebar, or its ☰ drawer, moves between places; the browser's back walks the history) |
 | --- | --- | --- |
-| **Sidebar list** (beside the screens on a desktop; a tablet's drawer on an agent's page; the phone's home at full width) | What needs me, and what is moving? Agents with their tasks (Agent), tasks by status (Status), every task in one list (None), from the filter menu's Group by | — (always there; phone: it is the first screen) |
+| **Sidebar list** (beside the screens on a desktop and a landscape tablet; the ☰ drawer on a portrait tablet's agent page and on every phone screen but the home; the phone's home at full width) | What needs me, and what is moving? Agents with their tasks (Agent), tasks by status (Status), every task in one list (None), from the filter menu's Group by | — (always there; phone: it is the first screen) |
 | **Actions** (the Catch up / Actions pane beside an agent or a task; where it has no room, the dock above the reply box; on the phone's home, the dock under the sidebar with every open request) | What waits on me, right now? One request at a time (‹ › and the list), one tap answers | 0 on the phone's home |
-| **Agents** | Which agent do I want? (a switcher: type, `Enter`) | `Esc`; browser back |
-| **Agent** (stream; the home address opens the one that most needs me) | What is this agent doing / saying? | `Esc` → where it came from, else Agents |
+| **Agents** | Which agent do I want? (a switcher: type, `Enter`) | the sidebar; browser back |
+| **Agent** (stream; the home address opens the one that most needs me) | What is this agent doing / saying? | the sidebar; on a task, the header's agent name (or `Esc`) → its stream; browser back |
 | **Search** (a floating dialog over any screen, not a page) | Where was that said? Tasks done before this week | `Esc` (or a press outside; phone: Cancel) |
 
 There is no Inbox page (removed in the UI overhaul) and no separate Tasks screen: the sidebar's list is
@@ -60,7 +60,7 @@ is *about* one or more tasks (or none).
 
 ## UC6. See what one agent is doing / open its terminal
 - **Entry**: **Agents** (the sidebar row or ⌃⌥A: type part of its name, `Enter`; the Agents tab on a phone), ⌘K @, or an agent's row in the sidebar.
-- **Shown first**: the agent's stream (one conversation, oldest → newest, scrolled to the end), with the task each message is about as a plain link (`in: <task>`); its title ("now doing"), turn state and the task it is on now in the header (one, not every task); older threads as dividers named after them; its open tasks (few, recently active first) on the side. Two agents with the same name are told apart (main / folder / host).
+- **Shown first**: the agent's stream (one conversation, oldest → newest, scrolled to the end), with the task each message is about as a plain link (`in: <task>`); its title ("now doing"), turn state and the task it is on now in the header (one, not every task); older threads as dividers named after them; its open tasks under it in the sidebar (a phone: the sheet behind `Tasks N ›`). Two agents with the same name are told apart (main / folder / host).
 - **Actions**: `T` / the Terminal button opens the terminal beside the stream; ``Ctrl+` `` the shell; Files button the files pane.
 - **Must not be required**: picking a thread; a separate terminal page.
 - Spec: `v3-agent-stream.spec.ts`.
@@ -95,7 +95,7 @@ is *about* one or more tasks (or none).
 ## UC11. Get notified and act from the phone
 - **Entry**: a notification / the tab badge (count = NEEDS YOU: the tasks set to needs you). Phone opens on its home: the desktop's sidebar at full width (grouped by Agent / Status / None from its filter menu, then Agents, Search, Chief, Settings), the Actions dock with every open request at its bottom; no bottom tabs, no screen of the phone's own. A notification opens the task with its open request in the dock above the reply box (that task's requests only; "N waiting elsewhere ›" leads back home).
 - **Shown first**: the sidebar's rows (Needs you first when grouped by Status) and the first open request in the dock; one tap answers it.
-- **Actions**: tap a choice; tap a row to open the task full screen (the desktop's header line and task bar on top, messages, reply at the bottom, ‹ back home); long press for its menu; Agents → an agent → its stream.
+- **Actions**: tap a choice; tap a row to open the task full screen (the desktop's header line and task bar on top, messages, reply at the bottom; ☰ opens the sidebar as a drawer, the browser's / OS's back goes home); long press for its menu; Agents → an agent → its stream.
 - **Must not be required**: horizontal scrolling; a desktop-only gesture (drag, hover) to do any of the above.
 - Spec: `v3-phone.spec.ts`.
 
@@ -107,7 +107,7 @@ is *about* one or more tasks (or none).
   - the page is visible **and focused**: a background tab, a minimized window, or a window left open on another screen while the person works elsewhere reads nothing; what came meanwhile is read once they are back on it;
   - in Chief's floating panel (it comes back open after a reload and sits beside whatever the person does), the pointer is over the panel or the focus in it.
 - **Nothing else reads**: hovering a row or its hover card, Catch up, the Actions pane and its pager, the Actions dock, the sidebar, notifications, a fetch of any endpoint (no GET marks anything read; only `POST /api/v3/read`, and Chief's `got_it` when the person asks for it). Answering a request answers it (the task leaves Needs you); it does not read the message that asked it or the rest of the task: the person may answer from a one-line card without the task's messages ever on screen.
-- **What the person looks at stays listed**: the sidebar's filter (Working + Needs you + Unread by default) hides a task once it is read and nothing else keeps it (a done one), but not under the person's eyes: the open task stays listed (and selected) while it is open, and while an agent's stream is open each of its tasks the list showed meanwhile stays, under the heading and in the place it had. They go once the person opens something else (another task, another agent, another screen); one they set aside (Later) or set done by hand themselves goes at once. (The agent's Tasks pane keeps its own rule, `useStickyDone`.) The phone shows one screen at a time, so its home (the sidebar) is never beside an open task.
+- **What the person looks at stays listed**: the sidebar's filter (Working + Needs you + Unread by default) hides a task once it is read and nothing else keeps it (a done one), but not under the person's eyes: the open task stays listed (and selected) while it is open, and while an agent's stream is open each of its tasks the list showed meanwhile stays, under the heading and in the place it had. They go once the person opens something else (another task, another agent, another screen); one they set aside (Later) or set done by hand themselves goes at once. (The phone sheet's task list keeps its own rule, `useStickyDone`.) The phone shows one screen at a time, so its home (the sidebar) is never beside an open task.
 - **Must not be required**: a "mark read" step per surface.
 - Spec: `v3-read-state.spec.ts`, `v3-read-rule.spec.ts`.
 

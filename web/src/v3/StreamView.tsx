@@ -1,14 +1,14 @@
 // An agent's stream: "what is this agent doing?" One conversation, oldest to newest; each message
 // shows its task as a badge in its box (dimmed when the one before is in the same task), with the
 // agent's decision beside it; its terminal, shell and files beside it, each shown or hidden on its own
-// (side by side on a desktop: stream | terminal | shell | files). Its tasks have a pane of their own
-// before it (see TasksPane); on a phone they are the first tab of the agent's sheet.
+// (side by side on a desktop: stream | terminal | shell | files). Its tasks are listed in the sidebar
+// (SidebarTree.tsx) on a desktop and a tablet; on a phone they are the first tab of the agent's sheet.
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Attachment } from '../api'
 import { useApp } from '../lib/app'
 import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Message } from './data'
 import { SidebarButton } from './AgentNav'
-import { BackButton, MessageView, answersNearQuestions, useNav, useSessionsById } from './parts'
+import { MessageView, answersNearQuestions, useNav, useSessionsById } from './parts'
 import { Composer, type Outgoing } from './Composer'
 import { RequestSplit, RequestTray } from './Requests'
 import { CompactRow, NewPill, markUnreadFrom, useFirstNew, useFollow, useKeepPosition } from './conversation'
@@ -85,10 +85,8 @@ export function StreamView({
   dock?: boolean
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
-  const { error, isPhone, isTablet, toast, route, navigate } = useApp()
-  // A desktop has no ‹ in its headers (the sidebar is always there; Esc still goes back).
-  const backBtn = isPhone || isTablet
-  // A task picked by its row in the Tasks pane, or opened from anywhere else (#v=agent&s=…&k=…): that
+  const { error, isPhone, toast, route, navigate } = useApp()
+  // A task picked by its row in the sidebar or the phone's sheet, or opened from anywhere else (#v=agent&s=…&k=…): that
   // one task in place of the stream (on a phone too).
   const detail = panel ? panel.task : route.view === 'agent' && route.k ? route.k : null
   const byId = useSessionsById()
@@ -186,7 +184,6 @@ export function StreamView({
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
-            {backBtn && <BackButton tasks={tasks} />}
           </div>
         </div>
         <div className="v-empty">This agent is gone. Pick another one on the left.</div>
@@ -281,7 +278,6 @@ export function StreamView({
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
-            {backBtn && <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />}
             <AgentHeadline sess={sess} />
             <AgentPaneToggles sess={sess} side={side} openTasks={openTasks.length} />
           </div>
@@ -305,7 +301,7 @@ export function StreamView({
                 bare={!!panel}
                 actionsPane={actionsPane}
                 dock={dock && !panel}
-                agentHead={!panel && side ? { sess, toggles: <AgentPaneToggles sess={sess} side={side} openTasks={openTasks.length} />, back: backBtn ? <BackButton tasks={tasks} fallback={{ k: null }} /> : null } : undefined}
+                agentHead={!panel && side ? { sess, toggles: <AgentPaneToggles sess={sess} side={side} openTasks={openTasks.length} /> } : undefined}
               />
             </div>
           </div>

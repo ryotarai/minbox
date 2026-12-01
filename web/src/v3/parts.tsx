@@ -3,7 +3,7 @@
 // its questions and actions (reply, copy, 👍, start a new thread from it, mark unread from it).
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, type Answer, type Attachment, type Question, type Session, type Thread } from '../api'
-import { HOME, backTarget, useApp, type Route } from '../lib/app'
+import { useApp } from '../lib/app'
 import { ContextMenu, copyText, useContextMenu, writeClipboard } from '../components/ContextMenu'
 import { ForkDialog } from '../components/ForkDialog'
 import { Kbd, MenuItem, MenuSep } from '../components/ui'
@@ -13,7 +13,7 @@ import { AttachmentTiles } from '../components/AttachmentTiles'
 import { ActionItems, QuestionCard, answerIsEmpty } from '../components/QuestionCard'
 import { CommandMessage } from '../components/CommandMessage'
 import { RequestRef } from './Requests'
-import { IconAgentKind, IconBack, IconCheck, IconClock, IconClose, IconCopy, IconFork, IconGoal, IconMarkUnread, IconMoreV, IconPlus, IconReact, IconRefresh, IconReply, IconTerminal, IconThumb, IconWarning } from '../components/icons'
+import { IconAgentKind, IconCheck, IconClock, IconClose, IconCopy, IconFork, IconGoal, IconMarkUnread, IconMoreV, IconPlus, IconReact, IconRefresh, IconReply, IconTerminal, IconThumb, IconWarning } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -63,7 +63,7 @@ export function useNav() {
   }
 }
 
-/** The tasks the Board last listed: a link to one opens its agent at once; ‹ names one also from Settings. */
+/** The tasks the Board last listed: a link to one opens its agent at once. */
 const knownTasks = new Map<string, OwnedTask>()
 export function rememberTasks(tasks: BoardTask[]) {
   for (const t of tasks) knownTasks.set(t.id, t)
@@ -87,55 +87,6 @@ export function taskOwner(t: OwnedTask, sessions: Session[]): string | null {
     .filter((s) => !s.archived_at && s.kind !== 'shell' && s.status !== 'ended' && (!t.project_id || s.project_id === t.project_id))
     .sort((a, b) => at(b) - at(a))[0]
   return recent?.id ?? null
-}
-
-/** A route's name, for the ‹ back control ("‹ Agents", "‹ Fix the gauge", "‹ api"). null: nowhere to go
- *  back to in the app, where ‹ leads to the Agents screen (lib/app: goBack). */
-export function routeLabel(r: Route | null, tasks: { id: string; title: string }[], byId: Map<string, Session>): string {
-  if (!r) return 'Agents'
-  switch (r.view) {
-    case 'agent':
-      // A task selected in the agent's page: the task's title.
-      return (r.k && (tasks.find((t) => t.id === r.k)?.title ?? knownTasks.get(r.k)?.title)) || (r.s && byId.get(r.s)?.name) || 'Agent'
-    case 'agents':
-      return 'Agents'
-    case 'settings':
-      return 'Settings'
-    case 'issues':
-      return 'My issues'
-    case 'slack':
-      return 'Slack'
-    default:
-      // The home address: the phone's home, the sidebar (elsewhere it opens an agent, or Agents).
-      return r.s ? (byId.get(r.s)?.name ?? 'Agent') : 'Home'
-  }
-}
-
-/** The phone's home (the sidebar), with nothing selected. */
-const PHONE_HOME: Partial<Route> = { ...HOME, tab: 'inbox' }
-
-/**
- * ‹ back, at the start of a view's header: to where the person came from in the app (as the
- * browser's back would), or to the Agents screen when the view was opened directly (a link, a reload).
- * It names where it leads; Esc does the same on a keyboard.
- * On a phone the home (the sidebar) has none, and a screen opened directly goes back to it.
- */
-export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; title: string }[]; fallback?: Partial<Route> }) {
-  const { goBack, route, isPhone } = useApp()
-  const byId = useSessionsById()
-  if (isPhone && route.view === 'main') return null
-  fallback ??= isPhone ? PHONE_HOME : undefined
-  // route: re-read history.state when it changes; with a fallback (opened directly), where that leads.
-  const to = backTarget()
-  // Opened directly, the Agents screen is where ‹ would lead: it has none.
-  if (!to && !fallback && route.view === 'agents') return null
-  const label = fallback && !to ? routeLabel({ ...route, ...fallback }, tasks, byId) : routeLabel(to, tasks, byId)
-  return (
-    <button type="button" className="v-back" data-testid="back" data-to={to ? to.view : fallback ? (fallback.view ?? route.view) : 'agents'} aria-label={`Back to ${label}`} title={`Back to ${label} (Esc)`} onClick={() => goBack(fallback)}>
-      <IconBack size={16} />
-      <span className="v-back-l">{label}</span>
-    </button>
-  )
 }
 
 /** A page's own project filter (the Board, Search): "All" and a chip per project, shown with two projects

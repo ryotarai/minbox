@@ -31,25 +31,6 @@
 /* A narrow stream beside them: its header keeps to the buttons' icons (their titles and keys say the rest). */
 .v-col.v-narrow .v-head .v-r1 .v-kbd, .v-col.v-narrow .v-head .v-r1 > .v-kind { display: none; }
 
-/* The agent's Tasks pane, between the agents list and the stream: its own width (dragged, kept), folded
-   to a strip (⇧T). With no room beside the stream (the stream would get narrower than MIN_STREAM: a
-   portrait tablet or a narrow window with side panes open) it stays a strip and unfolds over the stream. */
-.v-tasks-wrap { flex: none; display: flex; min-height: 0; position: relative; }
-.v-tasks { width: var(--v-tasks-w, 260px); flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--mb-surface); border-right: 1px solid var(--mb-line); }
-.v-tasks-h { display: flex; align-items: center; gap: 6px; padding: 12px 10px 4px 16px; font-size: 11px; letter-spacing: .08em; font-weight: 600; color: var(--mb-subtle); flex: none; }
-.v-tasks-h .v-iconbtn { margin-left: auto; letter-spacing: 0; font-size: 14px; }
-.v-tasks-body { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
-.v-tasks-body .v-sec:first-child { margin-top: 4px; }
-.v-tasks-strip { width: 34px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0; border: 0; border-right: 1px solid var(--mb-line); background: var(--mb-surface); color: var(--mb-subtle); font-size: 12px; }
-.v-tasks-strip:hover, .v-tasks-strip[aria-expanded='true'] { background: var(--mb-rowsel); color: var(--mb-fg); }
-.v-tasks-strip-l { writing-mode: vertical-rl; letter-spacing: .04em; }
-.v-tasks-strip b { font-weight: 600; color: var(--mb-fg); font-size: 11.5px; }
-/* A narrow pane (a tablet's default width): the progress bar narrows first; still too narrow, the status goes under it. */
-.v-tasks .v-mt .v-b { min-width: 0; flex-wrap: wrap; row-gap: 2px; }
-.v-tasks .v-mt .v-bar { width: auto; flex: 1 1 28px; max-width: 120px; }
-.v-tasks .v-mt .v-cnt2 { flex: none; white-space: nowrap; }
-.v-tasks-wrap.overlay > .v-tasks { position: absolute; left: 100%; top: 0; bottom: 0; z-index: 30; max-width: calc(100vw - 120px); box-shadow: var(--mb-shadow, 0 8px 28px rgba(0, 0, 0, .35)); }
-
 /* The agents list: a project's agents under its name (all projects), plain shells last. */
 .v-ag-proj { display: flex; align-items: center; gap: 6px; padding: 8px 14px 2px; font-size: 11px; font-weight: 600; color: var(--mb-subtle); letter-spacing: .02em; }
 /* A project header's ＋ (a new agent in it): always shown, muted at rest, stronger on hover or focus. */
@@ -60,9 +41,12 @@
 @media (hover: none), (pointer: coarse) { .v-proj-new { width: 32px; height: 32px; margin-top: -6px; margin-bottom: -6px; } }
 .v-help-note { margin: 10px 0 0; font-size: 12px; color: var(--mb-subtle); }
 
-/* Tablet: the ☰ at the left of an agent's header brings the folded sidebar back. */
+/* ☰ at the start of a screen's header (a phone off its home, a portrait tablet on an agent): the folded sidebar as a drawer. */
 .v-sbbtn { border: 0; background: none; color: var(--mb-fg2); width: 32px; height: 32px; margin: -4px 0 -4px -8px; border-radius: 6px; flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-.v-sbbtn:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
+@media (hover: hover) { .v-sbbtn:hover { background: var(--mb-rowsel); color: var(--mb-fg); } }
+.v-sbbtn:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 1px; }
+/* A touch screen (an iPad, a phone): ☰ is the way to every other place, so it gets a full target. */
+@media (pointer: coarse), (max-width: 699px) { .v-sbbtn { width: 44px; height: 44px; margin: -10px 0 -10px -12px; } }
 
 /* The sidebar's foot: Quick actions (a full row, its icon on the same line as Board's), then Settings and Decide side by side. */
 .v-sb-foot { flex: none; border-top: 1px solid var(--mb-line); padding: 4px 0; display: flex; flex-direction: column; }
@@ -129,10 +113,12 @@
 .v-filepane { flex: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--mb-line); background: var(--mb-sunken); overflow: hidden; }
 .v-filepane > [data-testid="attachment-viewer"] { flex: 1; min-height: 0; }
 
-/* A tablet's sidebar brought back by ☰ on an agent's page: a drawer over the content (the Float elevation),
+/* The sidebar brought back by ☰ (a phone off its home, a portrait tablet on an agent): a drawer over the content (the Float elevation),
    with a scrim; a tap on the scrim, Esc or a pick closes it. */
 .v-app .v-sidebar.v-drawer { position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; width: min(var(--v-sb-w, 236px), 86vw); max-width: 86vw; box-shadow: var(--mb-shadow); border-right: 1px solid var(--mb-line); animation: v-drawer-in .16s cubic-bezier(.2, .8, .2, 1); }
 .v-app[data-bottombar] .v-sidebar.v-drawer { bottom: var(--v-bbar-h); }
 .v-scrim { position: fixed; z-index: 44; inset: 0; background: rgba(0, 0, 0, .35); }
 @keyframes v-drawer-in { from { transform: translateX(-12px); opacity: .6; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .v-app .v-sidebar.v-drawer { animation: none; } }
+/* A phone's drawer: wider (the rows are a finger tall), under the status bar. */
+@media (max-width: 699px) { .v-app .v-sidebar.v-drawer { width: min(340px, 86vw); padding-top: env(safe-area-inset-top); } }

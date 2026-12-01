@@ -4,9 +4,9 @@ import { useApp } from '../lib/app'
 import { shortTime } from '../lib/format'
 import { groupIssues, isClosed, matchesIssue, useMyIssues, type IssuesState } from '../lib/issues'
 import { renderMarkdown } from '../lib/markdown'
-import { IconBack, IconExternal, IconLinear, IconLink, IconPlus, IconRefresh, IconSearch } from './icons'
+import { IconChevronRight, IconExternal, IconLinear, IconLink, IconPlus, IconRefresh, IconSearch } from './icons'
 import { LinearCreateDialog } from './LinearCreate'
-import { StandaloneSidebar } from '../v3/AgentNav'
+import { SidebarButton } from '../v3/AgentNav'
 import { StartThreadDialog } from './IssueStartThread'
 import { Button, IconButton, cx } from './ui'
 
@@ -33,13 +33,11 @@ function useIssuesScreen() {
 }
 
 function IssuesDesktop({ tablet }: { tablet: boolean }) {
-  const { goBack } = useApp()
   const c = useIssuesScreen()
   return (
     <div className="flex h-full w-full overflow-hidden bg-bg" data-testid="issues-screen">
-      <StandaloneSidebar />
       <div style={{ width: tablet ? 300 : 380 }} className="shrink-0 border-r border-line">
-        <IssueList state={c.state} selected={c.selected} onSelect={c.select} onNew={() => c.setCreating(true)} onBack={() => goBack(undefined, { leave: true })} />
+        <IssueList state={c.state} selected={c.selected} onSelect={c.select} onNew={() => c.setCreating(true)} />
       </div>
       <div className="min-w-0 flex-1">
         {c.selected ? (
@@ -56,21 +54,21 @@ function IssuesDesktop({ tablet }: { tablet: boolean }) {
 }
 
 function PhoneIssues() {
-  const { goBack } = useApp()
+  const { navigate } = useApp()
   const c = useIssuesScreen()
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-surface pt-[env(safe-area-inset-top)]" data-testid="issues-screen" data-screen={c.selected ? 'detail' : 'list'}>
+    <div className="flex h-full w-full flex-col overflow-hidden bg-surface" data-testid="issues-screen" data-screen={c.selected ? 'detail' : 'list'}>
       {c.selected ? (
         <IssueDetail
           key={c.selected}
           ident={c.selected}
           phone
           preview={c.state.issues?.find((i) => i.identifier === c.selected)}
-          onBack={() => goBack({ issue: null })}
+          onBack={() => navigate({ issue: null }, { push: true })}
           onRefreshList={c.state.refresh}
         />
       ) : (
-        <IssueList state={c.state} selected={null} phone onSelect={c.select} onNew={() => c.setCreating(true)} onBack={() => goBack(undefined, { leave: true })} />
+        <IssueList state={c.state} selected={null} phone onSelect={c.select} onNew={() => c.setCreating(true)} />
       )}
       {c.creating && <LinearCreateDialog onClose={() => c.setCreating(false)} onCreated={c.created} />}
     </div>
@@ -184,14 +182,12 @@ function IssueList({
   onSelect,
   onNew,
   phone,
-  onBack,
 }: {
   state: IssuesState
   selected: string | null
   onSelect: (ident: string) => void
   onNew: () => void
   phone?: boolean
-  onBack?: () => void
 }) {
   const { navigate } = useApp()
   const [q, setQ] = useState('')
@@ -208,11 +204,8 @@ function IssueList({
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label="My issues" data-testid="issues-list">
       <header className={cx('flex shrink-0 items-center gap-1.5 border-b border-line px-3', phone ? 'h-14' : 'h-12')}>
-        {onBack && (
-          <IconButton size={phone ? 44 : 32} aria-label="Back" title="Back (Esc)" data-testid="issues-back" onClick={onBack} className="-ml-2 text-fg2">
-            <IconBack size={phone ? 20 : 16} />
-          </IconButton>
-        )}
+        {/* No back: the sidebar (or its ☰ drawer where it folds away) leaves My issues. */}
+        <SidebarButton />
         <IconLinear size={15} className="shrink-0 text-fg2" />
         <h1 className="m-0 min-w-0 flex-1 truncate text-[15px] font-[650]">My issues</h1>
         {syncing && (
@@ -396,9 +389,9 @@ function IssueDetail({ ident, preview, phone, onBack, onRefreshList }: { ident: 
     <section className="relative flex h-full min-h-0 flex-col bg-surface" aria-label="Issue" data-testid="issue-detail" data-ident={ident}>
       <header className={cx('flex shrink-0 items-center gap-2 border-b border-line px-3', phone ? 'h-14' : 'h-12')}>
         {phone && (
-          <IconButton size={44} aria-label="Back to issues" data-testid="issue-back" onClick={onBack} className="-ml-2 text-fg2">
-            <IconBack size={20} />
-          </IconButton>
+          <button type="button" data-testid="issue-list-link" aria-label="My issues" title="My issues" onClick={onBack} className="-ml-1 inline-flex h-11 shrink-0 items-center gap-1 border-0 bg-transparent px-1 text-[13.5px] text-fg2 hover:text-fg">
+            My issues <IconChevronRight size={12} className="text-faint" />
+          </button>
         )}
         <span data-testid="issue-identifier" className="mono text-[13px] font-semibold text-fg2">
           {ident}

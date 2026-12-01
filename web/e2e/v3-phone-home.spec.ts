@@ -18,13 +18,14 @@ test('the home is the sidebar: a task opens from it and ‹ comes back; Agents a
   // Group by lives in the filter menu: no segmented Agent | Status | All switch above the list.
   await expect(home.getByTestId('sb-group')).toHaveCount(0)
 
-  // A task: from the list, in its agent's page; ‹ back to the home.
+  // A task: from the list, in its agent's page; the browser's back to the home.
   const row = home.locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await row.tap()
   await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', t.id)
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page.getByTestId('sidebar')).toHaveCount(0)
-  await page.getByTestId('back').tap()
+  await expect(page.getByTestId('back')).toHaveCount(0)
+  await page.goBack()
   await expect(row).toBeVisible()
 
   // Agents, then an agent's stream.

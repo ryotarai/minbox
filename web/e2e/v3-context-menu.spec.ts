@@ -1,8 +1,8 @@
 // Right-click menus across the v3 UI (components/ContextMenu.tsx, v3/TaskMenu.tsx): the menu opens at
 // the pointer, is clamped inside the window, takes focus (arrows, Enter), closes on Esc, a click
 // outside or a scroll, opens from the keyboard (Shift+F10 / the context-menu key) under the item, and
-// leaves the browser's own menu to fields, selected text and Shift+right-click. Each surface: the
-// the Tasks pane's rows, the task view's title row, search results, a message, a task
+// leaves the browser's own menu to fields, selected text and Shift+right-click. Each surface:
+// the agent sheet's Tasks rows (a phone), the task view's title row, search results, a message, a task
 // chip (a message's badge, the stream's task lines) and the agent's name in the stream header.
 import { mkdirSync } from 'node:fs'
 import type { Locator, Page } from '@playwright/test'
@@ -40,9 +40,9 @@ async function setup(minbox: any) {
 
 test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clamped at the edge, Shift+F10, Shift+right-click is the browser’s', async ({ page, minbox }) => {
   const { a, t } = await setup(minbox)
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
-  await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
-  const row = page.locator(`[data-testid="tasks-pane"] [data-testid="agent-task"][data-task="${t.id}"]`)
+  await page.setViewportSize({ width: 390, height: 844 }) // a phone with a mouse: the agent's sheet lists its tasks (a desktop and a tablet list them in the sidebar)
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&tab=tasks`)
+  const row = page.locator(`[data-testid="agent-side"] [data-testid="agent-task"][data-task="${t.id}"]`)
   await expect(row).toBeVisible()
   const menu = page.getByTestId('task-row-menu')
 
@@ -56,7 +56,7 @@ test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clampe
   await expect(row).toHaveAttribute('data-menu-open', '')
   await expect(row).not.toHaveAttribute('aria-current', 'true')
   await expect(page.getByTestId('agent-task-detail')).toHaveCount(0)
-  await snap(page, 'tasks-pane-row')
+  await snap(page, 'agent-sheet-row')
 
   // Focus on the first item; the arrows move, wrapping; Enter acts on the focused one.
   const items = menu.getByRole('menuitem')
@@ -96,18 +96,18 @@ test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clampe
   await expect(row).toHaveAttribute('data-recent-done', '')
   await rightClick(row)
   await expect(menu).toBeVisible()
-  await page.getByTestId('stream-view').click({ position: { x: 200, y: 200 } })
+  await page.getByTestId('agent-tasks').locator('.v-sec').first().click()
   await expect(menu).toHaveCount(0)
 
   // Near the window's bottom-right corner it is flipped and clamped inside the window.
   // (A right-click at the corner: the event as the browser sends it, at those coordinates.)
-  await row.evaluate((el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 1495, clientY: 895 })))
+  await row.evaluate((el) => el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 385, clientY: 839 })))
   await expect(menu).toBeVisible()
   const cb = (await menu.boundingBox())!
   expect(cb.x).toBeGreaterThanOrEqual(0)
   expect(cb.y).toBeGreaterThanOrEqual(0)
-  expect(cb.x + cb.width).toBeLessThanOrEqual(1500)
-  expect(cb.y + cb.height).toBeLessThanOrEqual(900)
+  expect(cb.x + cb.width).toBeLessThanOrEqual(390)
+  expect(cb.y + cb.height).toBeLessThanOrEqual(844)
   await page.keyboard.press('Escape')
   await page.reload()
 
@@ -117,11 +117,11 @@ test('the menu: at the pointer, focus and arrows, Enter acts, Esc closes, clampe
   await expect(menu).toHaveCount(0)
 })
 
-test('Tasks pane: Rename… opens the rename dialog; Make it a goal', async ({ page, minbox }) => {
+test('the agent sheet\'s Tasks: Rename… opens the rename dialog; Make it a goal', async ({ page, minbox }) => {
   const { a, t } = await setup(minbox)
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
-  await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
-  const row = page.locator(`[data-testid="tasks-pane"] [data-testid="agent-task"][data-task="${t.id}"]`)
+  await page.setViewportSize({ width: 390, height: 844 }) // a phone with a mouse: the agent's sheet lists its tasks (a desktop and a tablet list them in the sidebar)
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&tab=tasks`)
+  const row = page.locator(`[data-testid="agent-side"] [data-testid="agent-task"][data-task="${t.id}"]`)
   await rightClick(row)
   await page.getByTestId('task-row-menu').getByTestId('menu-rename-task').click()
   const input = page.getByTestId('rename-task-input')

@@ -143,8 +143,8 @@ test('a bare key, ⇧ + a key or one another shortcut has is refused; Esc cancel
   await expect(err('task-switcher')).toContainText('change that one first')
   await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥S' : 'Alt+S')
 
-  // In use on the Agents screen (where Settings opened directly goes back to), out of its filter: ⌃Q opens Search; a bare Q does not.
-  await page.getByTestId('settings-back').click()
+  // In use on the Agents screen (the sidebar beside Settings leads there), out of its filter: ⌃Q opens Search; a bare Q does not.
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('q')
@@ -190,7 +190,7 @@ test('single keys stored by an older minbox are ignored (and dropped); keys stor
   await expect(page.getByTestId('shortcut-conflict')).toHaveCount(0)
 
   // T and ⇧N do nothing on the Agents screen (out of its filter).
-  await page.getByTestId('settings-back').click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('Shift+N')

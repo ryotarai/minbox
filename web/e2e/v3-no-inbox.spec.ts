@@ -51,14 +51,14 @@ test('the home address opens the agent that needs the person; an old Inbox task 
 
 })
 
-test('Settings opened directly: ‹ Agents leads to the Agents screen', async ({ page, minbox: m }) => {
+test('Settings opened directly: no back button; the sidebar beside it leads to the Agents screen', async ({ page, minbox: m }) => {
   await startAgent(m, 'api')
   await page.goto(m.url + '/#v=settings')
-  const back = page.getByTestId('settings-back')
-  await expect(back).toHaveText('Agents')
-  await expect(back).toHaveAccessibleName('Back to Agents')
+  await expect(page.getByTestId('settings')).toBeVisible()
+  await expect(page.getByTestId('settings-back')).toHaveCount(0)
+  await expect(page.getByTestId('sidebar').getByTestId('open-settings')).toHaveClass(/\bsel\b/)
   await shot(page, 'settings')
-  await back.click()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').click()
   await expect(page.getByTestId('agents-view')).toBeVisible()
 })
 

@@ -56,10 +56,10 @@ test('quiet for 24h+: old read working tasks fold below DONE TODAY; unread, need
   const justDone = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Just finished', session_id: a.id })
   await api(minbox, 'PATCH', `/api/v3/tasks/${justDone.id}`, { status: 'done' })
 
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
+  await page.setViewportSize({ width: 390, height: 844 }) // a phone: the agent's sheet lists its tasks (a desktop and a tablet list them in the sidebar)
   // The fresh task open beside the list (not the stream, which would read the unread message).
-  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${fresh.id}`)
-  const list = page.getByTestId('tasks-pane').getByTestId('agent-tasks')
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${fresh.id}&tab=tasks`)
+  const list = page.getByTestId('agent-side').getByTestId('agent-tasks')
   const fold = list.getByTestId('agent-tasks-quiet')
   const rowOf = (id: string) => list.locator(`[data-testid="agent-task"][data-task="${id}"]`)
 

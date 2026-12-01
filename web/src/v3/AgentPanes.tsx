@@ -131,7 +131,7 @@ export function AgentSidePanes({
   sheet: boolean
   /** The sheet's Tasks tab. */
   tasksList: ReactNode
-  /** The sheet's ‹ (back to the column). */
+  /** The sheet's × (closes it: the column again). */
   closeLabel: string
   closeTitle: string
   /** The agent's stream (the files refresh when it moves); the Files pane waits for it. */

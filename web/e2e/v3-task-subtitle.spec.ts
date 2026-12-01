@@ -10,8 +10,8 @@ test('agent Tasks list: a subtitle from the summary, else the latest message; th
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
   await agentReply(minbox, a, /created a task/)
 
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
-  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  await page.setViewportSize({ width: 390, height: 844 }) // a phone: the agent's sheet lists its tasks (a desktop and a tablet list them in the sidebar)
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}&tab=tasks`)
   const item = page.locator(`[data-testid="agent-tasks"] [data-testid="agent-task"][data-task="${gauge.id}"]`)
   await expect(item).toHaveCount(1)
   // No summary or report yet: the agent's latest message about it, as plain text.
@@ -28,8 +28,9 @@ test('agent Tasks list: a subtitle from the summary, else the latest message; th
   // Clamped to two lines.
   expect(await sub.evaluate((el) => getComputedStyle(el).webkitLineClamp)).toBe('2')
 
-  // The Agents screen keeps a tablet's sidebar shown.
-  await page.goto(minbox.url + '/#v=agents')
+  // A desktop's sidebar (a tablet's too) says the same on the agent's row.
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const row = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)
   await expect(row.getByTestId('sb-task-sub')).toContainText('Found the rounding bug; writing the fix')
 })
