@@ -111,6 +111,13 @@ is *about* one or more tasks (or none).
 - **Must not be required**: a "mark read" step per surface.
 - Spec: `v3-read-state.spec.ts`, `v3-read-rule.spec.ts`.
 
+## UC12b. Choose how the sidebar lists tasks
+- **Entry**: the introduction's step 2 (a fresh server), and the first load of a new minbox release in each browser (the server's version from `GET /api/about`, without a build's `-N-gSHA` / `-dirty`; the release last asked about is kept in localStorage `minbox:sidebar-chooser-seen`; a build with no release, `dev`, never asks).
+- **Shown first**: two presets with a preview each (the real sidebar drawn with dummy data): **By status, compact** (Status, Compact; Needs you, Working, Blocked, Done) and **By agent, rich** (Agent, Rich; the default filter), then Group by, Density, Sort and Show to adjust; a change makes it Custom, previewed as set.
+- **Actions**: pick a preset, adjust, `Use this layout` (introduction: Continue); on an upgrade `Keep current` (focused; Escape too) changes nothing. It is asked once per release; afterwards the sidebar's own switch and filter menu change the same settings (no palette entry: owner decision, 2026-12-01).
+- **Must not be required**: choosing before using the app on an upgrade (Keep current is one key); knowing the filter menu exists.
+- Spec: `sidebar-chooser.spec.ts`, `onboarding.spec.ts`.
+
 ## UC13. Set a goal and let an agent run toward it
 - **Entry**: any message ("keep fixing until CI is green and the PR is approved"), as UC3. The agent decides it is a goal (`create_task {kind: "goal", criteria, autonomous}`).
 - **Shown first**: in the sidebar, in its agent's tasks (or its status group) with a goal mark and its *done when* progress; selected: its criteria, its agent, and the run state (`running · turn 3/20`) with **Pause** / **Stop** (or **Start** when not running).

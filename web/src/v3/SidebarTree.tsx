@@ -192,8 +192,9 @@ function Note({ t, tone }: { t: BoardTask; tone: string }) {
 
 type Row = { t: BoardTask; col: Col }
 
-/** The view switch and the list. board: V3App's (or the standalone sidebar's). */
-export function SidebarTree({ board }: { board: Board | null }) {
+/** The view switch and the list. board: V3App's (or the standalone sidebar's). preview: drawn as a
+ *  picture (SidebarChooser.tsx), without the hover card. */
+export function SidebarTree({ board, preview }: { board: Board | null; preview?: boolean }) {
   const { group } = useSidebarPrefs()
   const { sessions } = useApp()
   // A task set aside (its menu's Later) moves at once.
@@ -209,7 +210,7 @@ export function SidebarTree({ board }: { board: Board | null }) {
   return (
     <>
       <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : group === 'status' ? <StatusView board={board} /> : <AllView board={board} />}</Frame>
-      <TaskHoverCard board={board} />
+      {!preview && <TaskHoverCard board={board} />}
     </>
   )
 }

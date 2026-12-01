@@ -1,0 +1,67 @@
+/* "Choose your sidebar" (SidebarChooser.tsx): preset cards with a preview of the real sidebar, then the
+   controls. The chosen card is a choice (Working Blue border, a light blue wash: .cu-choice.on), not a row. */
+.v-overlay.sbc-ov { padding: 6vh 16px 16px; align-items: flex-start; overflow-y: auto; }
+.sbc-dlg { width: min(920px, 100%); max-height: calc(94vh - 16px); display: flex; flex-direction: column; background: var(--mb-overlay); border: 1px solid var(--mb-line2); border-radius: 14px; box-shadow: var(--mb-shadow); color: var(--mb-body); overflow: hidden; font-size: 13px; line-height: 1.45; }
+.sbc-dlg button, .sbc button { font: inherit; color: inherit; cursor: pointer; }
+.sbc-body { padding: 20px 22px 16px; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.sbc-body h2 { margin: 0; font-size: 19px; font-weight: 650; color: var(--mb-fg); }
+.sbc-lead { margin: 0 0 4px; font-size: 13.5px; line-height: 1.5; color: var(--mb-muted); max-width: 70ch; }
+.sbc-foot { display: flex; align-items: center; gap: 8px; padding: 12px 22px 16px; flex: none; }
+.sbc-foot .v-sp { flex: 1; }
+.sbc-btn { padding: 7px 16px; font-size: 13px; border-radius: 8px; }
+
+.sbc { display: flex; flex-direction: column; gap: 16px; }
+.sbc-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sbc-cards.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sbc-card { display: flex; flex-direction: column; gap: 10px; padding: 8px 8px 12px; border: 1px solid var(--mb-line2); border-radius: 10px; cursor: pointer; transition: border-color .15s ease-out, background-color .15s ease-out; }
+.sbc-card:hover { border-color: var(--mb-linestrong); }
+.sbc-card.on { border-color: var(--mb-work); background: color-mix(in srgb, var(--mb-work) 8%, transparent); }
+.sbc-card:has(input:focus-visible) { outline: 2px solid var(--mb-accent); outline-offset: 2px; }
+/* The preview: the sidebar's own surface, cut at a fixed height with a fade (it is a picture of a list). */
+.sbc-pv { height: 300px; overflow: hidden; border-radius: 8px; background: var(--mb-surface); border: 1px solid var(--mb-line); padding-top: 6px; pointer-events: none; user-select: none; font-size: 13px; line-height: 1.45; color: var(--mb-body); -webkit-mask-image: linear-gradient(to bottom, #000 82%, transparent); mask-image: linear-gradient(to bottom, #000 82%, transparent); }
+.sbc-pv button { font: inherit; color: inherit; }
+.sbc-cap { display: flex; gap: 8px; align-items: flex-start; padding: 0 4px; }
+.sbc-cap input { margin: 3px 0 0; accent-color: var(--mb-work); flex: none; }
+.sbc-cap label { display: flex; flex-direction: column; gap: 2px; cursor: pointer; min-width: 0; }
+.sbc-cap b { font-size: 13.5px; font-weight: 600; color: var(--mb-fg); }
+.sbc-cap span { font-size: 12.5px; color: var(--mb-muted); }
+
+/* The controls: one line each on a wide dialog, wrapping as it narrows. */
+.sbc-ctl { display: flex; flex-direction: column; gap: 10px; }
+.sbc-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 22px; }
+.sbc-f { display: flex; align-items: center; gap: 10px; }
+.sbc-show { align-items: flex-start; gap: 8px 10px; }
+.sbc-show > .sbc-k { line-height: 26px; }
+.sbc-k { font-size: 12px; font-weight: 600; color: var(--mb-subtle); }
+.sbc-row > .sbc-f:first-child .sbc-k, .sbc-show > .sbc-k { min-width: 56px; }
+.sbc-row .sb-seg { flex: none; }
+.sbc-row .sb-seg > button { padding: 0 10px; }
+.sbc-sel { height: 26px; border: 1px solid var(--mb-line2); border-radius: 6px; background: var(--mb-surface); color: var(--mb-fg2); font: inherit; font-size: 12px; padding: 0 6px; }
+.sbc-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+.sbc-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px 0 8px; border: 1px solid var(--mb-line2); border-radius: 6px; font-size: 12px; color: var(--mb-muted); cursor: pointer; white-space: nowrap; }
+.sbc-chip input { margin: 0; accent-color: var(--mb-work); }
+.sbc-chip.on { color: var(--mb-fg); border-color: color-mix(in srgb, var(--mb-work) 45%, var(--mb-line2)); }
+.sbc-chip:has(input:focus-visible) { outline: 2px solid var(--mb-accent); outline-offset: 1px; }
+
+@media (max-width: 860px) {
+  .sbc-cards.n3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 699px) {
+  .v-overlay.sbc-ov { padding: 0; }
+  .sbc-dlg { width: 100%; max-height: none; height: 100%; border-radius: 0; border: 0; }
+  .sbc-body { padding: calc(16px + env(safe-area-inset-top)) 16px 12px; flex: 1; }
+  .sbc-body h2 { font-size: 21px; }
+  .sbc-lead { font-size: 15px; }
+  .sbc-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mb-line); }
+  .sbc-btn { padding: 11px 18px; font-size: 15px; }
+  .sbc-cards, .sbc-cards.n3 { grid-template-columns: 1fr; }
+  .sbc-pv { height: 220px; }
+  .sbc-row { flex-direction: column; align-items: stretch; gap: 10px; }
+  .sbc-f { justify-content: space-between; }
+  .sbc-show > .sbc-k { line-height: 1.4; }
+  .sbc-row .sb-seg > button { height: 30px; }
+  .sbc-sel, .sbc-chip { height: 32px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sbc-card { transition: none; }
+}

@@ -1,6 +1,8 @@
 /* The first-run introduction (Onboarding.tsx): a stepped card over the app, full screen on a phone. */
 .v-overlay.v-onb-ov { padding: 6vh 16px 16px; align-items: flex-start; overflow-y: auto; }
 .v-onb { width: min(720px, 100%); max-height: calc(94vh - 16px); display: flex; flex-direction: column; background: var(--mb-overlay); border: 1px solid var(--mb-line2); border-radius: 14px; box-shadow: var(--mb-shadow); color: var(--mb-body); overflow: hidden; }
+/* Step 2 (Choose your sidebar): room for three cards side by side. */
+.v-onb[data-step="2"] { width: min(920px, 100%); }
 .v-onb-top { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 20px; border-bottom: 1px solid var(--mb-line); flex: none; }
 .v-onb-steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; }
 .v-onb-steps li { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--mb-faint); white-space: nowrap; }
