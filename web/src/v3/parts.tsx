@@ -4,7 +4,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { api, type Answer, type Attachment, type Question, type Session, type Thread } from '../api'
 import { HOME, backTarget, useApp, type Route } from '../lib/app'
-import { ContextMenu, copyText, useContextMenu } from '../components/ContextMenu'
+import { ContextMenu, copyText, useContextMenu, writeClipboard } from '../components/ContextMenu'
 import { ForkDialog } from '../components/ForkDialog'
 import { Kbd, MenuItem, MenuSep } from '../components/ui'
 import { proseOf, splitQuestions } from '../lib/markdown'
@@ -13,7 +13,7 @@ import { AttachmentTiles } from '../components/AttachmentTiles'
 import { ActionItems, QuestionCard, answerIsEmpty } from '../components/QuestionCard'
 import { CommandMessage } from '../components/CommandMessage'
 import { RequestRef } from './Requests'
-import { IconAgentKind, IconBack, IconCheck, IconClock, IconClose, IconFork, IconGoal, IconLink, IconMarkUnread, IconMoreV, IconPlus, IconReact, IconRefresh, IconReply, IconTerminal, IconThumb, IconWarning } from '../components/icons'
+import { IconAgentKind, IconBack, IconCheck, IconClock, IconClose, IconCopy, IconFork, IconGoal, IconMarkUnread, IconMoreV, IconPlus, IconReact, IconRefresh, IconReply, IconTerminal, IconThumb, IconWarning } from '../components/icons'
 import { parseTaskMessage } from '../lib/taskContext'
 import { isMac } from '../lib/format'
 import { shortcutLabel } from '../lib/shortcuts'
@@ -608,7 +608,22 @@ export function MessageView({
       .then((th) => setFork({ thread: th, seq: (th.messages ?? []).findIndex((x) => x.id === m.id) + 1 }))
       .catch(error)
   }
-  const copy = () => void navigator.clipboard?.writeText(me ? textOf(m) : proseOf(m.body)).then(() => toast('Copied'))
+  // Copy text: the words as written (the Markdown source, question blocks left out); a message of files
+  // alone copies their names.
+  const prose = m.author === 'user' ? textOf(m) : proseOf(m.body)
+  const copySource = prose.trim() ? prose : (m.attachments ?? []).map((a) => a.name).join('\n')
+  const copy = () => copyText(copySource, toast)
+  // The toolbar's Copy text says so in place: its icon turns to a check for a moment.
+  const [copied, setCopied] = useState(false)
+  const copiedTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(copiedTimer.current), [])
+  const copyTool = () =>
+    void writeClipboard(copySource).then((ok) => {
+      if (!ok) return toast('Could not copy')
+      setCopied(true)
+      window.clearTimeout(copiedTimer.current)
+      copiedTimer.current = window.setTimeout(() => setCopied(false), 1200)
+    })
   const reply = () => (document.querySelector<HTMLTextAreaElement>('.v-main textarea[data-composer]') ?? document.querySelector<HTMLTextAreaElement>('textarea[data-composer]'))?.focus()
   const thumbs = () => {
     let cancelled = false
@@ -760,7 +775,7 @@ export function MessageView({
       <MenuItem testid="message-reply" hint={shortcutLabel('reply') ? <Kbd>{shortcutLabel('reply')}</Kbd> : undefined} onClick={() => (ctxMenu.close(), reply())}>
         Reply
       </MenuItem>
-      <MenuItem testid="message-copy" disabled={!(me ? textOf(m) : m.body).trim()} onClick={() => (ctxMenu.close(), copy())}>
+      <MenuItem testid="message-copy" disabled={!copySource.trim()} onClick={() => (ctxMenu.close(), copy())}>
         Copy text
       </MenuItem>
       <MenuItem testid="message-fork-ctx" onClick={() => (ctxMenu.close(), startFork())}>
@@ -841,9 +856,12 @@ export function MessageView({
             <IconMarkUnread size={15} />
           </button>
         )}
-        <button type="button" className="v-tool" aria-label="Copy link" title="Copy link" data-testid="tool-link" onClick={() => copyText(messageLink(m.session_id, m.id), toast, 'Link copied')}>
-          <IconLink size={15} />
+        <button type="button" className="v-tool" aria-label="Copy text" title="Copy text" data-testid="tool-copy" data-copied={copied ? '' : undefined} disabled={!copySource.trim()} onClick={copyTool}>
+          {copied ? <IconCheck size={15} /> : <IconCopy size={15} />}
         </button>
+        <span className="sr-only" aria-live="polite" data-testid="tool-copy-status">
+          {copied ? 'Copied' : ''}
+        </span>
         <span className="v-tool-sep" aria-hidden="true" />
         {more}
       </div>

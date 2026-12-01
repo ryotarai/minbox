@@ -115,9 +115,36 @@ export function ContextMenu({ at, onClose, children, className, testid = 'contex
   )
 }
 
+/** Puts text on the clipboard. The Clipboard API needs a secure context, and minbox is often served over
+ *  plain http on a LAN or tailnet: there, a hidden textarea and execCommand('copy') do it instead. */
+export async function writeClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // Denied or unavailable: try the old way.
+    }
+  }
+  const ta = document.createElement('textarea')
+  ta.value = text
+  ta.setAttribute('readonly', '')
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none'
+  const prev = document.activeElement as HTMLElement | null
+  document.body.appendChild(ta)
+  ta.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  ta.remove()
+  prev?.focus?.({ preventScroll: true })
+  return ok
+}
+
 /** Copies text, saying so in a toast. */
 export function copyText(text: string, toast: (s: string) => void, said = 'Copied') {
-  const done = () => toast(said)
-  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, () => toast('Could not copy'))
-  else toast('Could not copy')
+  void writeClipboard(text).then((ok) => toast(ok ? said : 'Could not copy'))
 }
