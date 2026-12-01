@@ -525,6 +525,9 @@ func goalPrompt(g *store.Task, turn, max int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "minbox goal (autonomous run, turn %d of %d): keep working toward this goal on your own.\n\n", turn, max)
 	fmt.Fprintf(&b, "Goal %s: %s\n", g.ID, g.Title)
+	if g.Detail != "" && len(g.Criteria) == 0 {
+		fmt.Fprintf(&b, "\n%s\n", g.Detail) // a /goal's whole text
+	}
 	if g.Summary != "" {
 		fmt.Fprintf(&b, "%s\n", g.Summary)
 	}
@@ -537,8 +540,11 @@ func goalPrompt(g *store.Task, turn, max int) string {
 			}
 			fmt.Fprintf(&b, "%d. [%s] %s\n", i+1, box, c.Text)
 		}
+		b.WriteString("\nDo the next useful step now. When a criterion is met, tick it (update_task with check_criteria); when all are met, or the goal cannot be reached, report with send_message task_status done (that sets the goal done).")
+	} else {
+		b.WriteString("\nDo the next useful step now. " + goalDoneWhen)
 	}
-	b.WriteString("\nDo the next useful step now. When a criterion is met, tick it (update_task with check_criteria); when all are met, or the goal cannot be reached, report with send_message task_status done (that sets the goal done). If you need the person, ask with send_message `requests` (a blocking request makes the task needs_you): the run waits for their answer. Report progress with send_message (task_id: the goal or its task; task_status working).")
+	b.WriteString(" If you need the person, ask with send_message `requests` (a blocking request makes the task needs_you): the run waits for their answer. Report progress with send_message (task_id: the goal or its task; task_status working).")
 	return b.String()
 }
 

@@ -23,9 +23,12 @@ The composer shows "Runs as a command in <folder>" while the text starts with `!
 
 ## `/goal`
 
-A reply that starts with `/goal` (any case) sets a goal for the agent instead: the first line after it is the outcome,
-`- ` / `* ` lines are the "done when" criteria. `\/goal` sends the text. The composer shows a hint and the button says
-Set goal. See docs/v3/redesign.md §12.
+A reply that starts with `/goal` (any case) sets a goal for the agent instead. Everything after `/goal` is the goal,
+free text kept as written (several lines are fine; `- ` lines are just part of it): its first line, shortened to 80
+characters, is the goal's title, and the whole text is its detail when it says more. There is no "done when" list to
+write: the goal is done when what the text says is satisfied, which the agent judges; it then reports with
+`task_status done`, which ends the goal (and its run). `\/goal` sends the text. The composer shows a hint and the
+button says Set goal. See docs/v3/redesign.md §12.
 
 ## Running
 

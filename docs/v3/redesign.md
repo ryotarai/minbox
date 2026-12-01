@@ -339,17 +339,20 @@ limit (default 4 h) runs out, or when the person stops it. "Met" is the agent's 
   `status: done` ends the goal (and its run).
 - The person: Start / Pause / Stop on the goal (Board row and goal view), and edits the criteria.
 - The person sets goals too, with **`/goal`** in an agent's reply box (its stream's or a task's; the
-  phone's too): the text starts with `/goal` (any case, at the very start); the first line after it
-  is the outcome (the title), the following `- ` / `* ` lines are the "done when" criteria, any other
-  lines are notes (the goal's detail). Send makes a goal of that agent's project, assigned to it, and
-  the agent gets a message naming the goal and its criteria and asking it to pursue it (with no
-  criteria: to propose them first, with `update_task criteria`). Written from a task's view, the task
+  phone's too): the text starts with `/goal` (any case, at the very start); everything after it is
+  the goal, free text kept as written (several lines are fine; `- ` lines are just part of it). Its
+  first line, shortened to 80 characters, is the title; the whole text is the goal's detail when it
+  says more. No criteria are made: the goal is done when what its text says is satisfied, which the
+  agent judges, and the agent then reports with `task_status done` (that ends the goal and its run).
+  Send makes a goal of that agent's project, assigned to it, and the agent gets a message with the
+  whole text, asking it to pursue it and to end it that way (its run's continuations say the same).
+  Criteria stay optional: the person or the agent may still add them. Written from a task's view, the task
   serves the new goal when it is a plain task that serves none yet; the message goes in the goal. No
   autonomous run starts by itself (the old dialog's default too): Start is on the goal. The server
   reads the text (`internal/server/goalcommand.go`, in the reply path, like `!` commands), so every
   client gets it; `\/goal` sends the text. Chief's messages are always text. In the web composer `/`
   at the start offers the slash commands (only `/goal`; ↓ ↑, ↵ / Tab, Esc), and while the text is a
-  goal a violet-marked hint above the words says how it reads (and how many criteria) and Send reads
+  goal a violet-marked hint above the words says how it reads (free text, done when it is true) and Send reads
   **Set goal**; Esc drops the prefix (the words stay, a plain message). ⌘K › Set a goal starts
   `/goal ` in the reply box on screen. This replaced the New goal dialog (⇧N's Message / Goal switch,
   ⌘K › New goal). Claude Code's own `/goal` cannot be typed through minbox (it never could be

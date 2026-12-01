@@ -168,7 +168,7 @@ export function Composer({
 
   const uploading = files.some((f) => f.state === 'uploading')
   const ready = files.some((f) => f.state === 'done')
-  const canSend = (goal ? !!goal.title : !!words.trim() || ready || !!helpText || (!cmd && (picksCount > 0 || annos.length > 0))) && !uploading && !busy
+  const canSend = (goal ? !!goal.text : !!words.trim() || ready || !!helpText || (!cmd && (picksCount > 0 || annos.length > 0))) && !uploading && !busy
 
   const send = async (opts: { resume?: boolean; forward_to?: string; keep?: boolean; untagged?: boolean } = {}) => {
     if (!canSend) return
@@ -335,8 +335,7 @@ export function Composer({
             {serves ? ' that this task serves' : ''}
           </span>
           <span className="v-goalhint-how" data-testid="goal-hint-how">
-            First line = outcome · “- ” lines = done when
-            {goal.title && (goal.criteria.length > 0 ? ` · ${plural(goal.criteria.length, 'criterion', 'criteria')}` : ` · none yet: ${name} proposes them`)}
+            Say what should be true · done when it is, as {name} judges
             <span className="v-hide-phone"> · Esc for a plain message</span>
           </span>
         </div>
@@ -500,7 +499,7 @@ export function Composer({
           disabled={!canSend}
           onClick={() => void send()}
           aria-label={goal ? 'Set goal' : undefined}
-          title={cmd ? 'Run as a command' : goal ? (goal.title ? `Set the goal for ${name}` : 'Write the outcome after /goal') : 'Send'}
+          title={cmd ? 'Run as a command' : goal ? (goal.text ? `Set the goal for ${name}` : 'Write the goal after /goal') : 'Send'}
         >
           {busy ? (cmd ? 'Running…' : goal ? 'Setting…' : 'Sending…') : cmd ? 'Run' : goal ? 'Set goal' : 'Send'}
           <SendKey />

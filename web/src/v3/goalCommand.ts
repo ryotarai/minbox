@@ -1,25 +1,16 @@
 // The composer's slash commands. "/goal" (any case, at the very start of the text) sets a goal for
-// the agent the message is written to: the first line is the outcome, the "- " / "* " lines are its
-// "done when" criteria, other lines are notes. The server reads the same text (internal/server/
-// goalcommand.go); this copy only drives the composer's hint, its button and the suggestions.
-// "\/goal" sends the text instead.
+// the agent the message is written to: everything after it is the goal, free text kept as written,
+// and the goal is done when what it says is satisfied (the agent judges). The server reads the same
+// text (internal/server/goalcommand.go); this copy only drives the composer's hint, its button and
+// the suggestions. "\/goal" sends the text instead.
 
 /** The slash commands the composer offers when the text starts with "/". */
-export const SLASH_COMMANDS = [{ name: 'goal', hint: 'Set a goal: the outcome, then “- ” lines for done when' }] as const
+export const SLASH_COMMANDS = [{ name: 'goal', hint: 'Set a goal: say what should be true; done when it is' }] as const
 
-/** A "/goal" text: its outcome (title) and criteria, as the server will read them. Null: not a goal. */
-export function goalOf(words: string): { title: string; criteria: string[] } | null {
+/** A "/goal" text: the goal's words (trimmed), as the server will read them. Null: not a goal. */
+export function goalOf(words: string): { text: string } | null {
   if (!/^\/goal(?:\s|$)/i.test(words)) return null
-  let title = ''
-  const criteria: string[] = []
-  for (const l of words.slice(5).replace(/\r\n/g, '\n').split('\n')) {
-    const m = /^\s*[-*]\s+(?:\[[ xX]?\]\s*)?(.*)$/.exec(l)
-    if (m) {
-      const c = m[1]!.trim().replace(/\s+/g, ' ')
-      if (c) criteria.push(c)
-    } else if (!title && l.trim()) title = l.trim().replace(/\s+/g, ' ')
-  }
-  return { title, criteria }
+  return { text: words.slice(5).trim() }
 }
 
 /** The text without its "/goal" prefix (Esc in the composer). */
