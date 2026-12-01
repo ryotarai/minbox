@@ -18,6 +18,7 @@ import { ContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
 import IconCompose from 'lucide-react/icons/square-pen'
+import IconClock from 'lucide-react/icons/clock'
 import { ago, standing, type Board, type BoardTask } from './data'
 import { attentionCounts, baseColumnOf, columnOf, columns, doneAt, laterOf, needsYouOf, useTaskStateOverrides, WEEK, type Col } from './taskState'
 import { NONE, needsYouTitle, type NeedsYou } from './needsYou'
@@ -39,19 +40,21 @@ import './sidebar.css'
 export type SbGroup = 'agent' | 'status' | 'actions'
 export type SbDensity = 'compact' | 'rich'
 /** The filter's task states. */
-export type SbState = 'needs' | 'working' | 'unread' | 'waiting' | 'later' | 'done'
+export type SbState = 'needs' | 'working' | 'unread' | 'recent' | 'waiting' | 'later' | 'done'
 
-/** The four statuses first; then the two that are not a status: Unread (a task with something unread, in
- *  any status) and Later (set aside). */
+/** The four statuses first; then the three that are not a status: Unread (a task with something unread, in
+ *  any status), Recent (a task with something in the last 7 days, in any status, Later too: recentAt) and
+ *  Later (set aside). */
 export const SB_STATES: { id: SbState; label: string; icon: string; tone: string; mark?: boolean }[] = [
   { id: 'needs', label: 'Needs you', icon: '?', tone: 'wait' },
   { id: 'working', label: 'Working', icon: '◌', tone: 'work' },
   { id: 'waiting', label: 'Blocked', icon: '⏸', tone: 'bad' },
   { id: 'done', label: 'Done', icon: '✓', tone: 'ok' },
   { id: 'unread', label: 'Unread, any status', icon: '●', tone: 'work', mark: true },
+  { id: 'recent', label: 'Recent, any status', icon: 'clock', tone: 'subtle', mark: true },
   { id: 'later', label: 'Later (set aside)', icon: '↧', tone: 'subtle', mark: true },
 ]
-export const SB_DEFAULT_FILTER: SbState[] = ['needs', 'working', 'unread']
+export const SB_DEFAULT_FILTER: SbState[] = ['needs', 'working', 'unread', 'recent']
 const ALL_STATES = SB_STATES.map((s) => s.id)
 
 /** The order of the tasks within an agent (Agent view) and within a heading (Status view); the agents
@@ -72,7 +75,10 @@ export function useSidebarPrefs() {
   const { layout, setLayout } = useApp()
   const group: SbGroup = layout.v3SbGroup ?? 'agent'
   const density: SbDensity = layout.v3SbDensity ?? 'rich'
-  const filter = new Set<SbState>(((layout.v3SbFilter as SbState[] | undefined) ?? SB_DEFAULT_FILTER).filter((x) => ALL_STATES.includes(x)))
+  // Recent is kept on its own key (v3SbNoRecent: on unless turned off), so a filter kept from before it
+  // existed starts with it on.
+  const filter = new Set<SbState>(((layout.v3SbFilter as SbState[] | undefined) ?? SB_DEFAULT_FILTER).filter((x) => ALL_STATES.includes(x) && x !== 'recent'))
+  if (!layout.v3SbNoRecent) filter.add('recent')
   const sort: SbSort = SB_SORTS.find((x) => x.id === layout.v3SbSort)?.id ?? SB_DEFAULT_SORT
   return {
     group,
@@ -81,10 +87,10 @@ export function useSidebarPrefs() {
     sort,
     setSort: (o: SbSort) => setLayout({ v3SbSort: o }),
     /** Reset to default: the filter and the order. */
-    reset: () => setLayout({ v3SbFilter: SB_DEFAULT_FILTER, v3SbSort: SB_DEFAULT_SORT }),
+    reset: () => setLayout({ v3SbFilter: SB_DEFAULT_FILTER.filter((x) => x !== 'recent'), v3SbNoRecent: false, v3SbSort: SB_DEFAULT_SORT }),
     setGroup: (g: SbGroup) => setLayout({ v3SbGroup: g }),
     setDensity: (d: SbDensity) => setLayout({ v3SbDensity: d }),
-    setFilter: (f: SbState[]) => setLayout({ v3SbFilter: ALL_STATES.filter((x) => f.includes(x)) }),
+    setFilter: (f: SbState[]) => setLayout({ v3SbFilter: ALL_STATES.filter((x) => x !== 'recent' && f.includes(x)), v3SbNoRecent: !f.includes('recent') }),
     agentFolds: layout.v3SbFold ?? {},
     setAgentFold: (id: string, fold: boolean, empty: boolean) => setLayout({ v3SbFold: { ...layout.v3SbFold, [id]: { fold, empty } } }),
     statusFolds: layout.v3SbStatusFold ?? {},
@@ -96,7 +102,7 @@ export function useSidebarPrefs() {
 
 // ---- a task's state ----
 
-const COL_STATE: Record<Col, SbState> = { needs: 'needs', work: 'working', read: 'unread', wait: 'waiting', later: 'later', done: 'done' }
+const COL_STATE: Record<Col, Exclude<SbState, 'recent'>> = { needs: 'needs', work: 'working', read: 'unread', wait: 'waiting', later: 'later', done: 'done' }
 /** A row's status mark (Working: the turning ring, WorkRing.tsx). */
 const COL_ICON: Record<Col, { icon: string; tone: string }> = {
   needs: { icon: '?', tone: 'wait' },
@@ -151,10 +157,13 @@ function sortRows<R extends Row>(rows: R[], sort: SbSort): R[] {
 const isUnread = (t: BoardTask, col: Col) => col === 'read' || (t.unread ?? 0) > 0
 
 /** Whether the filter shows the task: its state is checked, or it is unread and Unread is (not in Later:
- *  set aside is set aside). */
-export function shown(t: BoardTask, col: Col, filter: Set<SbState>): boolean {
+ *  set aside is set aside), or it had something in the last 7 days and Recent is (any status, Later too:
+ *  the "Recent (N)" fold's rule, recentAt; inline, no cap: the list's own order and filter decide, and the
+ *  fold then has nothing left in its week). */
+export function shown(t: BoardTask, col: Col, filter: Set<SbState>, now = Date.now()): boolean {
   if (filter.has(COL_STATE[col])) return true
-  return col !== 'later' && filter.has('unread') && isUnread(t, col)
+  if (col !== 'later' && filter.has('unread') && isUnread(t, col)) return true
+  return filter.has('recent') && recentAt({ t, col }, now) >= now - WEEK
 }
 
 /** A task's note at the right of its row: its checklist's progress (a goal: its criteria) as a ring
@@ -287,7 +296,7 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
                   onChange={(e) => prefs.setFilter(e.target.checked ? [...filter, s.id] : [...filter].filter((x) => x !== s.id))}
                 />
                 <span aria-hidden="true" className={'sb-ic t-' + s.tone}>
-                  {s.id === 'working' ? <WorkRing /> : s.icon}
+                  {s.id === 'working' ? <WorkRing /> : s.id === 'recent' ? <IconClock size={10} strokeWidth={2.25} /> : s.icon}
                 </span>
                 <span>{s.label}</span>
               </label>
@@ -556,7 +565,7 @@ function RecentFold({ agent, rows, open, onToggle, sel, menu }: { agent: Session
         onClick={() => onToggle(!open)}
       >
         <span>Recent ({rows.length})</span>
-        <IconChevronRight size={11} className={'sb-chev' + (open ? ' open' : '')} aria-hidden />
+        <IconChevronRight size={10} className={'sb-chev' + (open ? ' open' : '')} aria-hidden />
       </button>
       {open && (
         <div id={id} className="sb-recent-list" role="group" aria-label={`Recent, ${name}`} data-testid="sb-recent-list">

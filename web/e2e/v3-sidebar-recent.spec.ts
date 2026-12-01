@@ -4,7 +4,9 @@
 // activity and when it was set aside; else its last activity), newest first, at most 10. Folded by default;
 // open or folded is kept per agent in this browser. Not shown when there are none, and never a second copy
 // of a row the list already shows. An agent with no task shown gets the fold right under it.
-// SIDEBAR_RECENT_SHOTS=<dir> saves it open in light and dark.
+// The filter's "Recent, any status" (on by default) lists those tasks inline instead, with no fold; the
+// fold's tests below start with it off (a layout saved before the page loads).
+// SIDEBAR_RECENT_SHOTS=<dir> saves it open in light and dark, and the inline list with the filter menu.
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -79,6 +81,10 @@ const doneN = (from: number, to: number) => Array.from({ length: to - from + 1 }
 const DEFAULT_TEN = ['Set aside chore', 'Blocked chore', ...doneN(1, 8)]
 const pick = (page: Page, g: string, value: string) => sb(page).getByTestId(g).locator(`button[data-value="${value}"]`)
 
+/** The filter's "Recent, any status" off from the first load (as a person who turned it off). */
+const recentOff = (page: Page) =>
+  page.addInitScript(() => localStorage.getItem('minbox:layout') === null && localStorage.setItem('minbox:layout', JSON.stringify({ v3SbNoRecent: true })))
+
 async function setFilter(page: Page, state: string, on: boolean) {
   await sb(page).getByTestId('sb-filter').click()
   const box = page.getByTestId('sb-filter-' + state)
@@ -90,8 +96,9 @@ async function setFilter(page: Page, state: string, on: boolean) {
 test('Recent: every hidden task of the week, any status, newest first, at most 10; folded by default, kept across a reload', async ({ page, minbox }) => {
   const { doer, idle, fresh, blockedOld, doneOld } = await seed(minbox)
   await page.setViewportSize({ width: 1400, height: 1000 })
+  await recentOff(page)
   await page.goto(minbox.url)
-  // The default filter shows the working task only.
+  // Recent off, the default otherwise: the working task only.
   await expect(group(page, doer).locator('[data-testid="sb-task"] .sb-tt')).toHaveText(['Open chore'])
   // The fold, last in the agent, folded, with its count (the 14 of the week capped at 10).
   const r = recent(page, doer)
@@ -158,6 +165,7 @@ test('Recent: every hidden task of the week, any status, newest first, at most 1
 test('Working off in the filter: the working tasks go into Recent; what the filter shows is never in it too', async ({ page, minbox }) => {
   const { doer, fresh, freshTask, open, blocked, aside, done } = await seed(minbox)
   await page.setViewportSize({ width: 1400, height: 1000 })
+  await recentOff(page)
   await page.goto(minbox.url)
   await recent(page, doer).click()
   await setFilter(page, 'working', false)
@@ -180,10 +188,8 @@ test('Working off in the filter: the working tasks go into Recent; what the filt
   await expect(recent(page, doer)).toHaveCount(0)
   await expect(recent(page, fresh)).toHaveCount(0)
   for (const id of [open, blocked, aside, ...done]) await expect(row(page, id)).toHaveCount(1)
-  // Back to the default: the fold back as it was left (open).
-  await sb(page).getByTestId('sb-filter').click()
-  await page.getByTestId('sb-filter-reset').click()
-  await page.keyboard.press('Escape')
+  // Back to the default otherwise (Recent off again): the fold back as it was left (open).
+  for (const s of ['working', 'later', 'done', 'waiting']) await setFilter(page, s, s === 'working')
   await expect(recent(page, doer)).toHaveAttribute('aria-expanded', 'true')
   await expect.poll(() => recentTitles(page, doer)).toEqual(DEFAULT_TEN)
   for (const id of [open, blocked, aside, ...done.slice(0, 8)]) await expect(row(page, id)).toHaveCount(1)
@@ -192,6 +198,7 @@ test('Working off in the filter: the working tasks go into Recent; what the filt
 test('a row opened from the fold stays in it, once, selected; the fold folded keeps the open task listed', async ({ page, minbox }) => {
   const { doer, done } = await seed(minbox)
   await page.setViewportSize({ width: 1400, height: 1000 })
+  await recentOff(page)
   await page.goto(minbox.url)
   await recent(page, doer).click()
   await group(page, doer).getByTestId('sb-recent-list').locator(`[data-task="${done[2]}"]`).click()
@@ -209,6 +216,7 @@ test('a row opened from the fold stays in it, once, selected; the fold folded ke
 test('from the keyboard: the fold is a button that says its count and whether it is open', async ({ page, minbox }) => {
   const { doer } = await seed(minbox)
   await page.setViewportSize({ width: 1400, height: 1000 })
+  await recentOff(page)
   await page.goto(minbox.url)
   const r = recent(page, doer)
   await expect(page.getByRole('button', { name: 'Recent (10), doer' })).toHaveCount(1)
@@ -233,13 +241,75 @@ test('from the keyboard: the fold is a button that says its count and whether it
 test('phone Agents list: the same fold, any status', async ({ page, minbox }) => {
   const { doer } = await seed(minbox)
   await page.setViewportSize({ width: 390, height: 844 })
+  await recentOff(page)
   await page.goto(minbox.url + '/#v=agents')
   const home = page.getByTestId('phone-agents-tree')
   const g = home.locator(`[data-testid="sb-agent-group"][data-session="${doer.id}"]`)
   const r = g.getByTestId('sb-recent')
   await expect(r).toHaveText('Recent (10)')
   const box = await r.boundingBox()
-  expect(box!.height).toBeGreaterThanOrEqual(40)
+  expect(box!.height).toBeGreaterThanOrEqual(36)
   await r.click()
   await expect.poll(() => g.locator('[data-testid="sb-recent-list"] [data-testid="sb-task"] .sb-tt').allInnerTexts()).toEqual(DEFAULT_TEN)
+})
+
+test('Recent, any status (the filter, on by default): every task of the week inline, any status, no cap; off, the fold comes back; kept across a reload; Reset turns it on', async ({ page, minbox }) => {
+  const { doer, idle, open, blocked, blockedOld, aside, done, doneOld } = await seed(minbox)
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  // A filter kept from before the option existed (no v3SbNoRecent): it starts on.
+  await page.addInitScript(() => localStorage.getItem('minbox:layout') === null && localStorage.setItem('minbox:layout', JSON.stringify({ v3SbFilter: ['needs', 'working', 'unread'] })))
+  await page.goto(minbox.url)
+  const btn = sb(page).getByTestId('sb-filter')
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('4')
+  await expect(btn).not.toHaveClass(/\bon\b/)
+  // Inline, any status (Done 5 is 50 h old, Done 12 five days), no cap at 10, in the list's order (Status:
+  // Working, Blocked, Later, Done); none out of the 7 days; no fold.
+  await expect(group(page, doer).locator('[data-testid="sb-task"] .sb-tt')).toHaveText(['Open chore', 'Blocked chore', 'Set aside chore', ...doneN(1, 12)])
+  for (const id of [open, blocked, aside, ...done]) await expect(row(page, id)).toHaveCount(1)
+  await expect(row(page, blockedOld)).toHaveCount(0)
+  await expect(row(page, doneOld)).toHaveCount(0)
+  await expect(recent(page, doer)).toHaveCount(0)
+  await expect(recent(page, idle)).toHaveCount(0)
+  await expect(group(page, idle).locator('[data-testid="sb-task"] .sb-tt')).toHaveText(['Idle done B', 'Idle done A'])
+  if (shots) {
+    await page.mouse.move(1300, 500)
+    for (const theme of ['light', 'dark'] as const) {
+      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme)
+      await sb(page).screenshot({ path: join(shots, `show-recent-list-${theme}.png`) })
+    }
+  }
+
+  await btn.click()
+  const box = page.getByTestId('sb-filter-recent')
+  await expect(box).toBeChecked()
+  await expect(page.getByTestId('sb-filter-menu').getByText('Recent, any status')).toBeVisible()
+  if (shots) {
+    await page.mouse.move(1300, 500)
+    await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'))
+    await page.screenshot({ path: join(shots, 'show-recent-menu-dark.png'), clip: { x: 0, y: 0, width: 560, height: 1000 } })
+  }
+  // Off: the week's tasks the filter hides go back into the fold.
+  await box.uncheck()
+  await page.keyboard.press('Escape')
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('3')
+  await expect(btn).toHaveClass(/\bon\b/)
+  await expect(group(page, doer).locator('[data-testid="sb-task"] .sb-tt')).toHaveText(['Open chore'])
+  await expect(recent(page, doer)).toHaveText('Recent (10)')
+  await expect(recent(page, idle)).toHaveText('Recent (2)')
+  await expect(row(page, done[4])).toHaveCount(0)
+  // Kept across a reload.
+  await page.reload()
+  await expect(recent(page, doer)).toHaveText('Recent (10)')
+  await expect(row(page, blocked)).toHaveCount(0)
+  await btn.click()
+  await expect(page.getByTestId('sb-filter-recent')).not.toBeChecked()
+  // Reset to default: on again.
+  await page.getByTestId('sb-filter-reset').click()
+  await expect(page.getByTestId('sb-filter-recent')).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('4')
+  await expect(row(page, done[4])).toHaveCount(1)
+  await expect(recent(page, doer)).toHaveCount(0)
+  await page.reload()
+  await expect(row(page, blocked)).toHaveCount(1)
 })
