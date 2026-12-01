@@ -25,7 +25,7 @@ import IconPlus from 'lucide-react/icons/plus'
 import { ago, standing, type Board, type BoardTask } from './data'
 import { useOpenActions } from './openActions'
 import { autoAtMs, type Request } from './requestData'
-import { BoldText, ConfirmCard, QuestionCard, useCatchup, useChangedNote, type CatchupTarget } from './CatchupPane'
+import { BoldText, ConfirmCard, QuestionCard, TaskLink, useCatchup, useChangedNote, type CatchupTarget } from './CatchupPane'
 import { columnOf, laterOf, needsYouOf, useTaskStateOverrides } from './taskState'
 import { needsYouTitle, needsYouWords } from './needsYou'
 import { NoAgents, useAgentLists } from './AgentNav'
@@ -108,6 +108,12 @@ function RequestRow({ r, open, onToggle, onDone, onConflict, onAnswered }: { r: 
         <div className="pd-rowbody">
           <RequestCard r={r} bare onDone={onDone} onConflict={onConflict} onAnswered={onAnswered} />
           <div className="pd-rowfoot">
+            {/* Its task (the row's own line is part of the row's button): opens the task, where Open opens this request in it. */}
+            {r.task_id && r.task_title && (
+              <span className="cu-ch pd-rowtask">
+                <TaskLink r={r} />
+              </span>
+            )}
             <OpenLink r={r} />
           </div>
         </div>

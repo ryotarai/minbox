@@ -23,6 +23,14 @@
 .v-app .cu-mi.on { background: var(--mb-rowcur); }
 .cu-mit { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--mb-fg); }
 .cu-mi .cu-ch { width: 100%; }
+/* A request's row in the list menu: its button stretches over the row (the pick); the task's link in the
+   meta line sits above it. The row shows the button's focus. */
+.cu-mrow { position: relative; }
+.v-app .cu-mib { display: flex; min-width: 0; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; font: inherit; }
+.v-app .cu-mib::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+.v-app .cu-mib:focus-visible { outline: none; }
+.cu-mrow:has(.cu-mib:focus-visible) { outline: 2px solid var(--mb-accent); outline-offset: -2px; }
+.cu-mrow .cu-tasklink { position: relative; z-index: 1; }
 .cu-gone { flex: none; font-size: 11.5px; color: var(--mb-faint); }
 /* Snoozed: "N snoozed" beside the list button when one or none shows, and the menu's fold at its end. */
 .cu-pos.cu-pos-sz { min-width: 0; padding: 0 6px 0 4px; color: var(--mb-subtle); }
@@ -63,6 +71,11 @@
 .cu-kind.wait { color: var(--mb-waitfg); }
 .cu-kind.work { color: var(--mb-work); }
 .cu-task { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The task's name as a link to the task: the meta line's ink, its text alone the target; a hover
+   underlines it and lifts it to fg2. Its box keeps the ellipsis; the time stays at the line's end. */
+.cu-task:has(> .cu-tasklink) { display: flex; overflow: visible; }
+.v-app .cu-tasklink { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; text-underline-offset: 2px; border-radius: 2px; }
+.v-app .cu-tasklink:hover { color: var(--mb-fg2); text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 55%, transparent); }
 .cu-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--mb-fg); overflow-wrap: anywhere; }
 .cu-body { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--mb-body); overflow-wrap: anywhere; white-space: pre-wrap; }
 .v-app .cu-choice { display: block; width: 100%; padding: 9px 10px; border: 1px solid var(--mb-line); border-radius: 8px; background: var(--mb-bg); color: var(--mb-fg); text-align: left; }
