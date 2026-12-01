@@ -210,6 +210,9 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   v3SbStatusFold?: Record<string, boolean>
   /** v3 sidebar (Agent view): the agents whose "Recent (N)" fold is open (SidebarTree.tsx: RecentFold). */
   v3SbRecent?: Record<string, boolean>
+  /** v3 sidebar: the filter's "Recent, any status" turned off (on unless set: its own key, so a filter
+   *  kept from before it existed starts with it on; SidebarTree.tsx: useSidebarPrefs). */
+  v3SbNoRecent?: boolean
 }
 function defaultLayout(): Layout {
   const w = window.innerWidth

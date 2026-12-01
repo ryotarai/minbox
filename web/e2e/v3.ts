@@ -9,6 +9,11 @@ import type { Minbox } from './fixtures'
 
 export type Agent = { id: string; name: string; project_id: string }
 
+/** The sidebar filter's "Recent, any status" (on by default) off from the first load, for a test about
+ *  what the other states hide (Recent would list every task of the week). */
+export const sidebarRecentOff = (page: Page) =>
+  page.addInitScript(() => localStorage.getItem('minbox:layout') === null && localStorage.setItem('minbox:layout', JSON.stringify({ v3SbNoRecent: true })))
+
 async function api(m: Minbox, method: string, path: string, body?: unknown): Promise<any> {
   const r = await fetch(m.url + path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
   const text = await r.text()

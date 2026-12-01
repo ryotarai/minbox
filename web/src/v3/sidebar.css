@@ -33,7 +33,7 @@
 /* The Working mark (WorkRing.tsx): a dashed ring that turns once in 3s, linear, on a task row; calm, not a
    spinner's urgency. Only transform animates; shimmer.ts pins every v-ring-spin to the document timeline,
    so all rows turn in unison. Reduced motion: still. */
-.sb-ic > .sb-work-ring { display: block; margin: 0 auto; }
+.sb-ic > .sb-work-ring, .sb-ic > .lucide { display: block; margin: 0 auto; }
 .sb-work-ring.spin { animation: v-ring-spin 3s linear infinite; transform-origin: 50% 50%; }
 @keyframes v-ring-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sb-work-ring.spin { animation: none; } }
@@ -102,9 +102,11 @@
 .sb-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* "Recent (N)" (Agent view): the quiet fold at the end of an agent's tasks. Under the tasks'
-   marks (the same indent), muted and smaller than a title, a chevron after its words; no fill but hover.
-   Open, its rows are the list's own. */
-.sb-recent { display: flex; align-items: center; gap: 4px; align-self: flex-start; max-width: calc(100% - 15px); min-height: 24px; margin-left: 15px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--mb-subtle); font-size: 11.5px; font-weight: 400; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+   marks (the same indent), a step quieter than a task's second line: the type floor (11px) on the ink
+   floor (`faint`, 6.2:1 on surface in both themes), a 24px target, the floor (32px for a coarse pointer, 36px on the phone);
+   a chevron after its words; no fill but hover. Open, its rows are the list's own. */
+.sb-recent { display: flex; align-items: center; gap: 3px; align-self: flex-start; max-width: calc(100% - 15px); min-height: 24px; margin-left: 15px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--mb-faint); font-size: 11px; font-weight: 400; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .sb-recent { min-height: 32px; } }
 .sb-recent-list { display: flex; flex-direction: column; gap: 1px; }
 
 /* status headings, and the Actions view's */
@@ -152,5 +154,5 @@
 .v-home .sb-tree-wrap[data-density="compact"] { --row-py: 10px; }
 .v-home .sb-task, .v-home .sb-action-main { min-height: 44px; font-size: 15px; }
 .v-home .sb-l2 { font-size: 13px; }
-.v-home .sb-recent { min-height: 40px; font-size: 13px; }
+.v-home .sb-recent { min-height: 36px; font-size: 12px; }
 .v-home .sb-time { font-size: 12.5px; }

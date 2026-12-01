@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, asAgent, startAgent, type Agent } from './v3'
+import { api, asAgent, sidebarRecentOff, startAgent, type Agent } from './v3'
 
 const shots = process.env.SIDEBAR_TREE_SHOTS
 
@@ -86,6 +86,7 @@ test('the switch: Agent × Rich by default; grouping and density are kept across
 
 test('Agent view: agents in the person\'s order (before any, most recently active first), tasks beneath; an agent with nothing shown is folded with "N hidden"', async ({ page, minbox }) => {
   const s = await seed(minbox)
+  await sidebarRecentOff(page)
   await page.goto(minbox.url)
   const rows = sb(page).getByTestId('sb-agent')
   await expect(rows).toHaveCount(4)
@@ -194,15 +195,21 @@ test('Compact is one line; Rich adds "agent · doing now" (no agent in Agent vie
   await shot(page, 'agent-compact')
 })
 
-test('the filter: Needs you, Working and Unread by default; its count; Reset to default and Show all', async ({ page, minbox }) => {
+test('the filter: Needs you, Working, Unread and Recent by default; its count; Reset to default and Show all', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
   const btn = sb(page).getByTestId('sb-filter')
-  await expect(btn.getByTestId('sb-filter-count')).toHaveText('3')
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('4')
   await btn.click()
   const box = (id: string) => page.getByTestId('sb-filter-' + id)
-  for (const id of ['needs', 'working', 'unread']) await expect(box(id)).toBeChecked()
+  for (const id of ['needs', 'working', 'unread', 'recent']) await expect(box(id)).toBeChecked()
   for (const id of ['waiting', 'later', 'done']) await expect(box(id)).not.toBeChecked()
+  // Recent on: the week's blocked and done tasks are listed too; off, they go.
+  await expect(taskRow(page, s.wait.id)).toBeVisible()
+  await box('recent').uncheck()
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('3')
+  await expect(taskRow(page, s.wait.id)).toHaveCount(0)
+  await expect(taskRow(page, s.done.id)).toHaveCount(0)
   // Working off: the working task goes; the unread report stays (Unread).
   await box('working').uncheck()
   await expect(btn.getByTestId('sb-filter-count')).toHaveText('2')
@@ -210,19 +217,20 @@ test('the filter: Needs you, Working and Unread by default; its count; Reset to 
   await expect(taskRow(page, s.report.id)).toBeVisible()
   // Show all: every state, the done and waiting ones too.
   await page.getByTestId('sb-filter-all').click()
-  await expect(btn.getByTestId('sb-filter-count')).toHaveText('6')
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('7')
   await expect(taskRow(page, s.done.id)).toBeVisible()
   await expect(taskRow(page, s.wait.id)).toBeVisible()
   await expect(taskRow(page, s.work.id)).toBeVisible()
   // Kept across a reload.
   await page.reload()
-  await expect(btn.getByTestId('sb-filter-count')).toHaveText('6')
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('7')
   // Reset to default.
   await btn.click()
   await page.getByTestId('sb-filter-reset').click()
-  await expect(btn.getByTestId('sb-filter-count')).toHaveText('3')
-  await expect(taskRow(page, s.done.id)).toHaveCount(0)
-  await expect(taskRow(page, s.wait.id)).toHaveCount(0)
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('4')
+  await expect(box('recent')).toBeChecked()
+  await expect(box('done')).not.toBeChecked()
+  await expect(box('waiting')).not.toBeChecked()
   await page.keyboard.press('Escape')
   // No filter in Actions.
   await pick(page, 'sb-group', 'actions').click()

@@ -7,7 +7,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { api, board, startAgent } from './v3'
+import { api, board, sidebarRecentOff, startAgent } from './v3'
 
 const shots = process.env.NOINBOX_SHOTS
 const shot = async (page: Page, name: string) => {
@@ -65,6 +65,7 @@ test('Settings opened directly: ‹ Agents leads to the Agents screen', async ({
 test('a task is set aside from its menu (Later) and brought back', async ({ page, minbox: m }) => {
   const a = await startAgent(m, 'api')
   const t = await api(m, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Tidy the logs', session_id: a.id })
+  await sidebarRecentOff(page)
   await page.goto(m.url)
   const row = page.locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await expect(row).toHaveAttribute('data-state', 'work')

@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import type { Minbox } from './fixtures'
-import { api, asAgent, board, startAgent, type Agent } from './v3'
+import { api, asAgent, board, sidebarRecentOff, startAgent, type Agent } from './v3'
 
 const unread = async (m: Minbox, id: string): Promise<number> => (await board(m)).tasks.find((t: any) => t.id === id)?.unread ?? -1
 
@@ -45,6 +45,7 @@ test("opening an agent reads only the messages on screen; a done task's report b
   expect(await unread(minbox, report)).toBe(1)
   expect(await unread(minbox, busy)).toBe(6)
 
+  await sidebarRecentOff(page)
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   const box = page.locator(`[data-scroll="agent-${a.id}"]`)
   // It opens at the first message not yet read ("New"), on screen.
@@ -164,6 +165,7 @@ test('the open task stays listed in the sidebar once read; it goes when another 
   const other = await task(minbox, a, 'Plain open chore')
   const done = await task(minbox, a, 'Ship the weekly report')
   await asAgent(minbox, a, 'POST', '/api/agent/messages', { task_id: done, task_status: 'done', body: 'The weekly report is out.' })
+  await sidebarRecentOff(page)
   for (const group of ['agents', 'status'] as const) {
     if (group === 'status') {
       await api(minbox, 'POST', '/api/v3/unread', { message_ids: (await api(minbox, 'GET', `/api/v3/tasks/${done}`)).messages.filter((m: any) => m.author === 'agent').map((m: any) => m.id) })
