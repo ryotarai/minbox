@@ -27,12 +27,19 @@ struct ComposerView: View {
     var onSendPlain: ((Outgoing) async -> Bool)?
     let onSend: (Outgoing) async -> Bool
     var focus: FocusState<Bool>.Binding
+    /// The agent the words go to, by name (the /goal hint: "Creates a goal for …").
+    var agentName: String = ""
+    /// Written from a task's page: the task serves the new goal (the hint says so).
+    var servesTask = false
+    /// Above the words (the New message sheet's To chip).
+    var header: AnyView? = nil
 
     @Environment(AppStore.self) private var store
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var busy = false
     @State private var showPhotos = false
     @State private var showFiles = false
+    @State private var showDrawing = false
     @State private var photoItems: [PhotosPickerItem] = []
 
     private var drafts: DraftStore { store.drafts }
@@ -55,8 +62,11 @@ struct ComposerView: View {
 
     private var uploading: Bool { draft.files.contains { $0.state == .uploading } }
     private var ready: [String] { draft.files.compactMap(\.uploadId) }
+    /// "/goal …": a goal for the agent, not words (it goes alone).
+    private var goal: String? { GoalCommand.goalOf(draft.words) }
     private var canSend: Bool {
-        !busy && !uploading && (!draft.words.trimmed.isEmpty || !ready.isEmpty || !helpText.isEmpty || !annotations.isEmpty)
+        if let goal { return !busy && !goal.isEmpty }
+        return !busy && !uploading && (!draft.words.trimmed.isEmpty || !ready.isEmpty || !helpText.isEmpty || !annotations.isEmpty)
     }
 
     var body: some View {
@@ -68,6 +78,25 @@ struct ComposerView: View {
             }
             if !draft.files.isEmpty { tiles }
             if !annotations.isEmpty { annotationsChip }
+            if goal != nil { goalHint }
+            ForEach(GoalCommand.suggestions(draft.words), id: \.name) { c in
+                Button {
+                    words.wrappedValue = "/\(c.name) "
+                } label: {
+                    HStack(spacing: 8) {
+                        Text("/\(c.name)").font(MBFont.rowSub.weight(.semibold).monospaced()).foregroundStyle(MB.fg)
+                        Text(c.hint).font(MBFont.meta).foregroundStyle(MB.subtle).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .background(MB.surface, in: RoundedRectangle(cornerRadius: MB.radiusRow, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("slash-\(c.name)")
+            }
+            if let header { header }
             VStack(spacing: 0) {
                 if recipients.count > 1, let onRecipient {
                     HStack {
@@ -118,6 +147,9 @@ struct ComposerView: View {
         .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
             if case .success(let urls) = r { urls.forEach(addFile) }
         }
+        .sheet(isPresented: $showDrawing) {
+            DrawingSheet { png in FileAttacher(store: store, draftKey: draftKey).addDrawing(png) }
+        }
     }
 
     // MARK: Pieces
@@ -126,6 +158,8 @@ struct ComposerView: View {
         Menu {
             Button { showPhotos = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
             Button { showFiles = true } label: { Label("Choose File", systemImage: "folder") }
+            Button { showDrawing = true } label: { Label("Draw", systemImage: "pencil.tip.crop.circle") }
+                .accessibilityIdentifier("composer-draw")
         } label: {
             Image(systemName: "paperclip")
                 .font(.body.weight(.medium))
@@ -136,20 +170,55 @@ struct ComposerView: View {
         .accessibilityIdentifier("composer-attach")
     }
 
+    /// "Creates a goal for <agent>": how a /goal reads, and Plain message (drops the prefix: the web's Esc).
+    private var goalHint: some View {
+        let name = agentName.isEmpty ? "the agent" : agentName
+        return HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "scope").font(.footnote.weight(.semibold)).foregroundStyle(MB.purple).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                (Text("Creates a goal").fontWeight(.semibold) + Text(" for \(name)" + (servesTask ? " that this task serves" : "")))
+                    .font(MBFont.rowSub)
+                    .foregroundStyle(MB.fg2)
+                Text("Say what should be true · done when it is, as \(name) judges")
+                    .font(MBFont.meta)
+                    .foregroundStyle(MB.subtle)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("goal-hint-how")
+            }
+            Spacer(minLength: 0)
+            Button("Plain message") { words.wrappedValue = GoalCommand.dropGoal(draft.words) }
+                .buttonStyle(LinkActionStyle(tone: MB.subtle))
+                .accessibilityHint("Sends the words as a message, not a goal")
+        }
+        .padding(.horizontal, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("goal-hint")
+    }
+
     private var sendButton: some View {
         Button { send() } label: {
-            Image(systemName: "arrow.up")
-                .font(.body.weight(.bold))
-                .foregroundStyle(canSend ? MB.onAccent : MB.faint)
-                .frame(width: 34, height: 34)
-                .background(canSend ? MB.accent : MB.chip, in: Circle())
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            Group {
+                if goal != nil {
+                    Text(busy ? "Setting…" : "Set goal")
+                        .font(.footnote.weight(.bold))
+                        .padding(.horizontal, 12)
+                        .frame(height: 34)
+                        .background(canSend ? MB.accent : MB.chip, in: Capsule())
+                } else {
+                    Image(systemName: "arrow.up")
+                        .font(.body.weight(.bold))
+                        .frame(width: 34, height: 34)
+                        .background(canSend ? MB.accent : MB.chip, in: Circle())
+                }
+            }
+            .foregroundStyle(canSend ? MB.onAccent : MB.faint)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!canSend)
         .keyboardShortcut(.return, modifiers: .command)
-        .accessibilityLabel("Send")
+        .accessibilityLabel(goal != nil ? "Set goal" : "Send")
         .accessibilityHint("Command Return")
         .accessibilityIdentifier("composer-send")
         .contextMenu {
@@ -196,6 +265,19 @@ struct ComposerView: View {
 
     private func send(plain: ((Outgoing) async -> Bool)? = nil) {
         guard canSend else { return }
+        if goal != nil {
+            // A /goal goes alone: the files, answers and comments stay for the next message.
+            let w = draft.words
+            let name = agentName.isEmpty ? "the agent" : agentName
+            busy = true
+            drafts.update(draftKey) { $0.words = "" }
+            Task {
+                let ok = await onSend(Outgoing(words: w))
+                busy = false
+                if ok { store.showToast("Goal set for \(name)") } else { drafts.update(draftKey) { d in if d.words.isEmpty { d.words = w } } }
+            }
+            return
+        }
         let annos = annotations
         let o = Outgoing(words: ReplyHelp.with(helpText, words: draft.words), uploads: ready, annotations: annos)
         let saved = draft

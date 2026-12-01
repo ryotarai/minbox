@@ -10,7 +10,7 @@ final class Phase4UITests: XCTestCase {
     func launch(_ args: [String]) {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-MinboxDemo", "YES"] + args
+        app.launchArguments = ["-MinboxDemo", "YES"] + HomeUITests.defaultSidebar + args
         app.launch()
     }
 
@@ -46,7 +46,10 @@ final class Phase4UITests: XCTestCase {
         let send = app.buttons["composer-send"]
         XCTAssertTrue(send.isEnabled, "comments alone can be sent")
         send.tap()
-        XCTAssertFalse(chip.waitForExistence(timeout: 2) && chip.isHittable, "sent: the chip goes")
+        // Sent: the chip goes (the send takes a moment: wait for it to go, not for it to be there).
+        let deadline = Date().addingTimeInterval(8)
+        while chip.exists && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.25)) }
+        XCTAssertFalse(chip.exists, "sent: the chip goes")
     }
 
     func testCardOpensViewerAndSteps() throws {

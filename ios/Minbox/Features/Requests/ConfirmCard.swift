@@ -65,12 +65,17 @@ struct ConfirmCard: View {
                 SentUndo(label: word(label), held: held) { held.undo() }
             }
             buttons
-            if !noteOpen && !holding {
-                Button("Add note") {
-                    noteOpen = true
-                    focus = true
+            if !holding {
+                HStack(spacing: 16) {
+                    if !noteOpen {
+                        Button("Add note") {
+                            noteOpen = true
+                            focus = true
+                        }
+                        .buttonStyle(LinkActionStyle())
+                    }
+                    SnoozeMenu(request: request)
                 }
-                .buttonStyle(LinkActionStyle())
             }
         }
         .onDisappear { held.flush() }

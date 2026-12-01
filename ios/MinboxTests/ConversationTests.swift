@@ -292,31 +292,6 @@ final class PagerAndDockTests: XCTestCase {
         p.sync(list, answeredHere: [])
         XCTAssertNil(p.shown(in: list))
     }
-
-    func testDock() {
-        var d = DockState()
-        let list = [req("x", session: "ses_2", task: "tsk_2"), req("a"), req("b"), req("y", session: "ses_3", task: "tsk_3")]
-        let mine: (AgentRequest) -> Bool = { $0.sessionId == "ses_1" }
-        var v = d.view(list, mine: mine)
-        XCTAssertEqual(v?.request.id, "a")
-        XCTAssertEqual(v?.count, "1 of 2 here · 2 more elsewhere")
-        d.nextHere(list, mine: mine)
-        XCTAssertEqual(d.view(list, mine: mine)?.request.id, "b")
-        d.nextHere(list, mine: mine)
-        XCTAssertEqual(d.view(list, mine: mine)?.request.id, "a", "Next wraps among the ones here")
-        // Everything here answered: nothing until one was answered here, then Next from elsewhere.
-        let rest = [list[0], list[3]]
-        XCTAssertNil(d.view(rest, mine: mine))
-        d.answered()
-        v = d.view(rest, mine: mine)
-        XCTAssertEqual(v?.request.id, "x")
-        XCTAssertEqual(v?.isNext, true)
-        XCTAssertEqual(v?.elsewhere, 1)
-        d.skip("x")
-        XCTAssertEqual(d.view(rest, mine: mine)?.request.id, "y")
-        d.skip("y")
-        XCTAssertNil(d.view(rest, mine: mine))
-    }
 }
 
 final class ReplyHelpAndChecklistTests: XCTestCase {

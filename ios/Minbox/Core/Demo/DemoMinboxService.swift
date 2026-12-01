@@ -115,6 +115,32 @@ actor DemoMinboxService: MinboxService {
         emit("tasks")
     }
 
+    func snooze(requestId: String, until: Date) async throws {
+        guard let i = data.requests.firstIndex(where: { $0.id == requestId }) else { return }
+        data.requests[i].laterAt = Date()
+        data.requests[i].laterUntil = until
+        emit("requests")
+    }
+
+    func unsnooze(requestId: String) async throws {
+        guard let i = data.requests.firstIndex(where: { $0.id == requestId }) else { return }
+        data.requests[i].laterAt = nil
+        data.requests[i].laterUntil = nil
+        emit("requests")
+    }
+
+    func search(_ q: String, project: String) async throws -> SearchResult {
+        let q = q.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return SearchResult() }
+        let tasks = data.tasks.filter { (project.isEmpty || $0.projectId == project) && ($0.title.localizedCaseInsensitiveContains(q) || $0.summary.localizedCaseInsensitiveContains(q)) }
+        let hits = data.streams.values.joined()
+            .filter { !$0.pending && $0.words.localizedCaseInsensitiveContains(q) }
+            .sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
+            .prefix(30)
+            .map { SearchHit(id: $0.id, sessionId: $0.sessionId, threadId: $0.threadId, author: $0.author, text: $0.words, createdAt: $0.createdAt, tasks: $0.tasks) }
+        return SearchResult(tasks: tasks, messages: Array(hits))
+    }
+
     func markRead(_ ids: [String]) async throws { setRead(ids, Date()) }
     func markUnread(_ ids: [String]) async throws { setRead(ids, nil) }
 

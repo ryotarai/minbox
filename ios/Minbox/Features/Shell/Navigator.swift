@@ -2,55 +2,88 @@ import Observation
 import SwiftUI
 
 // Where the person is, kept outside the views so it survives a size change: folding or unfolding an
-// iPhone Duo, rotating, or resizing an iPad window switches between the compact shell (tabs, one
-// stack per tab) and the regular one (a sidebar and a detail), and the place carries over both ways.
+// iPhone Duo, rotating, or resizing an iPad window switches between the compact shell (one stack: the
+// home, then what was opened from it) and the regular one (a sidebar and a detail), and the place
+// carries over both ways.
+//
+// There is no back button anywhere (web 2026-12-02): the home is the sidebar itself, every other screen
+// starts its header with ☰, the same sidebar as a drawer; the system's edge swipe walks the history.
 
-enum AppTab: String, Hashable, CaseIterable {
-    case now, agents, chief
-}
-
-/// A screen pushed on a tab's stack (compact) or shown as the detail (regular).
+/// A screen pushed on the compact stack, or shown as the detail (regular).
 enum Route: Hashable {
     case agent(String)
     case task(String)
+    /// Chief before it was ever started (once started, its stream: `.agent`).
+    case chief
 }
 
-/// The sidebar's selection (regular width).
+/// The sidebar's selection (regular width): the home (nothing opened) or a route.
 enum SidebarItem: Hashable {
-    case tab(AppTab)
+    case home
     case route(Route)
-}
-
-enum AgentGrouping: String, CaseIterable, Identifiable {
-    case byAgent = "By agent"
-    case byStatus = "By status"
-    var id: String { rawValue }
 }
 
 @MainActor
 @Observable
 final class Navigator {
-    var tab: AppTab = .now
-    var paths: [AppTab: [Route]] = [.now: [], .agents: [], .chief: []]
-    var selection: SidebarItem? = .tab(.now) {
+    /// The compact stack: what was opened from the home, in order (the history the edge swipe walks).
+    var path: [Route] = [] {
+        didSet { if path != oldValue { drawerOpen = false } }
+    }
+    var selection: SidebarItem? = .home {
         // A pick in the ☰ drawer closes it.
         didSet { if selection != oldValue { drawerOpen = false } }
     }
-    /// The Agents list: grouping and folded agents (by id).
-    var grouping: AgentGrouping = .byAgent
-    var folded: Set<String> = []
-    /// "Sort tasks" in the filter menu, kept on this device.
-    var taskSort: TaskSort = Navigator.savedSort() {
-        didSet { UserDefaults.standard.set(taskSort.rawValue, forKey: Self.sortKey) }
+    /// The sidebar's grouping, density, filter, order and strip (kept as the web keeps them).
+    var sb: SidebarPrefs = .load() {
+        didSet { if sb != oldValue { sb.save() } }
     }
-    nonisolated static let sortKey = "minbox.taskSort"
-    static func savedSort() -> TaskSort { TaskSort(rawValue: UserDefaults.standard.string(forKey: sortKey) ?? "") ?? .default }
+    /// Agents folded by hand (by id).
+    var folded: Set<String> = []
+    /// "Show older" presses: per agent (Agent view) and "" for the flat lists (not kept across a relaunch).
+    var olderPresses: [String: Int] = [:]
+    /// The Status view's heads folded or unfolded by hand (web layout v3SbStatusFold).
+    var statusFold: [String: Bool] = UserDefaults.standard.dictionary(forKey: SidebarPrefs.Key.statusFold) as? [String: Bool] ?? [:] {
+        didSet { UserDefaults.standard.set(statusFold, forKey: SidebarPrefs.Key.statusFold) }
+    }
+    /// Each agent's "Recent" fold opened (web layout v3SbRecent).
+    var recentOpen: [String: Bool] = UserDefaults.standard.dictionary(forKey: SidebarPrefs.Key.recentOpen) as? [String: Bool] ?? [:] {
+        didSet { UserDefaults.standard.set(recentOpen, forKey: SidebarPrefs.Key.recentOpen) }
+    }
+    /// The task order (the filter menu's "Sort tasks").
+    var taskSort: TaskSort {
+        get { sb.sort }
+        set { sb.sort = newValue }
+    }
+    nonisolated static let sortKey = SidebarPrefs.Key.sort
     /// The Agents list is in its reorder mode (drag handles; Done ends it).
     var reordering = false
-    /// The New goal sheet's state while it shows (outside the views: it survives a fold).
-    var newGoal: NewGoalModel?
+    /// The New message sheet's state while it shows.
+    var compose: ComposeModel?
+    /// The Search sheet shows.
+    var searching = false
+    /// The sidebar chooser shows.
+    var choosing = false
     /// Regular width: the Catch up / Actions inspector beside a stream or a task.
     var inspector = true
+
+    /// The open task (its row stays listed though the filter hides it), else nil.
+    var openTask: String? {
+        let r: Route? = regular ? { if case .route(let r) = selection { return r } else { return nil } }() : path.last
+        if case .task(let id) = r { return id }
+        return nil
+    }
+
+    /// The open agent's stream (its row is the selected one), else nil.
+    var openAgent: String? {
+        let r: Route? = regular ? { if case .route(let r) = selection { return r } else { return nil } }() : path.last
+        if case .agent(let id) = r { return id }
+        return nil
+    }
+
+    /// The item the sidebar shows as current (the only filled row).
+    var current: SidebarItem? { regular ? selection : path.last.map { .route($0) } }
+
     // MARK: The sidebar (regular width)
 
     /// The sidebar's width (the web's desktop sidebar, 236 px).
@@ -69,12 +102,12 @@ final class Navigator {
 
     /// Where the sidebar sits (web DESIGN.md "Tablet", owner decision 2026-12-02: no back button; the
     /// sidebar or its ☰ drawer is the navigation): beside every screen while 700 pt are left beside it;
-    /// in a window of 700 pt or more but not that wide (a portrait iPad), beside the lists (Now, Agents,
-    /// Chief) and a drawer over an agent's or a task's page; narrower (an unfolded iPhone Duo in
+    /// in a window of 700 pt or more but not that wide (a portrait iPad), beside the home and Chief's
+    /// placeholder and a drawer over an agent's or a task's page; narrower (an unfolded iPhone Duo in
     /// portrait, 669 pt), always the drawer.
     static func placement(fullWidth: CGFloat, selection: SidebarItem?) -> SidebarPlacement {
         if fullWidth - sidebarWidth >= sidebarRoom { return .beside }
-        if fullWidth >= sidebarRoom, case .tab = selection { return .beside }
+        if fullWidth >= sidebarRoom, selection == .home || selection == .route(.chief) || selection == nil { return .beside }
         return .drawer
     }
 
@@ -151,10 +184,19 @@ final class Navigator {
     }
 
     func closeViewer() {
+        if viewerInPane { resetInspector() }
         viewer = nil
         viewerFull = false
         if foldedForPane, files == nil { foldedForPane = false }
     }
+
+    /// Bumped when a side pane (the file, the Files) closes: the detail and its inspector are built
+    /// again (RegularShell `.id`). Swapped in place, the inspector stayed an overlay at the pane's width
+    /// and the conversation was laid out under it, its Send out of reach (the iPad UI test "sent: the
+    /// chip goes" caught it).
+    private(set) var paneEpoch = 0
+
+    private func resetInspector() { paneEpoch += 1 }
 
     func toggleFiles(_ sessionId: String) {
         if files?.sessionId == sessionId { closeFiles() } else { openFiles(sessionId) }
@@ -168,26 +210,28 @@ final class Navigator {
     }
 
     func closeFiles() {
+        if filesInPane { resetInspector() }
         files = nil
         if foldedForPane, viewer == nil { foldedForPane = false }
     }
 
-    init(tab: AppTab = .now) {
-        self.tab = tab
-        selection = .tab(tab)
-    }
+    init() {}
 
-    func path(_ tab: AppTab) -> Binding<[Route]> {
-        Binding(get: { self.paths[tab] ?? [] }, set: { self.paths[tab] = $0 })
-    }
-
-    /// Opens an agent or a task: pushed on the current tab (compact), or as the detail (regular).
+    /// Opens an agent, a task or Chief: pushed on the stack (compact: the history), or as the detail
+    /// (regular). Closes the drawer.
     func open(_ route: Route) {
+        drawerOpen = false
         if regular {
             selection = .route(route)
-        } else {
-            paths[tab, default: []].append(route)
+        } else if path.last != route {
+            path.append(route)
         }
+    }
+
+    /// Back to the home (the sidebar at full width; regular: nothing opened).
+    func home() {
+        drawerOpen = false
+        if regular { selection = .home } else { path = [] }
     }
 
     /// The layout changed width class: carry the place over.
@@ -195,18 +239,13 @@ final class Navigator {
         guard r != regular else { return }
         regular = r
         if r {
-            selection = paths[tab]?.last.map { .route($0) } ?? .tab(tab)
+            selection = path.last.map { .route($0) } ?? .home
         } else {
             switch selection {
-            case .tab(let t):
-                tab = t
-            case .route(let route):
-                // A route opened from the sidebar lands on the Agents tab's stack.
-                if tab == .chief { tab = .agents }
-                if paths[tab]?.last != route { paths[tab, default: []] = [route] }
-            case nil:
-                break
+            case .route(let route): if path.last != route { path = [route] }
+            case .home, nil: path = []
             }
         }
+        drawerOpen = false
     }
 }

@@ -47,14 +47,15 @@ struct StreamScreen: View {
         .conversationBottom {
             VStack(spacing: 0) {
                 if !nav.inspectorShown {
-                    AnswerDock(target: .session(sessionId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
+                    AnswerDock(scope: .session(sessionId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
                 }
                 ComposerView(draftKey: "v3:agent:" + sessionId,
                              placeholder: "Message \(session?.displayName ?? "the agent")…",
                              help: ReplyHelpConfig(last: ReplyHelp.wanted(model.messages, ended: session?.status == "ended"), threadId: model.threadId),
                              annotationKeys: Array(Set(model.messages.map(\.threadId) + [model.threadId])).sorted(),
                              onSend: { await model.send($0) },
-                             focus: $typing)
+                             focus: $typing,
+                             agentName: session?.displayName ?? "")
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }

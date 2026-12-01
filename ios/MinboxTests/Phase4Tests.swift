@@ -203,13 +203,14 @@ final class Phase4Tests: XCTestCase {
         // An iPad in landscape, an unfolded iPhone Duo in landscape (951 pt with its 84 pt camera inset).
         XCTAssertEqual(Navigator.placement(fullWidth: 1133, selection: agent), .beside)
         XCTAssertEqual(Navigator.placement(fullWidth: 951, selection: agent), .beside)
-        // A portrait iPad: beside Now and Agents, a drawer on an agent's page.
-        XCTAssertEqual(Navigator.placement(fullWidth: 744, selection: .tab(.agents)), .beside)
+        // A portrait iPad: beside the home and Chief, a drawer on an agent's page.
+        XCTAssertEqual(Navigator.placement(fullWidth: 744, selection: .home), .beside)
+        XCTAssertEqual(Navigator.placement(fullWidth: 744, selection: .route(.chief)), .beside)
         XCTAssertEqual(Navigator.placement(fullWidth: 744, selection: agent), .drawer)
         // An unfolded iPhone Duo in portrait (669 pt): always the drawer.
-        XCTAssertEqual(Navigator.placement(fullWidth: 669, selection: .tab(.now)), .drawer)
+        XCTAssertEqual(Navigator.placement(fullWidth: 669, selection: .home), .drawer)
 
-        let nav = Navigator(tab: .agents)
+        let nav = Navigator()
         nav.setRegular(true)
         nav.fullWidth = 669
         XCTAssertEqual(nav.columns, .detailOnly, "the drawer starts closed")

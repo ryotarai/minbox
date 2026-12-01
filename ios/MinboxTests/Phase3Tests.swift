@@ -16,40 +16,6 @@ final class NewGoalTextTests: XCTestCase {
     }
 }
 
-@MainActor
-final class NewGoalModelTests: XCTestCase {
-    func testCreatesAGoal() async throws {
-        let svc = MockService()
-        svc.sessionList = [Session(id: "ses_a", name: "api", projectId: "prj_1", lastActivity: Date()), Session(id: "ses_b", name: "web", projectId: "prj_2")]
-        svc.projectList = [Project(id: "prj_1", name: "api"), Project(id: "prj_2", name: "web")]
-        let s = AppStore(service: svc, serverLabel: "test")
-        await s.reloadSessions()
-        await s.reloadProjects()
-        let nav = Navigator()
-
-        let g = NewGoalModel(store: s)
-        XCTAssertFalse(g.canCreate)
-        g.goalTitle = "CI is green"
-        g.criteria = "- tests pass\n- lint passes"
-        g.setGoalTo("ses_b")
-        g.run = true
-        g.turns = 500
-        XCTAssertEqual(g.criteriaCount, 2)
-        _ = await g.createGoal(nav: nav)
-        let r = try XCTUnwrap(svc.newTasks.last)
-        XCTAssertEqual(r.kind, "goal")
-        XCTAssertEqual(r.projectId, "prj_2")
-        XCTAssertEqual(r.sessionId, "ses_b")
-        XCTAssertEqual(r.autonomous, true)
-        XCTAssertEqual(r.maxTurns, 200)
-        XCTAssertEqual(r.criteria.map(\.text), ["tests pass", "lint passes"])
-        g.setGoalTo(NewGoalModel.noAgent + "prj_1")
-        XCTAssertFalse(g.run, "no agent: no run")
-        // Opened from an agent: that agent is the default.
-        XCTAssertEqual(NewGoalModel(store: s, to: "ses_b").goalChoice, "ses_b")
-    }
-}
-
 final class AgentOrderTests: XCTestCase {
     func s(_ id: String, _ pos: Int?) -> Session { Session(id: id, name: id, sidebarPos: pos) }
 

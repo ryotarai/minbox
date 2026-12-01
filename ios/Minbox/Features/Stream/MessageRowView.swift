@@ -213,6 +213,14 @@ struct MessageRowView: View {
         if m.isAgent, let mark = actions.markUnread {
             Button { mark(m) } label: { Label("Mark unread from here", systemImage: "envelope.badge") }
         }
+        // Copy link lives only here (web 2026-12-01: the toolbar's is Copy text): the web app's address of
+        // the message in its agent's stream.
+        if !m.pending, let link = MessageLink.url(base: store.service.pageBaseURL, session: m.sessionId, message: m.id) {
+            Button {
+                UIPasteboard.general.url = link
+                store.showToast("Link copied")
+            } label: { Label("Copy link", systemImage: "link") }
+        }
         if let t = m.task, t.taskId != inTask {
             Button { actions.openTask(t.taskId) } label: { Label("Open the task", systemImage: "checklist") }
         }

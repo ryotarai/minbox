@@ -55,28 +55,35 @@ screens() {
   cat <<EOF
 01-connect|-MinboxDemo;NO;-MinboxResetState;YES
 02-pairing|-MinboxDemo;NO;-MinboxResetState;YES;-MinboxServerURL;$url
-03-now|$D;-MinboxTab;now
-04-agents|$D;-MinboxTab;agents
-05-agents-reorder|$D;-MinboxTab;agents;-MinboxReorder;YES
-06-stream-dock|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api
-07-stream-inspector-off|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxInspector;off
-08-task|$D;-MinboxTab;agents;-MinboxShowsDetail;tsk_login
-09-composer-file-help|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_web;-MinboxDraft;Looks good, ship it;-MinboxDraftFile;screenshot.png
-12-new-goal|$D;-MinboxTab;now;-MinboxCompose;goal
-13-viewer-markdown|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed
-14-viewer-markdown-comment|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed,comment
-15-viewer-code-lines|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_diff;-MinboxViewer;lines
-16-viewer-json|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_json
-17-viewer-html|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_page
-18-viewer-image|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_shot
-19-viewer-image-markup|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_shot;-MinboxViewer;markup
-20-viewer-pdf|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_pdf
-21-viewer-mermaid|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_flow
-22-annotations|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed,notes
-23-viewer-full-screen|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_diff;-MinboxViewer;full
-24-files|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxFiles;open
-25-files-file|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxFiles;internal/queue/backoff.go
-26-settings|$D;-MinboxTab;now;-MinboxSettings;YES
+03-home|$D
+04-home-status-compact|$D;-v3SbGroup;status;-v3SbDensity;compact
+04b-home-none|$D;-v3SbGroup;all
+04c-home-recent-off|$D;-v3SbNoRecent;YES
+10-drawer|$D;-MinboxShowsDetail;tsk_login;-MinboxDrawer;YES
+11-search|$D;-MinboxSearch;YES
+05-agents-reorder|$D;-MinboxReorder;YES
+06-stream-dock|$D;-MinboxShowsDetail;ses_api
+07-stream-inspector-off|$D;-MinboxShowsDetail;ses_api;-MinboxInspector;off
+08-task|$D;-MinboxShowsDetail;tsk_login
+09-composer-file-help|$D;-MinboxShowsDetail;ses_web;-MinboxDraft;Looks good, ship it;-MinboxDraftFile;screenshot.png
+12-new-message|$D;-MinboxCompose;message
+12b-new-message-to|$D;-MinboxCompose;message;-MinboxComposeTo;ses_web
+12c-goal-draft|$D;-MinboxShowsDetail;ses_web;-MinboxDraft;/goal The login page loads in under a second on 3G
+28-sidebar-chooser|$D;-MinboxChooser;YES
+13-viewer-markdown|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed
+14-viewer-markdown-comment|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed,comment
+15-viewer-code-lines|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_diff;-MinboxViewer;lines
+16-viewer-json|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_json
+17-viewer-html|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_page
+18-viewer-image|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_shot
+19-viewer-image-markup|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_shot;-MinboxViewer;markup
+20-viewer-pdf|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_pdf
+21-viewer-mermaid|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_flow
+22-annotations|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed,notes
+23-viewer-full-screen|$D;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_diff;-MinboxViewer;full
+24-files|$D;-MinboxShowsDetail;ses_api;-MinboxFiles;open
+25-files-file|$D;-MinboxShowsDetail;ses_api;-MinboxFiles;internal/queue/backoff.go
+26-settings|$D;-MinboxSettings;YES
 27-chief|$D;-MinboxTab;chief
 EOF
 }

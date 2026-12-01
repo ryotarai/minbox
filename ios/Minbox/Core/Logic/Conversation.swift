@@ -158,58 +158,6 @@ struct PagerState: Equatable {
     func atLast(in list: [AgentRequest]) -> Bool { index(in: list) >= list.count - 1 }
 }
 
-// MARK: - The answer dock (compact width)
-
-/// The current open request of a stream or a task above the reply box: the ones here first; once one
-/// is answered here, it moves on to what waits elsewhere ("Next · agent › task", Skip) until none is
-/// left.
-struct DockState: Equatable {
-    var pin: String?
-    var advanced = false
-    var skipped: [String] = []
-
-    struct View: Equatable {
-        var request: AgentRequest
-        /// "Next" from another agent or task.
-        var isNext: Bool
-        var hereIndex: Int
-        var hereCount: Int
-        var elsewhere: Int
-
-        /// "2 of 3 here · 4 more elsewhere".
-        var count: String {
-            (hereCount > 1 ? "\(hereIndex + 1) of \(hereCount) here" : "1 here") + (elsewhere > 0 ? " · \(elsewhere) more elsewhere" : "")
-        }
-    }
-
-    /// What the dock shows: `list` every open request in Now's order, `mine` the ones of this target.
-    func view(_ list: [AgentRequest], mine: (AgentRequest) -> Bool) -> View? {
-        let here = list.filter(mine)
-        let curIdx = max(0, here.firstIndex { $0.id == pin } ?? 0)
-        let cur = here.isEmpty ? nil : here[curIdx]
-        let away = list.filter { !mine($0) && !skipped.contains($0.id) }
-        let next = cur == nil && advanced ? away.first : nil
-        guard let r = cur ?? next else { return nil }
-        return View(request: r, isNext: next != nil, hereIndex: curIdx, hereCount: here.count, elsewhere: away.count - (next == nil ? 0 : 1))
-    }
-
-    /// Answered here: move on.
-    mutating func answered() {
-        advanced = true
-        pin = nil
-    }
-
-    /// "Next ›" among the ones here (wraps, as the web's dock does).
-    mutating func nextHere(_ list: [AgentRequest], mine: (AgentRequest) -> Bool) {
-        let here = list.filter(mine)
-        guard here.count > 1 else { return }
-        let i = max(0, here.firstIndex { $0.id == pin } ?? 0)
-        pin = here[(i + 1) % here.count].id
-    }
-
-    mutating func skip(_ id: String) { skipped.append(id) }
-}
-
 // MARK: - Help me reply
 
 /// The person's answer to one reply-help question.
