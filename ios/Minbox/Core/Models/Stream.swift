@@ -38,10 +38,20 @@ struct MessageAttachment: Decodable, Hashable, Sendable, Identifiable {
     var path: String
     var inline: Bool
     var ref: String
+    var threadId: String
+    var messageId: String
+    /// agent | user.
+    var author: String
+    var width: Int
+    var height: Int
+    var durationMs: Int
+    var createdAt: Date?
 
-    init(id: String, name: String, type: String = "file", kind: String = "file", mime: String = "", size: Int = 0, path: String = "", inline: Bool = false, ref: String = "") {
+    init(id: String, name: String, type: String = "file", kind: String = "file", mime: String = "", size: Int = 0, path: String = "", inline: Bool = false, ref: String = "", threadId: String = "", messageId: String = "", author: String = "agent", width: Int = 0, height: Int = 0, durationMs: Int = 0, createdAt: Date? = nil) {
         self.id = id; self.name = name; self.type = type; self.kind = kind; self.mime = mime; self.size = size
         self.path = path; self.inline = inline; self.ref = ref
+        self.threadId = threadId; self.messageId = messageId; self.author = author
+        self.width = width; self.height = height; self.durationMs = durationMs; self.createdAt = createdAt
     }
 
     init(from decoder: Decoder) throws {
@@ -55,6 +65,13 @@ struct MessageAttachment: Decodable, Hashable, Sendable, Identifiable {
         path = c.lenient(AnyKey("path"), "")
         inline = c.lenient(AnyKey("inline"), false)
         ref = c.lenient(AnyKey("ref"), "")
+        threadId = c.lenient(AnyKey("thread_id"), "")
+        messageId = c.lenient(AnyKey("message_id"), "")
+        author = c.lenient(AnyKey("author"), "")
+        width = c.lenient(AnyKey("width"), 0)
+        height = c.lenient(AnyKey("height"), 0)
+        durationMs = c.lenient(AnyKey("duration_ms"), 0)
+        createdAt = c.lenientDate(AnyKey("created_at"))
     }
 
     /// The SF Symbol of its type.
@@ -475,6 +492,8 @@ struct Outgoing: Sendable, Hashable {
     var words: String
     var taskId: String = ""
     var uploads: [String] = []
+    /// The viewer's comments on files (sent with the reply; api-contract.md "Annotations in a reply").
+    var annotations: [Annotation] = []
 }
 
 /// The task fields the person changes (PATCH /api/v3/tasks/{id}).

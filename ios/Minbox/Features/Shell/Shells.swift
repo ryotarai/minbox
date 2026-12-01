@@ -41,6 +41,9 @@ struct MainShell: View {
             nav.setRegular(sizeClass == .regular)
             seedDraft()
             seedCompose()
+            seedViewer()
+            if model.options.reorder { nav.reordering = true }
+            if model.options.settings { showSettings = true }
         }
         .onChange(of: sizeClass) { _, c in nav.setRegular(c == .regular) }
         .overlay(alignment: .bottom) {
@@ -60,6 +63,25 @@ struct MainShell: View {
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model).environment(store)
         }
+        // The attachment viewer where there is no side pane for it (compact width, no room, Full screen).
+        .fullScreenCover(isPresented: Binding(get: { nav.viewerCovers }, set: { if !$0 && nav.viewerCovers { nav.closeViewer() } })) {
+            if let v = nav.viewer {
+                NavigationStack {
+                    AttachmentViewerScreen(model: v) { nav.closeViewer() }
+                }
+                .environment(store)
+                .environment(nav)
+            }
+        }
+        // An agent's files where there is no side pane for them.
+        .sheet(isPresented: Binding(get: { nav.filesInSheet && !nav.viewerCovers }, set: { if !$0, nav.filesInSheet { nav.closeFiles() } })) {
+            if let f = nav.files {
+                FilesPaneView(model: f) { nav.closeFiles() }
+                    .environment(store)
+                    .environment(nav)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.windowWidth = $0 }
         .alert("Could not send", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -89,6 +111,70 @@ extension MainShell {
             if to == "choose" { m.choosing = true } else { m.choose(to) }
         }
         nav.compose = m
+    }
+
+    /// -MinboxOpenFile / -MinboxViewer / -MinboxFiles: the viewer or the Files pane open at launch
+    /// (screenshots, UI tests).
+    func seedViewer() {
+        guard let d = model.options.detail else { return }
+        let o = model.options
+        if let f = o.files, !d.hasPrefix("tsk_") {
+            nav.openFiles(d)
+            if f != "open" {
+                let path = f
+                nav.files?.expanded = Set(Self.folders(of: path))
+                nav.files?.path = [path]
+            }
+        }
+        guard let id = o.openFile else { return }
+        Task {
+            // A landscape launch rotates the window first: a cover presented before it would stay upright.
+            if o.landscape { try? await Task.sleep(for: .seconds(1.5)) }
+            let messages: [StreamMessage]
+            if d.hasPrefix("tsk_") {
+                let m = store.taskModel(d)
+                await m.load()
+                messages = m.messages
+            } else {
+                let m = store.streamModel(d)
+                await m.load()
+                messages = m.messages
+            }
+            guard let a = AttachmentKinds.steppable(messages).first(where: { $0.id == id }) else { return }
+            let key = (d.hasPrefix("tsk_") ? "v3:task:" : "v3:agent:") + d
+            AttachmentOpener(store: store, nav: nav, messages: messages, draftKey: key).open(a)
+            guard let v = nav.viewer else { return }
+            await v.load(store.service)
+            let w = o.viewer
+            if w.contains("clean") { store.drafts.clearAnnotations([v.draftKey, key]) }
+            if w.contains("sent") { v.setVersion(.sent) }
+            if w.contains("comment") { v.docTool = .comment; v.htmlMode = .annotate }
+            if w.contains("lines") { v.tapLine(3); v.tapLine(5) }
+            if w.contains("markup") { v.markup = true }
+            if w.contains("full") { nav.viewerFull = true }
+            if w.contains("seed") {
+                let name = v.attachment.name
+                store.drafts.update(v.draftKey) { $0.annotations.removeAll { $0.attachmentId == v.attachmentId } }
+                v.add(Annotation(quote: "It now waits between attempts, doubling from 250 ms up to a minute", comment: "Say why a minute: the provider's rate limit resets every 60 s."), drafts: store.drafts)
+                v.add(Annotation(quote: "Ship it behind a flag first?", lineStart: nil, comment: "Yes, off by default for a week."), drafts: store.drafts)
+                _ = name
+            }
+            if w.contains("notes") {
+                try? await Task.sleep(for: .milliseconds(600))
+                v.notesShown = true
+            }
+        }
+    }
+
+    static func folders(of path: String) -> [String] {
+        let parts = path.split(separator: "/").dropLast()
+        var out: [String] = []
+        var cur = ""
+        for p in parts {
+            cur += p + "/"
+            out.append(cur)
+        }
+        return out
     }
 
     /// -MinboxDraft / -MinboxDraftFile: a reply box filled at launch (screenshots, UI tests).
@@ -203,25 +289,54 @@ struct RegularShell: View {
                 detail
                     .withRoutes()
             }
-            // The Catch up / Actions inspector of the stream or the task shown (on the column, so the
-            // detail's toolbar stays its own).
-            .inspector(isPresented: Binding(get: { nav.inspectorShown && inspectorRoute != nil }, set: { if nav.inspectorFits { nav.inspector = $0 } })) {
+            // The side pane of the stream or the task shown (on the column, so the detail's toolbar stays its
+            // own): the file open in the viewer (web: the file pane at the right edge) first, else the
+            // agent's Files, else the Catch up / Actions inspector. With no room the file covers the screen
+            // and the files open in a sheet.
+            .inspector(isPresented: Binding(get: { inspectorRoute != nil && (nav.viewerInPane || nav.filesInPane || nav.inspectorShown) }, set: { shown in
+                guard !shown else { return }
+                if nav.viewerInPane { nav.closeViewer() } else if nav.filesInPane { nav.closeFiles() } else if nav.inspectorFits { nav.inspector = false }
+            })) {
                 Group {
-                    switch inspectorRoute {
-                    case .agent(let id):
-                        let m = store.streamModel(id)
-                        InspectorPane(target: .session(id), name: store.session(id)?.displayName ?? "", revealId: m.reveal?.id, revealSerial: m.reveal?.serial ?? 0)
-                    case .task(let id):
-                        let m = store.taskModel(id)
-                        InspectorPane(target: .task(id), name: m.task?.title ?? "", revealId: m.reveal?.id, revealSerial: m.reveal?.serial ?? 0)
-                    case nil:
-                        EmptyView()
+                    if nav.viewerInPane, let v = nav.viewer {
+                        NavigationStack {
+                            AttachmentViewerScreen(model: v, inPane: true) { nav.closeViewer() }
+                        }
+                        .inspectorColumnWidth(min: 360, ideal: max(400, min(820, nav.detailWidth / 2)), max: 1000)
+                    } else if nav.filesInPane, let f = nav.files {
+                        FilesPaneView(model: f, inPane: true) { nav.closeFiles() }
+                            .inspectorColumnWidth(min: 300, ideal: 380, max: 560)
+                    } else {
+                        Group {
+                            switch inspectorRoute {
+                            case .agent(let id):
+                                let m = store.streamModel(id)
+                                InspectorPane(target: .session(id), name: store.session(id)?.displayName ?? "", revealId: m.reveal?.id, revealSerial: m.reveal?.serial ?? 0)
+                            case .task(let id):
+                                let m = store.taskModel(id)
+                                InspectorPane(target: .task(id), name: m.task?.title ?? "", revealId: m.reveal?.id, revealSerial: m.reveal?.serial ?? 0)
+                            case nil:
+                                EmptyView()
+                            }
+                        }
+                        .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
                     }
                 }
-                .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
             }
             // Measured around the inspector: the conversation and the pane together.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.detailWidth = $0 }
+        }
+        // Another agent or task: the file closes; the Files stay only on the same agent.
+        .onChange(of: nav.selection) { _, sel in
+            nav.closeViewer()
+            if let f = nav.files {
+                let same: Bool = switch sel {
+                case .route(.agent(let id)): id == f.sessionId
+                case .route(.task(let id)): store.taskModel(id).recipient == f.sessionId
+                default: false
+                }
+                if !same { nav.closeFiles() }
+            }
         }
         .tint(MB.fg)
     }

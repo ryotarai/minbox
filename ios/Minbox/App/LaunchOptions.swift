@@ -17,6 +17,13 @@ import Foundation
 //   -MinboxComposeText <words>    (with -MinboxCompose) its words (minbox picks the agent for them)
 //   -MinboxComposeTo <id|choose>  (with -MinboxCompose) an agent picked by hand, or the Choose agent list
 //   -MinboxTaskSort <sort>        status|updated|newest|oldest|title (the Agents filter menu's Sort tasks)
+//   -MinboxOpenFile <att_…>       (with -MinboxShowsDetail) that attachment open in the viewer
+//   -MinboxViewer <words>         (with -MinboxOpenFile) comma list: notes (the Annotations panel open), comment
+//                                 (Comment tool / Annotate mode), lines (lines 3–5 picked), sent (the sent version),
+//                                 seed (two comments on it), full (Full screen), markup (Mark up)
+//   -MinboxReorder YES            the Agents list in its reorder mode
+//   -MinboxSettings YES           the Settings sheet open
+//   -MinboxFiles <path|open>      (with -MinboxShowsDetail ses_…) the agent's Files open (and that file in it)
 
 struct LaunchOptions: Sendable {
     var demo = false
@@ -32,6 +39,11 @@ struct LaunchOptions: Sendable {
     var compose: String?
     var composeText: String?
     var composeTo: String?
+    var openFile: String?
+    var viewer: Set<String> = []
+    var files: String?
+    var reorder = false
+    var settings = false
 
     static var current: LaunchOptions {
         let d = UserDefaults.standard
@@ -49,6 +61,11 @@ struct LaunchOptions: Sendable {
         o.compose = d.string(forKey: "MinboxCompose")
         o.composeText = d.string(forKey: "MinboxComposeText")
         o.composeTo = d.string(forKey: "MinboxComposeTo")
+        o.openFile = d.string(forKey: "MinboxOpenFile")
+        o.viewer = Set((d.string(forKey: "MinboxViewer") ?? "").split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) })
+        o.files = d.string(forKey: "MinboxFiles")
+        o.reorder = d.bool(forKey: "MinboxReorder")
+        o.settings = d.bool(forKey: "MinboxSettings")
         if let s = d.string(forKey: "MinboxTaskSort") { d.set(s, forKey: Navigator.sortKey) }
         return o
     }

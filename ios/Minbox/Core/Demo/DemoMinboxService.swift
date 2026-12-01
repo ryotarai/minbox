@@ -144,7 +144,52 @@ actor DemoMinboxService: MinboxService {
         return UploadedFile(uploadId: id, name: name, size: bytes.count)
     }
 
-    func attachmentData(id: String) async throws -> Data { Data("Demo attachment \(id)\n".utf8) }
+    func attachmentData(id: String) async throws -> Data { DemoFiles.bytes(id, version: .current) }
+
+    func attachment(id: String) async throws -> AttachmentDetail {
+        guard let d = DemoFiles.detail(id, at: data.streams["ses_api"]?.first { $0.id == "msg_3" }?.createdAt) else {
+            // A file the person sent in the demo: a plain file.
+            let a = data.streams.values.flatMap { $0 }.flatMap(\.attachments).first { $0.id == id } ?? MessageAttachment(id: id, name: id)
+            return AttachmentDetail(attachment: a, textSent: "Demo attachment \(id)\n", textCurrent: "Demo attachment \(id)\n")
+        }
+        return d
+    }
+
+    func attachmentRaw(id: String, version: AttachmentVersion) async throws -> Data { DemoFiles.bytes(id, version: version) }
+    func attachmentDownload(id: String, version: AttachmentVersion) async throws -> Data { DemoFiles.bytes(id, version: version) }
+
+    func attachmentView(id: String, version: AttachmentVersion) async throws -> AttachmentView {
+        let text = String(decoding: DemoFiles.bytes(id, version: version), as: UTF8.self)
+        return AttachmentView(text: text, html: id == "att_page" ? text : nil)
+    }
+
+    func linkedPage(id: String, path: String) async throws -> LinkedPage {
+        throw APIError.http(status: 404, code: "", message: "no such page")
+    }
+
+    func markdownImage(id: String, path: String, version: AttachmentVersion) async throws -> Data { DemoFiles.screenshot() }
+
+    func uploadMarkup(_ bytes: Data, mime: String) async throws -> Markup {
+        data.serial += 1
+        return Markup(path: "/demo/markups/markup-\(data.serial).png", name: "markup-\(data.serial).png")
+    }
+
+    func tree(sessionId: String) async throws -> FileTreeListing {
+        FileTreeListing(root: data.sessions.first { $0.id == sessionId }?.cwd ?? "~", git: true, paths: DemoFiles.tree)
+    }
+
+    func treeStatus(sessionId: String) async throws -> [TreeStatusEntry] { DemoFiles.status }
+
+    func treeFile(sessionId: String, path: String) async throws -> TreeFile {
+        guard let f = DemoFiles.treeFile(path) else { throw APIError.http(status: 404, code: "", message: "no such file") }
+        return f
+    }
+
+    func treeRaw(sessionId: String, path: String, download: Bool) async throws -> Data {
+        path.hasSuffix(".png") ? DemoFiles.screenshot() : Data((DemoFiles.treeFile(path)?.text ?? "").utf8)
+    }
+
+    nonisolated var pageBaseURL: URL? { nil }
 
     func locate(messageId: String) async throws -> Located {
         for (sid, list) in data.streams where list.contains(where: { $0.id == messageId }) { return Located(sessionId: sid, messageId: messageId) }

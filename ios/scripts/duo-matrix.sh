@@ -1,0 +1,113 @@
+#!/bin/sh
+# Every screen of the app on the iPhone Duo in its four postures (the owner's rule for every UI change):
+# folded portrait, folded landscape (the outer display, compact width), unfolded portrait, unfolded
+# landscape (the inner display, regular width). Screenshots land in <out>/<posture>/<nn-screen>.png, taken
+# from the display that is on (outer: --display=1 when folded; inner: --display=3 when unfolded), and
+# <out>/index.txt lists them. Run from ios/ after a simulator build (`xcodebuild … build`).
+#
+#   scripts/duo-matrix.sh <out dir> <iphone duo udid> [folded|unfolded|both]
+#
+# Rotation is automated: each screen is launched with `-MinboxOrientation landscape` for the landscape
+# postures. Folding is not: no simctl command, XCUIDevice API or CoreSimulator CLI folds the simulator
+# (`simctl io … screenConfig power` only blanks a framebuffer; checked on Xcode 27.2), and Device Hub
+# has no scripting dictionary. So the script stops before the unfolded half and asks you to unfold the
+# device in Device Hub (the device's fold button), then press Return; with no terminal attached it
+# shoots the folded half only and says so. A throwaway minbox (test-server.mjs) serves the Pairing
+# screen; every other screen runs on the in-memory demo (-MinboxDemo YES).
+set -eu
+out=$1
+udid=$2
+which=${3:-both}
+here=$(cd "$(dirname "$0")/.." && pwd)
+app=$here/build/DerivedData/Build/Products/Debug-iphonesimulator/minbox.app
+wait=${SHOT_WAIT:-6}
+mkdir -p "$out"
+
+xcrun simctl boot "$udid" 2>/dev/null || true
+xcrun simctl bootstatus "$udid" -b >/dev/null
+xcrun simctl install "$udid" "$app"
+xcrun simctl ui "$udid" appearance dark
+
+# The Pairing screen needs a server that does not accept the code (yet).
+mkdir -p "$here/.test-server"
+info=$here/.test-server/duo.json
+rm -f "$info"
+node "$here/scripts/test-server.mjs" --accept-pairing --accept-after 100000 --out "$info" >"$here/.test-server/duo.log" 2>&1 &
+pid=$!
+trap 'kill $pid 2>/dev/null || true; wait $pid 2>/dev/null || true' EXIT INT TERM
+for _ in $(seq 1 300); do [ -s "$info" ] && break; sleep 0.2; done
+url=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["url"])' "$info")
+
+D="-MinboxDemo;YES"
+# name|launch arguments, separated by ";" (so values may hold spaces)
+screens() {
+  cat <<EOF
+01-connect|-MinboxDemo;NO;-MinboxResetState;YES
+02-pairing|-MinboxDemo;NO;-MinboxResetState;YES;-MinboxServerURL;$url
+03-now|$D;-MinboxTab;now
+04-agents|$D;-MinboxTab;agents
+05-agents-reorder|$D;-MinboxTab;agents;-MinboxReorder;YES
+06-stream-dock|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api
+07-stream-inspector-off|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxInspector;off
+08-task|$D;-MinboxTab;agents;-MinboxShowsDetail;tsk_login
+09-composer-file-help|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_web;-MinboxDraft;Looks good, ship it;-MinboxDraftFile;screenshot.png
+10-new-message|$D;-MinboxTab;now;-MinboxCompose;message;-MinboxComposeText;Add jitter to the webhook backoff
+11-choose-agent|$D;-MinboxTab;now;-MinboxCompose;message;-MinboxComposeText;Can someone look at this today;-MinboxComposeTo;choose
+12-new-goal|$D;-MinboxTab;now;-MinboxCompose;goal
+13-viewer-markdown|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed
+14-viewer-markdown-comment|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed,comment
+15-viewer-code-lines|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_diff;-MinboxViewer;lines
+16-viewer-json|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_json
+17-viewer-html|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_page
+18-viewer-image|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_shot
+19-viewer-image-markup|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_shot;-MinboxViewer;markup
+20-viewer-pdf|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_pdf
+21-viewer-mermaid|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_flow
+22-annotations|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed,notes
+23-viewer-full-screen|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_diff;-MinboxViewer;full
+24-files|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxFiles;open
+25-files-file|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxFiles;internal/queue/backoff.go
+26-settings|$D;-MinboxTab;now;-MinboxSettings;YES
+27-chief|$D;-MinboxTab;chief
+EOF
+}
+
+shoot() { # <posture> <display> <landscape 0|1>
+  posture=$1
+  display=$2
+  landscape=$3
+  dir=$out/$posture
+  mkdir -p "$dir"
+  screens | while IFS='|' read -r name args; do
+    [ -n "${ONLY:-}" ] && case "$name" in $ONLY) ;; *) continue ;; esac
+    [ "$landscape" = 1 ] && args="$args;-MinboxOrientation;landscape"
+    old=$IFS
+    IFS=';'
+    # shellcheck disable=SC2086
+    set -- $args
+    IFS=$old
+    xcrun simctl launch --terminate-running-process "$udid" "${MINBOX_BUNDLE_ID:-dev.minbox.ios}" "$@" >/dev/null
+    sleep "$wait"
+    xcrun simctl io "$udid" screenshot --display="$display" "$dir/$name.png" >/dev/null 2>&1 || echo "  (no picture of $name on display $display)"
+    echo "$posture/$name.png" >>"$out/index.txt"
+  done
+}
+
+: >"$out/index.txt"
+if [ "$which" != unfolded ]; then
+  echo "Folded (outer display). The Duo boots folded; if it is open, fold it in Device Hub first."
+  shoot folded-portrait 1 0
+  shoot folded-landscape 1 1
+fi
+if [ "$which" != folded ]; then
+  if [ -t 0 ]; then
+    printf 'Unfold the iPhone Duo in Device Hub (its fold button), then press Return… '
+    read -r _
+    shoot unfolded-portrait 3 0
+    shoot unfolded-landscape 3 1
+    printf 'Fold it again in Device Hub when you are done (the next run starts folded). '
+  else
+    echo "No terminal to wait on: the unfolded postures need a person to unfold the device in Device Hub. Run again with 'unfolded' from a terminal." >&2
+  fi
+fi
+echo "done: $out (index.txt lists $(wc -l <"$out/index.txt" | tr -d ' ') screenshots)"

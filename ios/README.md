@@ -48,7 +48,11 @@ in-memory demo server with every kind of request. Other launch arguments (App/La
 `-MinboxOrientation landscape`, `-MinboxSidebar hidden` and `-MinboxInspector off` (regular width),
 `-MinboxDraft <words>` / `-MinboxDraftFile <name>` (fills that stream's or task's reply box),
 `-MinboxCompose message|goal` with `-MinboxComposeText <words>` / `-MinboxComposeTo <id|choose>` (the New
-message sheet open), `-MinboxTaskSort status|updated|newest|oldest|title`.
+message sheet open), `-MinboxTaskSort status|updated|newest|oldest|title`; with `-MinboxShowsDetail`:
+`-MinboxOpenFile <att_…>` (that attachment in the viewer) and `-MinboxViewer notes,comment,lines,sent,seed,full,markup,clean`
+(its panel, tools and seeded comments), `-MinboxFiles open|<path>` (the agent's Files, and a file in them);
+`-MinboxReorder YES` (the Agents reorder mode), `-MinboxSettings YES` (Settings open). The demo's api-server
+sends one attachment of each kind (Core/Demo/DemoFiles.swift) and has a folder for the Files pane.
 
 ### On your iPhone or iPad
 
@@ -90,6 +94,16 @@ message sheet open), `-MinboxTaskSort status|updated|newest|oldest|title`.
   Later, read and unread, Catch up watch, the reply help, locating a request; `Phase3IntegrationTests`:
   routing (an @mention, the fake helper's pick, a guess), a new message with a file to the picked agent,
   a new goal, the agents' order saved on the server (and a refused one).
+- Phase 4 (`Phase4Tests`): attachment kinds and words (attachments.ts), versions and change states,
+  the detail's decoding, the steppable files, line picks and the line quote, comments saved / edited /
+  removed in the file thread's draft (persisted, their JSON), the Files tree (folder chains, status
+  roll-up, filter, @mentions), the demo's files, the side pane vs cover rules. `Phase4IntegrationTests`:
+  one attachment of each kind from test-server.mjs (detail, bytes, the HTML page's <base> and its
+  cookie-less asset, a Markdown image, a linked page, a file changed after sending and its two versions),
+  a markup upload, a reply with annotations stored on the message, the Files tree / status / text / image /
+  .env / download / a path outside refused. `Phase4UITests`: comment on lines → the panel → the reply's
+  "1 annotation" chip → Send; a card opens the viewer, the version banner, Comment mode, the next file;
+  the Files pane, a file, Insert @mention, search.
 - Phase 3 UI tests (`Phase3UITests`): New message picks an agent and sends ("Sent to …"), Choose agent
   and Auto, Move to top from an agent's menu, a task row's preview; `testScreenshots` saves review
   screenshots when `TEST_RUNNER_MINBOX_SHOT_DIR` is set.
@@ -99,6 +113,7 @@ cd ios
 scripts/run-integration.sh                       # starts the server, runs both integration suites, stops it
 scripts/screenshots.sh /tmp/minbox-shots         # connect, pairing, Now, Agents, task on iPhone + iPads
 scripts/screenshots-phase2.sh /tmp/p2 <iphone> <ipad pro> [<ipad mini>] [<iphone duo>]   # demo mode
+scripts/duo-matrix.sh /tmp/duo <iphone duo udid> [folded|unfolded|both]   # every screen, 4 Duo postures
 ```
 
 The harness pairs itself by writing its key into the throwaway data dir's devices.json before the
@@ -126,6 +141,10 @@ Minbox/
                   Stream (StreamScreen, TaskScreen, ConversationList, MessageRowView, MarkdownView, Composer,
                   AnswerViews: dock, Catch up card, inspector; ConversationModels: the open conversations' state;
                   Attachments: files in a reply box or the New message sheet)
+                  Viewer (AttachmentViewerScreen: header, versions, renderers per kind; Renderers: code lines,
+                  zoomable image, PDFKit, the sandboxed HTML web view; Annotations: panel, comment sheet, Mark up;
+                  ViewerModel kept in Navigator.viewer)
+                  Files (FilesPaneView, TreeFileView; FilesModel kept in Navigator.files)
                   NewMessage (NewMessageSheet: Message / Goal, To line, Choose agent; NewMessageModel kept in
                   Navigator.compose; ComposeTextView: a UITextView that reports IME marked text)
 ```
@@ -170,6 +189,14 @@ split view. Rules the app follows:
   split ↔ stack switches.
 - iOS 27.1 APIs (`onHingeChange`, `toolbarVerticalEdge`, `defaultTabBarPlacement(.sidebar)`, reserved
   regions) only behind `#available(iOS 27.1, *)`, and never for layout.
+
+**Required for every UI change: the four Duo postures.** Check every screen you touched (and the
+screens around it) on the iPhone Duo folded portrait, folded landscape, unfolded portrait and unfolded
+landscape. `scripts/duo-matrix.sh <out> <duo udid>` shoots every screen in all four into
+`<out>/<posture>/` (the outer display while folded, the inner one while open; rotation through
+`-MinboxOrientation landscape`). Folding cannot be scripted (no simctl command, XCUIDevice API or
+Device Hub scripting; `simctl io … screenConfig power` only blanks a framebuffer), so the script shoots
+the folded half, then waits for you to unfold the device in Device Hub and press Return.
 
 Testing: the iPhone Duo device type needs the iOS 27.2 runtime built for it: `xcrun simctl create
 "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo

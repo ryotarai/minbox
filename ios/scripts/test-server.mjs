@@ -215,6 +215,35 @@ if (flag('--seed')) {
       { kind: 'action', title: 'Add the release token to the repo secrets' },
     ],
   })
+  // Files for the viewer and the Files pane (phase 4): one attachment of each kind the viewer draws, in
+  // api-server's folder, sent on a message; the Markdown file then changes on disk (the viewer's two
+  // versions). Bytes are made here: a 1×1 PNG, a one-page PDF.
+  const apiDir = join(dataDir, 'api')
+  mkdirSync(join(apiDir, 'docs/img'), { recursive: true })
+  mkdirSync(join(apiDir, 'internal/queue'), { recursive: true })
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==', 'base64')
+  const pdf = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n'
+  const files = {
+    'docs/plan.md': '# Retry plan\n\nRetries stop after **12** attempts.\n\n![chart](img/chart.png)\n\nSee [the notes](notes.md).\n',
+    'docs/notes.md': '# Notes\n\nA sibling page.\n',
+    'docs/img/chart.png': png,
+    'docs/page.html': '<!doctype html><html><head><title>Page</title><link rel="stylesheet" href="style.css"></head><body><h1>Retries</h1><p>Hello</p></body></html>',
+    'docs/style.css': 'h1{color:#333}',
+    'internal/queue/backoff.go': 'package queue\n\nimport "time"\n\nfunc backoff(n int) time.Duration {\n\treturn time.Second << n\n}\n',
+    'config.json': '{"base_ms":250,"max_ms":60000}',
+    'flow.mmd': 'flowchart LR\n  A --> B\n',
+    'spec.pdf': pdf,
+    'shot.png': png,
+    '.env': 'SECRET=1\n',
+  }
+  for (const [name, body] of Object.entries(files)) writeFileSync(join(apiDir, name), body)
+  await asAgent(api1, 'POST', '/api/agent/messages', {
+    task_id: backoff.id,
+    task_status: 'working',
+    body: 'The plan and the files for the backoff.',
+    attachments: ['docs/plan.md', 'docs/page.html', 'shot.png', 'internal/queue/backoff.go', 'config.json', 'flow.mmd', 'spec.pdf'],
+  })
+  writeFileSync(join(apiDir, 'docs/plan.md'), files['docs/plan.md'].replace('**12**', '**10**'))
   // A task set to Needs you with nothing to answer.
   const pick = await task(web1, 'Say when staging is free')
   await asAgent(web1, 'POST', '/api/agent/messages', { task_id: pick.id, task_status: 'needs_you', reason: 'Say when staging is free', body: 'Tell me when staging is free.' })
