@@ -283,7 +283,8 @@ test('Actions: answered from the pane with the version; answered elsewhere or wi
   await expect(acts.getByTestId('cu-actions-count')).toHaveText('3')
   await expect(acts.getByTestId('cu-pos')).toHaveText(/ of 3$/)
   await show(acts, r.action.id)
-  await expect(card(r.action.id).getByTestId('cu-gotit')).toBeVisible()
+  await expect(card(r.action.id).getByTestId('cu-done')).toBeVisible()
+  await expect(card(r.action.id).getByTestId('cu-cant')).toHaveText("Can't do it")
   await show(acts, r.question.id)
   const q = card(r.question.id)
   await expect(q.locator('h3')).toHaveText('Which SameSite policy should the session cookie use?')
@@ -316,7 +317,7 @@ test('Actions: answered from the pane with the version; answered elsewhere or wi
   await expect(acts.getByTestId('cu-actions-empty')).toBeVisible()
 })
 
-test('Actions: a version mismatch is refused (409), the list reloads with a note; Got it sends the version', async ({ page, minbox }) => {
+test('Actions: a version mismatch is refused (409), the list reloads with a note; Done on an action sends the version', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t = await seedTask(minbox, a)
   const r = await ask(minbox, a, t.id)
@@ -340,13 +341,13 @@ test('Actions: a version mismatch is refused (409), the list reloads with a note
   // Reloaded: the card at the server's version, still open (nothing was answered).
   await expect(q).toHaveAttribute('data-version', String(r.question.version))
   expect((await api(minbox, 'GET', '/api/v3/requests?status=open')).requests.find((x: any) => x.id === r.question.id)).toBeTruthy()
-  // Got it on the action: Done, with its version.
+  // Done on the action (held 5 s): Done, with its version.
   const sent: any[] = []
   page.on('request', (rq) => {
     if (rq.url().endsWith('/api/v3/requests/answer')) sent.push(rq.postDataJSON())
   })
   await show(acts, r.action.id)
-  await acts.locator(`.cu-card[data-request="${r.action.id}"]`).getByTestId('cu-gotit').click()
+  await acts.locator(`.cu-card[data-request="${r.action.id}"]`).getByTestId('cu-done').click()
   await expect(acts.locator(`[data-request="${r.action.id}"]`)).toHaveCount(0)
   expect(sent[0].answers[0]).toMatchObject({ id: r.action.id, selected: ['Done'], version: r.action.version })
 })
@@ -414,11 +415,11 @@ test('Actions: an auto question counts down; Wait for me stops it (with its vers
   const all = (await api(minbox, 'GET', '/api/v3/requests?status=all')).requests as any[]
   expect(all.find((x) => x.id === multi.id)).toMatchObject({ status: 'answered', answer: { selected: ['email', 'push'] } })
   expect(all.find((x) => x.id === text.id)).toMatchObject({ status: 'answered', answer: { text: 'Webhooks are failing' } })
-  // A command: Allow / Deny, never a Got it; denied here.
+  // A command: Allow / Deny, never Done or Can't do it; denied here.
   const c = acts.locator(`[data-request="${cmd.id}"]`)
   await show(acts, cmd.id)
   await expect(c.getByTestId('cu-command')).toHaveText('echo warm')
-  await expect(c.getByTestId('cu-gotit')).toHaveCount(0)
+  await expect(c.getByTestId('cu-done')).toHaveCount(0)
   await expect(c.getByTestId('cu-allow')).toBeVisible()
   await c.getByTestId('cu-deny').click()
   await expect(c).toHaveCount(0)
