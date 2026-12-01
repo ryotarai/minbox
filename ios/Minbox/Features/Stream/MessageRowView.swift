@@ -92,7 +92,17 @@ struct MessageRowView: View {
     @ViewBuilder private var nameTime: some View {
         if m.isMine {
             Text("You").font(MBFont.rowTitle.weight(.bold)).foregroundStyle(MB.fg)
-            if m.via == "chief" { Text("via Chief").font(MBFont.meta).foregroundStyle(MB.subtle) }
+            if m.via == "chief" {
+                // Chief, minbox's operator agent, wrote this for the person (parts.tsx v-via).
+                Text("via Chief")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(MB.fg2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(MB.chip, in: RoundedRectangle(cornerRadius: MB.radiusButton, style: .continuous))
+                    .accessibilityLabel("via Chief: Chief wrote this for you")
+                    .accessibilityIdentifier("via-chief")
+            }
             if m.via == "slack" { Text("via Slack").font(MBFont.meta).foregroundStyle(MB.subtle) }
             if showAgent {
                 Button("→ \(agentName)") { actions.openAgent(m.sessionId) }

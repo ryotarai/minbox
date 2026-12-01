@@ -149,13 +149,17 @@ struct ConfirmCard: View {
 }
 
 /// A request's card by its kind.
+/// Chief's proposed answer, when it has one, comes first (CatchupPane.tsx: under the card's head).
 struct RequestCard: View {
     let request: AgentRequest
     var body: some View {
-        if request.kind == .question {
-            QuestionCard(request: request)
-        } else {
-            ConfirmCard(request: request)
+        VStack(alignment: .leading, spacing: 10) {
+            if request.chiefProposal != nil { ChiefProposalBar(request: request) }
+            if request.kind == .question {
+                QuestionCard(request: request)
+            } else {
+                ConfirmCard(request: request)
+            }
         }
     }
 }

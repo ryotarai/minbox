@@ -7,6 +7,12 @@ import SwiftUI
 
 struct StreamScreen: View {
     let sessionId: String
+    /// In Chief's floating panel (ChiefPanel): its own Catch up card and answer dock whatever the page's
+    /// inspector does, no toolbar (the panel has its header).
+    var panel = false
+    /// Whether it may mark messages read: in the panel only while the person is turned to it
+    /// (READ_ON_ENGAGE: it sits open beside whatever they do).
+    var engaged = true
     @Environment(AppStore.self) private var store
     @Environment(Navigator.self) private var nav
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -14,10 +20,14 @@ struct StreamScreen: View {
     @Environment(\.openURL) private var openURL
     @FocusState private var typing: Bool
     @State private var showInfo = false
+    @State private var showAudit = false
     @State private var height: CGFloat = 700
 
     private var model: StreamModel { store.streamModel(sessionId) }
     private var regular: Bool { sizeClass == .regular }
+    /// The page's inspector answers for it (not in the panel).
+    private var inspected: Bool { !panel && nav.inspectorShown }
+    private var isChief: Bool { store.session(sessionId)?.isChief == true || store.chiefId == sessionId }
 
     var body: some View {
         @Bindable var model = model
@@ -27,7 +37,7 @@ struct StreamScreen: View {
         let opener = RefOpener(store: store, nav: nav)
         let items = StreamLayout.build(messages: model.shown, streamEvents: model.events, firstNew: model.firstNew, statusOf: { store.task($0)?.status })
         ConversationList(items: items, follow: $model.follow, scrollCommand: model.scrollCommand, scrollSerial: model.scrollSerial, hasMore: model.hasMore, loadingOlder: model.loadingOlder, highlight: model.highlight, actions: actions(opener), onLoadOlder: { Task { await model.loadOlder() } }, onSeen: { model.setOnScreen($0, drawn: $1) }) {
-            if !nav.inspectorShown { CatchupCard(target: .session(sessionId)) }
+            if !inspected { CatchupCard(target: .session(sessionId)) }
             if model.loaded && model.messages.isEmpty {
                 Text("No messages yet. Say something below: the agent decides whether it is a task.")
                     .font(MBFont.rowSub)
@@ -46,7 +56,7 @@ struct StreamScreen: View {
         .environment(\.openURL, OpenURLAction { opener.open($0) })
         .conversationBottom {
             VStack(spacing: 0) {
-                if !nav.inspectorShown {
+                if !inspected {
                     AnswerDock(scope: .session(sessionId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
                 }
                 ComposerView(draftKey: "v3:agent:" + sessionId,
@@ -58,11 +68,26 @@ struct StreamScreen: View {
                              agentName: session?.displayName ?? "")
             }
         }
+        // Chief gave up after repeated crashes: one line over its stream, Restart.
+        .safeAreaInset(edge: .top, spacing: 0) { if isChief { ChiefNotice() } }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .toolbar(regular ? .automatic : .hidden, for: .tabBar)
         .navigationTitle(session?.displayName ?? "Agent")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+          if !panel {
+            if isChief {
+                // Chief's own items in its header's menu: the audit log (Chief.tsx ChiefMenuItems).
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button { showAudit = true } label: { Label("Audit log…", systemImage: "list.bullet.rectangle") }
+                            .accessibilityIdentifier("chief-audit-open")
+                    } label: {
+                        Label("Chief actions", systemImage: "ellipsis.circle")
+                    }
+                    .accessibilityIdentifier("chief-menu")
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showInfo = true } label: { Label("Tasks", systemImage: "checklist") }
                     .accessibilityIdentifier("agent-tasks")
@@ -78,6 +103,19 @@ struct StreamScreen: View {
                         .accessibilityValue(nav.inspector ? "Shown" : "Hidden")
                 }
             }
+          }
+        }
+        .sheet(isPresented: $showAudit) {
+            NavigationStack {
+                ChiefAuditView()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button { showAudit = false } label: { Label("Done", systemImage: "checkmark") }
+                        }
+                    }
+            }
+            .environment(store)
+            .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showInfo) {
             NavigationStack {
@@ -99,10 +137,18 @@ struct StreamScreen: View {
         .onChange(of: store.conversationTick) { _, _ in Task { await model.load() } }
         .onAppear {
             model.setActive(phase == .active)
-            model.setVisible(true)
+            model.setVisible(engaged)
             if let h = model.highlight, model.loaded { Task { await model.reach(h) } }
         }
+        // -MinboxChiefAudit: once the sessions say this is Chief.
+        .onChange(of: isChief, initial: true) { _, chief in
+            if chief && nav.chiefAuditAtLaunch && !panel {
+                nav.chiefAuditAtLaunch = false
+                showAudit = true
+            }
+        }
         .onDisappear { model.setVisible(false) }
+        .onChange(of: engaged) { _, e in model.setVisible(e) }
         .onChange(of: phase) { _, p in model.setActive(p == .active) }
     }
 
@@ -119,7 +165,7 @@ struct StreamScreen: View {
             openAttachment: { files.open($0) },
             openImage: { m, src in files.openImage(m, source: src, openURL: openURL) },
             showRequest: { id in
-                if nav.inspectorFits { nav.inspector = true }
+                if nav.inspectorFits && !panel { nav.inspector = true }
                 model.showRequest(id)
             },
             retry: { model.retry($0) },

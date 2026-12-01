@@ -1,7 +1,8 @@
 import SwiftUI
 
-// The app's own settings (a sheet): the server, the connection, this device's key, Disconnect. The
-// server's settings (Settings › Devices, Hosts, Coding agents…) come in a later phase.
+// The app's own settings (a sheet): the server, the connection, this device's key, Settings › Chief
+// (Run Chief, its audit log), Disconnect. The server's other settings (Settings › Devices, Hosts, Coding
+// agents…) come in a later phase.
 
 struct SettingsView: View {
     let model: AppModel
@@ -28,6 +29,7 @@ struct SettingsView: View {
                         Text("A paired browser lists this device under Settings › Devices; revoking it there signs this app out.")
                     }
                 }
+                ChiefSettingsSection()
                 Section {
                     Button("Disconnect", role: .destructive) { confirmDisconnect = true }
                 } footer: {

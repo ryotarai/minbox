@@ -31,7 +31,13 @@ final class HomeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["agent-api-server"].waitForExistence(timeout: 10), "the sidebar's list at full width")
         XCTAssertTrue(app.buttons["nav-new-message"].exists)
         XCTAssertTrue(app.buttons["nav-search"].exists)
-        XCTAssertTrue(app.buttons["nav-chief"].exists)
+        // Chief: the sidebar's row at phone width; from 700 pt (an iPad) the bottom bar's Ask Chief instead.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertTrue(app.buttons["chief-float-ask"].exists)
+            XCTAssertFalse(app.buttons["nav-chief"].exists)
+        } else {
+            XCTAssertTrue(app.buttons["nav-chief"].exists)
+        }
         XCTAssertFalse(app.tabBars.firstMatch.exists, "no bottom tabs")
         let count = any("dock-count")
         XCTAssertTrue(count.waitForExistence(timeout: 5))
