@@ -176,7 +176,6 @@ export function Composer({
     const dest = plain ? untagged!.to : toId
     const deliver = plain ? untagged!.onSend : onSend
     const destSess = plain ? (sessions ?? []).find((s) => s.id === dest) : target
-    console.log('DBGSEND', JSON.stringify(opts), plain, dest, destSess?.status)
     if (destSess?.status === 'ended' && !opts.resume && !opts.forward_to && !opts.keep) {
       const at = plain ? plainRef.current : sendRef.current
       if (at) setWhere({ at, untagged: plain })
