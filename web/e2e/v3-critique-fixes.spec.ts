@@ -1,7 +1,7 @@
 // Four fixes from a design critique of the desktop agent screen (web/src/v3):
 //  1. "Needs you" is counted in one unit everywhere (needsYou.ts): each open request, plus each task set
 //     to Needs you with none. A task with two questions is 2 in the sidebar's summary, on its agent's
-//     badge, in the Actions view's summary, in the pane's head and on the phone's Now tab.
+//     badge, in the All view's summary, in the pane's head and on the phone's Now tab.
 //  2. A status has four names (Needs you, Working, Blocked, Done); Blocked is coral wherever it shows; a
 //     row's right-hand note is its checklist's progress, never the status again.
 //  3. The recommended choice is marked only by its tag (not pre-selected); a one-click answer is held 5 s
@@ -88,8 +88,8 @@ test('one unit: a task with two questions plus a Needs-you task with none is 3 e
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${t1.id}`)
   await expect(page.getByTestId('catchup-pane')).toHaveAttribute('data-target', t1.id)
   await expect(page.getByTestId('cu-actions-count')).toHaveText('2')
-  // The Actions view's summary: the same 3.
-  await page.getByTestId('sb-group').locator('[data-value="actions"]').click()
+  // The All view's summary: the same 3.
+  await page.getByTestId('sb-group').locator('[data-value="all"]').click()
   await expect(page.getByTestId('sb-summary').getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '3')
   // The phone: the Now tab's badge and its line.
   await page.setViewportSize({ width: 390, height: 844 })
@@ -252,10 +252,10 @@ test('Add note: a pick-one choice then waits for Send (⌘↵ too); the note goe
   expect(sent[1].answers[0]).toMatchObject({ id: act.id, selected: ['Done'], note: 'Rotated, new key in 1Password.' })
 })
 
-test('an approval shows its body and Reject / Approve (held, Undo); the sidebar opens it instead of Got it', async ({ page, minbox }) => {
+test('an approval shows its body and Reject / Approve (held, Undo)', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api-server')
   const t = await task(minbox, a, 'Ship the backoff')
-  const [ap, act] = await ask(minbox, a, t.id, [
+  const [ap] = await ask(minbox, a, t.id, [
     { kind: 'approval', title: 'Ship the backoff to production today?', body: 'It retries **3 times** with jitter.\n\nRollback is one revert.' },
     { kind: 'action', title: 'Rotate the staging API key' },
   ])
@@ -269,13 +269,6 @@ test('an approval shows its body and Reject / Approve (held, Undo); the sidebar 
   await expect(card.getByTestId('cu-reject')).toHaveText('Reject')
   await expect(card.getByTestId('cu-approve')).toHaveText('Approve')
   await expect(card.getByTestId('cu-gotit')).toHaveCount(0)
-  // The sidebar's Actions view: no Got it on the approval (it opens the card), Got it on the action.
-  await page.getByTestId('sb-group').locator('[data-value="actions"]').click()
-  const line = page.locator(`[data-testid="sb-action"][data-request="${ap.id}"]`)
-  await expect(line.getByTestId('sb-action-gotit')).toHaveCount(0)
-  await expect(page.locator(`[data-testid="sb-action"][data-request="${act.id}"]`).getByTestId('sb-action-gotit')).toBeVisible()
-  await line.getByTestId('sb-action-card').click()
-  await expect(card).toBeVisible()
   // Reject: held, then ['Reject'] after the window.
   await card.getByTestId('cu-reject').click()
   await expect(card.getByTestId('cu-sent')).toBeVisible()

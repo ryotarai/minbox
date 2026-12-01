@@ -2,8 +2,6 @@
 //  - from a card's foot in the Actions pane (the times menu, keyboard too): it leaves the pager and every
 //    count at once, the server keeps it (later_until), and "N snoozed" / the list's "Snoozed (N)" fold
 //    shows it with when it comes back and Unsnooze;
-//  - from the sidebar's Actions view: a row's menu (right-click, Shift+F10) has Snooze ▸; the snoozed
-//    fold under "Snoozed (N)" at the end;
 //  - "Pick a time…" snoozes until the date and time given;
 //  - at its time it comes back by itself (the server wakes it and tells the browsers);
 //  - the phone: a Now card's Snooze, and Snoozed (N) under the rows.
@@ -119,57 +117,6 @@ test('the pane: Snooze from a card hides it from the pager and the counts; Snooz
   await page.keyboard.press('Escape')
   await expect(acts.getByTestId('cu-pos')).toHaveText(/ of 2$/)
   await expect(acts.getByTestId('cu-snoozed-count')).toHaveCount(0)
-})
-
-test('the sidebar Actions view: a row menu Snooze ▸ (mouse and keyboard); Snoozed (N) at the end with Unsnooze', async ({ page, minbox }) => {
-  const a = await startAgent(minbox, 'api-server')
-  const t = await task(minbox, a, 'Fix the Safari login loop')
-  const r = await ask(minbox, a, t.id)
-  await mockCatchup(page)
-  await page.goto(minbox.url)
-  await page.getByTestId('sb-group').locator('[data-value="actions"]').click()
-  const sb = page.getByTestId('sidebar')
-  const row = (id: string) => sb.locator(`[data-testid="sb-action"][data-request="${id}"]`)
-  await expect(sb.getByTestId('sb-actions-questions').getByTestId('sb-action')).toHaveCount(2)
-  await expect(needs(page)).toHaveAttribute('data-n', '2')
-  // Right-click: Open, Snooze ▸; the submenu's times.
-  await row(r.samesite.id).getByTestId('sb-action-open').click({ button: 'right' })
-  const rm = page.getByTestId('request-row-menu')
-  await expect(rm.getByTestId('menu-open-request')).toBeVisible()
-  await rm.getByTestId('menu-snooze').click()
-  const sub = page.getByTestId('snooze-menu')
-  await expect(sub.getByTestId('snooze-3h')).toBeVisible()
-  await shot(page, 'sidebar-menu')
-  await sub.getByTestId('snooze-3h').click()
-  await expect(row(r.samesite.id)).toHaveCount(0)
-  await expect(needs(page)).toHaveAttribute('data-n', '1')
-  await expect.poll(async () => await until(minbox, r.samesite.id)).not.toBeNull()
-  // The keyboard: Shift+F10 on the row, ↓ to Snooze, → opens the times, Enter takes the first.
-  await row(r.lifetime.id).getByTestId('sb-action-open').focus()
-  await page.keyboard.press('Shift+F10')
-  await expect(rm.getByTestId('menu-open-request')).toBeFocused()
-  await page.keyboard.press('ArrowDown')
-  await expect(rm.getByTestId('menu-snooze')).toBeFocused()
-  await page.keyboard.press('ArrowRight')
-  await expect(sub.getByTestId('snooze-30m')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(row(r.lifetime.id)).toHaveCount(0)
-  await expect(sb.getByTestId('sb-actions-empty')).toBeVisible()
-  await expect(needs(page)).toHaveCount(0) // its task is set aside with its requests (needsYou.ts)
-  // Snoozed (2), folded; soonest back first.
-  const group = sb.getByTestId('sb-snoozed')
-  await expect(group.getByTestId('sb-snoozed-head')).toHaveText(/Snoozed \(2\)/)
-  await expect(group.getByTestId('sb-snoozed-head')).toHaveAttribute('aria-expanded', 'false')
-  await group.getByTestId('sb-snoozed-head').click()
-  await expect(group.getByTestId('sb-snoozed-row')).toHaveCount(2)
-  await expect(group.getByTestId('sb-snoozed-row').first()).toHaveAttribute('data-request', r.lifetime.id)
-  await expect(group.getByTestId('sb-snoozed-row').first().getByTestId('sb-snoozed-when')).toHaveText(/^until \d\d:\d\d · api-server · Fix the Safari login loop$|^until Tomorrow \d\d:\d\d · api-server · Fix the Safari login loop$/)
-  await shot(page, 'sidebar-snoozed')
-  await group.locator(`[data-request="${r.samesite.id}"]`).getByTestId('sb-snoozed-unsnooze').click()
-  await expect(row(r.samesite.id)).toBeVisible()
-  await expect(group.getByTestId('sb-snoozed-head')).toHaveText(/Snoozed \(1\)/)
-  await expect(needs(page)).toHaveAttribute('data-n', '1')
-  await expect.poll(async () => await until(minbox, r.samesite.id)).toBeNull()
 })
 
 test('Pick a time… snoozes until the date and time given', async ({ page, minbox }) => {

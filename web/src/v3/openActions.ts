@@ -1,5 +1,5 @@
-// Every agent's open requests (GET /api/v3/requests?status=open), as the sidebar's Actions view lists
-// them (and, later, the Actions pane): the questions, and what is only to confirm (a command, an action,
+// Every agent's open requests (GET /api/v3/requests?status=open), as the Catch up / Actions pane and
+// the phone's Now and dock list them: the questions, and what is only to confirm (a command, an action,
 // an approval). Always the server's list: loaded again on the v3 events (tasks, thread, requests), a
 // "requests" event, every 30 s while the page is visible, and after an answer from here. Nothing is
 // kept or removed locally, except a snooze made here (Snooze.tsx), which moves at once.

@@ -100,6 +100,10 @@
    without text before it. */
 .sb-l2 > .sb-note { margin-left: auto; }
 .sb-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* All view (no agent headings): in Compact, the row's agent after its title, a faint tag that gives way
+   to the title (it shrinks first, never past a third of the row). Rich says it on line 2. */
+.sb-all { display: flex; flex-direction: column; gap: 1px; }
+.sb-ag { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 400; color: var(--mb-faint); }
 
 /* "Recent (N)" (Agent view): the quiet fold at the end of an agent's tasks. Under the tasks'
    marks (the same indent), muted and smaller than a title, a chevron after its words; no fill but hover.
@@ -107,7 +111,7 @@
 .sb-recent { display: flex; align-items: center; gap: 4px; align-self: flex-start; max-width: calc(100% - 15px); min-height: 24px; margin-left: 15px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--mb-subtle); font-size: 11.5px; font-weight: 400; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sb-recent-list { display: flex; flex-direction: column; gap: 1px; }
 
-/* status headings, and the Actions view's */
+/* status headings */
 .sb-sgroup { display: flex; flex-direction: column; gap: 1px; margin-bottom: 4px; }
 .sb-shead { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px 0 8px; border: 0; background: none; border-radius: 5px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--mb-subtle); text-align: left; }
 .sb-empty { padding: 8px; font-size: 12px; color: var(--mb-faint); }
@@ -123,8 +127,6 @@
 .v-sidebar .sb-fill { flex: 1 1 0; min-height: 0; overflow: auto; }
 .v-sidebar .sb-bottom { flex: none; display: flex; flex-direction: column; padding-bottom: 2px; }
 .sb-none { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.sb-batch:empty { display: none; }
-.sb-batch { padding: 2px 2px 6px; }
 
 /* Hover on the rows only with a mouse: a touch screen (an iPad's Safari) takes a first tap on an element
    whose hover changes it as the hover, and only the second as the click. */
@@ -153,4 +155,4 @@
 .v-home .sb-task, .v-home .sb-action-main { min-height: 44px; font-size: 15px; }
 .v-home .sb-l2 { font-size: 13px; }
 .v-home .sb-recent { min-height: 40px; font-size: 13px; }
-.v-home .sb-time { font-size: 12.5px; }
+.v-home .sb-time, .v-home .sb-ag { font-size: 12.5px; }

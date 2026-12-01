@@ -198,10 +198,11 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   /** v3: the file viewer's dragged width, as a pane beside the conversation (desktop and tablet; double-click on its edge resets it). */
   v3FileW?: number
   v3TasksHidden?: boolean
-  /** v3 sidebar (SidebarTree): what it lists (agents with their tasks, tasks by status, open requests), its
+  /** v3 sidebar (SidebarTree): what it lists (agents with their tasks, tasks by status, every task in one
+   *  list; a stored 'actions', the view that is gone, reads as 'all': SidebarTree.tsx groupOf), its
    *  density, the task states shown, the agents folded or unfolded by hand (with whether they had no
    *  task shown then: a fold holds only while that stays so) and the status headings folded or opened. */
-  v3SbGroup?: 'agent' | 'status' | 'actions'
+  v3SbGroup?: 'agent' | 'status' | 'all' | 'actions'
   v3SbDensity?: 'compact' | 'rich'
   v3SbFilter?: string[]
   /** v3 sidebar: the order of the tasks within an agent or a heading (SidebarTree.tsx: SbSort). */

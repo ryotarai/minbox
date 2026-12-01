@@ -108,13 +108,13 @@ test('Accept recommended stays an explicit pick', async ({ page, minbox }) => {
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   // A phone answers in the dock above the reply box: its choices are buttons, none of them on.
-  test("opened from the Agents tab's Actions view: nothing picked", async ({ page, minbox }) => {
+  test("opened from Now: nothing picked", async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
-    const tree = page.getByTestId('phone-agents-tree')
-    await tree.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
-    await tree.locator(`[data-testid="sb-action"][data-request="${s.reqs[0]}"]`).getByTestId('sb-action-open').tap()
+    const card = page.locator(`[data-testid="now-card"][data-for-request="${s.reqs[0]}"]`)
+    const row = card.getByTestId('now-row')
+    if ((await row.getAttribute('aria-expanded')) !== 'true') await row.tap()
+    await card.getByTestId('now-open').tap()
     await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', s.task)
     const d = page.getByTestId('action-dock')
     await expect(d).toHaveAttribute('data-request', s.reqs[0])

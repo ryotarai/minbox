@@ -1,6 +1,6 @@
-// The sidebar's list (web/src/v3/SidebarTree.tsx): a view switch (Agent | Status | Actions; Compact |
+// The sidebar's list (web/src/v3/SidebarTree.tsx): a view switch (Agent | Status | All; Compact |
 // Rich; the filter of task states), then the agents with their tasks, the tasks under status headings, or
-// every agent's open requests (Questions, To confirm with Got it). The choices are kept in this browser;
+// every task in one list (v3-sidebar-all.spec.ts). The choices are kept in this browser;
 // the open agent's or task's row is the selected one. SIDEBAR_TREE_SHOTS=<dir> saves screenshots.
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -224,75 +224,11 @@ test('the filter: Needs you, Working and Unread by default; its count; Reset to 
   await expect(taskRow(page, s.done.id)).toHaveCount(0)
   await expect(taskRow(page, s.wait.id)).toHaveCount(0)
   await page.keyboard.press('Escape')
-  // No filter in Actions.
-  await pick(page, 'sb-group', 'actions').click()
-  await expect(sb(page).getByTestId('sb-filter')).toHaveCount(0)
-})
-
-/** The agent asks: two questions, an approval, an action and a command (its task needs the person). */
-async function asked(m: Minbox) {
-  const a = await startAgent(m, 'api')
-  const t = await task(m, a, 'Ship the cache')
-  await asAgent(m, a, 'POST', '/api/agent/messages', {
-    task_id: t.id,
-    task_status: 'needs_you',
-    body: 'A few things before I ship.',
-    requests: [
-      { kind: 'question', title: 'Which database should the cache use?', choices: [{ label: 'SQLite' }, { label: 'Postgres' }] },
-      { kind: 'question', title: 'Which region?', choices: [{ label: 'Tokyo' }, { label: 'Oregon' }] },
-      { kind: 'approval', title: 'Ship v2 to production today?' },
-      { kind: 'action', title: 'Rotate the staging API key' },
-      { kind: 'command', command: 'echo cache-ready', description: 'Warm the cache' },
-    ],
-  })
-  let reqs: any[] = []
-  await expect.poll(async () => (reqs = (await api(m, 'GET', '/api/v3/requests?status=open')).requests).length).toBe(5)
-  const by = (kind: string, re?: RegExp) => reqs.find((r) => r.kind === kind && (!re || re.test(r.title)))
-  return { a, t, question: by('question', /database/), region: by('question', /region/), approval: by('approval'), action: by('action'), command: by('command') }
-}
-
-test('Actions view: every open request, Questions and To confirm; Got it answers an action from the list, an approval opens its card', async ({ page, minbox }) => {
-  const r = await asked(minbox)
-  await page.goto(minbox.url)
-  await pick(page, 'sb-group', 'actions').click()
-  const qs = sb(page).getByTestId('sb-actions-questions')
-  const cf = sb(page).getByTestId('sb-actions-confirm')
-  await expect(qs.getByTestId('sb-action')).toHaveCount(2)
-  await expect(cf.getByTestId('sb-action')).toHaveCount(3)
-  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '5 need you: 2 questions, 3 to confirm')
-  // No countdown without auto_at.
-  await expect(qs.getByTestId('sb-action-countdown')).toHaveCount(0)
-  // A question has no Got it; a command opens its card instead.
-  await expect(qs.getByTestId('sb-action-gotit')).toHaveCount(0)
-  const row = (id: string) => sb(page).locator(`[data-testid="sb-action"][data-request="${id}"]`)
-  await expect(row(r.command.id).getByTestId('sb-action-gotit')).toHaveCount(0)
-  await expect(row(r.command.id).getByTestId('sb-action-card')).toBeVisible()
-  // An approval is read and decided on its card (Reject / Approve): no Got it here either.
-  await expect(row(r.approval.id).getByTestId('sb-action-gotit')).toHaveCount(0)
-  await expect(row(r.approval.id).getByTestId('sb-action-card')).toBeVisible()
-  await shot(page, 'actions')
-  // Got it on the action: Done; it leaves the list.
-  await row(r.action.id).getByTestId('sb-action-gotit').click()
-  await expect(row(r.action.id)).toHaveCount(0)
-  const all = (await api(minbox, 'GET', '/api/v3/requests?status=all')).requests
-  expect(all.find((x: any) => x.id === r.action.id)).toMatchObject({ status: 'answered', answer: { selected: ['Done'] } })
-  await expect(cf.getByTestId('sb-action')).toHaveCount(2)
-  // Kept across a reload.
-  await page.reload()
-  await expect(pick(page, 'sb-group', 'actions')).toHaveAttribute('aria-checked', 'true')
-  await expect(qs.getByTestId('sb-action')).toHaveCount(2)
-})
-
-test('Actions view: a request answered elsewhere leaves the list on its own', async ({ page, minbox }) => {
-  const r = await asked(minbox)
-  await page.goto(minbox.url)
-  await pick(page, 'sb-group', 'actions').click()
-  const row = (id: string) => sb(page).locator(`[data-testid="sb-action"][data-request="${id}"]`)
-  await expect(row(r.question.id)).toBeVisible()
-  await api(minbox, 'POST', '/api/v3/requests/answer', { answers: [{ id: r.question.id, selected: ['SQLite'] }] })
-  await expect(row(r.question.id)).toHaveCount(0, { timeout: 5_000 })
-  await expect(row(r.region.id)).toBeVisible()
-  await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', '4 need you: 1 question, 3 to confirm')
+  // The same filter in every view (no Actions view any more: Agent | Status | All).
+  await expect(sb(page).getByTestId('sb-group').locator('button')).toHaveText(['Agent', 'Status', 'All'])
+  await pick(page, 'sb-group', 'all').click()
+  await expect(sb(page).getByTestId('sb-filter')).toBeVisible()
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('3')
 })
 
 test('selection: the open agent\'s row, or the open task\'s; the Agents row only on the Agents screen', async ({ page, minbox }) => {

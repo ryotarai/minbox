@@ -1,8 +1,8 @@
 // Chief's proposals (internal/server/chiefpropose.go): Chief's answer to an agent's open request (an
 // action's Done…) waits on the person on that request's own card, not on a card of its own: a "Chief
 // proposes" line with Approve and Reject, in the task's requests; a newer answer replaces
-// it; several are approved together after a list of each (the sidebar's Actions view). Chief's other gated calls (delete an agent…)
-// are requests of their own, of no task, which open in Chief's stream from the Actions view.
+// it. Chief's other gated calls (delete an agent…)
+// are requests of their own, of no task, answered in Chief's stream (the phone: from Now).
 import { expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
 import type { Minbox } from './fixtures'
@@ -86,7 +86,7 @@ test("Chief's answer is a proposal on the request's own card: replaced, rejected
     .toBe(true)
 })
 
-test("Chief's gated call of no request is a request of its own; the sidebar's Actions view opens it", async ({ page, minbox: m }) => {
+test("Chief's gated call of no request is a request of its own, answered in Chief's stream", async ({ page, minbox: m }) => {
   const worker = await startAgent(m, 'worker')
   const chief = await chiefAgent(m)
   await say(m, chief, 'CHIEF_TOOL chief_agent ' + JSON.stringify({ action: 'delete', session_id: worker.id }))
@@ -97,14 +97,11 @@ test("Chief's gated call of no request is a request of its own; the sidebar's Ac
   const open = (await api(m, 'GET', `/api/v3/requests?session=${chief.id}&status=open`)).requests
   expect(open).toHaveLength(1)
 
-  // The Agents screen keeps the sidebar beside it here; its Actions view lists the confirmation.
+  // Counted in the sidebar's summary (Chief is not listed there: its stream answers it).
   await page.goto(m.url + '/#v=agents')
-  const sidebar = page.getByTestId('sidebar')
-  await sidebar.locator('[data-testid="sb-group"] [data-value="actions"]').click()
-  const row = sidebar.locator(`[data-testid="sb-action"][data-request="${open[0].id}"]`)
-  await expect(row).toBeVisible()
-  await row.getByTestId('sb-action-open').click()
+  await expect(page.getByTestId('sidebar').getByTestId('sb-summary')).toHaveAttribute('title', /1 from Chief\)/)
   // Chief's stream, the confirmation in its tray.
+  await page.goto(m.url + `/#v=agent&s=${chief.id}`)
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
   const t = tray(page)
   await expect(t.getByTestId('request-chief-confirm')).toBeVisible()
@@ -121,7 +118,7 @@ test("Chief's gated call of no request is a request of its own; the sidebar's Ac
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test("a tap opens Chief's request, approves a proposal, and approves several together", async ({ page, minbox: m }) => {
+  test("a tap on Now opens Chief's request; a proposal is approved on its card in the dock", async ({ page, minbox: m }) => {
     const { task, ids, worker } = await seed(m, ['Rotate the API key', 'Revoke the old token', 'Tell the team'])
     const [a, b, c3] = ids as [string, string, string]
     const chief = await chiefAgent(m)
@@ -134,36 +131,30 @@ test.describe('phone', () => {
     await agentReply(m, chief, /waits on the person's confirmation/)
     const confirm = (await api(m, 'GET', `/api/v3/requests?session=${chief.id}&status=open`)).requests[0]
 
-    // The Agents tab's Actions view: a tap opens Chief's request in its stream, in the dock.
+    // Now: a tap unfolds Chief's request, its Open shows it in Chief's stream, in the dock.
     await page.goto(m.url)
-    await page.getByTestId('tab-agents').tap()
-    const home = page.getByTestId('phone-agents-tree')
-    await home.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
-    await home.locator(`[data-testid="sb-action"][data-request="${confirm.id}"]`).getByTestId('sb-action-open').tap()
+    const openOnNow = async (id: string) => {
+      const card = page.locator(`[data-testid="now-card"][data-for-request="${id}"]`)
+      const row = card.getByTestId('now-row')
+      if ((await row.getAttribute('aria-expanded')) !== 'true') await row.tap()
+      await card.getByTestId('now-open').tap()
+    }
+    await openOnNow(confirm.id)
     await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
     await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', confirm.id)
     await expect(page.getByTestId('action-dock').getByTestId('request-chief-confirm')).toBeVisible()
 
     // One of the three: its proposal named on its card in the dock, approved there with a tap.
-    await page.getByTestId('tab-agents').tap()
-    await home.locator(`[data-testid="sb-action"][data-request="${c3}"]`).getByTestId('sb-action-open').tap()
+    await page.getByTestId('tab-home').tap()
+    await openOnNow(c3)
     await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', task)
     const dock = page.getByTestId('action-dock')
     await expect(dock).toHaveAttribute('data-request', c3)
     await expect(dock.getByTestId('chief-proposal')).toHaveCount(1)
     await dock.getByTestId('chief-proposal-approve').tap()
     await expect.poll(async () => (await status(m, task, c3)).status).toBe('answered')
-
-    // The other two together, from the Agents tab's Actions view: the list shows each before Approve all.
-    await page.getByTestId('tab-agents').tap()
-    await home.getByTestId('chief-proposals-batch').tap()
-    const dlg = page.getByTestId('chief-proposals-dialog')
-    await expect(dlg.getByTestId('chief-proposals-item')).toHaveCount(2)
-    await expect(dlg).toContainText('Rotate the API key')
-    await expect(dlg).toContainText('Revoke the old token')
-    await dlg.getByTestId('chief-proposals-approve-all').tap()
-    await expect(dlg).toHaveCount(0)
-    for (const id of [a, b]) await expect.poll(async () => (await status(m, task, id)).status).toBe('answered')
-    await expect(page.getByTestId('chief-proposals-batch')).toHaveCount(0)
+    // The other two keep their proposals, each on its own card (approving several together was the
+    // sidebar's Actions view's, gone 2026-12-01).
+    for (const id of [a, b]) expect((await status(m, task, id)).status).toBe('open')
   })
 })

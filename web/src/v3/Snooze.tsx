@@ -1,5 +1,5 @@
 // Snooze a request (POST /api/v3/requests/{id}/snooze {until}; Unsnooze: DELETE): it leaves the Actions
-// (the pane's pager and its list, the sidebar's Actions view, the phone's Now and dock) and every
+// (the pane's pager and its list, the phone's Now and dock) and every
 // Needs-you count until its time, then comes back by itself (the server wakes it and tells every
 // device). The server keeps it as the request's Later (later_at / later_until), so it moves here at once
 // (taskState's optimistic Later) and the server follows. An auto question's countdown pauses while it is
@@ -7,11 +7,11 @@
 //  - SnoozeButton: a card's "Snooze" (beside "Add note"), opening the times menu.
 //  - SnoozeTimes: the times (30 minutes, 1 hour, 3 hours, Tomorrow 9:00, Pick a time…), as menu items.
 //  - SnoozedList: the snoozed requests under a "Snoozed (N)" fold, each with when it comes back and
-//    Unsnooze (the end of the Actions view, of Now).
+//    Unsnooze (the end of Now).
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { hm } from '../lib/format'
-import { Button, MenuItem, MenuLabel, Popover, type MenuAt } from '../components/ui'
+import { Button, MenuItem, MenuLabel, Popover } from '../components/ui'
 import { IconChevronRight } from '../components/icons'
 import { laterOf, setLaterLocal } from './taskState'
 import { requestsApi, type Request } from './requestData'
@@ -163,52 +163,6 @@ export function SnoozeButton({ r, disabled, onSnoozed }: { r: Request; disabled?
           onPick={(until) => {
             setOpen(false)
             onSnoozed?.()
-            snooze(r, until)
-          }}
-        />
-      </Popover>
-    </>
-  )
-}
-
-/** A request row's right-click (long-press, Shift+F10) menu in the Actions view: Open, Snooze ▸ (the
- *  times, as a submenu; Enter or → opens it). */
-export function RequestRowMenu({ r, at, onClose, onOpen }: { r: Request; at: MenuAt | null; onClose: () => void; onOpen: () => void }) {
-  const { snooze } = useSnooze()
-  const [sub, setSub] = useState<HTMLElement | null>(null)
-  const close = () => {
-    setSub(null)
-    onClose()
-  }
-  useEffect(() => {
-    if (!sub) return
-    const raf = requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-testid="snooze-menu"] [role="menuitem"]')?.focus({ preventScroll: true }))
-    return () => cancelAnimationFrame(raf)
-  }, [sub])
-  return (
-    <>
-      <Popover anchor={null} at={at} open={!!at} onClose={close} testid="request-row-menu" className="w-[200px]">
-        <MenuItem testid="menu-open-request" onClick={() => (close(), onOpen())}>
-          Open
-        </MenuItem>
-        <span
-          className="contents"
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' && (e.target as HTMLElement).dataset.testid === 'menu-snooze') {
-              e.preventDefault()
-              setSub(e.target as HTMLElement)
-            }
-          }}
-        >
-          <MenuItem testid="menu-snooze" active={!!sub} hint={<IconChevronRight size={14} className="text-subtle" aria-hidden />} onClick={(e) => setSub(e.currentTarget)}>
-            Snooze
-          </MenuItem>
-        </span>
-      </Popover>
-      <Popover anchor={sub} open={!!sub} onClose={close} side="right" align="start" className="w-[220px]" testid="snooze-menu">
-        <SnoozeTimes
-          onPick={(until) => {
-            close()
             snooze(r, until)
           }}
         />
