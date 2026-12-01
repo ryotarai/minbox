@@ -8,9 +8,13 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, asAgent, startAgent, type Agent } from './v3'
+import { api, asAgent, sidebarRecentOff, startAgent, type Agent } from './v3'
 
 const shots = process.env.SIDEBAR_ALL_SHOTS
+
+// Recent (on by default) would list the week's blocked Charlie too: off from the first load, so these
+// tests see the four states; the Reset step below turns it back on and checks it lists inline in All.
+test.beforeEach(({ page }) => sidebarRecentOff(page))
 
 async function shot(page: Page, name: string, target: 'sidebar' | 'page' = 'sidebar') {
   if (!shots) return
@@ -148,7 +152,9 @@ test('All: the filter and Sort tasks apply; the open task stays listed', async (
   await expect.poll(() => titles(page)).toEqual(['Echo', 'Delta', 'Charlie', 'Bravo', 'alpha'])
   // Reset to default: the default filter and Status.
   await page.getByTestId('sb-filter-reset').click()
-  await expect.poll(() => titles(page)).toEqual(['Delta', 'Echo', 'Bravo', 'alpha'])
+  // The default has Recent on: the week's blocked Charlie is listed inline in All too (Status order).
+  await expect.poll(() => titles(page)).toEqual(['Delta', 'Echo', 'Bravo', 'alpha', 'Charlie'])
+  await expect(sb(page).getByTestId('sb-recent')).toHaveCount(0)
   await page.keyboard.press('Escape')
   // The open task stays listed though the filter would hide it now (a blocked one, opened by link).
   await page.goto(minbox.url + `/#v=agent&s=${s.docs.id}&k=${s.charlie.id}`)

@@ -231,7 +231,7 @@ test('the filter: Needs you, Working, Unread and Recent by default; its count; R
   await expect(sb(page).getByTestId('sb-group').locator('button')).toHaveText(['Agent', 'Status', 'All'])
   await pick(page, 'sb-group', 'all').click()
   await expect(sb(page).getByTestId('sb-filter')).toBeVisible()
-  await expect(btn.getByTestId('sb-filter-count')).toHaveText('3')
+  await expect(btn.getByTestId('sb-filter-count')).toHaveText('4')
 })
 
 test('selection: the open agent\'s row, or the open task\'s; the Agents row only on the Agents screen', async ({ page, minbox }) => {
