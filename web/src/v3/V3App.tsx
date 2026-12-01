@@ -5,7 +5,7 @@
 // bottom tabs Now (Home: cards for everything waiting on the person, then the tasks in progress;
 // PhoneNow.tsx) · Agents (the sidebar's list, then the agents by project) · Chief; Search is a button on
 // the Now and Agents headers. In a stream or a task on a phone (or a tablet too narrow for the Catch up /
-// Actions pane) the open requests are answered in a dock above the reply box, under a Catch up card. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌥Q by
+// Actions pane) the open requests are answered in a dock above the reply box, under a Catch up card. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q by
 // default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
@@ -544,7 +544,7 @@ export function V3App() {
       )}
       {bottomBar && <BottomBar end={chiefFloat.items} />}
       {chiefFloat.panel}
-      <Switcher view={view} tasks={board?.tasks ?? []} />
+      <Switcher view={view} board={board} />
       {overlay?.kind === 'palette' && <V3Palette ctx={paletteCtx} onClose={() => setOverlay(null)} />}
       {renaming && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
       {renamingTask && (
@@ -605,7 +605,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('terminal'), 'Terminal of the agent (show / hide; it stands beside the shell and the files)'],
       [k('tasks-pane'), 'Tasks pane of the agent (show / fold); check tasks there to see them side by side'],
       [k('shell'), 'Shell of the agent (show / hide)'],
-      [sw, 'Recent tasks of every agent: tap to flip to the previous one; hold and press again for older ones (⇧ back), release to open, Esc to stay'],
+      [sw, 'Recent tasks and agents: tap to flip to the previous one; hold and press again for older ones (⇧ back), release to open, Esc to stay (in a terminal a Control key is the terminal\'s)'],
       [k('files'), 'Files of the agent (show / hide)'],
       [k('decide'), 'Decision mode (when on in Settings)'],
       ['Esc', 'Close / back (where you came from, else the Agents screen)'],

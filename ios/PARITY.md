@@ -140,6 +140,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | New goal (⌘K › New goal on the web): title, criteria one per line, agent or No agent yet (the open agent preselected), autonomous run up to N turns, `POST /api/v3/tasks`, the goal opens. New message (⌘N, `/api/v3/route`) was removed on 2026-12-01, on the web and here | Features/Goals (NewGoalSheet, NewGoalModel in Navigator.newGoal), Core/Logic/NewGoalLogic | done |
 | Files pane, attachment viewer, annotations, uploads | see "Files and the attachment viewer" | done (uploads: phase 2) |
 | Agent terminal and companion shell (WebSocket) | — | phase 6 |
+| Recent switcher (⌃Q, as Arc's Ctrl+Tab; Switcher.tsx): tasks and agents' streams most recent first (20 kept per browser); a tap flips to the previous view, held: the list (status mark, agent, time since), Q / ⇧Q / ↑↓ step, releasing ⌃ opens, Esc stays, a click opens; not in a terminal | — | phase 8 (iPad hardware keyboard: a `UIKeyCommand` for ⌃Q plus a held-modifier overlay; n/a on the iPhone, no keyboard) |
 | Chief tab: Chief's state and what it asks | ChiefView (status, needs-you count, its requests) | done (phase 1 placeholder) |
 | Chief conversation, digest, proposals | — | phase 7 |
 | Settings: devices, hosts, coding agents, notifications, Slack, Linear, passkeys | app Settings: server, connection, this device's key, Disconnect | phase 8 |

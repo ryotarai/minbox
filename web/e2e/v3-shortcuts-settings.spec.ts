@@ -25,7 +25,7 @@ async function shot(page: Page, name: string) {
 const keyButton = (page: Page, id: string) => page.getByTestId(`shortcut-key-${id}`)
 const row = (page: Page, id: string) => page.locator(`[data-testid="shortcut-row"][data-id="${id}"]`)
 
-test('the recent-tasks switcher gets a new key in Settings; it works, survives a reload, and Reset puts ⌥Q back', async ({ page, minbox }) => {
+test('the recent-tasks switcher gets a new key in Settings; it works, survives a reload, and Reset puts ⌃Q back', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const task = (title: string) => api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title, session_id: a.id })
   const t1 = await task('Fix the gauge reading')
@@ -34,7 +34,7 @@ test('the recent-tasks switcher gets a new key in Settings; it works, survives a
 
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
   await expect(page.getByTestId('keyboard-shortcuts')).toBeVisible()
-  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
+  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌃Q' : 'Ctrl+Q')
   if (process.env.SHORTCUT_SHOTS) {
     await page.setViewportSize({ width: 1280, height: 1300 })
     await shot(page, 'keyboard')
@@ -50,13 +50,13 @@ test('the recent-tasks switcher gets a new key in Settings; it works, survives a
   await page.reload()
   await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥S' : 'Alt+S')
 
-  // In use: ⌥S switches, ⌥Q no longer does.
+  // In use: ⌥S switches, ⌃Q no longer does.
   for (const t of [t1, t2]) {
     await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${t.id}`)
     await expect(page.getByTestId('task-card-title')).toContainText(t.title)
   }
   const title = page.getByTestId('task-card-title')
-  await page.keyboard.press('Alt+KeyQ')
+  await page.keyboard.press('Control+KeyQ')
   await page.waitForTimeout(300)
   await expect(title).toContainText('Ship the footer')
   await page.keyboard.press('Alt+KeyS')
@@ -79,14 +79,14 @@ test('the recent-tasks switcher gets a new key in Settings; it works, survives a
   await help.getByTestId('help-change-keys').click()
   await expect(page.getByTestId('keyboard-shortcuts')).toBeVisible()
 
-  // Reset: ⌥Q again.
+  // Reset: ⌃Q again.
   await page.getByTestId('shortcut-reset-task-switcher').click()
-  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
+  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌃Q' : 'Ctrl+Q')
   await expect(page.getByTestId('shortcut-reset-task-switcher')).toHaveCount(0)
   expect(await page.evaluate(() => localStorage.getItem('minbox:shortcuts'))).toBeNull()
   await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${t1.id}`)
   await expect(title).toContainText('Fix the gauge reading')
-  await page.keyboard.press('Alt+KeyQ')
+  await page.keyboard.press('Control+KeyQ')
   await expect(title).toContainText('Ship the footer')
 })
 
@@ -118,7 +118,7 @@ test('a bare key, ⇧ + a key or one another shortcut has is refused; Esc cancel
   await page.keyboard.press('Alt+Shift+KeyM')
   await expect(err('task-switcher')).toContainText('steps back')
   await page.keyboard.press('Escape')
-  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
+  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌃Q' : 'Ctrl+Q')
 
   // Search on ⌥M; Reply on ⌥M is refused (Search has it).
   await keyButton(page, 'search').click()
@@ -130,31 +130,31 @@ test('a bare key, ⇧ + a key or one another shortcut has is refused; Esc cancel
   await page.keyboard.press('Escape')
   await expect(keyButton(page, 'reply')).toHaveText('None')
 
-  // The switcher on ⌥S, then Search on ⌥Q (free now): the switcher's Reset is refused.
+  // The switcher on ⌥S, then Search on ⌃Q (free now): the switcher's Reset is refused.
   await keyButton(page, 'task-switcher').click()
   await page.keyboard.press('Alt+KeyS')
   await keyButton(page, 'search').click()
-  await page.keyboard.press('Alt+KeyQ')
-  await expect(keyButton(page, 'search')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
+  await page.keyboard.press('Control+KeyQ')
+  await expect(keyButton(page, 'search')).toHaveText(mac ? '⌃Q' : 'Ctrl+Q')
   await page.getByTestId('shortcut-reset-task-switcher').click()
   await expect(err('task-switcher')).toContainText('change that one first')
   await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥S' : 'Alt+S')
 
-  // In use on the Agents screen (where Settings opened directly goes back to), out of its filter: ⌥Q opens Search; a bare Q does not.
+  // In use on the Agents screen (where Settings opened directly goes back to), out of its filter: ⌃Q opens Search; a bare Q does not.
   await page.getByTestId('settings-back').click()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('q')
   await page.waitForTimeout(200)
   await expect(page.getByTestId('search-view')).toHaveCount(0)
-  await page.keyboard.press('Alt+KeyQ')
+  await page.keyboard.press('Control+KeyQ')
   await expect(page.getByTestId('search-view')).toBeVisible()
 
   // Reset all: every default back (Search with no key again).
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
   await page.getByTestId('shortcuts-reset-all').click()
   await expect(keyButton(page, 'search')).toHaveText('None')
-  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌥Q' : 'Alt+Q')
+  await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌃Q' : 'Ctrl+Q')
   await expect(page.getByTestId('shortcuts-reset-all')).toBeDisabled()
 })
 
