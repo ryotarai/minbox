@@ -26,6 +26,15 @@ CREATE TABLE IF NOT EXISTS catchups (
 );
 `
 
+// catchupAddedColumns: incremental regeneration (server/catchup.go). covered_at is the time of the
+// newest message the bullets cover (last_message_id); prompt_version the prompt that wrote them;
+// incremental_runs how many incremental updates in a row led to them (0: a full run).
+var catchupAddedColumns = []struct{ table, column, def string }{
+	{"catchups", "covered_at", "INTEGER"},
+	{"catchups", "prompt_version", "INTEGER NOT NULL DEFAULT 0"},
+	{"catchups", "incremental_runs", "INTEGER NOT NULL DEFAULT 0"},
+}
+
 // Catch-up targets.
 const (
 	CatchupSession = "session"
@@ -41,7 +50,8 @@ const (
 
 // Catchup is a target's stored summary. LastMessageID is the newest message the bullets cover;
 // AttemptedMessageID the newest message of the last run, failed or not (a failure is not retried by
-// itself until a newer message arrives).
+// itself until a newer message arrives). CoveredAt is LastMessageID's time; PromptVersion the prompt
+// version that wrote Bullets; IncrementalRuns the incremental updates in a row since the last full run.
 type Catchup struct {
 	TargetKind         string
 	TargetID           string
@@ -52,6 +62,9 @@ type Catchup struct {
 	Error              string
 	GeneratedAt        *time.Time // when Bullets were written
 	UpdatedAt          time.Time  // the last run's end
+	CoveredAt          *time.Time // when LastMessageID was written
+	PromptVersion      int
+	IncrementalRuns    int
 }
 
 // GetCatchup returns the stored summary of a target (ErrNotFound: none yet).
@@ -60,9 +73,12 @@ func (s *Store) GetCatchup(ctx context.Context, kind, id string) (*Catchup, erro
 	var bullets string
 	var gen sql.NullInt64
 	var upd int64
-	err := s.db.QueryRowContext(ctx, `SELECT target_kind, target_id, last_message_id, attempted_message_id, bullets, status, error, generated_at, updated_at
+	var covered sql.NullInt64
+	err := s.db.QueryRowContext(ctx, `SELECT target_kind, target_id, last_message_id, attempted_message_id, bullets, status, error, generated_at, updated_at,
+	  covered_at, prompt_version, incremental_runs
 	  FROM catchups WHERE target_kind=? AND target_id=?`, kind, id).
-		Scan(&c.TargetKind, &c.TargetID, &c.LastMessageID, &c.AttemptedMessageID, &bullets, &c.Status, &c.Error, &gen, &upd)
+		Scan(&c.TargetKind, &c.TargetID, &c.LastMessageID, &c.AttemptedMessageID, &bullets, &c.Status, &c.Error, &gen, &upd,
+			&covered, &c.PromptVersion, &c.IncrementalRuns)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -75,6 +91,7 @@ func (s *Store) GetCatchup(ctx context.Context, kind, id string) (*Catchup, erro
 	}
 	c.GeneratedAt = fromNullMs(gen)
 	c.UpdatedAt = fromMs(upd)
+	c.CoveredAt = fromNullMs(covered)
 	return &c, nil
 }
 
@@ -91,11 +108,18 @@ func (s *Store) PutCatchup(ctx context.Context, c Catchup) error {
 	if c.GeneratedAt != nil {
 		gen = ms(*c.GeneratedAt)
 	}
-	_, err = s.db.ExecContext(ctx, `INSERT INTO catchups (target_kind, target_id, last_message_id, attempted_message_id, bullets, status, error, generated_at, updated_at)
-	  VALUES (?,?,?,?,?,?,?,?,?)
+	var covered any
+	if c.CoveredAt != nil {
+		covered = ms(*c.CoveredAt)
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO catchups (target_kind, target_id, last_message_id, attempted_message_id, bullets, status, error, generated_at, updated_at,
+	  covered_at, prompt_version, incremental_runs)
+	  VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
 	  ON CONFLICT(target_kind, target_id) DO UPDATE SET last_message_id=excluded.last_message_id, attempted_message_id=excluded.attempted_message_id,
-	  bullets=excluded.bullets, status=excluded.status, error=excluded.error, generated_at=excluded.generated_at, updated_at=excluded.updated_at`,
-		c.TargetKind, c.TargetID, c.LastMessageID, c.AttemptedMessageID, string(b), c.Status, c.Error, gen, ms(c.UpdatedAt))
+	  bullets=excluded.bullets, status=excluded.status, error=excluded.error, generated_at=excluded.generated_at, updated_at=excluded.updated_at,
+	  covered_at=excluded.covered_at, prompt_version=excluded.prompt_version, incremental_runs=excluded.incremental_runs`,
+		c.TargetKind, c.TargetID, c.LastMessageID, c.AttemptedMessageID, string(b), c.Status, c.Error, gen, ms(c.UpdatedAt),
+		covered, c.PromptVersion, c.IncrementalRuns)
 	return err
 }
 

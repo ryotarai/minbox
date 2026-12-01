@@ -5,8 +5,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,6 +31,11 @@ import (
 // per target at a time, catchupParallel runs at most overall. POST /api/v3/catchup/refresh runs one
 // at once. Each run's start and end publishes SSE {type: "catchup"} (session_id for an agent's
 // stream, thread_id "task:<id>" for a task, as the task suggestions' event).
+//
+// Input size: a run builds on the stored summary when it can (planCatchup): the prompt then carries
+// the previous bullets, the requests answered since and only the messages after the one they cover,
+// and asks for the updated full catch up. The first run, Refresh, a failed or old previous one, one
+// written by an older prompt version, a long delta and every catchupIncrMaxRuns-th run are full.
 
 const (
 	catchupQuiet       = 20 * time.Second
@@ -43,7 +50,17 @@ const (
 	catchupReqCount    = 5     // open requests in the prompt
 	catchupMaxBullets  = 4
 	catchupBulletLen   = 140 // runes per bullet
+
+	// Incremental updates (planCatchup): the prompt version stored with the bullets (bump it when the
+	// prompt or the schema changes: the next run is then full), the oldest previous catch up to build
+	// on, and the incremental updates in a row before a full run again.
+	catchupPromptVersion = 2
+	catchupIncrMaxAge    = 6 * time.Hour
+	catchupIncrMaxRuns   = 8
 )
+
+// catchupDebug (MINBOX_DEBUG set): log each run's mode and input size.
+var catchupDebug = os.Getenv("MINBOX_DEBUG") != ""
 
 const catchupSystemPrompt = "You write a very short catch-up summary of where a person's work with their coding agent stands. Output only JSON matching the schema."
 
@@ -213,13 +230,14 @@ func (c *catchupSvc) tick() {
 		due := now.Sub(t.changedAt) >= c.quiet || now.Sub(t.pendingSince) >= c.maxWait
 		c.mu.Unlock()
 		if due {
-			c.start(k)
+			c.start(k, false)
 		}
 	}
 }
 
-// start runs a summary of k unless one is running; it reports whether it started one.
-func (c *catchupSvc) start(k catchupKey) bool {
+// start runs a summary of k unless one is running; it reports whether it started one. full: a full
+// regeneration (Refresh), else incremental when the stored summary allows it (planCatchup).
+func (c *catchupSvc) start(k catchupKey, full bool) bool {
 	c.mu.Lock()
 	if c.inflight[k] {
 		c.mu.Unlock()
@@ -231,7 +249,7 @@ func (c *catchupSvc) start(k catchupKey) bool {
 	c.publish(k)
 	go func() {
 		defer c.wg.Done()
-		c.generate(k)
+		c.generate(k, full)
 		c.mu.Lock()
 		delete(c.inflight, k)
 		if t := c.targets[k]; t != nil {
@@ -252,8 +270,9 @@ func (c *catchupSvc) publish(k catchupKey) {
 	c.s.hub.publish(Event{Type: "catchup", SessionID: k.id})
 }
 
-// generate runs the helper for k's current messages and stores the outcome.
-func (c *catchupSvc) generate(k catchupKey) {
+// generate runs the helper for k's current messages and stores the outcome. full: a full
+// regeneration even when an incremental update would do (Refresh).
+func (c *catchupSvc) generate(k catchupKey, full bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	defer cancel()
 	ms, err := c.messages(ctx, k)
@@ -264,11 +283,20 @@ func (c *catchupSvc) generate(k catchupKey) {
 	if len(ms) == 0 {
 		return
 	}
-	latestID := ms[len(ms)-1].ID
-	prompt, err := c.prompt(ctx, k, ms)
+	last := ms[len(ms)-1]
+	prev, gerr := c.s.store.GetCatchup(ctx, k.kind, k.id)
+	if gerr != nil {
+		prev = nil
+	}
+	plan := planCatchup(prev, ms, full, c.now())
+	prompt, err := c.prompt(ctx, k, ms, plan)
 	if err != nil {
 		log.Printf("catchup %s %s: %v", k.kind, k.id, err)
 		return
+	}
+	if catchupDebug {
+		log.Printf("debug: catchup %s %s: mode=%s (%s), %d new message(s), %d input chars", k.kind, k.id, plan.mode(), plan.reason,
+			len(plan.delta), len([]rune(prompt)))
 	}
 	var bullets []string
 	select {
@@ -291,10 +319,15 @@ func (c *catchupSvc) generate(k catchupKey) {
 		cu = &store.Catchup{TargetKind: k.kind, TargetID: k.id, Bullets: []string{}}
 	}
 	now := c.now()
-	cu.AttemptedMessageID, cu.UpdatedAt = latestID, now
+	cu.AttemptedMessageID, cu.UpdatedAt = last.ID, now
 	switch {
 	case err == nil:
-		cu.Bullets, cu.LastMessageID, cu.Status, cu.Error, cu.GeneratedAt = bullets, latestID, store.CatchupOK, "", &now
+		covered := last.CreatedAt
+		cu.Bullets, cu.LastMessageID, cu.Status, cu.Error, cu.GeneratedAt = bullets, last.ID, store.CatchupOK, "", &now
+		cu.CoveredAt, cu.PromptVersion, cu.IncrementalRuns = &covered, catchupPromptVersion, 0
+		if plan.incremental {
+			cu.IncrementalRuns = plan.prev.IncrementalRuns + 1
+		}
 	case errors.Is(err, agent.ErrNoneInstalled):
 		cu.Status, cu.Error = store.CatchupUnavailable, "no coding agent is installed"
 	default:
@@ -305,11 +338,77 @@ func (c *catchupSvc) generate(k catchupKey) {
 	}
 }
 
+// ---- incremental or full ----
+
+// catchupPlan: how a run builds its prompt. incremental: the previous bullets plus only the messages
+// after the one they cover (delta); else the newest messages, as a first summary.
+type catchupPlan struct {
+	incremental bool
+	reason      string // why this mode (debug log, tests)
+	prev        *store.Catchup
+	delta       []store.Message
+}
+
+func (p catchupPlan) mode() string {
+	if p.incremental {
+		return "incremental"
+	}
+	return "full"
+}
+
+// planCatchup picks incremental when the stored summary is a good base: written by a successful run
+// of this prompt version, recently, after fewer than catchupIncrMaxRuns incremental updates in a row
+// (so drift is reset now and then), its covered message still in the window ms, and the messages
+// after it within the caps of a full prompt. Else, and on Refresh (full), a full run.
+func planCatchup(prev *store.Catchup, ms []store.Message, full bool, now time.Time) catchupPlan {
+	fullPlan := func(reason string) catchupPlan { return catchupPlan{reason: reason} }
+	switch {
+	case full:
+		return fullPlan("refresh")
+	case prev == nil || len(prev.Bullets) == 0 || prev.LastMessageID == "" || prev.GeneratedAt == nil:
+		return fullPlan("no previous catch up")
+	case prev.PromptVersion != catchupPromptVersion:
+		return fullPlan("older prompt version")
+	case prev.Status != store.CatchupOK:
+		return fullPlan("last run failed")
+	case now.Sub(*prev.GeneratedAt) > catchupIncrMaxAge:
+		return fullPlan("previous catch up too old")
+	case prev.IncrementalRuns >= catchupIncrMaxRuns:
+		return fullPlan("too many incremental updates in a row")
+	}
+	at := -1
+	for i, m := range ms {
+		if m.ID == prev.LastMessageID {
+			at = i
+		}
+	}
+	if at < 0 {
+		return fullPlan("covered message not in the window")
+	}
+	delta := ms[at+1:]
+	switch {
+	case len(delta) == 0:
+		return fullPlan("nothing new")
+	case len(delta) > catchupMsgCount:
+		return fullPlan("too many new messages")
+	case len([]rune(helpTranscript(delta, len(delta), catchupMsgLen, 1<<30))) > catchupPromptChars:
+		return fullPlan("new messages too long")
+	}
+	return catchupPlan{incremental: true, reason: "previous catch up", prev: prev, delta: delta}
+}
+
 // ---- prompt ----
 
-// prompt: what the target is, its open requests, and its newest messages (who said what) within
-// catchupPromptChars, then the instruction.
-func (c *catchupSvc) prompt(ctx context.Context, k catchupKey, ms []store.Message) (string, error) {
+const catchupRules = "Write 1 to 4 bullets (fewer is better), each one short line (at most about 120 characters), no bullet markers, no headings. " +
+	"Cover: what was done or decided, the current state, and what is waiting on the PERSON (open requests, questions), if anything. " +
+	"Put the key words of each line in **bold** (one or two short phrases per line, not the whole line). " +
+	"Prefer the newest state over history; leave out greetings, thanks and minor detail. " +
+	"Write in the language the PERSON used above (if they wrote nothing, the agent's language).\n"
+
+// prompt: what the target is now (task status and checklist, open requests), then either its newest
+// messages (who said what) within catchupPromptChars (full), or the previous catch-up, the requests
+// answered since and only the newer messages (incremental), then the instruction.
+func (c *catchupSvc) prompt(ctx context.Context, k catchupKey, ms []store.Message, plan catchupPlan) (string, error) {
 	var b strings.Builder
 	q := store.RequestQuery{Status: store.RequestOpen, LiveOnly: true}
 	if k.kind == store.CatchupTask {
@@ -320,6 +419,15 @@ func (c *catchupSvc) prompt(ctx context.Context, k catchupKey, ms []store.Messag
 		b.WriteString("Task: " + truncRunes(t.Title, 200) + " (status: " + t.Status + ")\n")
 		if t.Summary != "" {
 			b.WriteString("Task summary: " + truncRunes(t.Summary, 300) + "\n")
+		}
+		if n := len(t.Steps); n > 0 {
+			done := 0
+			for _, st := range t.Steps {
+				if st.Done {
+					done++
+				}
+			}
+			b.WriteString(fmt.Sprintf("Checklist: %d of %d steps done\n", done, n))
 		}
 		q.TaskID = k.id
 	} else {
@@ -332,23 +440,53 @@ func (c *catchupSvc) prompt(ctx context.Context, k catchupKey, ms []store.Messag
 	}
 	if rs, err := c.s.store.ListRequests(ctx, q); err == nil && len(rs) > 0 {
 		b.WriteString("Open requests to the person (waiting for an answer):\n")
-		for i, r := range rs {
-			if i == catchupReqCount {
-				b.WriteString("  … and more\n")
-				break
+		writeCatchupRequests(&b, rs)
+	}
+	if !plan.incremental {
+		b.WriteString("\n")
+		b.WriteString(catchupMessages(ms))
+		b.WriteString("Instruction: write a catch-up for the PERSON, who comes back to this and wants to know at a glance where things stand. " + catchupRules)
+		return b.String(), nil
+	}
+	since := plan.prev.CoveredAt
+	if since == nil {
+		since = plan.prev.GeneratedAt
+	}
+	aq := q
+	aq.Status = store.RequestAnswered
+	if rs, err := c.s.store.ListRequests(ctx, aq); err == nil {
+		var answered []store.Request
+		for _, r := range rs {
+			if r.AnsweredAt != nil && r.AnsweredAt.After(*since) {
+				answered = append(answered, r)
 			}
-			b.WriteString("  - " + truncRunes(firstNonEmpty(r.Title, r.Command), 150) + "\n")
+		}
+		if len(answered) > 0 {
+			b.WriteString("Requests the person answered since the previous catch-up:\n")
+			writeCatchupRequests(&b, answered)
 		}
 	}
-	b.WriteString("\n")
-	b.WriteString(catchupMessages(ms))
-	b.WriteString("Instruction: write a catch-up for the PERSON, who comes back to this and wants to know at a glance where things stand. " +
-		"Write 1 to 4 bullets (fewer is better), each one short line (at most about 120 characters), no bullet markers, no headings. " +
-		"Cover: what was done or decided, the current state, and what is waiting on the PERSON (open requests, questions), if anything. " +
-		"Put the key words of each line in **bold** (one or two short phrases per line, not the whole line). " +
-		"Prefer the newest state over history; leave out greetings, thanks and minor detail. " +
-		"Write in the language the PERSON used above (if they wrote nothing, the agent's language).\n")
+	b.WriteString("\nThe previous catch-up (written " + plan.prev.GeneratedAt.UTC().Format(time.RFC3339) + ", covering the messages up to then):\n")
+	for _, bl := range plan.prev.Bullets {
+		b.WriteString("  - " + bl + "\n")
+	}
+	b.WriteString("\nNew messages since the previous catch-up" +
+		strings.TrimPrefix(helpTranscript(plan.delta, len(plan.delta), catchupMsgLen, catchupPromptChars), "Messages"))
+	b.WriteString("Instruction: update the previous catch-up for the PERSON, who comes back to this and wants to know at a glance where things stand. " +
+		"Return the UPDATED full catch-up, not only what changed: keep the points that are still true, drop the ones the new messages made stale " +
+		"(done, answered, superseded), and fold the new facts in. " + catchupRules)
 	return b.String(), nil
+}
+
+// writeCatchupRequests lists requests' titles, at most catchupReqCount.
+func writeCatchupRequests(b *strings.Builder, rs []store.Request) {
+	for i, r := range rs {
+		if i == catchupReqCount {
+			b.WriteString("  … and more\n")
+			break
+		}
+		b.WriteString("  - " + truncRunes(firstNonEmpty(r.Title, r.Command), 150) + "\n")
+	}
 }
 
 // catchupMessages renders the newest messages (oldest first) within the count and size caps.
@@ -571,7 +709,9 @@ func (s *Server) v3CatchupWatch(w http.ResponseWriter, r *http.Request) {
 	s.writeCatchup(w, r, k)
 }
 
-// POST /api/v3/catchup/refresh {session|task}: summarize now (no debounce; a run going on is kept).
+// POST /api/v3/catchup/refresh {session|task}: summarize now (no debounce; a run going on is kept),
+// always a full regeneration: the person asks because the summary looks wrong or old, so it is not
+// built on the previous one.
 // It also counts as a watch. Answers as GET (status generating when a run started).
 func (s *Server) v3CatchupRefresh(w http.ResponseWriter, r *http.Request) {
 	k, ok := s.catchupTargetOf(w, r)
@@ -580,7 +720,7 @@ func (s *Server) v3CatchupRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	s.catchup.watch(k)
 	if latest, err := s.catchup.latest(r.Context(), k); err == nil && latest != nil {
-		s.catchup.start(k)
+		s.catchup.start(k, true)
 	}
 	s.writeCatchup(w, r, k)
 }

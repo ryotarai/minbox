@@ -303,7 +303,7 @@ use that only when no sensible options exist). Always 200 for generation problem
 A short summary of where an agent's stream or a task stands: 1–4 bullet lines (each at most ~140 characters, key
 words in `**bold**`), written by the helper agent (as "Helper runs": Claude Code with Haiku, else Pi or OpenCode) from
 the target's newest messages (at most 30, 800 characters each, 12 000 in all; minbox's own requests to the agent left
-out, as in Reply suggestions) and its open requests (titles, at most 5). Stored in the `catchups` table, so every client
+out, as in Reply suggestions) and its open requests (titles, at most 5), or incrementally (below). Stored in the `catchups` table, so every client
 shows the same one. Server: `internal/server/catchup.go`. No UI yet.
 
 - `GET /api/v3/catchup?session=<id>` | `?task=<id>` -> `CatchupState = {target: {kind: "session"|"task", id},
@@ -323,6 +323,17 @@ shows the same one. Server: `internal/server/catchup.go`. No UI yet.
   unsummarized message was seen, then is summarized once (messages found when the pane opens count from their own time,
   so long-settled ones are summarized at once). A failed run is not retried until a newer message (or a refresh). One run
   per target at a time, at most 2 overall, 60 s each.
+- Incremental runs (token cost): a background run builds on the stored summary when it can. Its prompt is then the
+  target's current header (task status and checklist count, open requests), the requests answered since the covered
+  message, the previous bullets (with when they were written) and only the messages after the one they cover
+  (`last_message_id`), with the instruction to return the updated full catch-up (same output and caps). The row also
+  stores `covered_at` (that message's time), `prompt_version` and `incremental_runs`. A full run (the newest messages,
+  as above) instead when: there is no previous summary; Refresh (the person asks because it looks wrong or old, so it is
+  never built on the previous one); the last run failed; the previous one is older than 6 h or was written by another
+  `prompt_version` (bump it when the prompt or schema changes); 8 incremental runs in a row (drift reset); the covered
+  message is no longer in the window, or the new messages exceed the full prompt's caps (30 messages / 12 000
+  characters). For 30 messages then 3 new ones the input drops from ~9 700 to ~2 200 characters (~77 %). With
+  `MINBOX_DEBUG` set, each run logs its mode, reason and input size.
 - Each run's start and end publish SSE `{type: "catchup", session_id}` for an agent's stream or
   `{type: "catchup", thread_id: "task:<id>"}` for a task: reload with `GET`.
 
