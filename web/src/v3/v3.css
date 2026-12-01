@@ -599,12 +599,14 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-msg.flat:hover .v-rx.add, .v-rx.add:focus-visible { opacity: 1; }
 .v-rx.add:hover { color: var(--mb-fg); border-color: var(--mb-line2); }
 
-/* The hover toolbar: the message's actions (the ⋮ menu has the rest: copy, move to another task). */
+/* The hover toolbar: the message's actions (👍, Reply, Start new task, Mark unread, Copy text; the ⋮ menu
+   has the rest: move to another task). Copy link is in the right-click menu only. */
 .v-tools { position: absolute; right: 16px; top: -14px; display: flex; align-items: center; background: var(--mb-surface); border: 1px solid var(--mb-line2); border-radius: 8px; box-shadow: 0 2px 10px rgba(0, 0, 0, .18); padding: 2px; z-index: 3; opacity: 0; }
 .v-msg.flat:hover .v-tools, .v-msg.flat .v-tools:focus-within, .v-tools.on { opacity: 1; z-index: 6; }
 .v-msg.flat.grp .v-tools { top: -18px; }
 .v-app .v-tool { height: 28px; min-width: 30px; padding: 0 6px; border: 0; background: none; border-radius: 6px; display: grid; place-items: center; color: var(--mb-fg2); font-size: 13px; }
-.v-tool:hover, .v-tool:focus-visible { background: var(--mb-rowsel); color: var(--mb-fg); }
+.v-tool:hover:not(:disabled), .v-tool:focus-visible { background: var(--mb-rowsel); color: var(--mb-fg); }
+.v-app .v-tool:disabled { color: var(--mb-faint); cursor: default; }
 .v-tool-sep { width: 1px; align-self: stretch; background: var(--mb-line2); margin: 4px 2px; }
 .v-tools .v-slot { position: static; }
 .v-tools .v-more { position: relative; }

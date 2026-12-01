@@ -104,6 +104,38 @@ test('message actions: right-click Reply and Copy; ⋯ starts a new thread from 
   await expect.poll(async () => (await stream(minbox, a)).messages.some((m: any) => m.words === '👍 Looks good'), { timeout: 12_000 }).toBe(true)
 })
 
+test('message toolbar: Copy text copies the words as written (Markdown source) with a check for a moment; no Copy link', async ({ page, minbox }) => {
+  const a = await startAgent(minbox, 'api')
+  const words = 'see **the plan**:\n\n- step `one`\n- [docs](https://example.com)'
+  await say(minbox, a, words)
+  await open(page, minbox, a)
+  const msg = userMsgs(page).filter({ hasText: 'the plan' }).last()
+  await msg.hover()
+  const tools = msg.getByRole('toolbar', { name: 'Message actions' })
+  await expect(tools).toBeVisible()
+  // Copy link left the toolbar (the right-click menu keeps it); Copy text sits where it was, before the ⋮.
+  await expect(msg.getByTestId('tool-link')).toHaveCount(0)
+  const copyBtn = tools.getByRole('button', { name: 'Copy text' })
+  await expect(copyBtn).toHaveAttribute('title', 'Copy text')
+  await expect(tools.locator('> .v-tool').last()).toHaveAttribute('data-testid', 'tool-copy')
+  await copyBtn.click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(words)
+  await expect(copyBtn).toHaveAttribute('data-copied', '')
+  await expect(msg.getByTestId('tool-copy-status')).toHaveText('Copied')
+  await expect(copyBtn).not.toHaveAttribute('data-copied', '', { timeout: 3000 })
+  await expect(msg.getByTestId('tool-copy-status')).toHaveText('')
+
+  // Plain http on a LAN (no secure context, no Clipboard API): the textarea + execCommand fallback copies.
+  await page.evaluate(() => navigator.clipboard.writeText('-'))
+  await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }))
+  await page.reload()
+  await expect(page.evaluate(() => window.isSecureContext)).resolves.toBe(false)
+  await msg.hover()
+  await msg.getByTestId('tool-copy').click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(words)
+  await expect(msg.getByTestId('tool-copy')).toHaveAttribute('data-copied', '')
+})
+
 test('delivery: a busy agent gets messages in its running turn, in order; a queued one can be cancelled', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await open(page, minbox, a)
