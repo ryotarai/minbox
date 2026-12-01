@@ -2,7 +2,7 @@
 // (Session.sidebar_pos, PUT /api/v3/agents/order) so the desktop, the phone and the iOS app show the
 // same one. Unplaced agents (from before the first reorder) come first, most recently active first
 // (the order useAgentLists gives them), then the placed ones by position; a new agent is placed above
-// them all by the server, so it shows at the top. Only the Agent view uses it: the Status and Actions
+// them all by the server, so it shows at the top. Only the Agent view uses it: the Status and All
 // views keep their own order, and so does the Agents screen (by project).
 //
 // Reordering: a mouse drags the row from a few pixels' move (a click still opens the agent); a finger

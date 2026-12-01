@@ -551,7 +551,7 @@ SSE event types: `sessions`, `threads`, `thread`, `topics`, `settings`.
   - While snoozed an open request carries `later_at` / `later_until` in `GET /api/v3/requests` and on the board
     (`GET /api/v3/board`); it counts nowhere: not in the agent's `requests` / `needs_you`, not in a project's
     `needs_you`, not in the web's one Needs-you unit (`needsYou.ts`: a task whose requests are all snoozed is set
-    aside with them). The web lists it at the end of the Actions (the pane's list menu, the sidebar's Actions view,
+    aside with them). The web lists it at the end of the Actions (the pane's list menu,
     the phone's Now) under "Snoozed (N)" with when it comes back and Unsnooze.
   - It comes back when `until` passes (the auto-advance watch, every 5 s, wakes it: `WakeSnoozedRequests`; reading
     the board does too), when the agent restates it in place, or on Unsnooze; its task's activity does not wake it

@@ -307,6 +307,6 @@ test('Agents tab: the sidebar list (Agent / Status / Actions) above the agents b
   await expect(page.getByTestId('agents-by-project')).toBeVisible()
   await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`)).toHaveCount(1)
   await shot(page, 'agents-tab')
-  await tree.getByTestId('sb-group').locator('[data-value="actions"]').tap()
-  await expect(tree.getByTestId('sb-action')).toHaveCount(1)
+  await tree.getByTestId('sb-group').locator('[data-value="all"]').tap()
+  await expect(tree.getByTestId('sb-all').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toBeVisible()
 })

@@ -2,7 +2,7 @@
 // a mouse drags a row (a click still opens the agent), a finger holds then drags (the phone's Agents tab),
 // the keyboard moves the focused agent (Alt+↑ / Alt+↓) or its menu does (Move to top / up / down). The
 // order is the server's: a reload and another page show it. Esc cancels a drag. Chief is never listed
-// there (its requests stay in Actions and the counts). AGENT_ORDER_SHOTS=<dir> saves mid-drag screenshots.
+// there (what it waits on stays in the counts). AGENT_ORDER_SHOTS=<dir> saves mid-drag screenshots.
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
@@ -175,7 +175,7 @@ test('Chief is not listed in the Agent or Status view; what it waits on still co
   await expect.poll(() => order(page)).toEqual([w.id])
   await expect(sb(page).locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toHaveCount(0)
   const summary = sb(page).getByTestId('sb-summary')
-  await expect(summary).toHaveAttribute('title', /1 from Chief, in Actions/)
+  await expect(summary).toHaveAttribute('title', /1 from Chief\)/)
   await sb(page).getByTestId('sb-group').locator('button[data-value="status"]').click()
   await expect(sb(page).getByTestId('sb-status-group').first()).toHaveCount(0)
   await expect(sb(page).locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toHaveCount(0)

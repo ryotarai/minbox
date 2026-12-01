@@ -588,7 +588,7 @@ const agentWords = (a: Session, projects: Project[] | null) => [a.name, a.title,
  *  first: a switcher (↓ from the filter, then ↓ / ↑ between the rows; Enter opens the first match, or the
  *  row). A row opens the agent's page (its stream, terminal, shell, files, tasks). On a phone it is the
  *  Agents tab, its ⋯ holding Slack, My issues, Settings and Decide. */
-export function AgentsList({ counts, board = null, onNewAgent, onRename }: { counts: Counts; /** The phone's Agents tab: the sidebar's list (its Agent / Status / Actions views) above the agents by project. */ board?: Board | null; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
+export function AgentsList({ counts, board = null, onNewAgent, onRename }: { counts: Counts; /** The phone's Agents tab: the sidebar's list (its Agent / Status / All views) above the agents by project. */ board?: Board | null; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
   const { setOverlay, projects, isPhone, isTablet, navigate } = useApp()
   const nav = useNav()
   const { agents, shells } = useAgentLists()

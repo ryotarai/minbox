@@ -124,16 +124,17 @@ test('rows show the status by their mark alone; the Working ring turns, every ro
   }
 })
 
-test('Actions view: the request mark names its kind, no word on the row', async ({ page, minbox }) => {
+test('All view: the mark alone says the status; the row names its agent', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'asks')
   const t = await task(minbox, a, 'Pick a store')
   await asAgent(minbox, a, 'POST', '/api/agent/messages', { task_id: t.id, task_status: 'needs_you', body: 'Which one?', requests: [{ kind: 'question', title: 'Which session store?', choices: [{ label: 'Redis' }, { label: 'Postgres' }] }] })
   await page.goto(minbox.url)
   const sb = page.getByTestId('sidebar')
-  await sb.getByTestId('sb-group').locator('button[data-value="actions"]').click()
-  const r = sb.getByTestId('sb-action').first()
+  await sb.getByTestId('sb-group').locator('button[data-value="all"]').click()
+  const r = sb.getByTestId('sb-all').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await expect(r.getByRole('img', { name: 'Needs you', exact: true })).toBeVisible()
-  await expect(r.locator('.sb-l2')).toHaveText('asks · Pick a store')
+  await expect(r.getByTestId('sb-task-agent')).toHaveText('asks')
+  await expect(r).not.toContainText('Needs you')
 })
 
 test.describe('reduced motion', () => {

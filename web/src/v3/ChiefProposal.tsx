@@ -2,10 +2,9 @@
 // action's Done, an approval's Approve, allowing a command…) waits on the person on that request's own
 // card — the task's requests — as a "Chief proposes" line with Approve and
 // Reject. Approved (from a paired browser), the answer goes to the request via Chief; rejected, the
-// request stays open. Several can be approved together from the sidebar's Actions view, each shown first.
+// request stays open.
 import { useState } from 'react'
 import { useApp } from '../lib/app'
-import { Modal } from '../components/ui'
 import { requestsApi, type ProposalResult, type Request } from './requestData'
 import './chiefproposal.css'
 
@@ -80,59 +79,5 @@ export function ChiefProposalBar({ r, compact, named, onDone }: { r: Request; co
         </button>
       </div>
     </div>
-  )
-}
-
-/** "Approve Chief's answers (N)" (the sidebar's Actions view): a list of every waiting proposal (its request, the agent,
- *  what Chief would answer), then Approve all. */
-export function ChiefProposalsBatch({ reqs, agentName, onDone, phone }: { reqs: Request[]; agentName: (r: Request) => string; onDone: () => void; phone?: boolean }) {
-  const [open, setOpen] = useState(false)
-  const { busy, decide } = useDecide(() => {
-    setOpen(false)
-    onDone()
-  })
-  const props = reqs.filter((r) => r.status === 'open' && r.chief_proposal)
-  if (props.length < 2) return null
-  return (
-    <>
-      <button type="button" className="v-btn" data-testid="chief-proposals-batch" title="Review and approve Chief’s proposed answers together" onClick={() => setOpen(true)}>
-        Chief’s answers · {props.length}
-      </button>
-      {open && (
-        <Modal onClose={() => setOpen(false)} label="Chief’s proposed answers" bottom={phone} className={'cp-batch' + (phone ? ' ph' : '')}>
-          <div data-testid="chief-proposals-dialog">
-            <h2 className="cp-batch-h">Chief’s proposed answers ({props.length})</h2>
-            <p className="cp-batch-d">Each runs as shown when you approve them all. To approve or reject one, use its card.</p>
-            <ol className="cp-batch-l">
-              {props.map((r) => (
-                <li key={r.id} data-testid="chief-proposals-item" data-request={r.id}>
-                  <div className="cp-batch-t">
-                    <b>{r.title}</b>
-                    <span>
-                      {agentName(r)}
-                      {r.task_title ? ' · ' + r.task_title : ''}
-                    </span>
-                  </div>
-                  <div className="cp-h">
-                    <span className="cp-l">Chief proposes</span>
-                    <span className="cp-a">{r.chief_proposal!.answer}</span>
-                  </div>
-                  {r.chief_proposal!.command && <pre className="cp-cmd">{r.chief_proposal!.command}</pre>}
-                  {r.chief_proposal!.hidden && <div className="cp-warn">⚠️ {HIDDEN_NOTE}</div>}
-                </li>
-              ))}
-            </ol>
-            <div className="cp-btns">
-              <button type="button" className="v-btn" onClick={() => setOpen(false)}>
-                Cancel
-              </button>
-              <button type="button" className="v-btn pri" data-testid="chief-proposals-approve-all" disabled={busy} onClick={() => decide(props.map((r) => r.chief_proposal!.id), true)}>
-                Approve all {props.length}
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-    </>
   )
 }

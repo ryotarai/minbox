@@ -1,10 +1,12 @@
 // The sidebar's list (desktop and tablet, every screen with the sidebar): a view switch on two rows, then
 // the list. Row 1 picks what it lists: Agent (each agent with its tasks beneath), Status (the tasks under
-// Needs you / Working / Done · unread / Blocked / Done / Later headings) or Actions (every agent's
-// open requests: Questions, and To confirm: commands, actions, approvals). Row 2: what waits on the
-// person in a few words, the density (Compact: a line per task; Rich: two, the second "agent · doing
-// now") and the filter (which task states show, and the order of the tasks; not in Actions). Grouping,
-// density, filter, order and folds are kept in this browser (the layout, lib/app.tsx).
+// Needs you / Working / Done · unread / Blocked / Done / Later headings) or All (every agent's tasks in
+// one list, no headings: each row names its agent). Row 2: what waits on the person in a few words, the
+// density (Compact: a line per task; Rich: two, the second "agent · doing now") and the filter (which
+// task states show, and the order of the tasks; the same in every view). Grouping, density, filter,
+// order and folds are kept in this browser (the layout, lib/app.tsx). The open requests are answered
+// in the Catch up / Actions pane beside an agent or a task (the phone: Now and the dock); the sidebar
+// lists tasks only (owner decision, 2026-12-01: the Actions view is gone).
 // A task's status has four names, the same everywhere: Needs you, Working, Blocked, Done (data.ts:
 // STATUS_LABEL). Unread is not a status but a mark on one (the ● and the heavier title); Later is where
 // the person set a task aside. What waits on the person is counted in one unit (needsYou.ts).
@@ -24,20 +26,15 @@ import { attentionCounts, baseColumnOf, columnOf, columns, doneAt, laterOf, need
 import { NONE, needsYouTitle, type NeedsYou } from './needsYou'
 import { taskOwner, useNav } from './parts'
 import { TaskMenu } from './TaskMenu'
-import { gotItAnswer, useOpenActions, type OpenActions } from './openActions'
-import { openRef } from './refs'
-import { autoAtMs, type Request } from './requestData'
-import { RequestRowMenu, SnoozedList } from './Snooze'
 import { useAgentLists } from './AgentNav'
 import { useAgentDrag, useAgentOrder } from './agentOrder'
 import { ProgressRing, progressOf } from './ProgressRing'
-import { ChiefProposalsBatch } from './ChiefProposal'
 import { TaskHoverCard } from './TaskHoverCard'
 import { WorkRing } from './WorkRing'
 import { unreadText } from '../components/ProjectMenu'
 import './sidebar.css'
 
-export type SbGroup = 'agent' | 'status' | 'actions'
+export type SbGroup = 'agent' | 'status' | 'all'
 export type SbDensity = 'compact' | 'rich'
 /** The filter's task states. */
 export type SbState = 'needs' | 'working' | 'unread' | 'recent' | 'waiting' | 'later' | 'done'
@@ -57,7 +54,20 @@ export const SB_STATES: { id: SbState; label: string; icon: string; tone: string
 export const SB_DEFAULT_FILTER: SbState[] = ['needs', 'working', 'unread', 'recent']
 const ALL_STATES = SB_STATES.map((s) => s.id)
 
-/** The order of the tasks within an agent (Agent view) and within a heading (Status view); the agents
+/** The view switch's choices, in order (Agent, the default, first). */
+export const SB_GROUPS: { id: SbGroup; label: string }[] = [
+  { id: 'agent', label: 'Agent' },
+  { id: 'status', label: 'Status' },
+  { id: 'all', label: 'All' },
+]
+/** The stored view, as one of today's: the Actions view (gone, 2026-12-01) reads as All, the flat list
+ *  that puts what needs the person first (its default order); anything unknown as Agent. */
+export function groupOf(v: string | undefined): SbGroup {
+  if (v === 'actions') return 'all'
+  return SB_GROUPS.find((g) => g.id === v)?.id ?? 'agent'
+}
+
+/** The order of the tasks within an agent (Agent view), within a heading (Status view) and in All; the agents
  *  keep the person's own order (agentOrder.ts). Status is the order the sidebar always had: attention
  *  first (Needs you, Done · unread, Working, Blocked, Later, Done), then the most recent. */
 export type SbSort = 'status' | 'updated' | 'newest' | 'oldest' | 'title'
@@ -73,7 +83,7 @@ export const SB_DEFAULT_SORT: SbSort = 'status'
 /** The sidebar's choices, kept in the layout (this browser). */
 export function useSidebarPrefs() {
   const { layout, setLayout } = useApp()
-  const group: SbGroup = layout.v3SbGroup ?? 'agent'
+  const group = groupOf(layout.v3SbGroup)
   const density: SbDensity = layout.v3SbDensity ?? 'rich'
   // Recent is kept on its own key (v3SbNoRecent: on unless turned off), so a filter kept from before it
   // existed starts with it on.
@@ -190,28 +200,18 @@ export function SidebarTree({ board }: { board: Board | null }) {
   // A task set aside (its menu's Later) moves at once.
   useTaskStateOverrides()
   const att = attentionCounts(board)
-  // Chief is not listed in the Agent and Status views, but what it waits on still counts: said in the title.
+  // Chief is not listed (its tasks are in its float, the phone's Chief tab), but what it waits on still
+  // counts: said in the title.
   const chief = (sessions ?? []).find((s) => s.role === 'chief')
   const fromChief = useMemo(() => (chief ? (needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent.get(chief.id)?.total ?? 0) : 0), [board, sessions, chief])
-  const needsLabel = needsYouTitle(att.needsYou) + (fromChief && group !== 'actions' ? ` (${fromChief} from Chief, in Actions)` : '')
+  const needsLabel = needsYouTitle(att.needsYou) + (fromChief ? ` (${fromChief} from Chief)` : '')
   const needs: Mark = { n: att.needs, icon: '?', tone: 'wait', label: needsLabel, testid: 'sb-summary-needs' }
-  if (group === 'actions') return <ActionsMode needs={needs} />
   const marks: Mark[] = [needs, { n: att.read, icon: '●', tone: 'work', label: `${att.read} done, unread`, testid: 'sb-summary-unread' }]
   return (
     <>
-      <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : <StatusView board={board} />}</Frame>
+      <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : group === 'status' ? <StatusView board={board} /> : <AllView board={board} />}</Frame>
       <TaskHoverCard board={board} />
     </>
-  )
-}
-
-/** The Actions view owns the open requests (loaded only while it shows): its summary and its list. */
-function ActionsMode({ needs }: { needs: Mark }) {
-  const actions = useOpenActions()
-  return (
-    <Frame marks={[needs]} none="Nothing to answer">
-      <ActionsView actions={actions} />
-    </Frame>
   )
 }
 
@@ -231,13 +231,7 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
     <div className="sb-tree-wrap" data-testid="sb-tree-wrap" data-group={group} data-density={density}>
       <div className="sb-switch">
         <div className="sb-seg" role="radiogroup" aria-label="List" data-testid="sb-group">
-          {(
-            [
-              ['agent', 'Agent'],
-              ['status', 'Status'],
-              ['actions', 'Actions'],
-            ] as const
-          ).map(([v, l]) => (
+          {SB_GROUPS.map(({ id: v, label: l }) => (
             <button key={v} type="button" role="radio" aria-checked={group === v} data-value={v} className={group === v ? 'on' : ''} onClick={() => prefs.setGroup(v)}>
               {l}
             </button>
@@ -265,26 +259,24 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
               </button>
             ))}
           </div>
-          {group !== 'actions' && (
-            <button
-              type="button"
-              className={'sb-filter' + (filterOn ? ' on' : '')}
-              data-testid="sb-filter"
-              aria-haspopup="true"
-              aria-expanded={!!filterEl}
-              aria-label={`Filter and sort tasks: ${SB_STATES.filter((s) => filter.has(s.id))
-                .map((s) => s.label)
-                .join(', ') || 'none'}; sorted by ${SB_SORTS.find((x) => x.id === prefs.sort)!.label}`}
-              title="Filter and sort tasks"
-              onClick={(e) => setFilterEl(filterEl ? null : e.currentTarget)}
-            >
-              <IconFilter size={12} aria-hidden />
-              <span data-testid="sb-filter-count">{filter.size}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            className={'sb-filter' + (filterOn ? ' on' : '')}
+            data-testid="sb-filter"
+            aria-haspopup="true"
+            aria-expanded={!!filterEl}
+            aria-label={`Filter and sort tasks: ${SB_STATES.filter((s) => filter.has(s.id))
+              .map((s) => s.label)
+              .join(', ') || 'none'}; sorted by ${SB_SORTS.find((x) => x.id === prefs.sort)!.label}`}
+            title="Filter and sort tasks"
+            onClick={(e) => setFilterEl(filterEl ? null : e.currentTarget)}
+          >
+            <IconFilter size={12} aria-hidden />
+            <span data-testid="sb-filter-count">{filter.size}</span>
+          </button>
         </div>
       </div>
-      <Popover anchor={filterEl} open={!!filterEl && group !== 'actions'} onClose={() => setFilterEl(null)} align="end" className="w-[200px]" testid="sb-filter-menu">
+      <Popover anchor={filterEl} open={!!filterEl} onClose={() => setFilterEl(null)} align="end" className="w-[200px]" testid="sb-filter-menu">
         <div className="sb-fmenu">
           <div role="group" aria-label="Show tasks">
             {SB_STATES.map((s, i) => (
@@ -325,7 +317,7 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
           </div>
         </div>
       </Popover>
-      <div className="sb-tree" data-testid="sb-tree" role="group" aria-label={group === 'actions' ? 'Open requests' : 'Agents and tasks'}>
+      <div className="sb-tree" data-testid="sb-tree" role="group" aria-label={group === 'all' ? 'Tasks' : 'Agents and tasks'}>
         {children}
       </div>
     </div>
@@ -391,7 +383,7 @@ function useLookedAt(rows: Row[], filter: Set<SbState>, owner: (t: BoardTask) =>
  *  hides what it hides; Show all in the filter brings it back; owner decision, 2026-12-01). Last under
  *  each, its tasks of the week the filter hides, any status, in a "Recent (N)" fold (RecentFold; also
  *  right under an agent with none shown). Chief is not listed (its entry is
- *  the float, the phone's Chief tab): its open requests stay in the Actions view and the counts. */
+ *  the float, the phone's Chief tab): what it waits on stays in the counts. */
 function AgentView({ board }: { board: Board | null }) {
   const { sessions } = useApp()
   const prefs = useSidebarPrefs()
@@ -656,7 +648,9 @@ function AgentLine({ a, counts, needs, sel, fold, canFold, onFold, rowProps, onM
   )
 }
 
-function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: boolean; sel: boolean; agentName?: string; menuProps: Record<string, unknown> }) {
+/** A task's row. agentName: its agent, first on line 2 (Rich); agentTag: also on line 1 in Compact (All
+ *  has no agent heading, so every row names its agent in either density). */
+function TaskLine({ r, indent, sel, agentName, agentTag, menuProps }: { r: Row; indent?: boolean; sel: boolean; agentName?: string; agentTag?: boolean; menuProps: Record<string, unknown> }) {
   const { t, col } = r
   const nav = useNav()
   const { density } = useSidebarPrefs()
@@ -667,7 +661,6 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
   const label = markLabel(t, col, unread)
   const note = !!progressOf(t)
   const doing = standing(t)?.text ?? ''
-  const sub = [agentName, doing].filter(Boolean).join(' · ')
   const word = wordOf(t, col)
   const when = density === 'rich' ? ago(t.status_at && col === 'needs' ? t.status_at : (t.last_activity ?? t.updated_at)) : ''
   return (
@@ -689,6 +682,11 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
         </span>
         {t.kind === 'goal' && <IconGoal size={12} className="sb-goal" aria-hidden />}
         <span className="sb-tt">{t.title}</span>
+        {agentTag && agentName && density !== 'rich' && (
+          <span className="sb-ag" data-testid="sb-task-agent">
+            {agentName}
+          </span>
+        )}
         {note && density !== 'rich' && <Note t={t} tone={word.tone} />}
         {when && (
           <span className="sb-time" data-testid="sb-task-time">
@@ -698,9 +696,11 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
       </span>
       {density === 'rich' && (
         <span className="sb-l2">
-          {sub && (
+          {(agentName || doing) && (
             <span className="sb-sub" data-testid="sb-task-sub">
-              {sub}
+              {agentName && <span data-testid="sb-task-agent">{agentName}</span>}
+              {agentName && doing ? ' · ' : ''}
+              {doing}
             </span>
           )}
           {note && <Note t={t} tone={word.tone} />}
@@ -708,6 +708,16 @@ function TaskLine({ r, indent, sel, agentName, menuProps }: { r: Row; indent?: b
       )}
     </button>
   )
+}
+
+/** A task's agent as the rows name it (Chief: "Chief"; none: ''). */
+function useAgentNameOf(): (t: BoardTask) => string {
+  const { sessions } = useApp()
+  return (t) => {
+    const id = taskOwner(t, sessions ?? [])
+    const s = id ? sessions?.find((x) => x.id === id) : undefined
+    return s ? (s.role === 'chief' ? 'Chief' : s.name) : ''
+  }
 }
 
 // ---- Status view ----
@@ -729,7 +739,7 @@ function StatusView({ board }: { board: Board | null }) {
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const rows = useRows(board)
   const kept = useLookedAt(rows, prefs.filter, (t) => taskOwner(t, sessions ?? []))
-  // Chief's tasks are not listed (Chief is not one among the agents; its requests are in Actions).
+  // Chief's tasks are not listed (Chief is not one among the agents: its float, the phone's Chief tab).
   const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
   const listed = rows.filter((r) => !(chief.size && chief.has(taskOwner(r.t, sessions ?? []) ?? '')))
   // A row kept though the filter hides it now (useLookedAt) stays under the heading it was listed under.
@@ -746,11 +756,7 @@ function StatusView({ board }: { board: Board | null }) {
   if (prefs.sort !== 'status') {
     for (const c of Object.keys(cols) as Col[]) cols[c] = sortRows(cols[c].map((t) => ({ t, col: c })), prefs.sort).map((r) => r.t)
   }
-  const nameOf = (t: BoardTask) => {
-    const id = taskOwner(t, sessions ?? [])
-    const s = id ? sessions?.find((x) => x.id === id) : undefined
-    return s ? (s.role === 'chief' ? 'Chief' : s.name) : ''
-  }
+  const nameOf = useAgentNameOf()
   return (
     <>
       {STATUS_HEADS.map(({ col, label, open }) => {
@@ -774,141 +780,54 @@ function StatusView({ board }: { board: Board | null }) {
   )
 }
 
-// ---- Actions view ----
+// ---- All view ----
 
-/** Actions view: every agent's open requests, Questions then To confirm (Got it answers from here); with
- *  two or more of Chief's proposed answers waiting, a button to review and approve them together. A
- *  row's menu (right-click, long-press, Shift+F10) opens it or snoozes it; the snoozed ones fold under
- *  "Snoozed (N)" at the end, each with Unsnooze. */
-function ActionsView({ actions }: { actions: OpenActions }) {
-  const app = useApp()
-  const { sessions, isPhone } = app
-  const menu = useListContextMenu<Request>({ key: (r) => r.id })
-  const nameOf = (r: Request) => {
-    const s = sessions?.find((x) => x.id === r.session_id)
-    return s ? (s.role === 'chief' ? 'Chief' : s.name) : ''
-  }
-  if (actions.requests === null) return null
-  const snoozed = <SnoozedList items={actions.snoozed} where={(r) => [nameOf(r), r.task_title].filter(Boolean).join(' · ')} testid="sb-snoozed" />
-  if (!actions.requests.length)
-    return (
-      <>
-        <div className="sb-empty" data-testid="sb-actions-empty">
-          No open requests.
-        </div>
-        {snoozed}
-      </>
-    )
+/** All view: every shown task in one list, no headings (no agent, status or project), in the chosen order
+ *  (Status, the default: Needs you, Done · unread, Working, Blocked, Later, Done, then the most recent).
+ *  Each row names its agent (Rich: line 2's "agent · doing"; Compact: a faint tag after the title). As
+ *  in the Status view, Chief's tasks are not listed and a row the person is looking at stays listed
+ *  (useLookedAt) where it was. */
+function AllView({ board }: { board: Board | null }) {
+  const { sessions } = useApp()
+  const prefs = useSidebarPrefs()
+  const sel = useSelection()
+  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
+  const rows = useRows(board)
+  const owner = (t: BoardTask) => taskOwner(t, sessions ?? [])
+  const kept = useLookedAt(rows, prefs.filter, owner)
+  const nameOf = useAgentNameOf()
+  const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
+  // A kept row sorts by the column it was listed under, and shows its state as it is now.
+  const list = sortRows(
+    rows
+      .filter((r) => !(chief.size && chief.has(owner(r.t) ?? '')))
+      .flatMap((r) => {
+        if (shown(r.t, r.col, prefs.filter)) return [{ ...r, row: r }]
+        const c = kept(r)
+        return c ? [{ t: r.t, col: c, row: r }] : []
+      }),
+    prefs.sort,
+  ).map((x) => x.row)
+  if (!list.length) return null
   return (
-    <>
-      <div className="sb-batch">
-        <ChiefProposalsBatch reqs={actions.requests} agentName={nameOf} onDone={actions.reload} phone={isPhone} />
-      </div>
-      {actions.questions.length > 0 && (
-        <div className="sb-sgroup" data-testid="sb-actions-questions">
-          <div className="sb-shead static">Questions · {actions.questions.length}</div>
-          {actions.questions.map((r) => (
-            <ActionLine key={r.id} r={r} agent={nameOf(r)} menuProps={menu.props(r)} />
-          ))}
-        </div>
-      )}
-      {actions.confirms.length > 0 && (
-        <div className="sb-sgroup" data-testid="sb-actions-confirm">
-          <div className="sb-shead static">To confirm · {actions.confirms.length}</div>
-          {actions.confirms.map((r) => (
-            <ActionLine key={r.id} r={r} agent={nameOf(r)} onGotIt={actions.gotIt} menuProps={menu.props(r)} />
-          ))}
-        </div>
-      )}
-      {snoozed}
-      {menu.item && <RequestRowMenu r={menu.item} at={menu.at} onClose={menu.close} onOpen={() => void openRef(menu.item!.id, app, true)} />}
-    </>
-  )
-}
-
-function ActionLine({ r, agent, onGotIt, menuProps }: { r: Request; agent: string; onGotIt?: (r: Request) => Promise<boolean>; menuProps?: Record<string, unknown> }) {
-  const app = useApp()
-  const { density } = useSidebarPrefs()
-  const [busy, setBusy] = useState(false)
-  const open = () => void openRef(r.id, app, true)
-  const answer = gotItAnswer(r)
-  const kindLabel = r.kind === 'command' ? 'Command' : r.kind === 'action' ? 'Action' : r.kind === 'approval' ? 'Approval' : 'Question'
-  const sub = [agent, r.task_title].filter(Boolean).join(' · ')
-  // The mark alone says what it is (no word on the row): its name for screen readers and its tooltip.
-  const mark = r.kind === 'question' ? 'Needs you' : kindLabel
-  return (
-    <div className="sb-action" data-testid="sb-action" data-request={r.id} data-kind={r.kind}>
-      <button type="button" className="sb-action-main" data-testid="sb-action-open" title={`${kindLabel}: ${r.title}`} onClick={open} {...menuProps}>
-        <span className="sb-l1">
-          <span role="img" aria-label={mark} title={mark} className={'sb-ic ' + (r.kind === 'question' ? 't-wait' : 't-subtle')} data-testid="sb-action-icon">
-            {r.kind === 'question' ? '?' : r.kind === 'command' ? '$' : r.kind === 'approval' ? '✓' : '!'}
-          </span>
-          <span className="sb-tt">{r.title || r.command || kindLabel}</span>
-          {r.kind === 'question' && <AutoCountdown at={autoAtMs(r)} />}
-        </span>
-        {density === 'rich' && (
-          <span className="sb-l2">
-            <span className="sb-sub">{sub}</span>
-          </span>
-        )}
-      </button>
-      {onGotIt &&
-        (answer ? (
-          <button
-            type="button"
-            className="sb-gotit"
-            data-testid="sb-action-gotit"
-            disabled={busy}
-            title={`Got it: answers ${answer}`}
-            onClick={() => {
-              setBusy(true)
-              onGotIt(r)
-                .catch((e) => app.error(e))
-                .finally(() => setBusy(false))
-            }}
-          >
-            Got it
-          </button>
-        ) : (
-          <button type="button" className="sb-gotit" data-testid="sb-action-card" title={r.kind === 'approval' ? 'Open its card to approve or reject it' : 'Open its card to allow or deny it'} onClick={open}>
-            Open
-          </button>
-        ))}
+    <div className="sb-all" data-testid="sb-all">
+      {list.map((r) => (
+        <TaskLine key={r.t.id} r={r} sel={sel.task === r.t.id} agentName={nameOf(r.t)} agentTag menuProps={menu.props(r.t)} />
+      ))}
+      {menu.item && <TaskMenu t={board?.tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} />}
     </div>
-  )
-}
-
-/** A question that answers itself (auto_at): the time left. Nothing without one. */
-function AutoCountdown({ at }: { at: number | null }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!at) return
-    const iv = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(iv)
-  }, [at])
-  if (!at) return null
-  const s = Math.max(0, Math.round((at - now) / 1000))
-  return (
-    <span className="sb-note" data-testid="sb-action-countdown" title="Answers itself with the recommended choice then">
-      {s >= 60 ? `${Math.floor(s / 60)}m` : `${s}s`}
-    </span>
   )
 }
 
 /** The phone's Now, under its cards: a flat list of tasks (their agent named under each title) as the
  *  sidebar's rows, attention first (To read, then Working), most recent first. */
 export function TaskRows({ board, cols, testid }: { board: Board | null; cols: Col[]; testid: string }) {
-  const { sessions } = useApp()
   const sel = useSelection()
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const rows = useRows(board)
     .filter((r) => cols.includes(r.col))
     .sort((x, z) => COL_RANK[x.col] - COL_RANK[z.col] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
-  const nameOf = (t: BoardTask) => {
-    const id = taskOwner(t, sessions ?? [])
-    const s = id ? sessions?.find((x) => x.id === id) : undefined
-    return s ? (s.role === 'chief' ? 'Chief' : s.name) : ''
-  }
+  const nameOf = useAgentNameOf()
   if (!rows.length) return null
   return (
     <div className="sb-tree" data-testid={testid} role="group" aria-label="Tasks">

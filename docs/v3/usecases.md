@@ -29,7 +29,7 @@ is *about* one or more tasks (or none).
 - Spec: `v3-triage.spec.ts`.
 
 ## UC2. Answer a question fast (desktop and phone)
-- **Entry**: a request in the sidebar's Actions view, the task in its agent's page, the agent's stream, or a notification.
+- **Entry**: a request in the Catch up / Actions pane or the phone's Now, the task in its agent's page, the agent's stream, or a notification.
 - **Shown first**: the question and its choices.
 - **Actions**: one click / tap on a choice (or `1–9`); free text in "Other…" + Enter; a free-text question is answered in place on its card. Long choices wrap as a list, not giant buttons. The answer goes to the agent that asked, about the question's tasks; the task leaves NEEDS YOU when its status changes (the agent sets it back to working).
 - **Desktop pane**: beside an agent's stream or a task, the Catch up / Actions pane shows the open requests one at a time, the oldest first: `‹` / `›` (or `[` / `]`, `←` / `→` with the pane focused) step through them, "2 of 5" says where, the list button lists them all to jump to one. An answer moves on to the next; one answered elsewhere moves to its neighbour ("Answered elsewhere"); a new one does not move the one shown.
@@ -52,7 +52,7 @@ is *about* one or more tasks (or none).
 - Spec: `v3-follow-up.spec.ts`.
 
 ## UC5. Check progress of one task across agents
-- **Entry**: a task row in the sidebar (Agent or Status view): the task in its agent's page.
+- **Entry**: a task row in the sidebar (Agent, Status or All view): the task in its agent's page.
 - **Shown first**: segmented progress bar `n/m`, the step now in progress, who is involved.
 - **Actions**: none beyond expand / open. "Show context" between the task's messages shows the other messages around them in that agent's stream.
 - **Must not be required**: reading every agent's stream.

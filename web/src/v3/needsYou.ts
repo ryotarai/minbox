@@ -1,5 +1,5 @@
 // What "needs you" counts, everywhere it is counted (the sidebar's summary, each agent's badge, the
-// Actions view, the Actions pane's head, the phone's Now tab and its "N need you" line, the tab title):
+// Actions pane's head, the phone's Now tab and its "N need you" line, the tab title):
 // one unit, the decisions waiting on the person. Each open request is one (a question, or a command,
 // an action or an approval to confirm), and each task set to Needs you with no open request is one
 // more (it waits on the person, but asks nothing in particular). A task with two questions is two,
@@ -49,7 +49,7 @@ export function countNeedsYou(tasks: NeedsTask[], requests: NeedsRequest[]): { a
   return { all, byAgent, byTask }
 }
 
-/** Two or more counts added up (an agent's tasks and requests, the Actions view's lists). */
+/** Two or more counts added up (an agent's tasks and requests). */
 export function sumNeedsYou(...xs: (NeedsYou | undefined)[]): NeedsYou {
   const out = { ...NONE }
   for (const x of xs) {

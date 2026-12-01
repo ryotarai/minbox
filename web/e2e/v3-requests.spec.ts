@@ -1,5 +1,5 @@
 // Requests: what an agent asks the person (a question, an approval, an action, a command) shows in a
-// tray above the agent's composer and in the sidebar's Actions view (a row opens its task with the request shown), answerable in place, one at a
+// tray above the agent's composer (a link to one opens its task with the request shown), answerable in place, one at a
 // time (a pager ‹ 2/3 ›); the history keeps one short line per asking message. A task is needs you
 // while a blocking request is open, and back to working once they are answered or withdrawn.
 // REQUESTS_SHOTS=<dir> also saves screenshots (desktop light and dark, phone).
@@ -147,26 +147,16 @@ test('Skip closes a request at once and the next one shows; withdrawn ones leave
   await expect(msg.locator('[data-testid="request-ref-item"][data-status="skipped"]')).toContainText('release notes')
 })
 
-test("the sidebar's Actions view lists each open request; one opens its task with that request shown and is answered there", async ({ page, minbox }) => {
+test("a link to an open request opens its task with that request shown, answered there", async ({ page, minbox }) => {
   const { a, t } = await asked(minbox)
-  // The Agents screen keeps the sidebar beside it on this width.
+  // The Agents screen keeps the sidebar beside it on this width: its summary counts every request.
   await page.goto(`${minbox.url}/#v=agents`)
   const sidebar = page.getByTestId('sidebar')
-  await sidebar.locator('[data-testid="sb-group"] [data-value="actions"]').click()
-  // Questions (the blocking one and the one the agent does not wait on), then To confirm.
-  const qs = sidebar.getByTestId('sb-actions-questions').getByTestId('sb-action')
-  const cs = sidebar.getByTestId('sb-actions-confirm').getByTestId('sb-action')
-  await expect(qs).toHaveCount(2)
-  await expect(cs).toHaveCount(3)
-  expect(await cs.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.kind).sort())).toEqual(['action', 'approval', 'command'])
   await expect(sidebar.getByTestId('sb-summary')).toHaveAttribute('data-text', '5 need you: 2 questions, 3 to confirm')
-  const q = qs.filter({ hasText: 'Which database should the cache use?' })
-  await expect(q).toContainText('api')
-  await expect(q).toContainText(t.title)
-  const id0 = (await q.getAttribute('data-request'))!
-  await shot(page, 'actions')
-  // A click opens the task in its agent's page (#…&k=<task>&r=<request>), that request shown in its requests.
-  await q.getByTestId('sb-action-open').click()
+  const open = (await api(minbox, 'GET', `/api/v3/requests?task=${t.id}&status=open`)).requests
+  const id0 = open.find((r: any) => r.title === 'Which database should the cache use?').id
+  // The link (a notification's) opens the task in its agent's page (#…&k=<task>&r=<request>), that request shown in its requests.
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}&k=${t.id}&r=${id0}`)
   await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', t.id)
   await expect(page).toHaveURL(new RegExp(`r=${id0}`))
   const rq = page.getByTestId('request-tray')
@@ -183,7 +173,7 @@ test("the sidebar's Actions view lists each open request; one opens its task wit
   const rs = await api(minbox, 'GET', `/api/v3/requests?task=${t.id}&status=all`)
   expect(rs.requests.filter((r: any) => r.status === 'withdrawn')).toHaveLength(4)
   await page.goto(`${minbox.url}/#v=agents`)
-  await expect(sidebar.getByTestId('sb-actions-empty')).toBeVisible()
+  await expect(sidebar.getByTestId('sb-summary-needs')).toHaveCount(0)
 })
 
 test("the history's Open shows the request in the tray", async ({ page, minbox }) => {
@@ -350,7 +340,7 @@ test.describe('the pane on the right', () => {
 // A phone answers in the dock above the reply box (v3-phone-now has the rest).
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test("the Agents tab's Actions view and the dock on a phone", async ({ page, minbox }) => {
+  test("Now's request rows and the dock on a phone", async ({ page, minbox }) => {
     const { a } = await asked(minbox)
     const noSideways = async (box: any) => {
       const s = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }))
@@ -358,17 +348,16 @@ test.describe('phone', () => {
       const b = (await box.boundingBox())!
       expect(b.x + b.width).toBeLessThanOrEqual(390)
     }
-    // The Agents tab's Actions view: a row per request; a tap opens its task, the request in the dock.
+    // Now: a row per request; its Open shows its task, the request in the dock.
     await page.goto(`${minbox.url}/`)
-    await page.getByTestId('tab-agents').tap()
-    const tree = page.getByTestId('phone-agents-tree')
-    await tree.locator('[data-testid="sb-group"] [data-value="actions"]').tap()
-    const rows = tree.getByTestId('sb-action')
-    await expect(rows).toHaveCount(5)
-    await noSideways(rows.first())
-    await shot(page, 'actions')
-    const first = await rows.first().getAttribute('data-request')
-    await rows.first().getByTestId('sb-action-open').tap()
+    const cards = page.locator('[data-testid="now-card"][data-for-request]')
+    await expect(cards.first()).toBeVisible()
+    await noSideways(cards.first())
+    await shot(page, 'now-requests')
+    const first = await cards.first().getAttribute('data-for-request')
+    const row = cards.first().getByTestId('now-row')
+    if ((await row.getAttribute('aria-expanded')) !== 'true') await row.tap()
+    await cards.first().getByTestId('now-open').tap()
     await expect(page.getByTestId('task-column')).toBeVisible()
     await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', first!)
     await expect(page.getByTestId('request-tray')).toHaveCount(0)
