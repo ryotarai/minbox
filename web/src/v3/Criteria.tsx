@@ -8,7 +8,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { IconArrowUp, IconCheck, IconPencil, IconClose } from '../components/icons'
 import { v3, type Step, type Task } from './data'
-import { parseCriteria } from './NewGoal'
+
+/** Criteria typed or pasted one per line (a leading "- ", "* ", "1." or "[ ]" is dropped). */
+export function parseCriteria(text: string): string[] {
+  return text
+    .split('\n')
+    .map((l) => l.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)?(?:\[[ xX]?\]\s*)?/, '').trim())
+    .filter(Boolean)
+}
 
 export function CriteriaEditor({ t, reload }: { t: Task; reload: () => void }) {
   const { error } = useApp()

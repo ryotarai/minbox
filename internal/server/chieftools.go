@@ -451,9 +451,9 @@ func (s *Server) chiefSend(ctx context.Context, chief *store.Session, e jobj, ru
 	if strings.TrimSpace(body) == "" {
 		return bad("body is required.")
 	}
-	// A message that starts with "!" would run as a shell command on the agent's machine: Chief's is
-	// always text.
-	if strings.HasPrefix(body, "!") {
+	// A message that starts with "!" would run as a shell command on the agent's machine, and one
+	// that starts with "/goal" would set a goal: Chief's is always text.
+	if strings.HasPrefix(body, "!") || goalCommandRe.MatchString(body) {
 		body = `\` + body
 	}
 	req := jobj{"words": body}

@@ -208,21 +208,6 @@ test('New message: no project picker; To is the open agent, its project beside i
   await page.getByTestId('new-body').fill('is the staging server up?')
   await page.getByTestId('new-send').click()
   await expect(page.getByTestId('notice').filter({ hasText: 'Sent to api-main' })).toBeVisible()
-  // A goal: the agent decides the project (no picker); "No agent yet" names the project.
-  await page.getByTestId('nav-agents').click()
-  await expect(page.getByTestId('agents-view')).toBeVisible()
-  await page.getByTestId('new-message').click()
-  await page.getByTestId('new-mode-goal').click()
-  const goal = page.getByTestId('new-goal-dialog')
-  await expect(goal.getByTestId('new-project')).toHaveCount(0)
-  await expect(page.getByTestId('new-goal-agent')).toHaveValue(a.id)
-  await page.getByTestId('new-goal-agent').selectOption(d.id)
-  await page.getByTestId('new-goal-title').fill('Docs are complete')
-  await page.getByTestId('new-goal-create').click()
-  await expect(goal).toHaveCount(0)
-  await expect(page.getByTestId('task-title')).toHaveText('Docs are complete')
-  const tasks = await api(minbox, 'GET', '/api/v3/board')
-  expect(tasks.tasks.find((t: any) => t.title === 'Docs are complete').project_id).toBe(d.project_id)
 })
 
 test('Agents tab: ⌘K ! a project unfolds its heading and scrolls to it (a desktop: Settings › Projects, see v3-sidebar-tasks)', async ({ page, minbox }) => {

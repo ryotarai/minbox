@@ -338,9 +338,22 @@ limit (default 4 h) runs out, or when the person stops it. "Met" is the agent's 
 - `update_task {task_id: <goal>, check_criteria: [n], criteria?, status?}`; all criteria checked or
   `status: done` ends the goal (and its run).
 - The person: Start / Pause / Stop on the goal (Board row and goal view), and edits the criteria.
-- The person sets goals too: the Board's "New goal", ⇧N's Message / Goal switch and ⌘K › New goal open
-  one dialog (title, criteria one per line, the agent, optionally its run started at once with its
-  turn budget); a task's ⋯ menu makes it a goal. In the goal's card the "Done when" list is edited in
+- The person sets goals too, with **`/goal`** in an agent's reply box (its stream's or a task's; the
+  phone's too): the text starts with `/goal` (any case, at the very start); the first line after it
+  is the outcome (the title), the following `- ` / `* ` lines are the "done when" criteria, any other
+  lines are notes (the goal's detail). Send makes a goal of that agent's project, assigned to it, and
+  the agent gets a message naming the goal and its criteria and asking it to pursue it (with no
+  criteria: to propose them first, with `update_task criteria`). Written from a task's view, the task
+  serves the new goal when it is a plain task that serves none yet; the message goes in the goal. No
+  autonomous run starts by itself (the old dialog's default too): Start is on the goal. The server
+  reads the text (`internal/server/goalcommand.go`, in the reply path, like `!` commands), so every
+  client gets it; `\/goal` sends the text. Chief's messages are always text. In the web composer `/`
+  at the start offers the slash commands (only `/goal`; ↓ ↑, ↵ / Tab, Esc), and while the text is a
+  goal a violet-marked hint above the words says how it reads (and how many criteria) and Send reads
+  **Set goal**; Esc drops the prefix (the words stay, a plain message). ⌘K › Set a goal starts
+  `/goal ` in the reply box on screen. This replaced the New goal dialog (⇧N's Message / Goal switch,
+  ⌘K › New goal). Claude Code's own `/goal` cannot be typed through minbox (it never could be
+  reached as a command; minbox's goals are the cross-agent version). A task's ⋯ menu makes it a goal. In the goal's card the "Done when" list is edited in
   place (add, edit, delete, move up, tick); the person ticking the last criterion ends the goal (done,
   the run stops), as the agent's `check_criteria` does.
 - After a server restart minbox knows no agent's idle time (it is kept in memory). A running goal goes

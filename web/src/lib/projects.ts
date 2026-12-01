@@ -126,7 +126,7 @@ const lastProject = stored<string>('minbox:v3-last-project', '')
 export const lastNewProject = () => lastProject.get()
 export const rememberNewProject = (id: string) => id && lastProject.set(id)
 
-/** The default project of ⇧N / New goal: the open agent's, else the one used last, else the first. */
+/** The default project of ⇧N: the open agent's, else the one used last, else the first. */
 export function defaultNewProject(projects: Project[] | null, openAgent?: Session): string {
   const live = projects ?? []
   if (openAgent?.project_id && live.some((p) => p.id === openAgent.project_id)) return openAgent.project_id

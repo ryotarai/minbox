@@ -32,7 +32,7 @@ import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
-import { NewGoalDialog, type NewMode } from './NewGoal'
+import type { NewMode } from './NewGoal'
 import { NewMessageDialog } from './NewMessage'
 import { useBoard, v3, type Board, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
@@ -407,7 +407,7 @@ export function V3App() {
     e.preventDefault()
     e.stopPropagation()
     if (e.repeat) return
-    const open = document.querySelector<HTMLElement>('[data-testid="new-message-dialog"] textarea, [data-testid="new-goal-dialog"] textarea, [data-testid="new-goal-dialog"] input')
+    const open = document.querySelector<HTMLElement>('[data-testid="new-message-dialog"] textarea')
     if (open) return open.focus()
     openNew()
   }
@@ -578,11 +578,7 @@ export function V3App() {
       )}
       {overlay &&
         (overlay as { kind: string }).kind === 'v3-new' &&
-        ((overlay as { mode?: NewMode }).mode === 'goal' ? (
-          <NewGoalDialog agents={agents} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
-        ) : (
-          <NewMessageDialog agents={agents} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
-        ))}
+        <NewMessageDialog agents={agents} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />}
       {overlay && (overlay as { kind: string }).kind === 'v3-help' && <HelpDialog onClose={() => setOverlay(null)} />}
       {route.f && isPhone && (
         <div className="v-overlay" style={{ padding: 0, alignItems: 'stretch' }} data-testid="attachment-overlay" onClick={closeViewer}>
