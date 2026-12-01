@@ -22,6 +22,8 @@ struct ComposerView: View {
     var recipient: String = ""
     var onRecipient: ((String) -> Void)?
     var help: ReplyHelpConfig?
+    /// The threads whose comments on files go with this reply (the viewer keeps them by the file's thread).
+    var annotationKeys: [String] = []
     var onSendPlain: ((Outgoing) async -> Bool)?
     let onSend: (Outgoing) async -> Bool
     var focus: FocusState<Bool>.Binding
@@ -48,10 +50,13 @@ struct ComposerView: View {
         ReplyHelp.compose(helpQuestions, draft.help)
     }
 
+    private var annoKeys: [String] { [draftKey] + annotationKeys }
+    private var annotations: [Annotation] { drafts.annotations(annoKeys) }
+
     private var uploading: Bool { draft.files.contains { $0.state == .uploading } }
     private var ready: [String] { draft.files.compactMap(\.uploadId) }
     private var canSend: Bool {
-        !busy && !uploading && (!draft.words.trimmed.isEmpty || !ready.isEmpty || !helpText.isEmpty)
+        !busy && !uploading && (!draft.words.trimmed.isEmpty || !ready.isEmpty || !helpText.isEmpty || !annotations.isEmpty)
     }
 
     var body: some View {
@@ -62,6 +67,7 @@ struct ComposerView: View {
                     .onChange(of: last.id) { _, _ in fetchHelp(help, last) }
             }
             if !draft.files.isEmpty { tiles }
+            if !annotations.isEmpty { annotationsChip }
             VStack(spacing: 0) {
                 if recipients.count > 1, let onRecipient {
                     HStack {
@@ -155,6 +161,28 @@ struct ComposerView: View {
 
     private var tiles: some View { ComposeFileTiles(draftKey: draftKey) }
 
+    /// "2 annotations ×": the comments on files that go with Send (Composer.tsx annotations-chip).
+    private var annotationsChip: some View {
+        let n = annotations.count
+        return HStack(spacing: 6) {
+            Image(systemName: "text.bubble").font(.caption.weight(.semibold)).foregroundStyle(MB.work)
+            Text(n == 1 ? "1 annotation" : "\(n) annotations").font(MBFont.meta.weight(.semibold)).foregroundStyle(MB.fg2)
+            Button {
+                drafts.clearAnnotations(annoKeys)
+            } label: {
+                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(MB.subtle).frame(width: 32, height: 32).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove annotations")
+            .accessibilityIdentifier("annotations-chip-remove")
+        }
+        .padding(.leading, 10)
+        .background(MB.chip, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(n == 1 ? "1 annotation goes with your reply" : "\(n) annotations go with your reply")
+        .accessibilityIdentifier("annotations-chip")
+    }
+
     // MARK: Actions
 
     private func helpKey(_ last: StreamMessage) -> String { "\(draftKey):\(last.id)" }
@@ -168,15 +196,22 @@ struct ComposerView: View {
 
     private func send(plain: ((Outgoing) async -> Bool)? = nil) {
         guard canSend else { return }
-        let o = Outgoing(words: ReplyHelp.with(helpText, words: draft.words), uploads: ready)
+        let annos = annotations
+        let o = Outgoing(words: ReplyHelp.with(helpText, words: draft.words), uploads: ready, annotations: annos)
         let saved = draft
+        let keys = annoKeys
+        let savedAnnos = keys.map { ($0, drafts.draft($0).annotations) }
         busy = true
         drafts.clear(draftKey)
+        drafts.clearAnnotations(keys)
         Task {
             let ok = await (plain ?? onSend)(o)
             busy = false
-            // Not sent: the words and files come back to the box.
-            if !ok { drafts.update(draftKey) { d in if d.words.isEmpty { d = saved } } }
+            // Not sent: the words, files and comments come back to the box.
+            if !ok {
+                drafts.update(draftKey) { d in if d.words.isEmpty { d = saved } }
+                for (k, list) in savedAnnos where !list.isEmpty { drafts.update(k) { d in if d.annotations.isEmpty { d.annotations = list } } }
+            }
         }
     }
 

@@ -13,7 +13,6 @@ struct StreamScreen: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
     @FocusState private var typing: Bool
-    @State private var preview = FilePreview()
     @State private var showInfo = false
     @State private var height: CGFloat = 700
 
@@ -53,6 +52,7 @@ struct StreamScreen: View {
                 ComposerView(draftKey: "v3:agent:" + sessionId,
                              placeholder: "Message \(session?.displayName ?? "the agent")…",
                              help: ReplyHelpConfig(last: ReplyHelp.wanted(model.messages, ended: session?.status == "ended"), threadId: model.threadId),
+                             annotationKeys: Array(Set(model.messages.map(\.threadId) + [model.threadId])).sorted(),
                              onSend: { await model.send($0) },
                              focus: $typing)
             }
@@ -65,6 +65,11 @@ struct StreamScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { showInfo = true } label: { Label("Tasks", systemImage: "checklist") }
                     .accessibilityIdentifier("agent-tasks")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { nav.toggleFiles(sessionId) } label: { Label(nav.files?.sessionId == sessionId ? "Hide Files" : "Files", systemImage: "folder") }
+                    .accessibilityIdentifier("files-toggle")
+                    .accessibilityValue(nav.files?.sessionId == sessionId ? "Shown" : "Hidden")
             }
             if nav.inspectorFits {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -89,7 +94,6 @@ struct StreamScreen: View {
             .environment(nav)
             .presentationDetents([.medium, .large])
         }
-        .quickLookPreview($preview.url)
         .task(id: sessionId) { await model.load() }
         .onChange(of: store.conversationTick) { _, _ in Task { await model.load() } }
         .onAppear {
@@ -101,14 +105,18 @@ struct StreamScreen: View {
         .onChange(of: phase) { _, p in model.setActive(p == .active) }
     }
 
+    private var files: AttachmentOpener {
+        AttachmentOpener(store: store, nav: nav, messages: model.messages, draftKey: "v3:agent:" + sessionId)
+    }
+
     private func actions(_ opener: RefOpener) -> ConversationActions {
         let model = self.model
         return ConversationActions(
             openTask: { nav.open(.task($0)) },
             openAgent: { id in if id != sessionId { nav.open(.agent(id)) } },
             openMessage: { s, m, _ in opener.openMessage(session: s, message: m, task: "") },
-            openAttachment: { preview.open($0, store: store) },
-            openImage: { m, src in preview.openImage(m, source: src, store: store, openURL: openURL) },
+            openAttachment: { files.open($0) },
+            openImage: { m, src in files.openImage(m, source: src, openURL: openURL) },
             showRequest: { id in
                 if nav.inspectorFits { nav.inspector = true }
                 model.showRequest(id)

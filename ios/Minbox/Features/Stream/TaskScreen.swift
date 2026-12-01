@@ -16,7 +16,6 @@ struct TaskScreen: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.openURL) private var openURL
     @FocusState private var typing: Bool
-    @State private var preview = FilePreview()
     @State private var renaming = false
     @State private var newTitle = ""
     @State private var height: CGFloat = 700
@@ -68,6 +67,7 @@ struct TaskScreen: View {
                              recipient: model.recipient,
                              onRecipient: { model.to = $0 },
                              help: ReplyHelpConfig(last: ReplyHelp.wanted(model.messages, ended: store.session(model.recipient)?.status == "ended"), threadId: "", taskId: taskId),
+                             annotationKeys: Array(Set(model.messages.map(\.threadId))).sorted(),
                              onSendPlain: { await model.send($0, to: TaskState.owner(task ?? BoardTask(id: "", title: ""), sessions: store.sessions) ?? model.recipient, plain: true) },
                              onSend: { await model.send($0) },
                              focus: $typing)
@@ -93,6 +93,12 @@ struct TaskScreen: View {
                     .accessibilityIdentifier("task-menu")
                 }
             }
+            if !model.recipient.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { nav.toggleFiles(model.recipient) } label: { Label(nav.files?.sessionId == model.recipient ? "Hide Files" : "Files", systemImage: "folder") }
+                        .accessibilityIdentifier("files-toggle")
+                }
+            }
             if nav.inspectorFits {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { nav.inspector.toggle() } label: { Label("Catch up", systemImage: "sidebar.trailing") }
@@ -106,7 +112,6 @@ struct TaskScreen: View {
             Button("Cancel", role: .cancel) {}
             Button("Rename") { Task { await model.rename(newTitle) } }
         }
-        .quickLookPreview($preview.url)
         .task(id: taskId) { await model.load() }
         .onChange(of: store.conversationTick) { _, _ in Task { await model.load() } }
         .onAppear {
@@ -117,6 +122,10 @@ struct TaskScreen: View {
         .onChange(of: phase) { _, p in model.setActive(p == .active) }
     }
 
+    private var files: AttachmentOpener {
+        AttachmentOpener(store: store, nav: nav, messages: model.messages, draftKey: "v3:task:" + taskId)
+    }
+
     private func actions(_ opener: RefOpener) -> ConversationActions {
         let model = self.model
         return ConversationActions(
@@ -125,8 +134,8 @@ struct TaskScreen: View {
             openMessage: { s, m, t in
                 if t == taskId { model.highlight = m; model.scroll(.item(m)) } else { opener.openMessage(session: s, message: m, task: t) }
             },
-            openAttachment: { preview.open($0, store: store) },
-            openImage: { m, src in preview.openImage(m, source: src, store: store, openURL: openURL) },
+            openAttachment: { files.open($0) },
+            openImage: { m, src in files.openImage(m, source: src, openURL: openURL) },
             showRequest: { id in
                 if nav.inspectorFits { nav.inspector = true }
                 model.showRequest(id)

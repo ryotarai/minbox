@@ -29,6 +29,9 @@ struct ReplyDraft: Hashable, Sendable {
     var help: [String: ReplyHelpAnswer] = [:]
     /// The reply help dismissed for this agent message.
     var helpDismissedFor: String?
+    /// Comments on attached files (the viewer's), kept by the file's thread (web drafts.ts: by thread id)
+    /// and sent with the next reply that gathers that thread.
+    var annotations: [Annotation] = []
 }
 
 @MainActor
@@ -46,6 +49,9 @@ final class DraftStore {
         if let d = drafts[key] { return d }
         var d = ReplyDraft()
         d.words = defaults?.string(forKey: Self.prefix + key) ?? ""
+        if let data = defaults?.data(forKey: Self.annotationsPrefix + key), let list = try? JSONDecoder().decode([Annotation].self, from: data) {
+            d.annotations = list
+        }
         return d
     }
 
@@ -54,6 +60,26 @@ final class DraftStore {
         f(&d)
         drafts[key] = d
         if d.words.isEmpty { defaults?.removeObject(forKey: Self.prefix + key) } else { defaults?.set(d.words, forKey: Self.prefix + key) }
+        if d.annotations.isEmpty { defaults?.removeObject(forKey: Self.annotationsPrefix + key) } else if let data = try? JSONEncoder().encode(d.annotations) {
+            defaults?.set(data, forKey: Self.annotationsPrefix + key)
+        }
+    }
+
+    private static let annotationsPrefix = "minbox.annotations."
+
+    /// The comments on files of these drafts (the reply box's own key and the threads it shows).
+    func annotations(_ keys: [String]) -> [Annotation] {
+        unique(keys).flatMap { draft($0).annotations }
+    }
+
+    /// Clears the comments of these drafts (sent, or removed with the chip's ×).
+    func clearAnnotations(_ keys: [String]) {
+        for k in unique(keys) where !draft(k).annotations.isEmpty { update(k) { $0.annotations = [] } }
+    }
+
+    private func unique(_ keys: [String]) -> [String] {
+        var seen = Set<String>()
+        return keys.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// After a send: the words, files and help answers go.

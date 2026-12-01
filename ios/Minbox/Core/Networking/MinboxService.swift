@@ -42,6 +42,28 @@ protocol MinboxService: Sendable {
     func upload(name: String, data: Data) async throws -> UploadedFile
     /// GET /api/attachments/{id}/raw: an attachment's bytes (the basic viewer).
     func attachmentData(id: String) async throws -> Data
+    /// GET /api/attachments/{id}: the attachment and its state on disk (changed, gone, its text).
+    func attachment(id: String) async throws -> AttachmentDetail
+    /// GET /api/attachments/{id}/raw?v=: the bytes of a version.
+    func attachmentRaw(id: String, version: AttachmentVersion) async throws -> Data
+    /// GET /api/attachments/{id}/download?v=: the bytes to save or share (as sent with Content-Disposition).
+    func attachmentDownload(id: String, version: AttachmentVersion) async throws -> Data
+    /// GET /api/attachments/{id}/view?v=: the text, and an HTML page's document with its <base>.
+    func attachmentView(id: String, version: AttachmentVersion) async throws -> AttachmentView
+    /// GET /api/attachments/{id}/linked?path=: a sibling .md / .html page the file links to.
+    func linkedPage(id: String, path: String) async throws -> LinkedPage
+    /// GET /api/attachments/{id}/markdown-image?path=&v=: an image a Markdown file shows, relative to its folder.
+    func markdownImage(id: String, path: String, version: AttachmentVersion) async throws -> Data
+    /// POST /api/markups (raw image): a marked-up image or a comment's picture; its absolute path.
+    func uploadMarkup(_ data: Data, mime: String) async throws -> Markup
+    /// GET /api/sessions/{id}/tree, …/tree/status, …/tree/file?path=, …/tree/raw?path= (the Files pane).
+    func tree(sessionId: String) async throws -> FileTreeListing
+    func treeStatus(sessionId: String) async throws -> [TreeStatusEntry]
+    func treeFile(sessionId: String, path: String) async throws -> TreeFile
+    func treeRaw(sessionId: String, path: String, download: Bool) async throws -> Data
+    /// The server's address an attached HTML page's relative files load from (its <base> is server-relative);
+    /// nil when there is none (the demo).
+    var pageBaseURL: URL? { get }
     /// GET /api/v3/messages/{id}/locate, /api/v3/requests/{id}/locate.
     func locate(messageId: String) async throws -> Located
     func locate(requestId: String) async throws -> Located
@@ -58,6 +80,24 @@ protocol MinboxService: Sendable {
     /// The server's events while connected (invalidations: refetch what they name). The stream ends when
     /// the caller's task is cancelled; it reconnects by itself and says so with `.connected`.
     func events() -> AsyncStream<LiveEvent>
+}
+
+/// The file calls answer "not here" for a service without files (test doubles); the live server and
+/// the demo answer them all.
+extension MinboxService {
+    private var noFiles: APIError { APIError.http(status: 404, code: "", message: "no files here") }
+    func attachment(id: String) async throws -> AttachmentDetail { throw noFiles }
+    func attachmentRaw(id: String, version: AttachmentVersion) async throws -> Data { throw noFiles }
+    func attachmentDownload(id: String, version: AttachmentVersion) async throws -> Data { throw noFiles }
+    func attachmentView(id: String, version: AttachmentVersion) async throws -> AttachmentView { throw noFiles }
+    func linkedPage(id: String, path: String) async throws -> LinkedPage { throw noFiles }
+    func markdownImage(id: String, path: String, version: AttachmentVersion) async throws -> Data { throw noFiles }
+    func uploadMarkup(_ data: Data, mime: String) async throws -> Markup { throw noFiles }
+    func tree(sessionId: String) async throws -> FileTreeListing { throw noFiles }
+    func treeStatus(sessionId: String) async throws -> [TreeStatusEntry] { [] }
+    func treeFile(sessionId: String, path: String) async throws -> TreeFile { throw noFiles }
+    func treeRaw(sessionId: String, path: String, download: Bool) async throws -> Data { throw noFiles }
+    var pageBaseURL: URL? { nil }
 }
 
 enum CatchupAction: String, Sendable { case get, watch, refresh }
@@ -110,7 +150,7 @@ struct LiveMinboxService: MinboxService {
     }
 
     func post(sessionId: String, _ o: Outgoing) async throws -> String {
-        struct Body: Encodable { var words: String; var task_id: String?; var uploads: [String]? }
+        struct Body: Encodable { var words: String; var task_id: String?; var uploads: [String]?; var annotations: [Annotation]? }
         struct R: Decodable { var id: String
             init(from decoder: Decoder) throws {
                 let c = try decoder.container(keyedBy: AnyKey.self)
@@ -119,7 +159,7 @@ struct LiveMinboxService: MinboxService {
             }
             struct Inner: Decodable { var id: String }
         }
-        let r: R = try await client.post("/api/v3/sessions/\(Self.path(sessionId))/messages", Body(words: o.words, task_id: o.taskId.isEmpty ? nil : o.taskId, uploads: o.uploads.isEmpty ? nil : o.uploads))
+        let r: R = try await client.post("/api/v3/sessions/\(Self.path(sessionId))/messages", Body(words: o.words, task_id: o.taskId.isEmpty ? nil : o.taskId, uploads: o.uploads.isEmpty ? nil : o.uploads, annotations: o.annotations.isEmpty ? nil : o.annotations))
         return r.id
     }
 
@@ -177,6 +217,64 @@ struct LiveMinboxService: MinboxService {
 
     func attachmentData(id: String) async throws -> Data {
         var req = URLRequest(url: client.url("/api/attachments/\(Self.path(id))/raw"))
+        req.timeoutInterval = 120
+        return try await client.send(req).0
+    }
+
+    func attachment(id: String) async throws -> AttachmentDetail { try await client.get("/api/attachments/\(Self.path(id))") }
+
+    func attachmentRaw(id: String, version: AttachmentVersion) async throws -> Data {
+        try await bytes("/api/attachments/\(Self.path(id))/raw", ["v": version.rawValue])
+    }
+
+    func attachmentDownload(id: String, version: AttachmentVersion) async throws -> Data {
+        try await bytes("/api/attachments/\(Self.path(id))/download", ["v": version.rawValue])
+    }
+
+    func attachmentView(id: String, version: AttachmentVersion) async throws -> AttachmentView {
+        try await client.get("/api/attachments/\(Self.path(id))/view", query: ["v": version.rawValue])
+    }
+
+    func linkedPage(id: String, path: String) async throws -> LinkedPage {
+        try await client.get("/api/attachments/\(Self.path(id))/linked", query: ["path": path])
+    }
+
+    func markdownImage(id: String, path: String, version: AttachmentVersion) async throws -> Data {
+        try await bytes("/api/attachments/\(Self.path(id))/markdown-image", ["path": path, "v": version.rawValue])
+    }
+
+    func uploadMarkup(_ data: Data, mime: String) async throws -> Markup {
+        var req = URLRequest(url: client.url("/api/markups"))
+        req.httpMethod = "POST"
+        req.setValue(mime, forHTTPHeaderField: "Content-Type")
+        req.httpBody = data
+        req.timeoutInterval = 300
+        let (d, _) = try await client.send(req)
+        do { return try JSONDecoder().decode(Markup.self, from: d) } catch { throw APIError.decoding(String(describing: error)) }
+    }
+
+    func tree(sessionId: String) async throws -> FileTreeListing { try await client.get("/api/sessions/\(Self.path(sessionId))/tree") }
+
+    func treeStatus(sessionId: String) async throws -> [TreeStatusEntry] {
+        struct R: Decodable { var entries: [TreeStatusEntry]
+            init(from decoder: Decoder) throws { entries = try decoder.container(keyedBy: AnyKey.self).lenient(AnyKey("entries"), []) }
+        }
+        let r: R = try await client.get("/api/sessions/\(Self.path(sessionId))/tree/status")
+        return r.entries
+    }
+
+    func treeFile(sessionId: String, path: String) async throws -> TreeFile {
+        try await client.get("/api/sessions/\(Self.path(sessionId))/tree/file", query: ["path": path])
+    }
+
+    func treeRaw(sessionId: String, path: String, download: Bool) async throws -> Data {
+        try await bytes("/api/sessions/\(Self.path(sessionId))/tree/raw", ["path": path, "download": download ? "1" : ""])
+    }
+
+    var pageBaseURL: URL? { client.baseURL }
+
+    private func bytes(_ path: String, _ query: [String: String]) async throws -> Data {
+        var req = URLRequest(url: client.url(path, query: query))
         req.timeoutInterval = 120
         return try await client.send(req).0
     }

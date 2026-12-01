@@ -61,6 +61,70 @@ final class Navigator {
     var inspectorShown: Bool { inspectorFits && inspector }
     private(set) var regular = false
 
+    // MARK: Files and the attachment viewer
+
+    /// The attachment open in the viewer (a side pane beside the conversation where it fits, else a full
+    /// screen cover), kept here so it survives a fold or a resize.
+    var viewer: ViewerModel?
+    /// The viewer covers the screen (its Full screen, or no room for the pane).
+    var viewerFull = false
+    /// An agent's Files pane (a side pane where it fits, else a sheet).
+    var files: FilesModel?
+    /// The window's width (regular width): whether a side pane fits beside the conversation.
+    var windowWidth: CGFloat = 0
+    /// The sidebar folded away to make room for the viewer, to bring back when it closes.
+    private var foldedForPane = false
+    /// The conversation keeps 380 pt beside a 360 pt viewer (web MIN_STREAM, FILE_MIN).
+    nonisolated static let paneMinDetail: CGFloat = 380 + 360
+
+    /// The viewer shows as the side pane now.
+    var viewerInPane: Bool { viewer != nil && !viewerFull && regular && paneRoom }
+    /// The viewer covers the screen now.
+    var viewerCovers: Bool { viewer != nil && !viewerInPane }
+    /// The Files pane shows as the side pane (else a sheet).
+    var filesInPane: Bool { files != nil && regular && paneRoom }
+    var filesInSheet: Bool { files != nil && !filesInPane }
+    private var paneRoom: Bool { detailWidth >= Self.paneMinDetail || (columns != .detailOnly && windowWidth >= Self.paneMinDetail) }
+
+    func openViewer(_ m: ViewerModel) {
+        viewer = m
+        viewerFull = false
+        // A regular window with room only without the sidebar: fold it away while the file is open.
+        if regular, detailWidth < Self.paneMinDetail, windowWidth >= Self.paneMinDetail, columns != .detailOnly {
+            columns = .detailOnly
+            foldedForPane = true
+        }
+    }
+
+    func closeViewer() {
+        viewer = nil
+        viewerFull = false
+        if foldedForPane, files == nil {
+            columns = .automatic
+            foldedForPane = false
+        }
+    }
+
+    func toggleFiles(_ sessionId: String) {
+        if files?.sessionId == sessionId { closeFiles() } else { openFiles(sessionId) }
+    }
+
+    func openFiles(_ sessionId: String) {
+        files = FilesModel(sessionId: sessionId)
+        if regular, detailWidth < Self.paneMinDetail, windowWidth >= Self.paneMinDetail, columns != .detailOnly {
+            columns = .detailOnly
+            foldedForPane = true
+        }
+    }
+
+    func closeFiles() {
+        files = nil
+        if foldedForPane, viewer == nil {
+            columns = .automatic
+            foldedForPane = false
+        }
+    }
+
     init(tab: AppTab = .now) {
         self.tab = tab
         selection = .tab(tab)

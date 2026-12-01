@@ -57,7 +57,7 @@ enum DemoStreams {
             The backoff is in `internal/queue/backoff.go`. Running the queue's tests next.
 
             > The flaky `TestDrain` is unrelated: it fails on main too.
-            """, atts: [MessageAttachment(id: "att_diff", name: "backoff.go.diff", type: "code", kind: "file", size: 4210)]),
+            """, atts: DemoFiles.attachments(at: ago(3))),
             me("msg_a4", "ses_api", 30, "tsk_login", "Users on Safari get stuck in a login loop after the OAuth redirect. Can you look?"),
             agent("msg_a5", "ses_api", 12, "tsk_login", """
             **Changed**: nothing yet; reproduced it.

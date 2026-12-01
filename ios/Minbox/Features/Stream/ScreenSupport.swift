@@ -88,25 +88,30 @@ struct RefOpener {
     }
 }
 
-/// The files of a screen: a tap downloads the file and shows it in Quick Look.
+/// The files of a screen: a tap opens the attachment viewer (beside the conversation where it fits, else
+/// covering the screen), stepping through the conversation's files.
 @MainActor
-@Observable
-final class FilePreview {
-    var url: URL?
-    var loading = false
+struct AttachmentOpener {
+    let store: AppStore
+    let nav: Navigator
+    /// The conversation's messages (their files are the viewer's n/N).
+    let messages: [StreamMessage]
+    /// The reply box's draft: where comments go when a file's thread is unknown.
+    let draftKey: String
 
-    func open(_ a: MessageAttachment, store: AppStore) {
-        loading = true
-        Task {
-            defer { loading = false }
-            do { url = try await store.attachmentFile(a) } catch { store.errorMessage = error.localizedDescription }
-        }
+    func open(_ a: MessageAttachment, from m: StreamMessage? = nil) {
+        let sid = m?.sessionId ?? messages.first { $0.attachments.contains(a) || $0.inlineImages.contains(a) }?.sessionId ?? ""
+        var a = a
+        if a.threadId.isEmpty, let m { a.threadId = m.threadId }
+        let model = ViewerModel(attachment: a, siblings: AttachmentKinds.steppable(messages), agentName: store.session(sid)?.displayName ?? "", fallbackKey: draftKey)
+        model.sessionId = sid
+        nav.openViewer(model)
     }
 
     /// An image the Markdown shows: the message's captured inline image, else the web address.
-    func openImage(_ m: StreamMessage, source: String, store: AppStore, openURL: OpenURLAction) {
+    func openImage(_ m: StreamMessage, source: String, openURL: OpenURLAction) {
         if let a = m.inlineImages.first(where: { $0.ref == source }) ?? m.attachments.first(where: { $0.path.hasSuffix(source) || $0.name == (source as NSString).lastPathComponent }) {
-            open(a, store: store)
+            open(a, from: m)
         } else if let u = URL(string: source), u.scheme == "https" || u.scheme == "http" {
             openURL(u)
         } else {

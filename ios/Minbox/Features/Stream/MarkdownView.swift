@@ -16,6 +16,42 @@ extension EnvironmentValues {
         get { self[RefLabelerKey.self] }
         set { self[RefLabelerKey.self] = newValue }
     }
+
+    /// Where the viewer finds a Markdown file's images (relative to its folder): set, images draw in
+    /// place instead of as cards.
+    @Entry var mdImageLoader: (@Sendable (String) async -> UIImage?)? = nil
+}
+
+/// An image a Markdown file shows, drawn in place (the viewer), at most its own width.
+struct MDLoadedImage: View {
+    let alt: String
+    let source: String
+    let loader: @Sendable (String) async -> UIImage?
+    @State private var image: UIImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: min(image.size.width, 720), alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: MB.radiusRow, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: MB.radiusRow, style: .continuous).strokeBorder(MB.line))
+                    .accessibilityLabel(alt.isEmpty ? "Image" : alt)
+            } else if failed {
+                FileCardLabel(symbol: "photo", title: alt.isEmpty ? (source as NSString).lastPathComponent : alt, detail: "Image not available")
+            } else {
+                RoundedRectangle(cornerRadius: MB.radiusRow, style: .continuous).fill(MB.sunken).frame(height: 120)
+                    .overlay(ProgressView())
+                    .accessibilityLabel("Loading image")
+            }
+        }
+        .task(id: source) {
+            if let i = await loader(source) { image = i } else { failed = true }
+        }
+    }
 }
 
 struct MarkdownView: View {
@@ -51,6 +87,7 @@ private struct MDBlockView: View {
     let font: Font
     let onImage: (String) -> Void
     @Environment(\.refLabeler) private var labeler
+    @Environment(\.mdImageLoader) private var imageLoader
 
     var body: some View {
         switch block {
@@ -75,6 +112,8 @@ private struct MDBlockView: View {
             TableBlock(header: header, alignments: aligns, rows: rows)
         case .rule:
             Rectangle().fill(MB.line2).frame(height: 1).padding(.vertical, 4).accessibilityHidden(true)
+        case .image(let alt, let source) where imageLoader != nil:
+            MDLoadedImage(alt: alt, source: source, loader: imageLoader!)
         case .image(let alt, let source):
             Button { onImage(source) } label: {
                 FileCardLabel(symbol: "photo", title: alt.isEmpty ? (source as NSString).lastPathComponent : alt, detail: "Image")

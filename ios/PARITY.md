@@ -5,7 +5,7 @@ evolves. This file maps every web v3 feature (web/src/v3, docs/v3/usecases.md, d
 docs/api-contract.md) to its native state. **A change to the web UI updates this file in the same
 commit** (a new row, or a row moved to "needs update"); a native phase ticks rows off.
 
-Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done; phase 3 so far: icon-only rows, agent order, Sort tasks, row previews and menus, the read rule, and New message (was 4): done;
+Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done; phase 3 so far: icon-only rows, agent order, Sort tasks, row previews and menus, the read rule, and New message (was 4): done; phase 4: the attachment viewer, annotations and the Files pane (were 5): done;
 3 lists, menus and the rest of Now, 4 new message, 5 files, 6 terminal, 7 Chief, 8 settings and the rest) · **n/a** (with the reason) ·
 **needs update** (the web changed after the native row was done).
 
@@ -110,7 +110,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | The history never scrolls sideways; code and tables scroll inside themselves | MarkdownView CodeBlock / TableBlock | done |
 | Markdown: headings, paragraphs, lists (nested, task items), quotes, fenced code (language, Copy), tables (alignment), rules, images; `:::question` / `:::actions` blocks left out (answered as requests); the Report card (**Changed** + **Where**/**Check**) | Core/Logic/Markdown (block parser, Foundation inline), Features/Stream/MarkdownView | done (html / mermaid embeds and images drawn in place: phase 5) |
 | minbox ids in text (msg_/ses_/tsk_/req_) as links with titles (メッセージ / エージェント / タスク / 依頼 until known); msg_ and req_ resolved with /locate | InlineMarkdown.linkify, RefOpener | done |
-| Attachments and images as tappable cards | FileCardLabel → Quick Look of /api/attachments/{id}/raw | done (basic viewer; the full viewer and annotations: phase 5) |
+| Attachments and images as tappable cards | FileCardLabel → the attachment viewer (AttachmentOpener; see "Files and the attachment viewer") | done |
 | "Asked N questions → Open" / "N still open → Open" / outcome ("Lax", "exit 0", "all answered") / Details | RequestRefView (Open shows it in the dock or the inspector) | done |
 | Pills under agent messages: 👍 N, Task done, Needs you | Reactions | done (sending 👍 Looks good: phase 3) |
 | The person's answers: "↳ Answer to agent: “line”" (opens the question), each prompt over its answer and note | MessageRowView AnswersView | done (the short form under a nearby question: phase 3) |
@@ -134,7 +134,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Web | Native | Status |
 | --- | --- | --- |
 | New message (⇧N): routed by `/api/v3/route` from agent profiles (always the most likely agent; low confidence / fallback shown as "best guess"; asked 600 ms after typing pauses, never while an IME composes; only the latest words count, older requests cancelled; Send waits for the pick), To line with the reason, "Choose agent" (searchable; agent + project · kind · since…; New agent… per project with a name) and Auto, @agent mention (the server's), files, Message / Goal switch (goal: title, criteria per line, agent or No agent yet, autonomous run up to N turns), `/api/v3/new`, "Sent to X · View" | Features/NewMessage (NewMessageSheet, NewMessageModel in Navigator.compose, ComposeTextView for marked text), Core/Logic/NewMessageLogic | done (the words stay as a draft when the sheet is closed; "Kind, folder, host…" for a new agent: with the new-agent dialog, phase 8) |
-| Files pane, attachment viewer, annotations, uploads | — | phase 5 |
+| Files pane, attachment viewer, annotations, uploads | see "Files and the attachment viewer" | done (uploads: phase 2) |
 | Agent terminal and companion shell (WebSocket) | — | phase 6 |
 | Chief tab: Chief's state and what it asks | ChiefView (status, needs-you count, its requests) | done (phase 1 placeholder) |
 | Chief conversation, digest, proposals | — | phase 7 |
@@ -142,3 +142,24 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Onboarding (first-run introduction) | Connect screen copy | phase 8 |
 | Deep links (#v=task&k=…, #r=…, msg_ links) | ids in messages: RefOpener; URLs from outside (push, share): with push | partly |
 | iPhone Duo band fix (PWA only) | — | n/a: a web-view bug; native layout follows size classes and safe areas |
+
+## Files and the attachment viewer (AttachmentViewer.tsx, FilesPane.tsx, lib/attachments.ts)
+
+| Web | Native | Status |
+| --- | --- | --- |
+| A file opens beside the conversation (desktop / tablet: the right pane, half the room, the conversation keeps 380 beside its 360; Catch up / Actions step aside while it is open); phone: full screen over the view | Features/Viewer/AttachmentViewerScreen in the split view's inspector column (Navigator.viewerInPane: regular width with 740 pt; the sidebar folds away to make room), else a full-screen cover (compact, no room, or Full screen); state in Navigator.viewer (ViewerModel) so a fold keeps it | done |
+| Header: name, "from <agent>", n/N files of the conversation (menu, ← →), Open in (VS Code / Cursor / Download / Copy path), Annotations with count, Full screen, Download, Close | toolbar Labels: Close, n/N (a menu; compact: Previous / n of N / Next in the bottom bar), Annotations (badge), Open In… (share sheet: Save to Files, AirDrop, other apps; GET …/download), More (version, Full Screen, Copy Path, Copy File); name and "from api-server · kind, size" as title and subtitle (in the pane: a head row) | done (VS Code / Cursor links: n/a on iOS) |
+| Versions: "Changed since … sent it", "The version … sent", unavailable (missing / changed type) banners, open the other version; comments remember their version | VersionLine banner + More › Version (As sent 1 of 2 / As it is now 2 of 2); AttachmentDetail.openingVersion; Annotation.version | done |
+| Markdown / text: rendered, front matter stripped, images relative to the file (…/markdown-image), sibling .md/.html links open read-only ("Back to …", comments off) | DocRenderer with the stream's MarkdownView (images drawn in place via mdImageLoader), linked pages via GET …/linked | done |
+| Select / Comment tools: select words → Comment; Comment: click a paragraph, item, row → comment on it; saved quotes marked | Select / Comment segmented; Comment: tap a block → the comment sheet, which shows the block selectable to narrow the quote to words; commented blocks marked (amber wash + bubble) | done (a list comments as one block) |
+| Code / data: line numbers, highlight (shiki), wrap over 1000-char lines, Copy file; click / drag line numbers or select code → comment on lines A–B | CodeRenderer + CodeLinesView: numbers, sideways scroll or Wrap, tap a line then another → "Lines A–B · Clear · Comment"; commented lines tinted; Copy File in More; JSON "Pretty" (native extra: line comments off while pretty) | done (syntax colours: not yet) |
+| HTML: sandboxed iframe (allow-scripts allow-modals), Interact / Annotate; annotate: click an element → comment "tag: text" | HTMLPageView (WKWebView, non-persistent data, no cookie, CSP connect-src 'none', links out → Safari); Interact / Annotate; the annotate script runs in its own content world | done |
+| Mermaid / Graphviz: drawn (mermaid, viz.js), click a node → comment | the source with line numbers and line comments, "the web app draws it" | partly: minbox does not serve its diagram renderers to the app (see "Server changes") |
+| Image: Fit / Actual size, zoom, Comment, Mark up (pen / arrow / circle, undo, note, ✓ → POST /api/markups → a Mark-up comment with the drawn image) | ImageRenderer: ZoomableImage (pinch, double tap), Fit / Actual Size, Comment, Mark Up (MarkupCanvas, same tools and widths, drawn at the image's size) | done |
+| Video: player, "Comment at this moment" (time + frame to /api/markups) | VideoRenderer (AVKit with the device cookie), Comment at This Moment (AVAssetImageGenerator frame) | done (not in the demo) |
+| PDF and other files: a download card | PDF drawn with PDFKit (native extra); other files: the card with Quick Look and Open In | done |
+| Annotations panel: Comment · you · time · lines · sent version, the quote, the words, Edit / Remove, Draft (not saved); hidden by default, opens after a save | AnnotationsPanel in a popover (compact: a sheet with detents); opens after a save | done |
+| Comment box: the quote, location, words, attach an image (→ /api/markups), Save (⌘↵), Cancel asks before discarding | CommentSheet (sheet; PhotosPicker → /api/markups; ⌘↵; discard confirmation; swipe-down guarded while there are words) | done |
+| Comments kept in the reply draft of the file's thread (localStorage), sent with the next reply that shows that thread (`annotations` in POST /api/v3/sessions/{id}/messages), "N annotations ×" chip; comments alone can be sent | DraftStore.annotations (persisted per key in UserDefaults), ComposerView annotationKeys (the conversation's thread ids), chip with ×, Outgoing.annotations; restored if the send fails | done |
+| Files pane (agent header Files; phone: the agent sheet's Files tab): the folder as a tree (GET …/tree), git status colours (…/tree/status), type to filter, refresh (15 s while shown, and when the agent writes), truncated note, empty / error | FilesPaneView (FilesModel in Navigator.files): side pane (inspector column) or sheet; folder chains as one row; status letters/dots; .searchable; Refresh; 15 s loop while active; conversationTick | done |
+| A file of the tree: text with numbers, wrap (remembered), copy, image, binary / too large / .env notes, Download, Full screen, Insert @mention; row menu: Open, Download, Insert @mention, Copy path | TreeFileView (wrap kept in @AppStorage), the row's context menu (Open, Download via the share sheet, Insert @mention into the agent's reply box, Copy Path) | done (Full screen of a tree file: the sheet / pane only; Float / Dock: n/a) |
