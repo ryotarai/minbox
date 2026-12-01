@@ -28,7 +28,7 @@
 .sb-ffoot button { padding: 0; border: 0; background: transparent; color: var(--mb-subtle); font: inherit; }
 .sb-ffoot button:hover { color: var(--mb-fg); }
 
-.sb-tree { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 1px; padding: 2px 6px 6px; }
+.sb-tree { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; display: flex; flex-direction: column; gap: 1px; padding: 2px 6px 6px; }
 .sb-ic { width: 10px; flex: none; text-align: center; font-size: 11px; }
 /* The Working mark (WorkRing.tsx): a dashed ring that turns once in 3s, linear, on a task row; calm, not a
    spinner's urgency. Only transform animates; shimmer.ts pins every v-ring-spin to the document timeline,
@@ -143,7 +143,11 @@
 /* A phone's sidebar (its home at full width, or the ☰ drawer; V3App: .v-sidebar.v-finger): the same rows, sized for a finger. */
 .v-home-scroll { background: var(--mb-surface); }
 .v-finger .sb-tree-wrap { padding-top: 6px; }
-.v-finger .sb-tree { overflow: visible; padding: 2px 8px 12px; }
+.v-finger .sb-tree { padding: 2px 8px 12px; }
+/* The phone's home scrolls as a whole (v3.css: .v-home), so its list does not scroll on its own. In the ☰
+   drawer it does: the one region that scrolls, between the row above it and the bottom block (a list left
+   overflow: visible there runs on under Agents / Search, bug 2026-12-02). */
+.v-home .sb-tree { overflow: visible; }
 .v-finger .sb-seg > button { height: 32px; font-size: 13.5px; }
 .v-finger .sb-seg.sm > button { height: 26px; font-size: 12px; padding: 0 8px; }
 .v-finger .sb-filter { height: 28px; padding: 0 8px; font-size: 12.5px; }
@@ -160,6 +164,26 @@
 /* A phone's sidebar: its Agents, Search, Chief, Quick actions and Settings rows a finger tall; no key hints
    on a touch screen. */
 @media (max-width: 699px) { .v-app .v-sidebar.v-finger .v-sb-item { min-height: 44px; font-size: 14px; } }
+/* The bottom block's wrapper (AgentNav.tsx): no box of its own on a desktop and a tablet. */
+.sb-dock { display: contents; }
+/* A phone's bottom block (owner request 2026-12-02: eight full-width rows took ~45% of the drawer): icon
+   buttons, the places (Agents, New message, Search, Slack, My issues, Chief) then the foot (Quick actions,
+   Settings, Decide, Reload), same order; on one line when both groups fit, else the foot wraps to a second.
+   Each group grows by its item count (--n), so every item on a line is as wide. Each a 44px target, its name
+   kept for a screen reader (.v-sb-lbl, visually hidden) and in its title; Chief's needs-you badge rides on
+   its icon. A line above the block (a pane edge), none between the groups. */
+@media (max-width: 699px) {
+  .v-app .v-sidebar.v-finger .sb-dock { flex: none; display: flex; flex-wrap: wrap; column-gap: 2px; padding: 4px 8px; border-top: 1px solid var(--mb-line); }
+  .v-app .v-sidebar.v-finger .sb-bottom, .v-app .v-sidebar.v-finger .v-sb-foot { flex: var(--n, 1) 1 auto; flex-direction: row; gap: 2px; padding: 0; border: 0; }
+  .v-app .v-sidebar.v-finger .v-sb-foot-row { display: contents; }
+  .v-app .v-sidebar.v-finger :is(.sb-bottom, .v-sb-foot) .v-sb-item { position: relative; flex: 1 1 0; min-width: 44px; width: auto; height: 44px; padding: 0; justify-content: center; border-radius: 10px; color: var(--mb-fg2); }
+  .v-app .v-sidebar.v-finger :is(.sb-bottom, .v-sb-foot) .v-sb-item svg { width: 20px; height: 20px; }
+  .v-app .v-sidebar.v-finger :is(.sb-bottom, .v-sb-foot) .v-sb-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .v-app .v-sidebar.v-finger :is(.sb-bottom, .v-sb-foot) .v-sb-item .v-cnt { position: absolute; top: 3px; left: calc(50% + 4px); margin: 0; pointer-events: none; }
+  .v-app .v-sidebar.v-finger :is(.sb-bottom, .v-sb-foot) .v-sb-item .v-cnt:not(:has(.v-badge)) { display: none; }
+  /* The drawer clears the home indicator. */
+  .v-app .v-sidebar.v-finger.v-drawer { padding-bottom: env(safe-area-inset-bottom); }
+}
 @media (pointer: coarse) { .v-sidebar .v-sb-item .v-kbd { display: none; } }
 
 /* The agent strip (AgentStrip.tsx): every agent side by side under the row above the list, in the Status

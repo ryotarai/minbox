@@ -124,7 +124,11 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
       <div style={{ height: 6 }} />
       {!none && <SidebarTree board={board} />}
       <div className="sb-fill">{none && view !== 'agents' && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
-      <div className="sb-bottom" data-testid="sidebar-nav">
+      {/* The bottom block. A desktop's and a tablet's: rows (.sb-dock is display: contents). A phone's:
+          icon buttons, the places and the foot on one line when they fit, else two (sidebar.css); --n,
+          each group's item count, gives every item the same width. */}
+      <div className="sb-dock" data-testid="sidebar-dock">
+      <div className="sb-bottom" data-testid="sidebar-nav" style={{ '--n': 2 + (none ? 0 : 1) + screens.length + (chief ? 1 : 0) } as React.CSSProperties}>
         <button
           type="button"
           className={'v-sb-item' + (onAgents ? ' sel' : '')}
@@ -133,11 +137,11 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
           title={'Agents: pick one to open its page (stream, terminal, shell, files)' + (shortcutLabel('all-agents') ? ` (${shortcutLabel('all-agents')})` : '')}
           onClick={() => openAgents(navigate, onAgents)}
         >
-          <IconAgent size={15} /> Agents
+          <IconAgent size={15} /> <span className="v-sb-lbl">Agents</span>
         </button>
         {!none && (
           <button type="button" className="v-sb-item" data-testid="nav-new-message" title={'New message: pick an agent, then write to it' + newMessageKeys()} onClick={openCompose}>
-            <IconCompose size={15} aria-hidden /> New message{' '}
+            <IconCompose size={15} aria-hidden /> <span className="v-sb-lbl">New message</span>{' '}
             {newMessageKey() && (
               <span className="v-cnt">
                 <span className="v-kbd">{newMessageKey()}</span>
@@ -153,7 +157,7 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
           title={'Search tasks and messages' + (shortcutLabel('search') ? ` (${shortcutLabel('search')})` : '')}
           onClick={nav.search}
         >
-          <IconSearch /> Search{' '}
+          <IconSearch /> <span className="v-sb-lbl">Search</span>{' '}
           {shortcutLabel('search') && (
             <span className="v-cnt">
               <span className="v-kbd">{shortcutLabel('search')}</span>
@@ -162,14 +166,14 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
         </button>
         {screens.map((e) => (
           <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} aria-pressed={e.active} title={e.title} onClick={e.run}>
-            <e.icon size={15} /> {e.label}
+            <e.icon size={15} /> <span className="v-sb-lbl">{e.label}</span>
           </button>
         ))}
         {chief && <ChiefRow board={board} />}
       </div>
-      <div className="v-sb-foot" data-testid="sidebar-foot">
-        <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
-          <IconCommand /> Quick actions{' '}
+      <div className="v-sb-foot" data-testid="sidebar-foot" style={{ '--n': 1 + globals.length } as React.CSSProperties}>
+        <button type="button" className="v-sb-item" data-testid="open-palette" title={'Quick actions' + (shortcutLabel('palette') ? ` (${shortcutLabel('palette')})` : '')} onClick={() => setOverlay({ kind: 'palette' })}>
+          <IconCommand /> <span className="v-sb-lbl">Quick actions</span>{' '}
           <span className="v-cnt">
             <span className="v-kbd">{shortcutLabel('palette')}</span>
           </span>
@@ -177,10 +181,11 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
         <div className="v-sb-foot-row">
           {globals.map((e) => (
             <button key={e.id} type="button" className={'v-sb-item' + (e.active ? ' sel' : '')} data-testid={e.testid} aria-label={e.label} title={e.title} onClick={e.run}>
-              <e.icon size={15} /> {e.label}
+              <e.icon size={15} /> <span className="v-sb-lbl">{e.label}</span>
             </button>
           ))}
         </div>
+      </div>
       </div>
     </>
   )
@@ -197,7 +202,7 @@ function ChiefRow({ board }: { board: Board | null }) {
   return (
     <>
       <button type="button" className="v-sb-item" data-testid="nav-chief" title="Chief: hand it work without picking an agent" onClick={() => (st?.session_id ? nav.agent(st.session_id) : setOpen(true))}>
-        <IconSparkle size={15} /> Chief
+        <IconSparkle size={15} /> <span className="v-sb-lbl">Chief</span>
         {c.total > 0 && (
           <span className="v-cnt">
             <span className="v-badge w" data-testid="nav-chief-badge" role="img" title={needsYouTitle(c)} aria-label={needsYouTitle(c)}>
