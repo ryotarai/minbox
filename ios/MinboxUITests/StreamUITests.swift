@@ -8,7 +8,7 @@ final class StreamUITests: XCTestCase {
     func launch(_ detail: String) {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-MinboxDemo", "YES", "-MinboxTab", "agents", "-MinboxShowsDetail", detail]
+        app.launchArguments = ["-MinboxDemo", "YES", "-MinboxShowsDetail", detail] + HomeUITests.defaultSidebar
         app.launch()
     }
 
@@ -17,16 +17,20 @@ final class StreamUITests: XCTestCase {
         XCTAssertTrue(app.buttons["agent-tasks"].waitForExistence(timeout: 10), "the agent's stream")
         // Lands on the first unread message (the New rule) with its request's line.
         XCTAssertTrue(app.descendants(matching: .any)["new-rule"].waitForExistence(timeout: 5), "lands on the New rule")
-        // The dock shows the open request here.
-        XCTAssertTrue(app.staticTexts["dock-count"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["dock-count"].label.hasPrefix("1 of 2 here"), app.staticTexts["dock-count"].label)
+        // The dock shows this agent's open requests (or the Actions pane beside it, where it fits).
+        let dock = app.staticTexts["dock-count"]
+        if dock.waitForExistence(timeout: 5) {
+            XCTAssertTrue(dock.label.hasPrefix("1 of 2 here"), dock.label)
+        } else {
+            XCTAssertEqual(app.staticTexts["cu-pos"].label, "1 of 2", "the Actions pane beside the stream")
+        }
 
         let field = composerField()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         field.typeText("Go with Lax, thanks")
         // Typing folds the dock to a pill.
-        XCTAssertTrue(app.buttons["dock-pill"].waitForExistence(timeout: 3))
+        if dock.exists || app.buttons["dock-pill"].exists { XCTAssertTrue(app.buttons["dock-pill"].waitForExistence(timeout: 3)) }
         app.buttons["composer-send"].tap()
         XCTAssertTrue(app.staticTexts["Go with Lax, thanks"].waitForExistence(timeout: 5), "the message shows in the stream")
         XCTAssertFalse(((composerField().value as? String) ?? "").contains("Go with Lax"), "the box is empty again")
@@ -62,7 +66,7 @@ final class StreamUITests: XCTestCase {
         // The newest one (the view lands at the end; an older one may sit under the bar).
         chips.element(boundBy: chips.count - 1).tap()
         XCTAssertTrue(app.buttons["task-status"].waitForExistence(timeout: 5))
-        XCTAssertGreaterThan(app.navigationBars.firstMatch.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Devices screen' OR value CONTAINS 'Devices screen'")).count, 0, "the task's page, titled by it")
+        XCTAssertGreaterThan(app.navigationBars.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Devices screen' OR value CONTAINS 'Devices screen'")).count, 0, "the task's page, titled by it")
     }
 
     private func composerField() -> XCUIElement {

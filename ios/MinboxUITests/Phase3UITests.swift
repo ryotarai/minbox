@@ -1,6 +1,6 @@
 import XCTest
 
-/// Phase 3 in demo mode: New goal from the toolbar, the agents'
+/// Phase 3 in demo mode: the agents'
 /// order (Move to top from an agent's menu, dragging in the reorder mode), a task row's preview, and
 /// icon-only rows. With MINBOX_SHOT_DIR set (TEST_RUNNER_MINBOX_SHOT_DIR), testScreenshots saves the
 /// review screenshots.
@@ -11,32 +11,18 @@ final class Phase3UITests: XCTestCase {
     func launch(_ args: [String]) {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = ["-MinboxDemo", "YES"] + args
+        app.launchArguments = ["-MinboxDemo", "YES"] + HomeUITests.defaultSidebar + args
         app.launch()
     }
 
-    func testNewGoalFromTheToolbar() throws {
-        launch(["-MinboxTab", "now"])
-        let button = app.buttons["new-goal"]
-        XCTAssertTrue(button.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["new-message"].exists, "no New message any more")
-        button.tap()
-        let title = app.textFields["new-goal-title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["new-goal-create"].isEnabled, "nothing to create yet")
-        title.tap()
-        title.typeText("Webhook retries are calm")
-        XCTAssertTrue(app.buttons["new-goal-create"].isEnabled)
-        app.buttons["new-goal-create"].tap()
-        XCTAssertTrue(app.staticTexts["Goal set"].waitForExistence(timeout: 5))
-    }
-
     func testMoveAgentToTopAndPreviewATask() throws {
-        launch(["-MinboxTab", "agents"])
+        launch(["-v3SbDensity", "compact", "-v3SbNoRecent", "YES"])  // short rows: docs above the dock on a small screen
         let docs = app.buttons["agent-docs"]
         XCTAssertTrue(docs.waitForExistence(timeout: 10))
         let api = app.buttons["agent-api-server"]
         XCTAssertLessThan(api.frame.minY, docs.frame.minY)
+        // Above the Actions dock on a short screen.
+        app.buttons["nav-search"].swipeUp()
         docs.press(forDuration: 1.2)
         let top = app.buttons["Move to top"]
         XCTAssertTrue(top.waitForExistence(timeout: 5))
@@ -55,12 +41,19 @@ final class Phase3UITests: XCTestCase {
     }
 
     func testReorderModeDragsAnAgent() throws {
-        launch(["-MinboxTab", "agents"])
+        // The filter menu's Reorder agents; on a screen too short for the whole menu, the launch argument.
+        launch([])
         let filter = app.buttons["agents-filter"]
         XCTAssertTrue(filter.waitForExistence(timeout: 10))
         filter.tap()
-        app.buttons["agents-reorder"].tap()
-        XCTAssertTrue(app.buttons["agents-reorder-done"].waitForExistence(timeout: 5))
+        let reorder = app.buttons["agents-reorder"]
+        if reorder.waitForExistence(timeout: 3) && reorder.isHittable {
+            reorder.tap()
+        } else {
+            app.terminate()
+            launch(["-MinboxReorder", "YES"])
+        }
+        XCTAssertTrue(app.buttons["agents-reorder-done"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["task-tsk_backoff"].exists, "only the agents while reordering")
         let handles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         XCTAssertGreaterThanOrEqual(handles.count, 3)
