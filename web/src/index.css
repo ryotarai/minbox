@@ -82,6 +82,10 @@
   --mb-dangerstrong: #e5664a;
   --mb-purple: #b79cff;
   --mb-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  /* The answer dock (phone, narrow tablet): its own surface over the reply box, a step above the
+     stream's surface, and the edge it casts up on the stream (DESIGN.md: Dock edge). */
+  --mb-dock: #1b1b20;
+  --mb-dock-edge: 0 -8px 22px -8px rgba(0, 0, 0, 0.75);
   --mb-term-bg: #0e0e11;
   color-scheme: dark;
 }
@@ -123,6 +127,8 @@
   --mb-dangerstrong: #c13a1e;
   --mb-purple: #7c4dde;
   --mb-shadow: 0 16px 40px rgba(20, 20, 30, 0.18);
+  --mb-dock: #ededf1;
+  --mb-dock-edge: 0 -6px 18px -8px rgba(20, 20, 30, 0.22);
   --mb-term-bg: #ffffff;
   color-scheme: light;
 }
