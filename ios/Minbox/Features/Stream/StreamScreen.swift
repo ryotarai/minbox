@@ -47,7 +47,7 @@ struct StreamScreen: View {
         .conversationBottom {
             VStack(spacing: 0) {
                 if !nav.inspectorShown {
-                    AnswerDock(target: .session(sessionId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: height * 0.45)
+                    AnswerDock(target: .session(sessionId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
                 }
                 ComposerView(draftKey: "v3:agent:" + sessionId,
                              placeholder: "Message \(session?.displayName ?? "the agent")…",

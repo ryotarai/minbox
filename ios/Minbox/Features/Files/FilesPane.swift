@@ -16,26 +16,41 @@ struct FilesPaneView: View {
 
     var body: some View {
         @Bindable var model = model
-        NavigationStack(path: $model.path) {
-            list
-                .navigationTitle("Files")
-                .navigationBarTitleDisplayMode(.inline)
-                .modifier(FilesSubtitle(text: FileTree.displayRoot(model.listing?.root ?? store.session(model.sessionId)?.cwd ?? "")))
-                .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a file by name")
-                .toolbar {
-                    ToolbarItem(placement: inPane ? .topBarTrailing : .cancellationAction) {
-                        Button(action: onClose) { Label(inPane ? "Hide Files" : "Close", systemImage: "xmark") }
-                            .accessibilityIdentifier("files-close")
-                    }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { Task { await model.load(store.service, manual: true) } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                            .disabled(model.loading)
-                            .accessibilityIdentifier("files-refresh")
+        let root = FileTree.displayRoot(model.listing?.root ?? store.session(model.sessionId)?.cwd ?? "")
+        Group {
+            if inPane {
+                // No stack of its own in the side pane: a NavigationStack inside the split view's inspector
+                // joins the conversation's (its title and search took over the conversation's bar, and a
+                // file pushed on it crashed). The list, or the file open in it, under the pane's own head.
+                Group {
+                    if let file = model.path.last {
+                        TreeFileView(sessionId: model.sessionId, path: file, onUp: { model.path = [] })
+                            .id(file)
+                    } else {
+                        VStack(spacing: 0) {
+                            PaneHead(title: "Files", subtitle: root)
+                            PaneSearchField(text: $model.query, prompt: "Find a file by name")
+                            list
+                        }
+                        .background(MB.bg)
+                        .clipShape(SidesClip())
                     }
                 }
-                .navigationDestination(for: String.self) { path in
-                    TreeFileView(sessionId: model.sessionId, path: path)
+                .toolbar { items }
+            } else {
+                NavigationStack(path: $model.path) {
+                    list
+                        .navigationTitle("Files")
+                        .navigationBarTitleDisplayMode(.inline)
+                        .modifier(FilesSubtitle(text: root))
+                        .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a file by name")
+                        .toolbar { items }
+                        .navigationDestination(for: String.self) { path in
+                            // No back button here either: the head's "Files ›" crumb goes up.
+                            TreeFileView(sessionId: model.sessionId, path: path, onUp: { model.path = [] })
+                        }
                 }
+            }
         }
         .task(id: model.sessionId) {
             // On open, every 15 s while shown and active, as the web's pane does.
@@ -53,7 +68,21 @@ struct FilesPaneView: View {
                 await model.load(store.service)
             }
         }
+        // A container: the pane's own head, search field and rows keep their identifiers.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("files-pane")
+    }
+
+    @ToolbarContentBuilder private var items: some ToolbarContent {
+        ToolbarItem(placement: inPane ? .topBarTrailing : .cancellationAction) {
+            Button(action: onClose) { Label(inPane ? "Hide Files" : "Close", systemImage: "xmark") }
+                .accessibilityIdentifier("files-close")
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button { Task { await model.load(store.service, manual: true) } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                .disabled(model.loading)
+                .accessibilityIdentifier("files-refresh")
+        }
     }
 
     @ViewBuilder private var list: some View {
@@ -215,6 +244,10 @@ struct SharedTreeFile: Transferable {
 struct TreeFileView: View {
     let sessionId: String
     let path: String
+    /// Up to the list (the side pane and the sheet): no back button and no title in the bar; the file's
+    /// own head names the list as a crumb ("Files ›") that goes up to it (web: no ‹ back anywhere).
+    /// nil: a plain pushed page titled in the bar.
+    var onUp: (() -> Void)?
     @Environment(AppStore.self) private var store
     @State private var file: TreeFile?
     @State private var image: UIImage?
@@ -226,25 +259,15 @@ struct TreeFileView: View {
         let name = (path as NSString).lastPathComponent
         let lines = AttachmentKinds.lines(file?.text ?? "")
         let wrap = wrapPref == -1 ? lines.contains { $0.count > 1000 } : wrapPref == 1
-        Group {
-            if let error { note(error) }
-            else if let f = file {
-                switch f.kind {
-                case "text": CodeLinesView(lines: lines, wrap: wrap)
-                case "image":
-                    if let image { ZoomableImage(image: image, actual: $actual).background(MB.sunken).accessibilityIdentifier("file-viewer-image") }
-                    else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
-                case "too_large": note("Too large to show here (\(FileTree.sizeLabel(f.size))).")
-                case "hidden": note(".env files are not shown (they hold secrets).")
-                default: note("A binary file (\(FileTree.sizeLabel(f.size))): nothing to show.")
-                }
-            } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+        let meta = [((path as NSString).deletingLastPathComponent), file.map { FileTree.sizeLabel($0.size) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        VStack(spacing: 0) {
+            if let onUp { PaneHead(title: name, subtitle: meta, crumb: ("Files", onUp)) }
+            fileBody(lines: lines, wrap: wrap)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(MB.bg)
-        .navigationTitle(name)
-        .navigationBarTitleDisplayMode(.inline)
-        .modifier(FilesSubtitle(text: [((path as NSString).deletingLastPathComponent), file.map { FileTree.sizeLabel($0.size) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")))
+        .clipShape(SidesClip())
+        .navigationBarBackButtonHidden(onUp != nil)
+        .modifier(FileTitle(on: onUp == nil, title: name, subtitle: meta))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { FilesMention.insert(path, session: sessionId, store: store) } label: { Label("Insert @mention", systemImage: "at") }
@@ -280,8 +303,100 @@ struct TreeFileView: View {
         .accessibilityIdentifier("file-viewer")
     }
 
+    @ViewBuilder private func fileBody(lines: [String], wrap: Bool) -> some View {
+        Group {
+            if let error { note(error) }
+            else if let f = file {
+                switch f.kind {
+                case "text": CodeLinesView(lines: lines, wrap: wrap)
+                case "image":
+                    if let image { ZoomableImage(image: image, actual: $actual).background(MB.sunken).accessibilityIdentifier("file-viewer-image") }
+                    else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                case "too_large": note("Too large to show here (\(FileTree.sizeLabel(f.size))).")
+                case "hidden": note(".env files are not shown (they hold secrets).")
+                default: note("A binary file (\(FileTree.sizeLabel(f.size))): nothing to show.")
+                }
+            } else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     private func note(_ s: String) -> some View {
         Text(s).font(MBFont.rowSub).foregroundStyle(MB.subtle).padding(16).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityIdentifier("file-viewer-note")
+    }
+}
+
+private struct FileTitle: ViewModifier {
+    let on: Bool
+    let title: String
+    let subtitle: String
+    func body(content: Content) -> some View {
+        if on {
+            content.navigationTitle(title).navigationBarTitleDisplayMode(.inline).modifier(FilesSubtitle(text: subtitle))
+        } else {
+            content
+        }
+    }
+}
+
+/// A side pane's own head (the bar above belongs to the conversation): its title and a meta line, with
+/// the list it sits in as a crumb ("Files ›") when it shows one item of it.
+struct PaneHead: View {
+    let title: String
+    var subtitle: String = ""
+    var crumb: (String, () -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                if let crumb {
+                    Button(action: crumb.1) {
+                        Text(crumb.0 + " ›").font(MBFont.cardTitle).foregroundStyle(MB.subtle)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Up to \(crumb.0)")
+                    .accessibilityIdentifier("pane-crumb")
+                }
+                Text(title).font(MBFont.cardTitle).foregroundStyle(MB.fg).lineLimit(1).truncationMode(.middle)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            if !subtitle.isEmpty {
+                Text(subtitle).font(MBFont.meta).foregroundStyle(MB.subtle).lineLimit(1).truncationMode(.head)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(MB.surface)
+        .overlay(alignment: .bottom) { Rectangle().fill(MB.line).frame(height: 1) }
+    }
+}
+
+/// A search field inside a side pane (the bar's search drawer would span the conversation too).
+struct PaneSearchField: View {
+    @Binding var text: String
+    let prompt: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(MB.subtle).accessibilityHidden(true)
+            TextField(prompt, text: $text)
+                .font(.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .accessibilityIdentifier("files-search")
+            if !text.isEmpty {
+                Button { text = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(MB.faint) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(minHeight: 40)
+        .background(MB.raised, in: Capsule())
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 }

@@ -83,13 +83,17 @@ final class Phase4UITests: XCTestCase {
         let internalDir = app.buttons["internal, folder"]
         XCTAssertTrue(internalDir.waitForExistence(timeout: 5))
         // Search hides the rest.
-        let search = app.searchFields.firstMatch
+        // The sheet's search drawer (compact), or the side pane's own field (regular width).
+        let paneSearch = app.textFields["files-search"]
+        let search = paneSearch.waitForExistence(timeout: 3) ? paneSearch : app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("dead")
         XCTAssertTrue(app.buttons["dead_letter.go"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["README.md"].exists)
-        search.buttons.firstMatch.exists ? search.buttons.firstMatch.tap() : search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        if search == paneSearch { app.buttons["Clear"].tap() } else {
+            search.buttons.firstMatch.exists ? search.buttons.firstMatch.tap() : search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        }
         // Folders open; a file opens; Insert @mention.
         if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
         XCTAssertTrue(internalDir.waitForExistence(timeout: 5))

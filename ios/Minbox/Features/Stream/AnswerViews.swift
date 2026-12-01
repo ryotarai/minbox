@@ -20,7 +20,12 @@ struct AnswerDock: View {
     /// A request the history's "Open" asked for (id, serial).
     var revealId: String?
     var revealSerial: Int = 0
+    /// The whole dock's height at most (its head included); the card scrolls inside.
     var maxHeight: CGFloat = 320
+
+    /// Never taller than 35% of the screen (web catchup.css `.cu-dock` max-height: 35dvh), so the
+    /// conversation keeps most of a short landscape screen; at least room for a title and one answer.
+    static func maxHeight(screen: CGFloat) -> CGFloat { max(200, screen * 0.35) }
 
     @Environment(AppStore.self) private var store
     @State private var state = DockState()
@@ -116,9 +121,13 @@ struct AnswerDock: View {
                 }
                 .padding(.bottom, 4)
             }
-            .frame(maxHeight: maxHeight)
+            // The head line (32 pt), the note and the paddings above and below take the rest.
+            .frame(maxHeight: max(120, maxHeight - (store.changedNote == nil ? 50 : 90)))
             .fixedSize(horizontal: false, vertical: true)
             .scrollBounceBehavior(.basedOnSize)
+            // A card taller than the dock: the indicator shows once that there is more below.
+            .scrollIndicatorsFlash(trigger: r.id)
+            .scrollIndicatorsFlash(onAppear: true)
         }
         .padding(.horizontal, 12)
         .padding(.top, 4)

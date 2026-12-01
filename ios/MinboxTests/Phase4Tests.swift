@@ -187,10 +187,40 @@ final class Phase4Tests: XCTestCase {
         XCTAssertFalse(nav.viewerFull)
         nav.detailWidth = 600
         nav.windowWidth = 1000
+        nav.fullWidth = 1000
+        XCTAssertEqual(nav.columns, .doubleColumn)
         nav.openFiles("ses_1")
         XCTAssertEqual(nav.columns, .detailOnly, "the sidebar folds away to make room")
         nav.toggleFiles("ses_1")
         XCTAssertNil(nav.files)
-        XCTAssertEqual(nav.columns, .automatic, "and comes back")
+        XCTAssertEqual(nav.columns, .doubleColumn, "and comes back")
+    }
+
+    /// The web's tablet rule: the sidebar stays beside while 700 pt are left beside it; a window of 700 pt
+    /// or more keeps it beside the lists only; narrower, the ☰ drawer.
+    func testSidebarPlacement() {
+        let agent = SidebarItem.route(.agent("ses_1"))
+        // An iPad in landscape, an unfolded iPhone Duo in landscape (951 pt with its 84 pt camera inset).
+        XCTAssertEqual(Navigator.placement(fullWidth: 1133, selection: agent), .beside)
+        XCTAssertEqual(Navigator.placement(fullWidth: 951, selection: agent), .beside)
+        // A portrait iPad: beside Now and Agents, a drawer on an agent's page.
+        XCTAssertEqual(Navigator.placement(fullWidth: 744, selection: .tab(.agents)), .beside)
+        XCTAssertEqual(Navigator.placement(fullWidth: 744, selection: agent), .drawer)
+        // An unfolded iPhone Duo in portrait (669 pt): always the drawer.
+        XCTAssertEqual(Navigator.placement(fullWidth: 669, selection: .tab(.now)), .drawer)
+
+        let nav = Navigator(tab: .agents)
+        nav.setRegular(true)
+        nav.fullWidth = 669
+        XCTAssertEqual(nav.columns, .detailOnly, "the drawer starts closed")
+        nav.columns = .doubleColumn
+        XCTAssertTrue(nav.drawerOpen, "☰ opens it")
+        nav.open(.agent("ses_1"))
+        XCTAssertFalse(nav.drawerOpen, "a pick closes it")
+        nav.fullWidth = 951
+        XCTAssertEqual(nav.columns, .doubleColumn, "wide: beside")
+        nav.columns = .detailOnly
+        XCTAssertTrue(nav.sidebarHidden, "its toggle folds it away")
+        XCTAssertEqual(nav.columns, .detailOnly)
     }
 }

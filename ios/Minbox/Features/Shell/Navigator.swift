@@ -32,7 +32,10 @@ enum AgentGrouping: String, CaseIterable, Identifiable {
 final class Navigator {
     var tab: AppTab = .now
     var paths: [AppTab: [Route]] = [.now: [], .agents: [], .chief: []]
-    var selection: SidebarItem? = .tab(.now)
+    var selection: SidebarItem? = .tab(.now) {
+        // A pick in the ☰ drawer closes it.
+        didSet { if selection != oldValue { drawerOpen = false } }
+    }
     /// The Agents list: grouping and folded agents (by id).
     var grouping: AgentGrouping = .byAgent
     var folded: Set<String> = []
@@ -48,8 +51,55 @@ final class Navigator {
     var newGoal: NewGoalModel?
     /// Regular width: the Catch up / Actions inspector beside a stream or a task.
     var inspector = true
-    /// The split view's columns (regular width).
-    var columns: NavigationSplitViewVisibility = .automatic
+    // MARK: The sidebar (regular width)
+
+    /// The sidebar's width (the web's desktop sidebar, 236 px).
+    nonisolated static let sidebarWidth: CGFloat = 236
+    /// The sidebar stays beside the content while this much room is left beside it (the web's
+    /// TABLET_SIDEBAR_ROOM): an iPad in landscape, an unfolded iPhone Duo in landscape (951 pt).
+    nonisolated static let sidebarRoom: CGFloat = 700
+    /// The window's whole width, safe-area insets included (the web's window width).
+    var fullWidth: CGFloat = 0
+    /// The person folded the sidebar away (its toggle) where it would stay beside.
+    var sidebarHidden = false
+    /// The ☰ drawer is open (where the sidebar does not stay beside).
+    var drawerOpen = false
+
+    enum SidebarPlacement: Equatable { case beside, drawer }
+
+    /// Where the sidebar sits (web DESIGN.md "Tablet", owner decision 2026-12-02: no back button; the
+    /// sidebar or its ☰ drawer is the navigation): beside every screen while 700 pt are left beside it;
+    /// in a window of 700 pt or more but not that wide (a portrait iPad), beside the lists (Now, Agents,
+    /// Chief) and a drawer over an agent's or a task's page; narrower (an unfolded iPhone Duo in
+    /// portrait, 669 pt), always the drawer.
+    static func placement(fullWidth: CGFloat, selection: SidebarItem?) -> SidebarPlacement {
+        if fullWidth - sidebarWidth >= sidebarRoom { return .beside }
+        if fullWidth >= sidebarRoom, case .tab = selection { return .beside }
+        return .drawer
+    }
+
+    var sidebarPlacement: SidebarPlacement { Self.placement(fullWidth: fullWidth, selection: selection) }
+
+    /// The split view's columns (regular width), from the placement: beside, both columns unless the
+    /// person or a side pane folded it away; the drawer, the detail alone until ☰ opens it.
+    var columns: NavigationSplitViewVisibility {
+        get {
+            switch sidebarPlacement {
+            case .beside: sidebarHidden || foldedForPane ? .detailOnly : .doubleColumn
+            case .drawer: drawerOpen ? .doubleColumn : .detailOnly
+            }
+        }
+        set {
+            let shown = newValue != .detailOnly
+            switch sidebarPlacement {
+            case .beside:
+                sidebarHidden = !shown
+                if shown { foldedForPane = false }
+            case .drawer:
+                drawerOpen = shown
+            }
+        }
+    }
     /// The detail column's width (the conversation and its inspector together): the inspector shows
     /// only while the conversation keeps 480 pt beside its 300 pt (the web's CATCHUP_MIN_CONV);
     /// narrower, the dock answers instead.
@@ -84,14 +134,18 @@ final class Navigator {
     /// The Files pane shows as the side pane (else a sheet).
     var filesInPane: Bool { files != nil && regular && paneRoom }
     var filesInSheet: Bool { files != nil && !filesInPane }
-    private var paneRoom: Bool { detailWidth >= Self.paneMinDetail || (columns != .detailOnly && windowWidth >= Self.paneMinDetail) }
+    /// Room for a side pane: in the detail now, or in the window once the sidebar is (being) folded away
+    /// for it (the detail's width catches up a layout pass later; without foldedForPane the viewer
+    /// flashed as a cover in between and could be dropped).
+    private var paneRoom: Bool {
+        detailWidth >= Self.paneMinDetail || ((columns != .detailOnly || foldedForPane) && windowWidth >= Self.paneMinDetail)
+    }
 
     func openViewer(_ m: ViewerModel) {
         viewer = m
         viewerFull = false
         // A regular window with room only without the sidebar: fold it away while the file is open.
-        if regular, detailWidth < Self.paneMinDetail, windowWidth >= Self.paneMinDetail, columns != .detailOnly {
-            columns = .detailOnly
+        if regular, detailWidth < Self.paneMinDetail, windowWidth >= Self.paneMinDetail, columns != .detailOnly, sidebarPlacement == .beside {
             foldedForPane = true
         }
     }
@@ -99,10 +153,7 @@ final class Navigator {
     func closeViewer() {
         viewer = nil
         viewerFull = false
-        if foldedForPane, files == nil {
-            columns = .automatic
-            foldedForPane = false
-        }
+        if foldedForPane, files == nil { foldedForPane = false }
     }
 
     func toggleFiles(_ sessionId: String) {
@@ -111,18 +162,14 @@ final class Navigator {
 
     func openFiles(_ sessionId: String) {
         files = FilesModel(sessionId: sessionId)
-        if regular, detailWidth < Self.paneMinDetail, windowWidth >= Self.paneMinDetail, columns != .detailOnly {
-            columns = .detailOnly
+        if regular, detailWidth < Self.paneMinDetail, windowWidth >= Self.paneMinDetail, columns != .detailOnly, sidebarPlacement == .beside {
             foldedForPane = true
         }
     }
 
     func closeFiles() {
         files = nil
-        if foldedForPane, viewer == nil {
-            columns = .automatic
-            foldedForPane = false
-        }
+        if foldedForPane, viewer == nil { foldedForPane = false }
     }
 
     init(tab: AppTab = .now) {

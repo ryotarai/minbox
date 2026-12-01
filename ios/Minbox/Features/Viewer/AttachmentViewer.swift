@@ -28,8 +28,28 @@ struct AttachmentViewerScreen: View {
             VersionLine(model: model)
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The Annotations panel hangs from the file's top corner under its tool row (from the bar's
+                // button it covered the name, the version line and the tools); a sheet on a compact width.
+                .overlay(alignment: .topTrailing) {
+                    Color.clear
+                        .frame(width: 1, height: 1)
+                        .padding(.top, 50)
+                        .padding(.trailing, 24)
+                        .popover(isPresented: $model.notesShown, arrowEdge: .top) {
+                            AnnotationsPanel(model: model)
+                                .environment(store)
+                                .frame(idealWidth: 340, idealHeight: 420)
+                                .presentationCompactAdaptation(.sheet)
+                                .presentationDetents([.medium, .large])
+                        }
+                        .accessibilityHidden(true)
+                }
         }
         .background(MB.bg)
+        // Everything stays in the pane: a long line, a picked line's tint or a scrolled tool row never
+        // runs under the window's side safe area (the iPhone Duo's toolbar rail beside the camera). Only
+        // the sides: the content still runs under the home indicator.
+        .clipShape(SidesClip())
         .modifier(TitleModifier(title: model.attachment.name, subtitle: subtitle, on: !inPane))
         .toolbar {
             // In the side pane the bar is shared with the conversation's: Close goes last, beside the file's items.
@@ -47,15 +67,12 @@ struct AttachmentViewerScreen: View {
                 .badge(annotations.count)
                 .accessibilityIdentifier("annotations-toggle")
                 .accessibilityValue(model.notesShown ? "Shown" : "Hidden")
-                .popover(isPresented: $model.notesShown, arrowEdge: .top) {
-                    AnnotationsPanel(model: model)
-                        .environment(store)
-                        .frame(idealWidth: 340, idealHeight: 420)
-                        .presentationCompactAdaptation(.sheet)
-                        .presentationDetents([.medium, .large])
-                }
             }
-            ToolbarItem(placement: .topBarTrailing) { OpenInButton(model: model) }
+            // Below 700 pt the bar shares its row with the status bar's clock: Open In goes in More so the
+            // file's name keeps its room.
+            if !narrow {
+                ToolbarItem(placement: .topBarTrailing) { OpenInButton(model: model) }
+            }
             ToolbarItem(placement: .topBarTrailing) { moreMenu }
             if inPane {
                 ToolbarItem(placement: .topBarTrailing) { closeButton }
@@ -153,8 +170,12 @@ struct AttachmentViewerScreen: View {
         .accessibilityIdentifier("viewer-files")
     }
 
+    /// A window under 700 pt (a phone, an unfolded iPhone Duo in portrait) covered by the viewer.
+    private var narrow: Bool { !inPane && nav.fullWidth > 0 && nav.fullWidth < Navigator.sidebarRoom }
+
     private var moreMenu: some View {
         Menu {
+            if narrow { OpenInButton(model: model) }
             if let d = model.detail, d.changed || d.unavailable {
                 Picker("Version", selection: Binding(get: { model.version }, set: { model.setVersion($0) })) {
                     Label("As sent\(d.attachment.createdAt.map { " at \(hm($0))" } ?? "") (1 of 2)", systemImage: "paperplane").tag(AttachmentVersion.sent)
@@ -190,6 +211,13 @@ struct AttachmentViewerScreen: View {
     private var versionLabel: String {
         guard let d = model.detail, d.changed || d.unavailable else { return "More" }
         return model.version == .sent ? "More, version 1 of 2 (as sent)" : "More, version 2 of 2 (now)"
+    }
+}
+
+/// A clip at a view's left and right edges only (its top and bottom stay open).
+struct SidesClip: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY - 4000, width: rect.width, height: rect.height + 8000))
     }
 }
 
@@ -323,6 +351,11 @@ private struct ToolBar<Trailing: View>: View {
             }
             HStack(spacing: 8) {
                 HStack(spacing: 8) { trailing() }.fixedSize()
+                Spacer(minLength: 0)
+            }
+            // A narrow pane: the buttons as their icons (the words stay their accessibility labels).
+            HStack(spacing: 8) {
+                HStack(spacing: 8) { trailing() }.labelStyle(.iconOnly).fixedSize()
                 Spacer(minLength: 0)
             }
             ScrollView(.horizontal) {
@@ -535,6 +568,8 @@ private struct HTMLRenderer: View {
                 HTMLPageView(html: doc, baseURL: store.service.pageBaseURL, annotate: model.htmlMode == .annotate) { tag, text in
                     model.comment(PendingComment(kind: "element", quote: text.isEmpty ? "<\(tag)>" : "\(tag): \(text)"))
                 }
+                // Under the home indicator like the other viewers (the page's scroll view keeps its end above it).
+                .ignoresSafeArea(.container, edges: .bottom)
             } else if let failed {
                 ContentUnavailableView("Could not load the page", systemImage: "globe", description: Text(failed))
             } else {
@@ -609,7 +644,8 @@ private struct PDFRenderer: View {
 
     var body: some View {
         Group {
-            if let data { PDFKitView(data: data) }
+            // Under the home indicator like the other viewers (PDFKit's scroll view keeps its end above it).
+            if let data { PDFKitView(data: data).ignoresSafeArea(.container, edges: .bottom) }
             else if let f = model.failure { ContentUnavailableView("Could not load the PDF", systemImage: "doc.richtext", description: Text(f)) }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
         }

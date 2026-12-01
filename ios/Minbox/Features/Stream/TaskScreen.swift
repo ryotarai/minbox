@@ -59,7 +59,7 @@ struct TaskScreen: View {
         .conversationBottom {
             VStack(spacing: 0) {
                 if !nav.inspectorShown {
-                    AnswerDock(target: .task(taskId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: height * 0.45)
+                    AnswerDock(target: .task(taskId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
                 }
                 ComposerView(draftKey: "v3:task:" + taskId,
                              placeholder: "Message \(store.session(model.recipient)?.displayName ?? "the agent") about this \(task?.isGoal == true ? "goal" : "task")…",

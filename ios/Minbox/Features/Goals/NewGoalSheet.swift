@@ -168,6 +168,9 @@ private struct GoalForm: View {
             }
         }
         .scrollContentBackground(.hidden)
+        // A form sheet in a short landscape window (the unfolded iPhone Duo): the form already ends at
+        // the keyboard and scrolls; a drag down also puts the keyboard away to show the whole sheet.
+        .scrollDismissesKeyboard(.interactively)
         .background(MB.bg)
         .onAppear { titleFocused = true }
     }
