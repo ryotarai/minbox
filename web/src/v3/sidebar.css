@@ -102,12 +102,17 @@
 .sb-all { display: flex; flex-direction: column; gap: 1px; }
 .sb-ag { flex: 0 1 auto; min-width: 0; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 400; color: var(--mb-faint); }
 
-/* "Recent (N)" (Agent view): the quiet fold at the end of an agent's tasks. Under the tasks'
+/* "Recent" (Agent view): the quiet fold at the end of an agent's tasks, and "Show older" (.sb-older: at
+   the end of an agent's tasks, of its open fold, or of the Status and All lists). Under the tasks'
    marks (the same indent), a step quieter than a task's second line: the type floor (11px) on the ink
-   floor (`faint`, 6.2:1 on surface in both themes), a 24px target, the floor (32px for a coarse pointer, 36px on the phone);
-   a chevron after its words; no fill but hover. Open, its rows are the list's own. */
-.sb-recent { display: flex; align-items: center; gap: 3px; align-self: flex-start; max-width: calc(100% - 15px); min-height: 24px; margin-left: 15px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--mb-faint); font-size: 11px; font-weight: 400; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
-@media (pointer: coarse) { .sb-recent { min-height: 32px; } }
+   floor (`faint`, 6.2:1 on surface in both themes), a 24px target, the floor (32px for a coarse pointer,
+   36px on the phone); the fold's chevron after its words; no fill but hover; no count. Open, its rows are
+   the list's own. `.v-app .sb-recent` too: v3.css's `.v-app button { font: inherit; color: inherit }`
+   (0,1,1) beat the lone class and drew it at 13px in `fg`. */
+.sb-recent, .v-app .sb-recent { display: flex; align-items: center; gap: 3px; align-self: flex-start; max-width: calc(100% - 15px); min-height: 24px; margin-left: 15px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--mb-faint); font-size: 11px; font-weight: 400; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .sb-recent, .v-app .sb-recent { min-height: 32px; } }
+/* In a list with no indent (Status, All): at the rows' own left edge. */
+.sb-older.flat, .v-app .sb-older.flat { margin-left: 0; max-width: 100%; }
 .sb-recent-list { display: flex; flex-direction: column; gap: 1px; }
 
 /* status headings */
@@ -152,5 +157,5 @@
 .v-home .sb-tree-wrap[data-density="compact"] { --row-py: 10px; }
 .v-home .sb-task, .v-home .sb-action-main { min-height: 44px; font-size: 15px; }
 .v-home .sb-l2 { font-size: 13px; }
-.v-home .sb-recent { min-height: 36px; font-size: 12px; }
+.v-home .sb-recent, .v-app .v-home .sb-recent { min-height: 36px; }
 .v-home .sb-time, .v-home .sb-ag { font-size: 12.5px; }

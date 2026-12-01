@@ -21,7 +21,7 @@ import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
 import IconClock from 'lucide-react/icons/clock'
 import { ago, standing, type Board, type BoardTask } from './data'
-import { attentionCounts, baseColumnOf, columnOf, columns, doneAt, laterOf, needsYouOf, useTaskStateOverrides, WEEK, type Col } from './taskState'
+import { attentionCounts, baseColumnOf, columnOf, columns, DAY, doneAt, laterOf, needsYouOf, useTaskStateOverrides, type Col } from './taskState'
 import { NONE, needsYouTitle, type NeedsYou } from './needsYou'
 import { taskOwner, useNav } from './parts'
 import { TaskMenu } from './TaskMenu'
@@ -39,8 +39,8 @@ export type SbDensity = 'compact' | 'rich'
 export type SbState = 'needs' | 'working' | 'unread' | 'recent' | 'waiting' | 'later' | 'done'
 
 /** The four statuses first; then the three that are not a status: Unread (a task with something unread, in
- *  any status), Recent (a task with something in the last 7 days, in any status, Later too: recentAt) and
- *  Later (set aside). */
+ *  any status), Recent (a task with something in the last 24 hours, in any status, Later too: recentAt;
+ *  older ones a page at a time with "Show older") and Later (set aside). */
 export const SB_STATES: { id: SbState; label: string; icon: string; tone: string; mark?: boolean }[] = [
   { id: 'needs', label: 'Needs you', icon: '?', tone: 'wait' },
   { id: 'working', label: 'Working', icon: '◌', tone: 'work' },
@@ -165,14 +165,49 @@ function sortRows<R extends Row>(rows: R[], sort: SbSort): R[] {
 
 const isUnread = (t: BoardTask, col: Col) => col === 'read' || (t.unread ?? 0) > 0
 
-/** Whether the filter shows the task: its state is checked, or it is unread and Unread is (not in Later:
- *  set aside is set aside), or it had something in the last 7 days and Recent is (any status, Later too:
- *  the "Recent (N)" fold's rule, recentAt; inline, no cap: the list's own order and filter decide, and the
- *  fold then has nothing left in its week). */
-export function shown(t: BoardTask, col: Col, filter: Set<SbState>, now = Date.now()): boolean {
+/** Recent's window: a task with something in the last 24 hours. Older ones come a page at a time (at most
+ *  OLDER_PAGE, newest first) with the list's "Show older" row (ShowOlder), not kept across a reload. */
+const RECENT_MS = DAY
+const OLDER_PAGE = 10
+
+/** Whether the filter's states show the task, Recent aside: its state is checked, or it is unread and
+ *  Unread is (not in Later: set aside is set aside). */
+function byState(t: BoardTask, col: Col, filter: Set<SbState>): boolean {
   if (filter.has(COL_STATE[col])) return true
-  if (col !== 'later' && filter.has('unread') && isUnread(t, col)) return true
-  return filter.has('recent') && recentAt({ t, col }, now) >= now - WEEK
+  return col !== 'later' && filter.has('unread') && isUnread(t, col)
+}
+
+/** Whether the filter shows the task: by its state (byState), or Recent is on and it had something in the
+ *  last 24 hours (any status, Later too: the "Recent" fold's rule, recentAt; inline, no cap: the list's
+ *  own order and filter decide, and the fold then has nothing left) or "Show older" brought it in (older:
+ *  their ids, recentPage). */
+export function shown(t: BoardTask, col: Col, filter: Set<SbState>, now = Date.now(), older?: Set<string>): boolean {
+  if (byState(t, col, filter)) return true
+  return filter.has('recent') && (recentAt({ t, col }, now) >= now - RECENT_MS || !!older?.has(t.id))
+}
+
+/** Recent's page of some rows (an agent's, or a whole list's): of the ones the filter's states hide, any
+ *  status, newest first (recentAt), the ones of the last 24 hours (at most cap: the fold's RECENT_MAX)
+ *  and then `more` older ones ("Show older", OLDER_PAGE a press); older: whether any is left past them. */
+function recentPage(rows: Row[], filter: Set<SbState>, more: number, now: number, cap = Infinity): { rows: Row[]; ids: Set<string>; older: boolean } {
+  const all = rows
+    .filter((r) => !byState(r.t, r.col, filter))
+    .map((r) => ({ r, at: recentAt(r, now) }))
+    .sort((x, z) => z.at - x.at)
+  const n = Math.min(all.filter((x) => x.at >= now - RECENT_MS).length, cap) + more
+  const page = all.slice(0, n).map((x) => x.r)
+  return { rows: page, ids: new Set(page.map((r) => r.t.id)), older: all.length > n }
+}
+
+/** The quiet row at the end of a list (or of an agent's tasks, or of its open Recent fold) that brings in
+ *  the next OLDER_PAGE older tasks; gone when none is left. No count (it says what it does, not how many
+ *  are hidden). flat: in a list with no indent (Status, All). */
+function ShowOlder({ label, onClick, flat }: { label: string; onClick: () => void; flat?: boolean }) {
+  return (
+    <button type="button" className={'sb-recent sb-older' + (flat ? ' flat' : '')} data-testid="sb-show-older" aria-label={label} onClick={onClick}>
+      <span>Show older</span>
+    </button>
+  )
 }
 
 /** A task's note at the right of its row: its checklist's progress (a goal: its criteria) as a ring
@@ -353,7 +388,7 @@ function useSelection() {
  * for a row the list keeps so, the column it was listed under (its row stays where it was and shows its
  * state as it is now), else null.
  */
-function useLookedAt(rows: Row[], filter: Set<SbState>, owner: (t: BoardTask) => string | null): (r: Row) => Col | null {
+function useLookedAt(rows: Row[], isShown: (r: Row) => boolean, owner: (t: BoardTask) => string | null): (r: Row) => Col | null {
   const { route } = useApp()
   const onAgent = route.view === 'agent' && !!route.s
   const open = onAgent ? route.k : null
@@ -366,7 +401,7 @@ function useLookedAt(rows: Row[], filter: Set<SbState>, owner: (t: BoardTask) =>
     for (const r of rows) {
       if (s.cols.has(r.t.id)) continue
       // The open task, even one the filter hides; the stream's: the ones it listed.
-      if (open ? r.t.id === open : owner(r.t) === route.s && shown(r.t, r.col, filter)) s.cols.set(r.t.id, r.col)
+      if (open ? r.t.id === open : owner(r.t) === route.s && isShown(r)) s.cols.set(r.t.id, r.col)
     }
   const cols = s.cols
   return (r) => {
@@ -380,7 +415,7 @@ function useLookedAt(rows: Row[], filter: Set<SbState>, owner: (t: BoardTask) =>
 /** Agent view: each agent in the person's order (agentOrder.ts: drag a row, Alt+↑ / Alt+↓, or its menu),
  *  its shown tasks beneath; one with none shown has no fold of its own (no hidden count: the filter
  *  hides what it hides; Show all in the filter brings it back; owner decision, 2026-12-01). Last under
- *  each, its tasks of the week the filter hides, any status, in a "Recent (N)" fold (RecentFold; also
+ *  each, its tasks of the last 24 hours the filter hides, any status, in a "Recent" fold (RecentFold; also
  *  right under an agent with none shown). Chief is not listed (its entry is
  *  the float, the phone's Chief tab): what it waits on stays in the counts. */
 function AgentView({ board }: { board: Board | null }) {
@@ -392,31 +427,40 @@ function AgentView({ board }: { board: Board | null }) {
   const order = useAgentOrder(agents)
   // Needs you per agent, in the summary's unit, its tasks counted under the agent that shows them.
   const ny = useMemo(() => needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent, [board, sessions, rows])
-  const kept = useLookedAt(rows, prefs.filter, (t) => taskOwner(t, sessions ?? []))
+  // "Show older" presses per agent (this page only: a reload starts at the last 24 hours again).
+  const [more, setMore] = useState<Record<string, number>>({})
+  const recentOn = prefs.filter.has('recent')
+  const by = new Map<string, Row[]>()
+  for (const r of rows) {
+    const s = taskOwner(r.t, sessions ?? [])
+    if (!s) continue
+    if (!by.has(s)) by.set(s, [])
+    by.get(s)!.push(r)
+  }
+  const now = Date.now()
+  // Each agent's Recent page: inline with Recent on (no cap), else its fold's (at most RECENT_MAX of the
+  // last 24 hours), plus what its "Show older" brought in.
+  const pages = new Map([...by].map(([id, rs]) => [id, recentPage(rs, prefs.filter, more[id] ?? 0, now, recentOn ? Infinity : RECENT_MAX)]))
+  const isShown = (r: Row) => shown(r.t, r.col, prefs.filter, now, pages.get(taskOwner(r.t, sessions ?? []) ?? '')?.ids)
+  const kept = useLookedAt(rows, isShown, (t) => taskOwner(t, sessions ?? []))
   const list = (() => {
-    const by = new Map<string, Row[]>()
-    for (const r of rows) {
-      const s = taskOwner(r.t, sessions ?? [])
-      if (!s) continue
-      if (!by.has(s)) by.set(s, [])
-      by.get(s)!.push(r)
-    }
-    const now = Date.now()
     // A row kept though the filter hides it now (useLookedAt) sorts where it was listed.
-    const col = (r: Row) => (shown(r.t, r.col, prefs.filter) ? r.col : (kept(r) ?? r.col))
+    const col = (r: Row) => (isShown(r) ? r.col : (kept(r) ?? r.col))
     return order.ordered.map((a) => {
       // Sorted as chosen, a kept row by the heading it was listed under.
       const mine = sortRows((by.get(a.id) ?? []).map((r) => ({ ...r, col: col(r), row: r })), prefs.sort).map((x) => x.row)
-      // The recent ones the filter hides, any status, go in the agent's "Recent" fold. One the list keeps
-      // (the open task: useLookedAt) stays in the fold while it is open (a row opened there does not jump
-      // up the list); with the fold closed it is listed with the tasks, as any kept row.
-      const hidden = recentHidden(mine.filter((r) => !shown(r.t, r.col, prefs.filter)), now)
+      // With Recent off, the recent ones the filter hides, any status, go in the agent's "Recent" fold. One
+      // the list keeps (the open task: useLookedAt) stays in the fold while it is open (a row opened there
+      // does not jump up the list); with the fold closed it is listed with the tasks, as any kept row.
+      const page = pages.get(a.id)
+      const hidden = recentOn ? [] : (page?.rows ?? [])
       const inFold = new Set(prefs.recentOpen[a.id] ? hidden.map((r) => r.t.id) : [])
-      const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter) || (!!kept(r) && !inFold.has(r.t.id)))
+      const visible = mine.filter((r) => isShown(r) || (!!kept(r) && !inFold.has(r.t.id)))
       const listed = new Set(visible.map((r) => r.t.id))
-      return { a, mine, visible, recent: hidden.filter((r) => !listed.has(r.t.id)) }
+      return { a, mine, visible, recent: hidden.filter((r) => !listed.has(r.t.id)), older: !!page?.older }
     })
   })()
+  const showOlder = (id: string) => setMore((m) => ({ ...m, [id]: (m[id] ?? 0) + OLDER_PAGE }))
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const agentMenu = useListContextMenu<Session>({ key: (a) => a.id, longPress: false })
   const wrap = useRef<HTMLDivElement>(null)
@@ -449,7 +493,7 @@ function AgentView({ board }: { board: Board | null }) {
   if (!list.length) return null
   return (
     <div ref={wrap} className="sb-agents" data-testid="sb-agents" data-dragging={dnd.drag?.id} onClickCapture={dnd.clickCapture}>
-      {list.map(({ a, visible, recent }, index) => {
+      {list.map(({ a, visible, recent, older }, index) => {
         const empty = visible.length === 0
         const o = prefs.agentFolds[a.id]
         // A fold by hand holds while the agent's "nothing shown" stays as it was then; else the default.
@@ -484,8 +528,10 @@ function AgentView({ board }: { board: Board | null }) {
             ))}
             {/* Under the shown tasks (or right under the agent when none is shown), unless folded by hand. */}
             {(empty || !fold) && recent.length > 0 && (
-              <RecentFold agent={a} rows={recent} open={!!prefs.recentOpen[a.id]} onToggle={(o) => prefs.setRecentOpen(a.id, o)} sel={sel.task} menu={menu} />
+              <RecentFold agent={a} rows={recent} open={!!prefs.recentOpen[a.id]} onToggle={(o) => prefs.setRecentOpen(a.id, o)} sel={sel.task} menu={menu} onOlder={older ? () => showOlder(a.id) : undefined} />
             )}
+            {/* Recent on (inline): older ones, a page a press, at the end of the agent's tasks. */}
+            {(empty || !fold) && recentOn && older && <ShowOlder label={`Show older, ${a.role === 'chief' ? 'Chief' : a.name}`} onClick={() => showOlder(a.id)} />}
           </div>
         )
       })}
@@ -512,8 +558,8 @@ function AgentView({ board }: { board: Board | null }) {
   )
 }
 
-/** The "Recent" fold: how far back it looks (a week: the Done scope's, all the server lists of done tasks;
- *  older ones are found with Search or the filter's Show all) and how many it lists at most. */
+/** The "Recent" fold: how many of the last 24 hours it lists at most (older ones a page at a time with its
+ *  "Show older"; more are found with Search or the filter's Show all). */
 const RECENT_MAX = 10
 
 /** When something last happened on the task, for the "Recent" fold: a done one, when it was done; one set
@@ -526,21 +572,10 @@ function recentAt(r: Row, now: number): number {
   return Number.isFinite(later) && !(later <= at) ? later : at
 }
 
-/** Of an agent's tasks the filter hides, any status (done read or unread, Working, Blocked, Needs you,
- *  Later: each with its own mark), the ones with something in the last 7 days, newest first, at most
- *  RECENT_MAX. */
-function recentHidden(hidden: Row[], now: number): Row[] {
-  return hidden
-    .map((r) => ({ r, at: recentAt(r, now) }))
-    .filter((x) => x.at >= now - WEEK)
-    .sort((x, z) => z.at - x.at)
-    .slice(0, RECENT_MAX)
-    .map((x) => x.r)
-}
-
-/** The quiet fold at the end of an agent's tasks: "Recent (N)", folded by default (kept per agent in this
- *  browser: layout v3SbRecent); open, the tasks as the list's own rows (their mark, ring, hover card, menu). */
-function RecentFold({ agent, rows, open, onToggle, sel, menu }: { agent: Session; rows: Row[]; open: boolean; onToggle: (open: boolean) => void; sel: string | null; menu: { props: (t: BoardTask) => Record<string, unknown> } }) {
+/** The quiet fold at the end of an agent's tasks: "Recent" (no count), folded by default (kept per agent in this
+ *  browser: layout v3SbRecent); open, the tasks as the list's own rows (their mark, ring, hover card, menu),
+ *  then "Show older" while older ones are left (onOlder). */
+function RecentFold({ agent, rows, open, onToggle, sel, menu, onOlder }: { agent: Session; rows: Row[]; open: boolean; onToggle: (open: boolean) => void; sel: string | null; menu: { props: (t: BoardTask) => Record<string, unknown> }; onOlder?: () => void }) {
   const id = 'sb-recent-' + agent.id
   const name = agent.role === 'chief' ? 'Chief' : agent.name
   return (
@@ -552,10 +587,10 @@ function RecentFold({ agent, rows, open, onToggle, sel, menu }: { agent: Session
         data-n={rows.length}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        aria-label={`Recent (${rows.length}), ${name}`}
+        aria-label={`Recent, ${name}`}
         onClick={() => onToggle(!open)}
       >
-        <span>Recent ({rows.length})</span>
+        <span>Recent</span>
         <IconChevronRight size={10} className={'sb-chev' + (open ? ' open' : '')} aria-hidden />
       </button>
       {open && (
@@ -563,6 +598,7 @@ function RecentFold({ agent, rows, open, onToggle, sel, menu }: { agent: Session
           {rows.map((r) => (
             <TaskLine key={r.t.id} r={r} indent sel={sel === r.t.id} menuProps={menu.props(r.t)} />
           ))}
+          {onOlder && <ShowOlder label={`Show older, ${name}`} onClick={onOlder} />}
         </div>
       )}
     </>
@@ -722,16 +758,21 @@ function StatusView({ board }: { board: Board | null }) {
   const sel = useSelection()
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const rows = useRows(board)
-  const kept = useLookedAt(rows, prefs.filter, (t) => taskOwner(t, sessions ?? []))
   // Chief's tasks are not listed (Chief is not one among the agents: its float, the phone's Chief tab).
   const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
   const listed = rows.filter((r) => !(chief.size && chief.has(taskOwner(r.t, sessions ?? []) ?? '')))
+  // Recent: the last 24 hours, and what "Show older" brought in (this page only).
+  const [more, setMore] = useState(0)
+  const now = Date.now()
+  const page = recentPage(listed, prefs.filter, more, now)
+  const isShown = (r: Row) => shown(r.t, r.col, prefs.filter, now, page.ids)
+  const kept = useLookedAt(rows, isShown, (t) => taskOwner(t, sessions ?? []))
   // A row kept though the filter hides it now (useLookedAt) stays under the heading it was listed under.
   const under = new Map<string, Col>()
-  for (const r of listed) if (!shown(r.t, r.col, prefs.filter) && kept(r)) under.set(r.t.id, kept(r)!)
+  for (const r of listed) if (!isShown(r) && kept(r)) under.set(r.t.id, kept(r)!)
   const cols = columns(
-    listed.filter((r) => shown(r.t, r.col, prefs.filter) || under.has(r.t.id)).map((r) => r.t),
-    Date.now(),
+    listed.filter((r) => isShown(r) || under.has(r.t.id)).map((r) => r.t),
+    now,
     'week',
     (t) => under.get(t.id),
   )
@@ -759,6 +800,8 @@ function StatusView({ board }: { board: Board | null }) {
           </div>
         )
       })}
+      {/* Recent on: older ones, a page a press, under their headings. */}
+      {prefs.filter.has('recent') && page.older && <ShowOlder flat label="Show older tasks" onClick={() => setMore((n) => n + OLDER_PAGE)} />}
       {menu.item && <TaskMenu t={board?.tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} />}
     </>
   )
@@ -778,26 +821,33 @@ function AllView({ board }: { board: Board | null }) {
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const rows = useRows(board)
   const owner = (t: BoardTask) => taskOwner(t, sessions ?? [])
-  const kept = useLookedAt(rows, prefs.filter, owner)
   const nameOf = useAgentNameOf()
   const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
+  const listed = rows.filter((r) => !(chief.size && chief.has(owner(r.t) ?? '')))
+  // Recent: the last 24 hours, and what "Show older" brought in (this page only).
+  const [more, setMore] = useState(0)
+  const now = Date.now()
+  const page = recentPage(listed, prefs.filter, more, now)
+  const isShown = (r: Row) => shown(r.t, r.col, prefs.filter, now, page.ids)
+  const kept = useLookedAt(rows, isShown, owner)
+  const older = prefs.filter.has('recent') && page.older
   // A kept row sorts by the column it was listed under, and shows its state as it is now.
   const list = sortRows(
-    rows
-      .filter((r) => !(chief.size && chief.has(owner(r.t) ?? '')))
+    listed
       .flatMap((r) => {
-        if (shown(r.t, r.col, prefs.filter)) return [{ ...r, row: r }]
+        if (isShown(r)) return [{ ...r, row: r }]
         const c = kept(r)
         return c ? [{ t: r.t, col: c, row: r }] : []
       }),
     prefs.sort,
   ).map((x) => x.row)
-  if (!list.length) return null
+  if (!list.length && !older) return null
   return (
     <div className="sb-all" data-testid="sb-all">
       {list.map((r) => (
         <TaskLine key={r.t.id} r={r} sel={sel.task === r.t.id} agentName={nameOf(r.t)} agentTag menuProps={menu.props(r.t)} />
       ))}
+      {older && <ShowOlder flat label="Show older tasks" onClick={() => setMore((n) => n + OLDER_PAGE)} />}
       {menu.item && <TaskMenu t={board?.tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} />}
     </div>
   )
