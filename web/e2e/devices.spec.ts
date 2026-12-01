@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { openAgent } from './v3'
-import { BIN, createSession, createShellSession, expect, expectTerminal, runOnTerminal, showTerminal, test, TEST_DEVICE_NAME, typeInTerminal } from './fixtures'
+import { BIN, quietSidebarChooser, createSession, createShellSession, expect, expectTerminal, runOnTerminal, showTerminal, test, TEST_DEVICE_NAME, typeInTerminal } from './fixtures'
 
 // Every browser pairs its key first: one that reaches minbox over the network
 // (here: requests carrying X-Forwarded-For, as through tailscale serve) and one
@@ -10,6 +10,7 @@ import { BIN, createSession, createShellSession, expect, expectTerminal, runOnTe
 test('a browser on this machine pairs too: it shows the code and the command, `minbox pair accept` in a terminal lets it in', async ({ browser, minbox }) => {
   // A fresh browser on 127.0.0.1 (no key of the tests' paired browser).
   const fresh = await browser.newContext()
+  await quietSidebarChooser(fresh)
   const page = await fresh.newPage()
   await page.goto(minbox.url)
   await expect(page.getByTestId('pair-screen')).toBeVisible()
@@ -70,6 +71,8 @@ test('a remote browser pairs with a code accepted in Settings › Devices, and R
   await expectTerminal(page, 'ready>')
 
   const remote = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '100.64.0.7' }, viewport: { width: 390, height: 844 } })
+
+  await quietSidebarChooser(remote)
   const phone = await remote.newPage()
   await phone.goto(minbox.url)
   await expect(phone.getByTestId('pair-screen')).toBeVisible()
@@ -107,6 +110,8 @@ test('a paired remote browser signs in again by itself after the server forgets 
   await createShellSession(page, minbox, 'home')
 
   const remote = await browser.newContext({ extraHTTPHeaders: { 'X-Forwarded-For': '100.64.0.8' }, viewport: { width: 1280, height: 800 } })
+
+  await quietSidebarChooser(remote)
   const phone = await remote.newPage()
   type W = { __socks: WebSocket[]; WebSocket: typeof WebSocket; __minboxReconnect?: () => void }
   // Keep the sockets so the test can drop them, as a restart does.

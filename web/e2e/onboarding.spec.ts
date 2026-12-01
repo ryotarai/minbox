@@ -34,7 +34,12 @@ test('a fresh server walks through the introduction: an agent in a folder (its p
   await shot(page, 'onboarding-1-welcome.png')
   await onb.getByTestId('onboarding-next').click()
 
-  // Step 2: the New agent form: a folder (its project is made with the agent; there is no project step).
+  // Step 2: Choose your sidebar (sidebar-chooser.spec.ts covers it): By agent, rich picked; Continue.
+  await expect(onb.getByRole('heading', { name: 'Choose your sidebar' })).toBeVisible()
+  await expect(onb.getByTestId('sbc-preset-agent')).toBeChecked()
+  await onb.getByTestId('onboarding-sidebar-next').click()
+
+  // Step 3: the New agent form: a folder (its project is made with the agent; there is no project step).
   // A folder that is not there cannot be used; Back goes to step 1. Pi and OpenCode are not installed
   // here: listed, disabled.
   await expect(onb.getByRole('heading', { name: 'Start your first agent' })).toBeVisible()
@@ -44,8 +49,11 @@ test('a fresh server walks through the introduction: an agent in a folder (its p
   await expect(onb.getByTestId('new-session-missing')).toBeVisible()
   await expect(onb.getByTestId('new-session-start')).toBeDisabled()
   await onb.getByTestId('onboarding-back').click()
+  await expect(onb.getByRole('heading', { name: 'Choose your sidebar' })).toBeVisible()
+  await onb.getByTestId('onboarding-sidebar-back').click()
   await expect(onb.getByRole('heading', { name: 'Welcome to minbox' })).toBeVisible()
   await onb.getByTestId('onboarding-next').click()
+  await onb.getByTestId('onboarding-sidebar-next').click()
   await onb.getByTestId('new-session-cwd').fill(repo)
   await expect(onb.getByTestId('new-session-missing')).toBeHidden()
   await expect(onb.getByTestId('new-session-dir').first()).toBeVisible()
@@ -63,7 +71,7 @@ test('a fresh server walks through the introduction: an agent in a folder (its p
   await shot(page, 'onboarding-2-agent.png')
   await onb.getByTestId('new-session-start').click()
 
-  // Step 3: the agent's stream, its terminal hidden, a first message in the box and a hint beside it.
+  // Step 4: the agent's stream, its terminal hidden, a first message in the box and a hint beside it.
   await expect(onb).toBeHidden()
   const stream = page.getByTestId('stream-view')
   await expect(stream).toBeVisible()
@@ -100,6 +108,7 @@ test('Skip ends the introduction for good; Settings shows it again', async ({ pa
   await page.goto(freshMinbox.url)
   await expect(page.getByTestId('onboarding')).toBeVisible()
   await page.getByTestId('onboarding-next').click()
+  await page.getByTestId('onboarding-sidebar-next').click()
   await expect(page.getByRole('heading', { name: 'Start your first agent' })).toBeVisible()
   await page.getByTestId('onboarding-skip').click()
   await expect(page.getByTestId('onboarding')).toHaveCount(0)
@@ -149,6 +158,8 @@ test.describe('phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     await shot(page, 'onboarding-phone-1-welcome.png')
     await onb.getByTestId('onboarding-next').click()
+    await shot(page, 'onboarding-phone-2-sidebar.png')
+    await onb.getByTestId('onboarding-sidebar-next').click()
     await onb.getByTestId('new-session-cwd').fill(repo)
     await expect(onb.getByTestId('new-session-missing')).toBeHidden()
     await shot(page, 'onboarding-phone-2-agent.png')

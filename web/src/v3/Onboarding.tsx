@@ -1,6 +1,7 @@
 // The first-run introduction: on a fresh minbox (no project, no agent, the server's `onboarded` setting
 // false) a short stepped flow explains a project, an agent and a task while the person starts their first
-// agent in a folder with the real New agent form (the folder's project is made with it: there is no
+// agent in a folder with the real New agent form (after choosing how the sidebar lists tasks:
+// SidebarChooser.tsx, the two presets with a preview each, customizable) (the folder's project is made with it: there is no
 // separate "create a project" step); then a hint over the new agent's stream says how to write to it.
 // Skip at every step. Finishing or skipping saves `onboarded`, so no browser shows it again; Settings ›
 // General › Show the introduction (and Help, and ⌘K) opens it again by hand.
@@ -9,12 +10,13 @@ import { useApp } from '../lib/app'
 import { updateReplyDraft } from '../lib/drafts'
 import { NewSessionDialog } from '../components/NewSession'
 import { IconAgent, IconClose, IconFiles, IconTasks, IconTerminal } from '../components/icons'
+import { SB_PRESETS, SidebarChooser, layoutOf, markSidebarChooserSeen, type SbDraft } from './SidebarChooser'
 import './onboarding.css'
 
 /** What the first agent is asked, put in its reply box (the person can change it or send it as is). */
 export const FIRST_MESSAGE = 'Take a look around this folder and tell me, in a few lines, what it is and how it is organized. Do not change anything yet.'
 
-const STEPS = ['Welcome', 'Agent', 'First message'] as const
+const STEPS = ['Welcome', 'Sidebar', 'Agent', 'First message'] as const
 
 /** Opens the introduction by hand (Settings, Help, the palette): from any screen, over the main one. */
 export function useOpenOnboarding() {
@@ -28,7 +30,7 @@ export function useOpenOnboarding() {
 export function Onboarding() {
   const { settings, saveSettings, projects, sessions, overlay, setOverlay, navigate, route, isPhone } = useApp()
   const open = overlay?.kind === 'onboarding'
-  // Step 3: the agent made in step 2, whose stream shows the first-message hint.
+  // Step 4: the agent made in step 3, whose stream shows the first-message hint.
   const [coach, setCoach] = useState<string | null>(null)
   const live = sessions?.filter((s) => !s.archived_at) ?? null
   // `onboarded` is true until the server's settings load, so this is a fresh server's answer.
@@ -46,6 +48,8 @@ export function Onboarding() {
   }, [settings.onboarded, open, coach, projects, live, saveSettings])
   const done = () => {
     if (!settings.onboarded) saveSettings({ onboarded: true })
+    // The sidebar was chosen here (or skipped): no upgrade prompt for this release.
+    markSidebarChooserSeen()
   }
   return (
     <>
@@ -72,7 +76,10 @@ export function Onboarding() {
 }
 
 function OnboardingDialog({ isPhone, onSkip, onAgent }: { isPhone: boolean; onSkip: () => void; onAgent: (sessionId: string) => void }) {
+  const { setLayout } = useApp()
   const [step, setStep] = useState(0)
+  // Step 2: the sidebar's settings, By agent, rich (the default) picked to start with.
+  const [sb, setSb] = useState<SbDraft>(SB_PRESETS.find((p) => p.id === 'agent')!.draft)
   // Escape skips (as the Skip button does); the forms' own Escape (a new folder's name) stops first.
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -142,6 +149,33 @@ function OnboardingDialog({ isPhone, onSkip, onAgent }: { isPhone: boolean; onSk
           )}
           {step === 1 && (
             <>
+              <h2 id="onb-title">Choose your sidebar</h2>
+              <p className="v-onb-lead" data-testid="onboarding-sidebar-lead">
+                The sidebar lists your tasks. Pick how, then adjust it if you like; the filter menu at the top of the sidebar changes it later.
+              </p>
+              <SidebarChooser draft={sb} onChange={setSb} />
+              <div className="v-onb-foot">
+                <button type="button" className="v-btn v-onb-next" data-testid="onboarding-sidebar-back" onClick={() => setStep(0)}>
+                  Back
+                </button>
+                <span className="v-sp" />
+                <button
+                  type="button"
+                  className="v-btn pri v-onb-next"
+                  data-testid="onboarding-sidebar-next"
+                  autoFocus
+                  onClick={() => {
+                    setLayout(layoutOf(sb))
+                    setStep(2)
+                  }}
+                >
+                  Continue
+                </button>
+              </div>
+            </>
+          )}
+          {step === 2 && (
+            <>
               <h2 id="onb-title">Start your first agent</h2>
               <p className="v-onb-lead" data-testid="onboarding-agent-lead">
                 Pick the folder (or repo) you want to work in and which coding agent to run. It starts right away there; the folder becomes your first project.
@@ -150,7 +184,7 @@ function OnboardingDialog({ isPhone, onSkip, onAgent }: { isPhone: boolean; onSk
                 <IconTerminal size={14} aria-hidden /> You talk to the agent in its stream. Its terminal is hidden by default:{' '}
                 {isPhone ? 'the terminal button in the agent’s header shows it.' : 'the terminal button in the agent’s header (or T) shows it.'}
               </p>
-              <NewSessionDialog key="agent" mode="session" allAgents embedded={{ onBack: () => setStep(0) }} onClose={() => {}} onCreated={(s) => onAgent(s.id)} />
+              <NewSessionDialog key="agent" mode="session" allAgents embedded={{ onBack: () => setStep(1) }} onClose={() => {}} onCreated={(s) => onAgent(s.id)} />
             </>
           )}
         </div>
@@ -205,13 +239,13 @@ function Diagram() {
   )
 }
 
-/** Step 3, over the new agent's stream: how to send the first message, where tasks show up. */
+/** Step 4, over the new agent's stream: how to send the first message, where tasks show up. */
 function FirstMessageHint({ onClose }: { onClose: () => void }) {
   const { isPhone } = useApp()
   return (
     <aside className="v-onb-hint" data-testid="onboarding-hint" aria-label="Your first message">
       <div className="v-onb-hint-h">
-        <span className="v-onb-n">3</span>
+        <span className="v-onb-n">4</span>
         <b>Send your first message</b>
       </div>
       <p>

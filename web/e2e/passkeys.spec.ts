@@ -1,5 +1,5 @@
 import type { BrowserContext, CDPSession, Page } from '@playwright/test'
-import { expect, test, TEST_DEVICE_NAME } from './fixtures'
+import { expect, quietSidebarChooser, test, TEST_DEVICE_NAME } from './fixtures'
 
 // Passkeys: a paired browser registers one in Settings › Passkeys; a browser not paired yet signs
 // in with it from the pairing screen and is paired then (Settings › Devices lists it). The
@@ -48,6 +48,8 @@ test('a passkey registered in Settings signs in a browser that is not paired, wh
   expect(credentials[0].rpId).toBe('localhost')
 
   const fresh: BrowserContext = await browser.newContext()
+
+  await quietSidebarChooser(fresh)
   const other = await fresh.newPage()
   const auth2 = await virtualAuthenticator(other)
   await auth2.cdp.send('WebAuthn.addCredential', { authenticatorId: auth2.id, credential: credentials[0] })
@@ -77,6 +79,7 @@ test('a passkey registered in Settings signs in a browser that is not paired, wh
 
   // A third browser with the deleted passkey: refused, still on the pairing screen.
   const third = await browser.newContext()
+  await quietSidebarChooser(third)
   const p3 = await third.newPage()
   const auth3 = await virtualAuthenticator(p3)
   await auth3.cdp.send('WebAuthn.addCredential', { authenticatorId: auth3.id, credential: credentials[0] })
@@ -90,6 +93,7 @@ test('a passkey registered in Settings signs in a browser that is not paired, wh
 
 test('on an IP address the pairing screen says passkeys need a host name', async ({ browser, minbox }) => {
   const fresh = await browser.newContext()
+  await quietSidebarChooser(fresh)
   const page = await fresh.newPage()
   await page.goto(minbox.url) // 127.0.0.1
   await expect(page.getByTestId('pair-screen')).toBeVisible()

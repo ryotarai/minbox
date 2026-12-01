@@ -93,9 +93,23 @@ function seedKey(k: { publicKey: string; fingerprint: string; secret: number[] }
   }
 }
 
-/** Makes a browser context this machine's paired browser (the default `context` already is). */
-export async function trustBrowser(context: BrowserContext) {
+/** Makes a browser context this machine's paired browser (the default `context` already is). The
+ *  "Choose your sidebar" prompt of a new release (v3/SidebarChooser.tsx) is off ("*") unless
+ *  sidebarChooser: a spec that drives it (test.use({ sidebarChooser: true })). */
+export async function trustBrowser(context: BrowserContext, opts: { sidebarChooser?: boolean } = {}) {
   await context.addInitScript(seedKey, { publicKey: TEST_KEY.publicKey, fingerprint: TEST_KEY.fingerprint, secret: TEST_KEY.secret })
+  if (!opts.sidebarChooser) await quietSidebarChooser(context)
+}
+
+/** No "Choose your sidebar" prompt in this context (a browser that pairs in the test itself). */
+export async function quietSidebarChooser(context: BrowserContext) {
+  await context.addInitScript(() => {
+    try {
+      if (localStorage.getItem('minbox:sidebar-chooser-seen') === null) localStorage.setItem('minbox:sidebar-chooser-seen', '*')
+    } catch {
+      /* no storage on this page (about:blank) */
+    }
+  })
 }
 
 /**
@@ -313,7 +327,7 @@ export class Minbox {
 
 }
 
-export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPaneMode: 'float' | 'pane'; requestsPlace: 'default' | 'bottom' | 'right'; answerBar: boolean; minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
+export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPaneMode: 'float' | 'pane'; requestsPlace: 'default' | 'bottom' | 'right'; answerBar: boolean; sidebarChooser: boolean; minbox: Minbox; connMinbox: Minbox; piMinbox: Minbox; piOnlyMinbox: Minbox; ocMinbox: Minbox; ocOnlyMinbox: Minbox; ocV1Minbox: Minbox; allAgentsMinbox: Minbox; freshMinbox: Minbox; stuckMinbox: Minbox; idleMinbox: Minbox }>({
   // The agent's terminal floats over the content by default (v3-terminal-float.spec, which sets
   // test.use({ agentTerminalMode: 'float' })); elsewhere the suite has it docked as a pane, as it was
   // before, unless the page chose otherwise in this browser.
@@ -328,9 +342,11 @@ export const test = base.extend<{ agentTerminalMode: 'float' | 'pane'; filesPane
   // above the reply box): specs that drive it set answerBar (a sidebar dragged to 300) with a window
   // just wider than a tablet's (1100), which leaves the conversation 800 wide.
   answerBar: [false, { option: true }],
+  // The "Choose your sidebar" prompt of a new release: off (see trustBrowser) unless a spec drives it.
+  sidebarChooser: [false, { option: true }],
   // The test's own browser is this machine's paired browser (contexts made with browser.newContext() are not).
-  context: async ({ context, agentTerminalMode, filesPaneMode, requestsPlace, answerBar }, use) => {
-    await trustBrowser(context)
+  context: async ({ context, agentTerminalMode, filesPaneMode, requestsPlace, answerBar, sidebarChooser }, use) => {
+    await trustBrowser(context, { sidebarChooser })
     if (agentTerminalMode === 'pane')
       await context.addInitScript(() => {
         if (localStorage.getItem('minbox:agent-terminal-mode') === null) localStorage.setItem('minbox:agent-terminal-mode', 'pane')

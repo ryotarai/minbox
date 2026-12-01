@@ -314,8 +314,10 @@ test('onboarding on an empty instance: one step picks a folder and starts the ag
   await page.goto(freshMinbox.url)
   const onb = page.getByTestId('onboarding')
   await expect(onb).toBeVisible()
-  await expect(onb.locator('.v-onb-steps li')).toHaveCount(3)
+  // Welcome, Sidebar, Agent, First message: still no project step.
+  await expect(onb.locator('.v-onb-steps li')).toHaveCount(4)
   await onb.getByTestId('onboarding-next').click()
+  await onb.getByTestId('onboarding-sidebar-next').click()
   await expect(onb.getByRole('heading', { name: 'Start your first agent' })).toBeVisible()
   await onb.getByTestId('new-session-cwd').fill(repo)
   await expect(onb.getByTestId('new-session-missing')).toBeHidden()
