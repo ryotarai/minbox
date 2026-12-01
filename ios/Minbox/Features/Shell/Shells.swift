@@ -348,7 +348,10 @@ struct RegularShell: View {
     var body: some View {
         @Bindable var nav = nav
         NavigationSplitView(columnVisibility: $nav.columns) {
+            // Rebuilt when the reorder mode turns on or off: in the split view's sidebar column the List
+            // kept its edit mode and toolbar from before (iPadOS 27).
             SidebarList()
+                .id(nav.reordering)
                 .navigationTitle("minbox")
                 .navigationSplitViewColumnWidth(min: Navigator.sidebarWidth, ideal: Navigator.sidebarWidth, max: 320)
                 .toolbar {
@@ -398,6 +401,10 @@ struct RegularShell: View {
             }
             // Measured around the inspector: the conversation and the pane together.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.detailWidth = $0 }
+            // A side pane closed: the detail and its inspector are built again, so Catch up comes back as a
+            // column of its own width (swapped in place it stayed an overlay at the file's width, the
+            // conversation laid out under it and its Send out of reach: the iPad UI test "sent: the chip goes").
+            .id(nav.paneEpoch)
         }
         // Another agent or task: the file closes; the Files stay only on the same agent.
         .onChange(of: nav.selection) { _, sel in

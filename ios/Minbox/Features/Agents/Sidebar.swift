@@ -174,6 +174,8 @@ struct SidebarFilterMenu: View {
                 Button { nav.choosing = true } label: { Label("Choose your sidebar…", systemImage: "sidebar.left") }
                     .accessibilityIdentifier("sb-choose")
             }
+            // These act and close the menu (the toggles and pickers above keep it open).
+            .menuActionDismissBehavior(.enabled)
         } label: {
             HStack(spacing: 3) {
                 Image(systemName: "line.3.horizontal.decrease")

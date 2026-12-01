@@ -184,10 +184,19 @@ final class Navigator {
     }
 
     func closeViewer() {
+        if viewerInPane { resetInspector() }
         viewer = nil
         viewerFull = false
         if foldedForPane, files == nil { foldedForPane = false }
     }
+
+    /// Bumped when a side pane (the file, the Files) closes: the detail and its inspector are built
+    /// again (RegularShell `.id`). Swapped in place, the inspector stayed an overlay at the pane's width
+    /// and the conversation was laid out under it, its Send out of reach (the iPad UI test "sent: the
+    /// chip goes" caught it).
+    private(set) var paneEpoch = 0
+
+    private func resetInspector() { paneEpoch += 1 }
 
     func toggleFiles(_ sessionId: String) {
         if files?.sessionId == sessionId { closeFiles() } else { openFiles(sessionId) }
@@ -201,6 +210,7 @@ final class Navigator {
     }
 
     func closeFiles() {
+        if filesInPane { resetInspector() }
         files = nil
         if foldedForPane, viewer == nil { foldedForPane = false }
     }
