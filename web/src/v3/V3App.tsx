@@ -6,7 +6,7 @@
 // PhoneNow.tsx) · Agents (the sidebar's list, then the agents by project) · Chief; Search is a button on
 // the Now and Agents headers. In a stream or a task on a phone (or a tablet too narrow for the Catch up /
 // Actions pane) the open requests are answered in a dock above the reply box, under a Catch up card. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q by
-// default, ↑/↓ Enter F2 Esc fixed.
+// ⌘N (New message; ⌃⌥N in a browser tab) by default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
@@ -30,6 +30,7 @@ import { NowHome } from './PhoneNow'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { Switcher } from './Switcher'
+import { ComposeDialog } from './ComposeDialog'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
 import { useBoard, v3, type Board, type BoardTask, type Task, type V3Message } from './data'
@@ -543,6 +544,7 @@ export function V3App() {
       {chiefFloat.panel}
       <Switcher view={view} board={board} />
       {overlay?.kind === 'palette' && <V3Palette ctx={paletteCtx} onClose={() => setOverlay(null)} />}
+      {overlay?.kind === 'compose' && <ComposeDialog board={board} initialTo={overlay.to} onClose={() => setOverlay(null)} />}
       {renaming && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
       {renamingTask && (
         <RenameTaskDialog
@@ -589,6 +591,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     [
       [k('help'), 'This help'],
       [k('palette'), 'Quick actions: go to a task, an agent or a project (Settings › Projects; on a phone, its heading in the Agents tab), or run an action (> actions · @ agents · # tasks · ! projects)'],
+      [both(k('new-message'), k('new-message-alt')), `New message: pick the agent, then write to it (${k('new-message') || 'the first key'} where the browser lets it through, as in the installed app's window; ${k('new-message-alt') || 'the second key'} in a browser tab too)`],
       [k('search'), 'Search'],
       [k('all-agents'), 'Agents: find an agent (type, ↓ / ↑, Enter opens its page)'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],

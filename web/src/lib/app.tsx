@@ -262,6 +262,8 @@ export type Overlay =
   | { kind: 'delete-project'; project: Project }
   | { kind: 'project-icon'; project: Project }
   | { kind: 'v3-help' }
+  /** New message (v3/ComposeDialog.tsx): pick an agent, then write to it; to: the agent shown first. */
+  | { kind: 'compose'; to?: string }
   | null
 
 export type AppState = {

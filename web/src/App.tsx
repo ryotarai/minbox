@@ -12,6 +12,7 @@ import { NewSessionDialog } from './components/NewSession'
 import { DeviceGate } from './components/Devices'
 import { SettingsPage } from './components/Settings'
 import { Onboarding } from './v3/Onboarding'
+import { useOpenCompose } from './v3/ComposeDialog'
 
 export function App() {
   return (
@@ -25,6 +26,17 @@ export function App() {
 
 function Root() {
   const { route, navigate, overlay, setOverlay, undoLast, settings } = useApp()
+  const openCompose = useOpenCompose()
+  // New message (⌘N where the browser lets it through, ⌃⌥N / Alt+Shift+N everywhere): also from a text
+  // box; not in a terminal (lib/hotkeys) or the palette (Ctrl+N is its next item). Open already: its
+  // field or box takes the focus back.
+  const newMessage = (e: KeyboardEvent) => {
+    const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement | null
+    if (!e.metaKey && t?.closest?.('[data-testid="palette"]')) return false
+    if (e.repeat) return
+    if (overlay?.kind === 'compose') return void document.querySelector<HTMLElement>('[data-testid="compose-dialog"] input, [data-testid="compose-dialog"] textarea[data-composer]')?.focus()
+    openCompose()
+  }
 
   // Older links: the All inbox, Inbox, Topics, Board and Tasks pages are the home address now.
   useEffect(() => {
@@ -41,6 +53,8 @@ function Root() {
   useHotkeys({
     '#palette': () => setOverlay(overlay?.kind === 'palette' ? null : { kind: 'palette' }),
     '#undo': () => undoLast(),
+    '#new-message': newMessage,
+    '#new-message-alt': newMessage,
     '#decide': () => {
       if (!settings.decision_mode) return false
       setOverlay({ kind: 'decide' })

@@ -25,10 +25,9 @@ test('desktop: no project list in the sidebar; Agents opens the Agents screen an
   await expect(sb.getByTestId('nav-tasks')).toHaveCount(0)
   await expect(sb).not.toContainText('proj')
 
-  // The main group, in order: Agents, Search (no New message, no Inbox, no Chief); the icons on one line.
+  // The main group, in order: Agents, New message, Search (no Inbox, no Chief); the icons on one line.
   const ids = await sb.locator('.v-sb-item').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
-  expect(ids.slice(0, 2)).toEqual(['nav-agents', 'nav-search'])
-  expect(ids).not.toContain('new-message')
+  expect(ids.slice(0, 3)).toEqual(['nav-agents', 'nav-new-message', 'nav-search'])
   expect(ids).not.toContain('nav-chief')
   const agents = sb.getByTestId('nav-agents')
   await expect(agents).toHaveText('Agents')

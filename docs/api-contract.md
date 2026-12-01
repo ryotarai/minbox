@@ -1226,9 +1226,10 @@ POST   /api/projects/{id}/unarchive   restores the sessions that were archived w
 
 ### Routing a new message (removed)
 
-The New message dialog (⌘N) and its routing endpoint `POST /api/v3/route` were removed on 2026-12-01: a message to an
-agent is written in its stream, a task's reply box, or to Chief. Nothing calls the helper model to route words any
-more.
+The routing New message dialog and its endpoint `POST /api/v3/route` were removed on 2026-12-01: nothing calls the
+helper model to route words any more. The New message dialog that came back the same day (web/src/v3/ComposeDialog.tsx)
+has the person pick the agent and posts with the stream's own `POST /api/v3/sessions/{id}/messages`; it needs no
+endpoint of its own.
 
 ### Choosing the agent for new work (no main session)
 
