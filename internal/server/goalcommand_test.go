@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -29,31 +28,33 @@ func TestSplitGoal(t *testing.T) {
 }
 
 func TestParseGoalCommand(t *testing.T) {
-	for _, tc := range []struct {
-		in    string
-		title string
-		crit  []string
-		notes string
-	}{
-		{" CI is green on main", "CI is green on main", nil, ""},
-		{" Ship v2\n- CI passes\n* Docs   updated\n-  \n- [ ] Tagged", "Ship v2", []string{"CI passes", "Docs updated", "Tagged"}, ""},
-		{"\n\n  Release  2.0 \nwhy: the users wait\n- changelog\nmore notes", "Release 2.0", []string{"changelog"}, "why: the users wait\nmore notes"},
-		{"   \n ", "", nil, ""},
-		{" x\r\n- a\r\n", "x", []string{"a"}, ""},
+	long := strings.Repeat("word ", 30) + "end"
+	for _, tc := range []struct{ in, title, text string }{
+		{" CI is green on main", "CI is green on main", "CI is green on main"},
+		{" Ship v2\n- CI passes\n* Docs   updated", "Ship v2", "Ship v2\n- CI passes\n* Docs   updated"},
+		{"\n\n  Release  2.0 \nwhy: the users wait\n", "Release 2.0", "Release  2.0 \nwhy: the users wait"},
+		{"   \n ", "", ""},
+		{" x\r\n- a\r\n", "x", "x\n- a"},
+		{" " + long, strings.TrimSpace(strings.Repeat("word ", 15)) + "…", long},
 	} {
 		g := parseGoalCommand(tc.in)
-		if g.Title != tc.title || !reflect.DeepEqual(g.Criteria, tc.crit) || g.Notes != tc.notes {
-			t.Errorf("parseGoalCommand(%q) = %+v, want %q %v %q", tc.in, g, tc.title, tc.crit, tc.notes)
+		if g.Title != tc.title || g.Text != tc.text {
+			t.Errorf("parseGoalCommand(%q) = %+v, want %q %q", tc.in, g, tc.title, tc.text)
 		}
+	}
+	if n := len([]rune(parseGoalCommand(long).Title)); n > goalTitleMax {
+		t.Errorf("title is %d long", n)
 	}
 }
 
-// The person writes "/goal …" in an agent's stream: a goal is set for that agent (its criteria from
-// the "- " lines) and the agent reads a message that names it and asks it to pursue it.
+// The person writes "/goal …" in an agent's stream: a goal is set for that agent from the free text
+// (no criteria: "- " lines are part of the text) and the agent reads the whole text, that the goal is
+// done when it is satisfied, and how to end it.
 func TestGoalCommandInStream(t *testing.T) {
 	e := newEnv(t)
 	sess := e.createSession()
-	code, m, _ := e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": "/goal Checkout is fast\n- p95 under 200ms\n* no regressions"}, nil)
+	words := "/goal Checkout is fast\n- p95 under 200ms\n* no regressions"
+	code, m, _ := e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": words}, nil)
 	if code != 201 {
 		t.Fatalf("send: %d %v", code, m)
 	}
@@ -66,7 +67,7 @@ func TestGoalCommandInStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.Kind != store.KindGoal || g.Title != "Checkout is fast" || g.ProjectID != sess.ProjectID || len(g.Criteria) != 2 || g.Criteria[1].Text != "no regressions" || g.Auto.State != "" {
+	if g.Kind != store.KindGoal || g.Title != "Checkout is fast" || g.Detail != "Checkout is fast\n- p95 under 200ms\n* no regressions" || g.ProjectID != sess.ProjectID || len(g.Criteria) != 0 || g.Auto.State != "" {
 		t.Fatalf("goal = %+v", g)
 	}
 	if len(g.Agents) != 1 || g.Agents[0].SessionID != sess.ID {
@@ -77,28 +78,38 @@ func TestGoalCommandInStream(t *testing.T) {
 		t.Fatalf("pending %v", p)
 	}
 	body := p[0]["body"].(string)
-	for _, want := range []string{"I set you a goal (minbox goal " + g.ID + "): Checkout is fast", "1. [ ] p95 under 200ms", "2. [ ] no regressions", "Pursue it now.", "check_criteria"} {
+	for _, want := range []string{"I set you a goal (minbox goal " + g.ID + "):\n\nCheckout is fast\n- p95 under 200ms\n* no regressions\n", "Pursue it now.", "done when what it says is satisfied", "task_status done"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
 		}
 	}
-	if m["words"] != "/goal Checkout is fast\n- p95 under 200ms\n* no regressions" {
+	if strings.Contains(body, "criteria") {
+		t.Errorf("body asks for criteria:\n%s", body)
+	}
+	if m["words"] != words {
 		t.Errorf("words shown = %q", m["words"])
 	}
 
-	// No criteria: the agent is asked to propose them.
+	// One line: the title says it all, so there is no detail.
 	code, m, _ = e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": "/GOAL Docs complete"}, nil)
 	if code != 201 {
 		t.Fatalf("send: %d %v", code, m)
 	}
-	p = e.pending(sess)
-	last := p[len(p)-1]["body"].(string)
-	if !strings.Contains(last, "no \"done when\" criteria yet: first propose") {
-		t.Errorf("no-criteria body:\n%s", last)
+	tid, _ = e.srv.store.TaskOfMessage(ctx, m["id"].(string))
+	if g2, _ := e.srv.store.GetTask(ctx, tid); g2 == nil || g2.Title != "Docs complete" || g2.Detail != "" {
+		t.Errorf("one-line goal = %+v", g2)
+	}
+
+	// The agent says it is satisfied: send_message task_status done sets the goal done.
+	if _, err := e.srv.setReplyTaskStatus(ctx, sess, g.ID, store.TaskDone, ""); err != nil {
+		t.Fatal(err)
+	}
+	if gg, _ := e.srv.store.GetTask(ctx, g.ID); gg.Status != store.TaskDone {
+		t.Errorf("status = %s", gg.Status)
 	}
 
 	// An empty goal, or one with files, is refused; "\/goal" is plain text.
-	if code, _, _ := e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": "/goal   \n- a"}, nil); code != 422 {
+	if code, _, _ := e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": "/goal   \n  "}, nil); code != 422 {
 		t.Errorf("empty goal: %d", code)
 	}
 	if code, _, _ := e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": "/goal x", "uploads": []string{"up_x"}}, nil); code != 422 {
@@ -115,6 +126,20 @@ func TestGoalCommandInStream(t *testing.T) {
 	}
 }
 
+// A free-text goal's autonomous continuation carries its whole text and how it ends.
+func TestGoalPromptFreeText(t *testing.T) {
+	g := &store.Task{ID: "tsk_g", Title: "Checkout is fast", Detail: "Checkout is fast\n- p95 under 200ms", Kind: store.KindGoal}
+	p := goalPrompt(g, 2, 20)
+	for _, want := range []string{"Goal tsk_g: Checkout is fast\n\nCheckout is fast\n- p95 under 200ms\n", goalDoneWhen} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, "check_criteria") {
+		t.Errorf("prompt names criteria:\n%s", p)
+	}
+}
+
 // Written from a task's view: the new goal is the agent's, the message goes in the goal, and the
 // task serves it; a task that already serves a goal, or a goal, keeps its place.
 func TestGoalCommandFromTask(t *testing.T) {
@@ -126,7 +151,7 @@ func TestGoalCommandFromTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	code, m, _ := e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": "/goal Login works on Safari\n- e2e passes", "task_id": task.ID}, nil)
+	code, m, _ := e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"words": "/goal Login works on Safari\nThe e2e passes on WebKit", "task_id": task.ID}, nil)
 	if code != 201 {
 		t.Fatalf("send: %d %v", code, m)
 	}

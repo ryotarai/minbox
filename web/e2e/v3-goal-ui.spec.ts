@@ -19,23 +19,30 @@ async function snap(page: Page, name: string) {
 
 const criteriaTexts = (page: Page) => page.getByTestId('criterion').allInnerTexts()
 
-test('a goal set with /goal: it shows in the sidebar; criteria edited inline; all ticked is done', async ({ page, minbox }) => {
+test('a goal set with /goal: it shows in the sidebar; criteria added and edited inline; all ticked is done', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   const box = page.getByTestId('composer').getByTestId('composer-text')
-  await box.fill('/goal Checkout is fast\n- p95 under 300 ms\n- No N+1 queries\n* Load test passes')
+  await box.fill('/goal Checkout is fast')
   await snap(page, 'create-goal')
   await page.keyboard.press(`${MOD}+Enter`)
   await expect(box).toHaveValue('')
 
-  // Its row in the sidebar opens it: the goal with its criteria under the bar's progress (the list markers dropped).
+  // Its row in the sidebar opens it: a free-text goal, no criteria; they can be added on the goal.
   await page.getByTestId('sidebar').getByTestId('sb-task').filter({ hasText: 'Checkout is fast' }).click()
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
   await page.getByTestId('task-bar').getByTestId('task-progress').click()
-  expect(await criteriaTexts(page)).toEqual(['p95 under 300 ms', 'No N+1 queries', 'Load test passes'])
+  await expect(page.getByTestId('criteria-empty')).toContainText('Done when the goal is met')
+  await expect(page.getByTestId('goal-text')).toHaveCount(0) // the title says it all
+  const add = page.getByTestId('criterion-add')
+  for (const c of ['p95 under 300 ms', 'No N+1 queries', 'Load test passes']) {
+    await add.fill(c)
+    await add.press('Enter')
+  }
+  await expect.poll(() => criteriaTexts(page)).toEqual(['p95 under 300 ms', 'No N+1 queries', 'Load test passes'])
+  await expect(page.getByTestId('criteria-empty')).toHaveCount(0)
 
   // Add (↵ adds and keeps the field), edit by double-click and by the pencil, delete.
-  const add = page.getByTestId('criterion-add')
   await add.fill('Dashboards updated')
   await add.press('Enter')
   await expect(add).toHaveValue('')

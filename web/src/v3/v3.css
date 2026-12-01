@@ -288,6 +288,8 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-dialog .v-dhead h3 { margin: 0; flex: 1; }
 /* A goal's criteria, edited in the task card */
 .v-crit-row { display: flex; align-items: center; gap: 4px; }
+.v-crit-free { display: grid; gap: 4px; margin-bottom: 4px; }
+.v-crit-text { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--mb-fg); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 9.5em; overflow-y: auto; }
 .v-crit-row > .v-st { flex: 1; min-width: 0; }
 .v-crit-acts { display: inline-flex; gap: 1px; flex: none; opacity: 0; transition: opacity .1s; }
 .v-crit-row:hover .v-crit-acts, .v-crit-row:focus-within .v-crit-acts { opacity: 1; }

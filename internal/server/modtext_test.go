@@ -237,6 +237,10 @@ func TestTaskCallsAndText(t *testing.T) {
 	if goal != want {
 		t.Fatalf("goal:\n%s\nwant:\n%s", goal, want)
 	}
+	free := taskText("update_task", js(t, `{"task":{"id":"g2","kind":"goal","status":"working","title":"Checkout is fast","detail":"Checkout is fast\n- p95 under 200ms","criteria":[]}}`))
+	if want := "Goal updated.\n- goal g2 [working] Checkout is fast\n  Goal: Checkout is fast - p95 under 200ms\n  Done when what it says is satisfied (you judge; then set it done)."; free != want {
+		t.Fatalf("free-text goal:\n%s\nwant:\n%s", free, want)
+	}
 	list := taskText("list_tasks", js(t, `{"threads":[{"tasks":[{"id":"tpc_1","status":"waiting_on_you","title":"Index","parent_id":"g"}]}]}`))
 	if list != "- tpc_1 [waiting_on_you] Index (serves goal g)" {
 		t.Fatal(list)

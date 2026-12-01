@@ -75,7 +75,7 @@ Terminology (UI vocabulary: *task, agent, message, question*; never "thread", ne
   allow or deny. Answers return to the agent under "## Answers to your questions".
 - **Needs you**: tasks and requests waiting on the person; the first group of the sidebar's Status view (and first in
   its All view). Open requests are answered in the Catch up / Actions pane beside an agent or a task, and on the phone's Now.
-- **Goal**: an outcome with "done when" criteria; minbox can keep the agent going until they are met.
+- **Goal**: an outcome, free text (`/goal …`: done when what it says is true, as the agent judges) or with "done when" criteria; minbox can keep the agent going until it is done.
 - **Catch up**: a helper's short summary of where an agent or task stands, in a pane beside the stream.
 - **Chief**: minbox's operator agent, one Claude Code session the person starts and stops; it acts only when
   written to, every call is audited, and its proposals come to the person as requests.

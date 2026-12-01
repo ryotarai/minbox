@@ -1,12 +1,14 @@
 // "/goal" in the reply box sets a goal for the agent (the one way to make a goal from the UI): "/" at
 // the start offers the slash commands (keyboard: ↓ ↑, ↵ / Tab picks, Esc hides); with "/goal" the box
-// says how it reads (first line = outcome, "- " lines = done when) and Send becomes "Set goal"; Esc
-// drops the prefix. In a task's view the task serves the new goal. ⌘K › Set a goal starts one.
+// says how it reads (free text, done when it is true, as the agent judges) and Send becomes "Set goal";
+// Esc drops the prefix. The whole text is the goal: no "done when" list to write, "- " lines are just
+// part of it. The agent ends it (task_status done). In a task's view the task serves the new goal.
+// ⌘K › Set a goal starts one.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
-import { api, startAgent } from './v3'
+import { api, asAgent, startAgent } from './v3'
 
 const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -30,7 +32,7 @@ const goalNamed = async (minbox: { url: string }, title: string) => {
   return (await api(minbox as never, 'GET', `/api/v3/tasks/${id}`)).task
 }
 
-test('stream: "/" offers /goal (keyboard), the hint and "Set goal", Esc drops the prefix, criteria from "- " lines', async ({ page, minbox }) => {
+test('stream: "/" offers /goal (keyboard), the hint and "Set goal", Esc drops the prefix, the free text is the goal', async ({ page, minbox }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   const a = await startAgent(minbox, 'api')
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
@@ -45,6 +47,7 @@ test('stream: "/" offers /goal (keyboard), the hint and "Set goal", Esc drops th
   await expect(list.getByTestId('slash-command')).toHaveCount(1)
   await expect(list.getByTestId('slash-command').first()).toHaveAttribute('aria-selected', 'true')
   await expect(list.getByTestId('slash-command').first()).toContainText('/goal')
+  await expect(list.getByTestId('slash-command').first()).toContainText('say what should be true')
   await snap(page, 'stream-slash-popup')
   await box.press('ArrowDown')
   await expect(list.getByTestId('slash-command').first()).toHaveAttribute('aria-selected', 'true')
@@ -57,28 +60,27 @@ test('stream: "/" offers /goal (keyboard), the hint and "Set goal", Esc drops th
   await expect(box).toHaveValue('/goal ')
   await expect(list).toHaveCount(0)
 
-  // The hint and the button: no outcome yet, so Set goal is off.
+  // The hint and the button: no text yet, so Set goal is off.
   const hint = page.getByTestId('goal-hint')
   await expect(hint).toBeVisible()
   await expect(hint).toContainText('Creates a goal for api')
-  await expect(hint).toContainText('First line = outcome · “- ” lines = done when')
+  await expect(hint).toContainText('Say what should be true · done when it is, as api judges')
+  await expect(hint).not.toContainText('criteria')
   await expect(send).toHaveText(/Set goal/)
   await expect(send).toHaveAttribute('aria-label', 'Set goal')
   await expect(send).toBeDisabled()
 
   await box.pressSequentially('Checkout is fast')
-  await expect(hint).toContainText('none yet: api proposes them')
+  await expect(send).toBeEnabled()
   await box.press('Enter')
   await box.pressSequentially('- p95 under 300 ms')
   await box.press('Enter')
-  await box.pressSequentially('* No N+1 queries')
-  await expect(hint).toContainText('2 criteria')
-  await expect(send).toBeEnabled()
+  await box.pressSequentially('and no N+1 queries')
   await snap(page, 'stream-goal-hint')
 
   // Esc: the words stay, as a plain message.
   await box.press('Escape')
-  await expect(box).toHaveValue('Checkout is fast\n- p95 under 300 ms\n* No N+1 queries')
+  await expect(box).toHaveValue('Checkout is fast\n- p95 under 300 ms\nand no N+1 queries')
   await expect(hint).toHaveCount(0)
   await expect(send).toHaveText(/Send/)
   // Typing the prefix again (case does not matter) is a goal again.
@@ -89,24 +91,35 @@ test('stream: "/" offers /goal (keyboard), the hint and "Set goal", Esc drops th
   await expect(box).toHaveValue('')
   await expect(page.getByTestId('notice').filter({ hasText: 'Goal set for api' })).toBeVisible()
 
+  // The goal: its first line as the title, the whole text kept, no criteria.
   const g = await goalNamed(minbox, 'Checkout is fast')
-  expect(g.criteria).toEqual([
-    { text: 'p95 under 300 ms', done: false },
-    { text: 'No N+1 queries', done: false },
-  ])
+  expect(g.detail).toBe('Checkout is fast\n- p95 under 300 ms\nand no N+1 queries')
+  expect(g.criteria).toEqual([])
   expect(g.agents.map((x: any) => x.session_id)).toEqual([a.id])
   expect(g.auto.state).toBe('') // no autonomous run unless started on the goal
-  // The agent reads the goal and is asked to pursue it.
+  // The agent reads the whole text, and that the goal is done when it is satisfied.
   const s = await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)
-  const m = s.messages.find((x: any) => x.author === 'user' && (x.body ?? '').includes(`I set you a goal (minbox goal ${g.id}): Checkout is fast`))
+  const m = s.messages.find((x: any) => x.author === 'user' && (x.body ?? '').includes(`I set you a goal (minbox goal ${g.id}):`))
   expect(m).toBeTruthy()
-  expect(m.body).toContain('1. [ ] p95 under 300 ms')
+  expect(m.body).toContain('Checkout is fast\n- p95 under 300 ms\nand no N+1 queries')
   expect(m.body).toContain('Pursue it now.')
-  // It shows in the sidebar.
-  await expect(page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${g.id}"]`)).toContainText('Checkout is fast')
+  expect(m.body).toContain('done when what it says is satisfied')
+  // It shows in the sidebar; on the goal, "Done when" shows the whole text once (not the title again as a criterion).
+  const row = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${g.id}"]`)
+  await expect(row).toContainText('Checkout is fast')
+  await row.click()
+  await page.getByTestId('task-bar').getByTestId('task-progress').click()
+  await expect(page.getByTestId('goal-text')).toHaveText('Checkout is fast\n- p95 under 300 ms\nand no N+1 queries')
+  await expect(page.getByTestId('criteria-empty')).toContainText('Done when this is met, as its agent judges')
+  await expect(page.getByTestId('criterion')).toHaveCount(0)
+  await snap(page, 'stream-goal-done-when')
+
+  // The agent judges it met and says so: the goal is done.
+  await asAgent(minbox, a, 'PATCH', `/api/agent/tasks/${g.id}`, { status: 'done' })
+  await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${g.id}`)).task.status).toBe('done')
 })
 
-test('task view: /goal makes a goal the task serves; no criteria asks the agent to propose them; ⌘K › Set a goal', async ({ page, minbox }) => {
+test('task view: /goal makes a goal the task serves; one line is just the title; ⌘K › Set a goal', async ({ page, minbox }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   const a = await startAgent(minbox, 'api')
   const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Fix the login bug', session_id: a.id })
@@ -124,7 +137,6 @@ test('task view: /goal makes a goal the task serves; no criteria asks the agent 
   await box.pressSequentially('Login works on Safari')
   const hint = comp.getByTestId('goal-hint')
   await expect(hint).toContainText('Creates a goal for api that this task serves')
-  await expect(hint).toContainText('none yet: api proposes them')
   // A goal goes to the agent: no "Send without task" beside it.
   await expect(comp.getByTestId('composer-send-untagged')).toHaveCount(0)
   await snap(page, 'task-goal-hint')
@@ -133,10 +145,12 @@ test('task view: /goal makes a goal the task serves; no criteria asks the agent 
 
   const g = await goalNamed(minbox, 'Login works on Safari')
   expect(g.criteria).toEqual([])
+  expect(g.detail).toBe('') // the title says it all
   await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.parent_id).toBe(g.id)
   const s = await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)
   const m = s.messages.find((x: any) => x.author === 'user' && (x.body ?? '').includes(`(minbox goal ${g.id})`))
-  expect(m.body).toContain('no "done when" criteria yet: first propose')
+  expect(m.body).toContain('Login works on Safari')
+  expect(m.body).not.toContain('propose')
   expect(m.body).toContain(`The task ${t.id} (Fix the login bug) serves it.`)
 })
 
@@ -161,11 +175,9 @@ test.describe('phone', () => {
     await expect(box).toHaveValue('/goal ')
     await box.pressSequentially('Release 2.0 shipped')
     await box.press('Enter')
-    await box.pressSequentially('- Changelog written')
-    await box.press('Enter')
-    await box.pressSequentially('- Tag pushed')
+    await box.pressSequentially('with the changelog written and the tag pushed')
     const hint = page.getByTestId('goal-hint')
-    await expect(hint).toContainText('2 criteria')
+    await expect(hint).toContainText('as api judges')
     for (const el of [hint, page.getByTestId('composer-send')]) {
       const b = (await el.boundingBox())!
       expect(b.x + b.width).toBeLessThanOrEqual(390)
@@ -175,6 +187,7 @@ test.describe('phone', () => {
     await page.getByTestId('composer-send').tap()
     await expect(box).toHaveValue('')
     const g = await goalNamed(minbox, 'Release 2.0 shipped')
-    expect(g.criteria.map((c: any) => c.text)).toEqual(['Changelog written', 'Tag pushed'])
+    expect(g.criteria).toEqual([])
+    expect(g.detail).toBe('Release 2.0 shipped\nwith the changelog written and the tag pushed')
   })
 })

@@ -70,7 +70,18 @@ export function CriteriaEditor({ t, reload }: { t: Task; reload: () => void }) {
   }
   return (
     <div className="v-crit" data-testid="criteria-editor">
-      {list.length === 0 && <div className="v-cnt2" data-testid="criteria-empty">No criteria yet. Add what “done” means below.</div>}
+      {/* No criteria (a /goal is free text): the goal's whole text when the title does not say it all,
+          and how it ends. Criteria stay optional. */}
+      {list.length === 0 && (
+        <div className="v-crit-free" data-testid="criteria-empty">
+          {t.detail && (
+            <p className="v-crit-text" data-testid="goal-text">
+              {t.detail}
+            </p>
+          )}
+          <div className="v-cnt2">Done when {t.detail ? 'this is' : 'the goal is'} met, as its agent judges. Criteria below are optional.</div>
+        </div>
+      )}
       <ul className="v-steps">
         {list.map((c, i) => (
           <li key={i} className="v-crit-row" data-testid="criterion-row">

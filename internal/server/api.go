@@ -463,7 +463,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		}
 		gc := parseGoalCommand(grest)
 		if gc.Title == "" {
-			httpError(w, 422, "write the goal after /goal: its outcome on the first line, then \"- \" lines for when it is done")
+			httpError(w, 422, "write the goal after /goal: what should be true when it is done")
 			return
 		}
 		goalCmd = &gc
