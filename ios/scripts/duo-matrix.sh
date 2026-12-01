@@ -30,6 +30,8 @@ xcrun simctl boot "$udid" 2>/dev/null || true
 xcrun simctl bootstatus "$udid" -b >/dev/null
 xcrun simctl install "$udid" "$app"
 xcrun simctl ui "$udid" appearance dark
+bundle=${MINBOX_BUNDLE_ID:-dev.minbox.ios}
+prefs=$(xcrun simctl get_app_container "$udid" "$bundle" data)/Library/Preferences/$bundle
 
 # The Pairing screen needs a server that does not accept the code (yet).
 mkdir -p "$here/.test-server"
@@ -87,7 +89,11 @@ shoot() { # <posture> <display> <landscape 0|1>
     # shellcheck disable=SC2086
     set -- $args
     IFS=$old
-    xcrun simctl launch --terminate-running-process "$udid" "${MINBOX_BUNDLE_ID:-dev.minbox.ios}" "$@" >/dev/null
+    # Each screen starts clean: no drafts, file comments or split-view column state left by the screen
+    # before (the app keeps them in its UserDefaults, which the demo shares).
+    xcrun simctl terminate "$udid" "$bundle" >/dev/null 2>&1 || true
+    xcrun simctl spawn "$udid" defaults delete "$prefs" >/dev/null 2>&1 || true
+    xcrun simctl launch "$udid" "$bundle" "$@" >/dev/null
     sleep "$wait"
     xcrun simctl io "$udid" screenshot --display="$display" "$dir/$name.png" >/dev/null 2>&1 || echo "  (no picture of $name on display $display)"
     echo "$posture/$name.png" >>"$out/index.txt"
