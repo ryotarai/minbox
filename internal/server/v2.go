@@ -521,8 +521,9 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.hub.publish(Event{Type: "settings"})
-	// The instructions follow some settings (prompt_extra, orchestrator_prompt): running agents may
-	// have become stale (stale.go).
+	// The instructions follow some settings (prompt_extra, orchestrator_prompt): running agents get
+	// the diff (promptupdate.go); one not reached yet is stale for them until it is (stale.go).
+	s.promptRecheck(context.WithoutCancel(r.Context()))
 	s.hub.publish(Event{Type: "sessions"})
 	s.getSettings(w, r)
 }
