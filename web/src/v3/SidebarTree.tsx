@@ -104,7 +104,7 @@ export function useSidebarPrefs() {
 
 const COL_STATE: Record<Col, Exclude<SbState, 'recent'>> = { needs: 'needs', work: 'working', read: 'unread', wait: 'waiting', later: 'later', done: 'done' }
 /** A row's status mark (Working: the turning ring, WorkRing.tsx). */
-const COL_ICON: Record<Col, { icon: string; tone: string }> = {
+export const COL_ICON: Record<Col, { icon: string; tone: string }> = {
   needs: { icon: '?', tone: 'wait' },
   read: { icon: '●', tone: 'work' },
   work: { icon: '◌', tone: 'work' },

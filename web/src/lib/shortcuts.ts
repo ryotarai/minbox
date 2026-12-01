@@ -70,7 +70,9 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'tasks-pane', label: "Agent's tasks pane (show / fold)", def: none },
   { id: 'files', label: "Agent's files (show / hide)", def: none },
   { id: 'shell', label: "Agent's shell (show / hide)", anywhere: true, def: () => ({ code: 'Backquote', ctrl: true }) },
-  { id: 'task-switcher', label: 'Recent tasks (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', alt: true }) },
+  // ⌃Q on every platform, the physical Control key on a Mac too (⌘Q quits the browser; Ctrl+Tab is the
+  // browser's). Firefox on Linux keeps Ctrl+Q for quitting: pick another key there in Settings.
+  { id: 'task-switcher', label: 'Recent tasks and agents (hold to pick)', anywhere: true, hold: true, def: () => ({ code: 'KeyQ', ctrl: true }) },
   { id: 'decide', label: 'Decision mode (when on)', def: none },
   { id: 'mark-read', label: "Mark the agent's stream read", def: none },
   { id: 'all-agents', label: 'Open Agents (type to find one, ↓ / ↑ and Enter open it)', anywhere: true, def: () => nav('KeyA') },

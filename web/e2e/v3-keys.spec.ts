@@ -86,7 +86,7 @@ test('the help lists only keys with a modifier (and the fixed ones)', async ({ p
   const help = page.getByTestId('help-dialog')
   const keys = await help.locator('td .v-kbd').allTextContents()
   const mac = process.platform === 'darwin'
-  for (const k of [mac ? '⌘K' : 'Ctrl+K', mac ? '⌃`' : 'Ctrl+`', mac ? '⌥Q' : 'Alt+Q', 'Esc', 'F2']) expect(keys.some((x) => x.includes(k))).toBe(true)
+  for (const k of [mac ? '⌘K' : 'Ctrl+K', mac ? '⌃`' : 'Ctrl+`', mac ? '⌃Q' : 'Ctrl+Q', 'Esc', 'F2']) expect(keys.some((x) => x.includes(k))).toBe(true)
   for (const k of keys) expect(k).not.toMatch(/^(⇧?[A-Z/?]|g b · g a)$/)
 })
 

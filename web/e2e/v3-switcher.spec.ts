@@ -1,6 +1,7 @@
-// The recent-tasks switcher (as Dia's Ctrl+Tab): ⌥Q for the tasks of every agent (the agents' ⌥Tab is gone).
+// The recent switcher (as Dia's Ctrl+Tab): ⌃Q for the tasks of every agent (the agents' ⌥Tab is gone; agents'
+// streams are in the same list now: v3-recent-switcher.spec.ts).
 // A quick press and release flips to the previous one with no list shown; held, the list shows, each
-// further press moves to an older one (⇧ back), releasing ⌥ opens it, Esc stays. From the reply box
+// further press moves to an older one (⇧ back), releasing ⌃ opens it, Esc stays. From the reply box
 // too, without typing anything into it.
 import type { Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
@@ -63,7 +64,7 @@ test('⌥Tab (and Alt+W, Ctrl+Tab) no longer switch agents', async ({ page, minb
   expect(await page.evaluate(() => localStorage.getItem('minbox:mru-agents'))).toBeNull()
 })
 
-test('tasks: ⌥Q switches between the tasks opened, across agents; from the reply box without typing into it', async ({ page, minbox }) => {
+test('tasks: ⌃Q switches between the tasks opened, across agents; from the reply box without typing into it', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const b = await startAgent(minbox, 'web')
   const task = (ag: Agent, title: string) => api(minbox, 'POST', '/api/v3/tasks', { project_id: ag.project_id, title, session_id: ag.id })
@@ -81,15 +82,15 @@ test('tasks: ⌥Q switches between the tasks opened, across agents; from the rep
   }
   const title = page.getByTestId('task-card-title')
   // Quick: back to the previous task (same agent).
-  await page.keyboard.press('Alt+KeyQ')
+  await page.keyboard.press('Control+KeyQ')
   await expect(title).toContainText('Restyle the login page')
   // Held: the list, with each task's agent; the oldest is on the other agent.
   const sw = page.getByTestId('switcher')
   const sel = sw.locator('[role="option"][aria-selected="true"]')
-  await page.keyboard.down('Alt')
+  await page.keyboard.down('Control')
   await page.keyboard.press('KeyQ')
   await expect(sw).toBeVisible()
-  await expect(sw).toHaveAttribute('data-kind', 'tasks')
+  await expect(sw).toHaveAttribute('data-kind', 'recent')
   await expect(sw.getByTestId('switcher-item')).toHaveCount(3)
   await expect(sw.locator(`[data-key="${t1.id}"]`)).toContainText('api')
   await expect(sw.locator(`[data-key="${t3.id}"]`)).toContainText('web')
@@ -97,7 +98,7 @@ test('tasks: ⌥Q switches between the tasks opened, across agents; from the rep
   await page.keyboard.press('KeyQ')
   await expect(sel).toHaveAttribute('data-key', t1.id)
   await shot(page, 'tasks')
-  await page.keyboard.up('Alt')
+  await page.keyboard.up('Control')
   await expect(title).toContainText('Fix the gauge reading')
   await expect(stream(page)).toHaveAttribute('data-session', a.id)
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*k=${t1.id}|k=${t1.id}.*s=${a.id}`))
@@ -106,9 +107,9 @@ test('tasks: ⌥Q switches between the tasks opened, across agents; from the rep
   const box = page.locator('.v-main textarea[data-composer]')
   await box.click()
   await box.fill('draft')
-  await page.keyboard.press('Alt+KeyQ')
+  await page.keyboard.press('Control+KeyQ')
   await expect(title).toContainText('Restyle the login page')
-  await page.keyboard.press('Alt+KeyQ')
+  await page.keyboard.press('Control+KeyQ')
   await expect(title).toContainText('Fix the gauge reading')
   await expect(box).toHaveValue('draft')
   // Plain keys still type.
