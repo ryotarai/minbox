@@ -9,6 +9,10 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
 const items = (page: Page) => page.getByTestId('palette-item')
 
 async function openPalette(page: Page) {
+  // Let deferred focus moves land first (the composer's after ⌘K › Set a goal is a requestAnimationFrame,
+  // a terminal's a setTimeout): Playwright presses ⌘K within a frame, and a late one would take the
+  // focus from the palette's input.
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 0)))))
   await page.keyboard.press(`${MOD}+k`)
   await expect(page.getByTestId('palette')).toBeVisible()
   await expect(page.getByTestId('palette-input')).toBeFocused()
