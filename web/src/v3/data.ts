@@ -233,7 +233,7 @@ const pageLooked = () => document.visibilityState !== 'hidden' && document.hasFo
  *   for goes with the view;
  * - in a view marked READ_ON_ENGAGE (Chief's floating panel), the pointer is over it or the focus in it.
  * Nothing else reads: hovering a row, a hover card, Catch up, the Actions pane, answering a request,
- * the phone's Now and dock, a fetch. Each message is sent once.
+ * the dock, a fetch. Each message is sent once.
  */
 export function useMarkRead(messages: V3Message[] | undefined, box: RefObject<HTMLElement | null>, active = true) {
   const sent = useRef(new Set<string>())

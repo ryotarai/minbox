@@ -340,7 +340,7 @@ test.describe('the pane on the right', () => {
 // A phone answers in the dock above the reply box (v3-phone-now has the rest).
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test("Now's request rows and the dock on a phone", async ({ page, minbox }) => {
+  test("the home's dock and the task's dock on a phone", async ({ page, minbox }) => {
     const { a } = await asked(minbox)
     const noSideways = async (box: any) => {
       const s = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }))
@@ -348,16 +348,14 @@ test.describe('phone', () => {
       const b = (await box.boundingBox())!
       expect(b.x + b.width).toBeLessThanOrEqual(390)
     }
-    // Now: a row per request; its Open shows its task, the request in the dock.
+    // The home's dock: every request; its agent's name opens it in its task, in the dock there.
     await page.goto(`${minbox.url}/`)
-    const cards = page.locator('[data-testid="now-card"][data-for-request]')
-    await expect(cards.first()).toBeVisible()
-    await noSideways(cards.first())
-    await shot(page, 'now-requests')
-    const first = await cards.first().getAttribute('data-for-request')
-    const row = cards.first().getByTestId('now-row')
-    if ((await row.getAttribute('aria-expanded')) !== 'true') await row.tap()
-    await cards.first().getByTestId('now-open').tap()
+    const home = page.getByTestId('action-dock')
+    await expect(home).toHaveAttribute('data-request', /.+/)
+    await noSideways(home)
+    await shot(page, 'home-requests')
+    const first = await home.getAttribute('data-request')
+    await home.getByTestId('request-open').tap()
     await expect(page.getByTestId('task-column')).toBeVisible()
     await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', first!)
     await expect(page.getByTestId('request-tray')).toHaveCount(0)

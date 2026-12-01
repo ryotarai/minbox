@@ -207,7 +207,7 @@ test.describe('phone', () => {
     await page.getByTestId('agent-menu').tap()
     await expect(page.getByTestId('menu-restart')).toBeVisible()
     await page.keyboard.press('Escape')
-    await page.getByTestId('tab-agents').tap()
+    await page.goto(minbox.url + '/#v=agents')
     // No header buttons for a new agent or message: a project's ＋ (always shown on touch) starts an agent;
     // a message is written in the agent's own stream.
     await expect(page.getByTestId('agents-new-agent')).toHaveCount(0)

@@ -94,7 +94,7 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   await longStream(minbox, a, 9)
   await readAll(minbox, a)
   await slowImages(page)
-  // Read it once (so nothing is "new"), then come back from the Agents tab.
+  // Read it once (so nothing is "new"), then come back from the Agents screen.
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
   await expect(page.getByTestId('stream-view')).toBeVisible()
   await expect.poll(() => gapToBottom(page, 'stream-view'), { timeout: 8000 }).toBeLessThan(4)
@@ -104,8 +104,8 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   const last = page.getByTestId('stream-view').getByTestId('v3-message').last()
   await expect(last).toBeInViewport()
 
-  await page.getByTestId('tab-home').tap()
-  await page.getByTestId('tab-agents').tap()
+  await page.getByTestId('back').tap()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').tap()
   await page.getByTestId('agent-row').filter({ hasText: 'api' }).tap()
   await expect(page.getByTestId('stream-view')).toBeVisible()
   await page.waitForTimeout(1800)
@@ -151,8 +151,8 @@ test('phone: a task opens at its newest message from the Home list, with late im
   await readAll(minbox, a)
   await slowImages(page)
   await page.goto(minbox.url)
-  // The Home tab (phone): the task's row opens it in its agent's page.
-  await page.getByTestId('phone-home').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
+  // The home (phone: the sidebar): the task's row opens it in its agent's page.
+  await page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
   await expect(page.getByTestId("agent-task-detail")).toBeVisible()
   await page.waitForTimeout(1800)
   expect(await gapToBottom(page, 'agent-task-detail')).toBeLessThan(4)

@@ -15,7 +15,7 @@ import { checkForUpdate, reloadApp } from './reload'
 
 // ---- route: the URL hash ----
 
-/** v3: main is the home address (a phone's Home tab; elsewhere it opens an agent, V3App); task, agent (a stream), agents (the Agents screen: pick an agent) and search. */
+/** v3: main is the home address (a phone's home, the sidebar; elsewhere it opens an agent, V3App); task, agent (a stream), agents (the Agents screen: pick an agent) and search. */
 export type View = 'main' | 'settings' | 'tasks' | 'review' | 'inbox' | 'issues' | 'slack' | 'task' | 'agent' | 'agents' | 'search'
 export type Route = {
   /** Selected session. */
@@ -389,7 +389,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // leave: back past every entry of this screen (to the one it was opened from).
       const base = opts?.leave ? Math.min(depth, st.base ?? 0) : depth
       if (base > 0) history.go(base - depth - 1)
-      else navigate(fallback ?? { ...HOME, view: 'agents', tab: 'inbox' }, { push: false })
+      // Nothing to go back to: the Agents screen (a phone: its home, the sidebar).
+      else navigate(fallback ?? (isPhoneWidth() ? { ...HOME, tab: 'inbox' } : { ...HOME, view: 'agents', tab: 'inbox' }), { push: false })
     },
     [navigate],
   )

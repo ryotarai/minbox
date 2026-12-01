@@ -1,7 +1,7 @@
-// The answer dock's scope (PhoneNow.tsx ActionDock): in an agent's stream only that agent's open
+// The answer dock's scope (CatchupPane.tsx ActionsDock, the dock host): in an agent's stream only that agent's open
 // requests, in a task only that task's (as the desktop's Actions pane), never another agent's card.
 //  - With none left here the dock shows no card, only "N waiting elsewhere ›" while something waits
-//    elsewhere; a tap on it (and only a tap) opens Now. After answering the last one here nothing moves on.
+//    elsewhere; a tap on it (and only a tap) opens the home (the sidebar, every request in its dock). After answering the last one here nothing moves on.
 //  - Nothing waiting anywhere: no dock at all.
 //  - The head's "1 here · N more elsewhere" counts every other agent's and task's.
 // Sizes: an iPhone (390x844) and an iPhone Duo's inner screen upright (669x867), both phone layouts.
@@ -40,7 +40,7 @@ for (const vp of [
   test.describe(vp.name, () => {
     test.use({ viewport: { width: vp.width, height: vp.height }, hasTouch: true })
 
-    test(`${vp.name}: an agent's stream shows only its own requests; after the last, no other agent's card, only "N waiting elsewhere" which opens Now on a tap`, async ({ page, minbox }) => {
+    test(`${vp.name}: an agent's stream shows only its own requests; after the last, no other agent's card, only "N waiting elsewhere" which opens the home on a tap`, async ({ page, minbox }) => {
       const a = await startAgent(minbox, 'minbox')
       const b = await startAgent(minbox, 'notype', 'other')
       const ta = await task(minbox, a, 'iOS app')
@@ -68,10 +68,10 @@ for (const vp of [
       expect((await dock.boundingBox())!.height).toBeLessThanOrEqual(48)
       await shot(page, `${vp.name}-stream-elsewhere`)
 
-      // A tap opens Now, where B's request is.
+      // A tap opens the home (the sidebar), whose dock has B's request.
       await dock.getByTestId('dock-elsewhere').tap()
-      await expect(page.getByTestId('phone-home')).toBeVisible()
-      await expect(page.getByTestId('now-cards').locator(`[data-for-request="${qb.id}"]`)).toBeVisible()
+      await expect(page.getByTestId('sidebar')).toBeVisible()
+      await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', qb.id)
     })
 
     test(`${vp.name}: an agent with no requests while another has some shows the line; nothing anywhere shows no dock`, async ({ page, minbox }) => {
@@ -79,7 +79,7 @@ for (const vp of [
       const b = await startAgent(minbox, 'notype', 'other')
       const tb = await task(minbox, b, 'Android bubble input')
       await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
-      await expect(page.getByTestId('tab-home')).toBeVisible()
+      await expect(page.getByTestId('stream-view')).toBeVisible()
       await page.waitForTimeout(500)
       await expect(page.getByTestId('action-dock')).toHaveCount(0)
       await shot(page, `${vp.name}-stream-none`)
@@ -107,7 +107,7 @@ for (const vp of [
       const dock = page.getByTestId('action-dock')
       await expect(dock).toHaveAttribute('data-request', q1.id)
       await expect(dock.getByTestId('dock-count')).toHaveText('1 here · 2 more elsewhere')
-      await expect(dock.getByTestId('dock-next-here')).toHaveCount(0)
+      await expect(dock.getByTestId('cu-next')).toHaveCount(0)
       await shot(page, `${vp.name}-task-mine`)
       await dock.locator('[data-testid="cu-choice"][data-label="Duo"]').tap()
       await expect.poll(() => status(minbox, q1.id), { timeout: 10_000 }).toBe('answered')

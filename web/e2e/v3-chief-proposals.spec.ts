@@ -131,13 +131,18 @@ test.describe('phone', () => {
     await agentReply(m, chief, /waits on the person's confirmation/)
     const confirm = (await api(m, 'GET', `/api/v3/requests?session=${chief.id}&status=open`)).requests[0]
 
-    // Now: a tap unfolds Chief's request, its Open shows it in Chief's stream, in the dock.
+    // The home's dock (every open request): Chief's request picked from its list, its agent's name opens
+    // it in Chief's stream, in the dock there.
     await page.goto(m.url)
     const openOnNow = async (id: string) => {
-      const card = page.locator(`[data-testid="now-card"][data-for-request="${id}"]`)
-      const row = card.getByTestId('now-row')
-      if ((await row.getAttribute('aria-expanded')) !== 'true') await row.tap()
-      await card.getByTestId('now-open').tap()
+      const dock = page.getByTestId('action-dock')
+      await expect(dock).toHaveAttribute('data-request', /.+/)
+      if ((await dock.getAttribute('data-request')) !== id) {
+        await dock.getByTestId('cu-list').tap()
+        await dock.locator(`[data-testid="cu-list-item"][data-request="${id}"]`).tap()
+      }
+      await expect(dock).toHaveAttribute('data-request', id)
+      await dock.getByTestId('request-open').tap()
     }
     await openOnNow(confirm.id)
     await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
@@ -145,7 +150,7 @@ test.describe('phone', () => {
     await expect(page.getByTestId('action-dock').getByTestId('request-chief-confirm')).toBeVisible()
 
     // One of the three: its proposal named on its card in the dock, approved there with a tap.
-    await page.getByTestId('tab-home').tap()
+    await page.goto(m.url + '/#')
     await openOnNow(c3)
     await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', task)
     const dock = page.getByTestId('action-dock')

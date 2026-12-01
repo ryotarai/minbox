@@ -1,12 +1,12 @@
-// UC11 (get notified and act from the phone): one column, bottom tabs Home · Agents · Chief; a task
-// opens in its agent's page with its checklist in its card, below the title; the Agents tab lists the
-// streams; no horizontal scrolling.
+// UC11 (get notified and act from the phone): one column, the home is the sidebar at full width; a task
+// opens in its agent's page with its checklist in its card, below the title; Agents lists the streams;
+// no horizontal scrolling.
 import { test, expect } from './fixtures'
 import { agentReply, say, shot, startAgent, taskNamed } from './v3'
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-test('phone: tabs, a task in its agent page with its checklist, an agent stream, no horizontal scroll', async ({ page, minbox }) => {
+test('phone: the sidebar home, a task in its agent page with its checklist, an agent stream, no horizontal scroll', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const t = await taskNamed(minbox, /Fix the gauge reading/)
@@ -15,26 +15,23 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   await agentReply(minbox, a, /One decision first/)
 
   await page.goto(minbox.url)
-  await expect(page.getByTestId('phone-tabs')).toBeVisible()
-  await expect(page.getByTestId('sidebar')).toHaveCount(0)
-  await expect(page.getByTestId('tab-home')).toHaveClass(/on/)
-  // The tab badges Needs you in its one unit (needsYou.ts): the open question counts, as it does in the sidebar.
-  await expect(page.getByTestId('tab-home')).toHaveText('Now1')
+  await expect(page.getByTestId('sidebar')).toBeVisible()
+  await expect(page.getByTestId('phone-tabs')).toHaveCount(0)
+  // The sidebar counts Needs you in its one unit (needsYou.ts): the open question counts.
+  await expect(page.getByTestId('sidebar').getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '1')
   await shot(page, 'uc11-phone-board', 'dark')
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   expect(await noHScroll()).toBe(true)
 
-  // The task: tap its row in the Home list: its agent's page, its card (the checklist below the title),
-  // its messages, the reply at the bottom.
-  await page.getByTestId('phone-home').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
+  // The task: tap its row in the home's list: its agent's page, the desktop's header line and task bar
+  // (the checklist below the title, behind its progress), its messages, the reply at the bottom.
+  await page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t.id}`))
-  const card = page.getByTestId('task-card')
-  const check = card.getByTestId('task-checklist')
-  // The card is one row with a 2px progress line; its chevron shows the four steps.
-  await expect(card.getByTestId('task-progress-line')).toBeVisible()
+  const check = page.getByTestId('task-checklist')
+  await expect(page.getByTestId('task-bar')).toBeVisible()
   await expect(check).toHaveCount(0)
-  await card.getByTestId('task-card-more').tap()
+  await page.getByTestId('task-progress').tap()
   await expect(check.getByTestId('step')).toHaveCount(4)
   const title = (await page.getByTestId('task-title').boundingBox())!
   expect((await check.boundingBox())!.y).toBeGreaterThan(title.y + title.height - 1)
@@ -42,18 +39,18 @@ test('phone: tabs, a task in its agent page with its checklist, an agent stream,
   await shot(page, 'uc11-phone-task', 'light')
   expect(await noHScroll()).toBe(true)
 
-  // Agents tab → the agent → its stream.
-  await page.getByTestId('tab-agents').tap()
+  // ‹ home → Agents → the agent → its stream.
+  await page.getByTestId('back').tap()
+  await page.getByTestId('sidebar').getByTestId('nav-agents').tap()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.getByTestId('agent-row').first().tap()
   await expect(page.getByTestId('stream-view')).toBeVisible()
-  await expect(page.getByTestId('tab-agents')).toHaveClass(/on/)
   await shot(page, 'uc11-phone-stream', 'dark')
   expect(await noHScroll()).toBe(true)
 
-  // Search: the Agents header's button (no Search tab).
-  await page.getByTestId('tab-agents').tap()
-  await page.getByTestId('agents-view').getByTestId('phone-search').tap()
+  // Search: the home's row.
+  await page.goto(minbox.url + '/#')
+  await page.getByTestId('sidebar').getByTestId('nav-search').tap()
   await page.getByTestId('search-input').fill('gauge')
   await expect(page.getByTestId('search-task')).toHaveCount(1)
 })

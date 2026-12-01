@@ -218,7 +218,7 @@ function FirstMessageHint({ onClose }: { onClose: () => void }) {
         Your agent is starting. We put a first message in the box below, asking it to look around: send it as is{isPhone ? '' : ' (⌘↵)'}, or write your own.
       </p>
       <p>
-        When the agent takes on work, it files a <b>task</b>: you will see it {isPhone ? 'under Tasks at the top' : 'in the Tasks pane'} and in the {isPhone ? 'Home tab' : 'sidebar'}, with its checklist and status. Questions it asks you show up there too, ready to answer.
+        When the agent takes on work, it files a <b>task</b>: you will see it {isPhone ? 'under Tasks at the top' : 'in the Tasks pane'} and in the sidebar, with its checklist and status. Questions it asks you show up there too, ready to answer.
       </p>
       <div className="v-onb-foot">
         <span className="v-sp" />

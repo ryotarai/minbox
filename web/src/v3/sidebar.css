@@ -68,7 +68,7 @@
    lighter (--mb-rowhover). A state (needs you, working, unread) never tints a row: its icon and its
    coloured word say it. */
 
-/* The shared row (the sidebar's tasks and requests, the phone's Now and Agents tab): no borders, no
+/* The shared row (the sidebar's tasks, also the phone's home): no borders, no
    backgrounds, no dividers; rows apart by whitespace (--row-py, by density: Compact tight, Rich two lines
    with room; the phone's .v-home roomier); a subtle rounded background only when selected or hovered.
    Line 1: icon, title, the time (muted, right); line 2 (Rich): the state in a coloured word, then what it
@@ -121,8 +121,6 @@
 .sb-empty { padding: 8px; font-size: 12px; color: var(--mb-faint); }
 
 /* an open request */
-.sb-action { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
-.sb-action-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--row-gap, 2px); padding: var(--row-py, 6px) 8px; border: 0; background: none; text-align: left; font-size: 12.5px; color: var(--mb-fg2); min-height: 26px; justify-content: center; }
 .sb-gotit { flex: none; height: 24px; padding: 0 8px; margin-right: 2px; border: 1px solid var(--mb-line2); border-radius: 5px; background: var(--mb-bg); color: var(--mb-fg2); font-size: 11px; white-space: nowrap; }
 .sb-gotit:hover:not(:disabled) { color: var(--mb-fg); border-color: var(--mb-linestrong); }
 .sb-gotit:disabled { opacity: .5; }
@@ -135,14 +133,14 @@
 /* Hover on the rows only with a mouse: a touch screen (an iPad's Safari) takes a first tap on an element
    whose hover changes it as the hover, and only the second as the click. */
 @media (hover: hover) and (pointer: fine) {
-  .sb-agent:not(.sel):hover, .sb-task:not(.sel):hover, .sb-action:hover { background: var(--mb-rowhover); }
+  .sb-agent:not(.sel):hover, .sb-task:not(.sel):hover { background: var(--mb-rowhover); }
   .sb-fold:hover { color: var(--mb-fg); background: var(--mb-rowsel); }
   .sb-recent:hover { color: var(--mb-fg); background: var(--mb-rowhover); }
   .sb-recent:hover .sb-chev { color: var(--mb-subtle); }
   button.sb-shead:hover { color: var(--mb-fg); background: color-mix(in srgb, var(--mb-rowsel) 60%, transparent); }
 }
 
-/* The phone's Now and Agents tab (PhoneNow.tsx, AgentNav.tsx): the same rows as the page, sized for a finger. */
+/* The phone's home (the sidebar at full width, V3App: .v-sidebar.v-home): the same rows, sized for a finger. */
 .v-home-scroll { background: var(--mb-surface); }
 .v-home .sb-tree-wrap { padding-top: 6px; }
 .v-home .sb-tree { overflow: visible; padding: 2px 8px 12px; }
@@ -153,9 +151,13 @@
 .v-home .sb-agent, .v-home .sb-aname { height: 40px; }
 .v-home .sb-fold { width: 32px; height: 40px; }
 .v-home .sb-aname { font-size: 15px; }
-.v-home .sb-tree-wrap, .v-home.pd-now { --row-py: 14px; --row-gap: 3px; }
+.v-home .sb-tree-wrap { --row-py: 14px; --row-gap: 3px; }
 .v-home .sb-tree-wrap[data-density="compact"] { --row-py: 10px; }
-.v-home .sb-task, .v-home .sb-action-main { min-height: 44px; font-size: 15px; }
+.v-home .sb-task { min-height: 44px; font-size: 15px; }
 .v-home .sb-l2 { font-size: 13px; }
 .v-home .sb-recent, .v-app .v-home .sb-recent { min-height: 36px; }
 .v-home .sb-time, .v-home .sb-ag { font-size: 12.5px; }
+/* The phone's home: its Agents, Search, Chief, Quick actions and Settings rows a finger tall; no key hints
+   on a touch screen. */
+@media (max-width: 699px) { .v-app .v-sidebar.v-home .v-sb-item { min-height: 44px; font-size: 14px; } }
+@media (pointer: coarse) { .v-sidebar .v-sb-item .v-kbd { display: none; } }

@@ -21,7 +21,7 @@ test('viewport meta forbids zoom and keeps viewport-fit / interactive-widget', a
 
 test('pinch gestures and two-finger moves are cancelled; one-finger moves are not', async ({ page, minbox: m }) => {
   await page.goto(m.url)
-  await expect(page.getByTestId('phone-tabs')).toBeVisible()
+  await expect(page.getByTestId('sidebar')).toBeVisible()
   const r = await page.evaluate(() => {
     const el = document.getElementById('root')!
     const gesture = ['gesturestart', 'gesturechange', 'gestureend'].map((type) => {
@@ -42,10 +42,11 @@ test('pinch gestures and two-finger moves are cancelled; one-finger moves are no
   expect(r.one).toBe(false)
 })
 
-test('the composer and the search box are at least 16px and still fit the screen', async ({ page, minbox: m }) => {
+test('the composer, the Agents filter and the search box are at least 16px and still fit the screen', async ({ page, minbox: m }) => {
   const a = await startAgent(m, 'api')
   await page.goto(m.url)
-  await page.getByTestId('tab-agents').tap()
+  await page.getByTestId('nav-agents').tap()
+  expect(await page.getByTestId('agents-filter').evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(16)
   await page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`).tap()
   const text = page.getByTestId('composer-text')
   await expect(text).toBeVisible()
@@ -55,8 +56,8 @@ test('the composer and the search box are at least 16px and still fit the screen
   expect(box.x).toBeGreaterThanOrEqual(0)
   expect(box.x + box.width).toBeLessThanOrEqual(390)
 
-  await page.getByTestId('tab-home').tap()
-  await page.getByTestId('phone-home').getByTestId('phone-search').tap()
+  await page.goto(m.url + '/#')
+  await page.getByTestId('sidebar').getByTestId('nav-search').tap()
   const search = page.getByTestId('search-input')
   await expect(search).toBeVisible()
   expect(await size(search)).toBeGreaterThanOrEqual(16)

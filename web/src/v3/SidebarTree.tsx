@@ -1,4 +1,4 @@
-// The sidebar's list (desktop and tablet, every screen with the sidebar): one row above the list, then
+// The sidebar's list (every size: beside the content, or a phone's home at full width): one row above the list, then
 // the list. The row: what waits on the person in a few words, the density (Compact: a line per task;
 // Rich: two, the second "agent · doing now") and the filter menu: which task states show, how the list
 // is grouped and the order of the tasks. Group by: Agent (each agent with its tasks beneath, the
@@ -6,7 +6,7 @@
 // or None (every agent's tasks in one list, no headings: each row names its agent; stored as 'all').
 // Owner decision, 2026-12-01: the segmented Agent | Status | All switch is gone, Group by is in the menu.
 // Grouping, density, filter, order and folds are kept in this browser (the layout, lib/app.tsx). The open requests are answered
-// in the Catch up / Actions pane beside an agent or a task (the phone: Now and the dock); the sidebar
+// in the Catch up / Actions pane beside an agent or a task (where there is no room for it: the dock); the sidebar
 // lists tasks only (owner decision, 2026-12-01: the Actions view is gone).
 // A task's status has four names, the same everywhere: Needs you, Working, Blocked, Done (data.ts:
 // STATUS_LABEL). Unread is not a status but a mark on one (the ● and the heavier title); Later is where
@@ -237,7 +237,7 @@ export function SidebarTree({ board }: { board: Board | null }) {
   // A task set aside (its menu's Later) moves at once.
   useTaskStateOverrides()
   const att = attentionCounts(board)
-  // Chief is not listed (its tasks are in its float, the phone's Chief tab), but what it waits on still
+  // Chief is not listed (its tasks are in its float, the phone's Chief row in the sidebar), but what it waits on still
   // counts: said in the title.
   const chief = (sessions ?? []).find((s) => s.role === 'chief')
   const fromChief = useMemo(() => (chief ? (needsYouOf(board, (t) => taskOwner(t, sessions ?? [])).byAgent.get(chief.id)?.total ?? 0) : 0), [board, sessions, chief])
@@ -427,7 +427,7 @@ function useLookedAt(rows: Row[], isShown: (r: Row) => boolean, owner: (t: Board
  *  hides what it hides; Show all in the filter brings it back; owner decision, 2026-12-01). Last under
  *  each, its tasks of the last 24 hours the filter hides, any status, in a "Recent" fold (RecentFold; also
  *  right under an agent with none shown). Chief is not listed (its entry is
- *  the float, the phone's Chief tab): what it waits on stays in the counts. */
+ *  the float, the phone's Chief row in the sidebar): what it waits on stays in the counts. */
 function AgentView({ board }: { board: Board | null }) {
   const { sessions } = useApp()
   const prefs = useSidebarPrefs()
@@ -768,7 +768,7 @@ function StatusView({ board }: { board: Board | null }) {
   const sel = useSelection()
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
   const rows = useRows(board)
-  // Chief's tasks are not listed (Chief is not one among the agents: its float, the phone's Chief tab).
+  // Chief's tasks are not listed (Chief is not one among the agents: its float, the phone's Chief row in the sidebar).
   const chief = new Set((sessions ?? []).filter((s) => s.role === 'chief').map((s) => s.id))
   const listed = rows.filter((r) => !(chief.size && chief.has(taskOwner(r.t, sessions ?? []) ?? '')))
   // Recent: the last 24 hours, and what "Show older" brought in (this page only).
@@ -858,26 +858,6 @@ function AllView({ board }: { board: Board | null }) {
         <TaskLine key={r.t.id} r={r} sel={sel.task === r.t.id} agentName={nameOf(r.t)} agentTag menuProps={menu.props(r.t)} />
       ))}
       {older && <ShowOlder flat label="Show older tasks" onClick={() => setMore((n) => n + OLDER_PAGE)} />}
-      {menu.item && <TaskMenu t={board?.tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} />}
-    </div>
-  )
-}
-
-/** The phone's Now, under its cards: a flat list of tasks (their agent named under each title) as the
- *  sidebar's rows, attention first (To read, then Working), most recent first. */
-export function TaskRows({ board, cols, testid }: { board: Board | null; cols: Col[]; testid: string }) {
-  const sel = useSelection()
-  const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
-  const rows = useRows(board)
-    .filter((r) => cols.includes(r.col))
-    .sort((x, z) => COL_RANK[x.col] - COL_RANK[z.col] || ((x.t.last_activity ?? '') < (z.t.last_activity ?? '') ? 1 : -1))
-  const nameOf = useAgentNameOf()
-  if (!rows.length) return null
-  return (
-    <div className="sb-tree" data-testid={testid} role="group" aria-label="Tasks">
-      {rows.map((r) => (
-        <TaskLine key={r.t.id} r={r} sel={sel.task === r.t.id} agentName={nameOf(r.t)} menuProps={menu.props(r.t)} />
-      ))}
       {menu.item && <TaskMenu t={board?.tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} />}
     </div>
   )

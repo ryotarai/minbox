@@ -38,7 +38,7 @@ test('an old #v=task link is replaced with the agent page, the task selected (an
   await expect.poll(() => page.url()).toBe('about:blank')
 })
 
-test("desktop: the one-line header and the thin bar (the checklist under its progress); a phone: the card, its checklist below the title; no ✕, no Open, no status line under the agent's name", async ({ page, minbox }) => {
+test("desktop: the one-line header and the thin bar (the checklist under its progress); a phone: the same line and bar, its checklist below the title; no ✕, no Open, no status line under the agent's name", async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const t = await taskNamed(minbox, /Fix the gauge reading/)
@@ -69,17 +69,16 @@ test("desktop: the one-line header and the thin bar (the checklist under its pro
   await expect(page.getByTestId('now-on')).toHaveCount(0)
   await expect(page.getByTestId('stream-view').locator('> .v-head .v-r2')).toHaveCount(0)
 
-  const card = page.getByTestId('task-card')
-  const check = card.getByTestId('task-checklist')
-  // Narrow (a phone): the card is one row (its progress a 2px line); its chevron shows the checklist
+  // Narrow (a phone): the same header line and bar (no card of its own); the progress shows the checklist
   // below the title.
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-layout', 'phone')
-  await expect(check).toHaveCount(0)
-  await expect(card.getByTestId('task-progress-line')).toBeVisible()
-  await card.getByTestId('task-card-more').click()
+  await expect(page.getByTestId('task-card')).toHaveCount(0)
+  await expect(page.getByTestId('task-head')).toBeVisible()
+  const check = page.getByTestId('task-steps').getByTestId('task-checklist')
+  if ((await check.count()) === 0) await page.getByTestId('task-bar').getByTestId('task-progress').click()
   await expect(check.getByTestId('step')).toHaveCount(4)
-  const t2 = (await card.getByTestId('task-title').boundingBox())!
+  const t2 = (await page.getByTestId('task-title').boundingBox())!
   const l2 = (await check.boundingBox())!
   expect(l2.y).toBeGreaterThan(t2.y + t2.height - 1)
   await shot(page, 'card-phone')
@@ -141,34 +140,25 @@ test('a task no agent has touched opens in its project\'s most recently active a
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-  test('the card is one row (status, title, the status chip) with a 2px progress line; its chevron shows where it stands and the steps', async ({ page, minbox }) => {
+  test("the desktop's header line and task bar: status, progress (2/6) and where it stands in one row; the progress shows the steps", async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api')
     const t = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Long one', session_id: a.id })
     await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { summary: 'Writing the second step', steps: Array.from({ length: 6 }, (_, i) => ({ text: `Long one step ${i + 1}`, done: i < 2 })) })
     await page.goto(`${minbox.url}/#s=${a.id}&v=agent&k=${t.id}`)
-    const card = page.getByTestId('task-card')
-    const more = card.getByTestId('task-card-more')
-    await expect(more).toHaveAttribute('aria-expanded', 'false')
-    expect((await card.boundingBox())!.height).toBeLessThanOrEqual(52)
-    await expect(card.getByTestId('task-status')).toHaveValue('working')
-    await expect(card.getByTestId('column-subtitle')).toBeHidden()
-    await expect(card.getByTestId('task-checklist')).toHaveCount(0)
-    // The line: two of six done, then the current step.
-    const line = card.getByTestId('task-progress-line')
-    await expect(line).toHaveAttribute('aria-label', '2 of 6 done')
+    await expect(page.getByTestId('task-card')).toHaveCount(0)
+    const bar = page.getByTestId('task-bar')
+    expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(44)
+    await expect(bar.getByTestId('task-status')).toHaveValue('working')
+    await expect(bar.getByTestId('task-progress')).toContainText('2/6')
+    await expect(bar.getByTestId('column-subtitle')).toContainText('Writing the second step')
     await shot(page, 'card-phone-folded')
-    // The status chip sets the status (the select lies over it).
-    await card.getByTestId('task-status').selectOption('blocked')
+    await bar.getByTestId('task-status').selectOption('blocked')
     await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.status).toBe('blocked')
-    // Open: where it stands and the steps; closed again: one row.
-    await more.tap()
-    await expect(more).toHaveAttribute('aria-expanded', 'true')
-    await expect(card.getByTestId('column-subtitle')).toContainText('Writing the second step')
-    await expect(card.getByTestId('task-checklist').getByTestId('step')).toHaveCount(6)
-    await expect(line).toHaveCount(0)
+    await bar.getByTestId('task-progress').tap()
+    await expect(page.getByTestId('task-checklist').getByTestId('step')).toHaveCount(6)
     await shot(page, 'card-phone-open')
-    await more.tap()
-    await expect(card.getByTestId('task-checklist')).toHaveCount(0)
+    await bar.getByTestId('task-progress').tap()
+    await expect(page.getByTestId('task-checklist')).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   })
 })

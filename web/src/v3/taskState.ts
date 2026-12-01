@@ -1,7 +1,7 @@
 // A task's state (docs/v3/usecases.md): every open task is in exactly one, by its status; a done task is
 // To read while its report is unread, then Done (this week; older ones are found with Search). Nothing
 // moves by hand but Later. Shared by the sidebar's list (SidebarTree.tsx: Agent and Status views), its
-// summary, the phone's Home tab, the tab title and favicon, and an agent's tasks list: the one rule for
+// summary (also the phone's home), the tab title and favicon, and an agent's tasks list: the one rule for
 // "done today / this week" (isDoneIn) and for a quiet working task (isQuiet).
 import { useSyncExternalStore } from 'react'
 import { isTaskRead, type Board, type BoardTask } from './data'
@@ -148,7 +148,7 @@ export function needsYouOf(board: Board | null, owner?: (t: BoardTask) => string
   return countNeedsYou(tasks, requests)
 }
 
-/** What the sidebar's summary, the phone's Now tab and the tab title count (every project): needs (the
+/** What the sidebar's summary and the tab title count (every project): needs (the
  *  decisions waiting on the person: needsYouOf) and read (unread To read). */
 export function attentionCounts(board: Board | null): { needs: number; read: number; needsYou: NeedsYou } {
   const needsYou = needsYouOf(board).all

@@ -1,7 +1,7 @@
 // Four fixes from a design critique of the desktop agent screen (web/src/v3):
 //  1. "Needs you" is counted in one unit everywhere (needsYou.ts): each open request, plus each task set
 //     to Needs you with none. A task with two questions is 2 in the sidebar's summary, on its agent's
-//     badge, in the All view's summary, in the pane's head and on the phone's Now tab.
+//     badge, in the All view's summary, in the pane's head and in the phone's home (the same sidebar).
 //  2. A status has four names (Needs you, Working, Blocked, Done); Blocked is coral wherever it shows; a
 //     row's right-hand note is its checklist's progress, never the status again.
 //  3. The recommended choice is marked only by its tag (not pre-selected); a one-click answer is held 5 s
@@ -91,11 +91,11 @@ test('one unit: a task with two questions plus a Needs-you task with none is 3 e
   // Grouped by None (the flat list), the summary: the same 3.
   await groupBy(page, 'all')
   await expect(page.getByTestId('sb-summary').getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '3')
-  // The phone: the Now tab's badge and its line.
+  // The phone: its home is the same sidebar, with the same count; its Actions dock pages through the requests.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(minbox.url + '/#')
-  await expect(page.getByTestId('tab-home-badge')).toHaveText('3')
-  await expect(page.getByTestId('now-summary')).toHaveText(/^3 need you/)
+  await expect(page.getByTestId('sidebar').getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '3')
+  await expect(page.getByTestId('action-dock').getByTestId('dock-count')).toHaveText('1 of 2')
 })
 
 test('four status names; Blocked is coral; the right-hand note is the checklist, never the status', async ({ page, minbox }) => {

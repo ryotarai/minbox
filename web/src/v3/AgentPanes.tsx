@@ -5,7 +5,7 @@ import { Fragment, type ReactNode } from 'react'
 import type { Session } from '../api'
 import { useApp } from '../lib/app'
 import { agentKindLabel } from '../lib/agents'
-import { IconAgentKind, IconBack, IconFiles, IconShell } from '../components/icons'
+import { IconAgentKind, IconBack, IconChevronRight, IconFiles, IconShell } from '../components/icons'
 import { TerminalPane } from '../components/TerminalPane'
 import { ShellPane } from '../components/ShellPane'
 import { FilesPane } from '../components/FilesPane'
@@ -51,11 +51,17 @@ export function AgentHeadline({ sess, onOpen, compact = false }: { sess: Session
   )
 }
 
-/** The header's buttons: the agent's terminal, its shell (not a plain shell's, not an ended agent's), its files. Not on a phone: there they are tabs of the agent's sheet (Tasks ›). */
-export function AgentPaneToggles({ sess, side }: { sess: Session; side: SideCtl }) {
+/** The header's buttons (the stream's and a task's): the agent's terminal, its shell (not a plain shell's,
+ *  not an ended agent's), its files. A phone, with room for one pane at a time: one button instead, "Tasks
+ *  N ›", the agent's sheet (its tasks, then the same panes as tabs, full screen). */
+export function AgentPaneToggles({ sess, side, openTasks = 0 }: { sess: Session; side: SideCtl; openTasks?: number }) {
+  const { navigate } = useApp()
   const on = (p: PaneKind) => (side.floats[p].float ? side.floats[p].open : side.shown.includes(p))
   return (
     <>
+      <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks} open), terminal, shell and files`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
+        Tasks <b>{openTasks}</b> <IconChevronRight size={12} />
+      </button>
       <button
         type="button"
         className={'v-btn v-hide-phone' + (on('terminal') ? ' pri' : '')}

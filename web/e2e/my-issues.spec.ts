@@ -252,11 +252,9 @@ test.describe('phone', () => {
     await startAgent(minbox, 'alpha')
     await connect(page, minbox)
     await page.goto(minbox.url)
-    // The Agents tab's ⋯ has the entry (before Settings).
-    await page.getByTestId('tab-agents').tap()
-    await page.getByTestId('phone-more').tap()
+    // The home (the sidebar) has the entry, before Settings at its foot.
     const a = (await page.getByTestId('my-issues').boundingBox())!
-    const b = (await page.getByTestId('phone-more-menu').getByTestId('open-settings').boundingBox())!
+    const b = (await page.getByTestId('sidebar').getByTestId('open-settings').boundingBox())!
     expect(a.y).toBeLessThan(b.y)
     await page.getByTestId('my-issues').tap()
     await expect(page.getByTestId('issues-screen')).toHaveAttribute('data-screen', 'list')

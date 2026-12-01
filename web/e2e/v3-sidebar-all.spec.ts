@@ -277,11 +277,10 @@ test('Group by from the keyboard: the arrow keys pick None, then Tab through the
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('the Agents tab: Group by None lists every task with its agent, nothing sideways; kept', async ({ page, minbox }) => {
+  test('the home (the sidebar): Group by None lists every task with its agent, nothing sideways; kept', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
-    const tree = page.getByTestId('phone-agents-tree')
+    const tree = page.getByTestId('sidebar')
     await groupBy(page, 'all', tree)
     const list = tree.getByTestId('sb-all').getByTestId('sb-task')
     await expect(list).toHaveCount(4)
@@ -303,8 +302,7 @@ test.describe('phone', () => {
     await tree.locator(`[data-testid="sb-task"][data-task="${s.bravo.id}"]`).tap()
     await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', s.bravo.id)
     // Kept.
-    await page.reload()
-    await page.getByTestId('tab-agents').tap()
+    await page.goto(minbox.url + '/#')
     await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
   })
 })

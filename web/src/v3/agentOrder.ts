@@ -80,7 +80,7 @@ const SLOP = 8
 const MOUSE_START = 5
 const EDGE = 36
 
-/** The nearest scrolling box around el (the sidebar's list, the phone's Agents tab). */
+/** The nearest scrolling box around el (the sidebar's list, the phone's home). */
 function scroller(el: HTMLElement | null): HTMLElement | null {
   for (let n = el; n; n = n.parentElement) {
     const o = getComputedStyle(n).overflowY

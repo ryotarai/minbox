@@ -6,7 +6,7 @@ docs/api-contract.md) to its native state. **A change to the web UI updates this
 commit** (a new row, or a row moved to "needs update"); a native phase ticks rows off.
 
 Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done; phase 3 so far: icon-only rows, agent order, Sort tasks, row previews and menus, the read rule, and New goal (was 4; New message was removed on 2026-12-01): done; phase 4: the attachment viewer, annotations and the Files pane (were 5): done;
-3 lists, menus and the rest of Now, 4 new message, 5 files, 6 terminal, 7 Chief, 8 settings and the rest) · **n/a** (with the reason) ·
+3 lists, menus and the rest of Now (Now since removed on the web, see Phone home), 4 new message, 5 files, 6 terminal, 7 Chief, 8 settings and the rest) · **n/a** (with the reason) ·
 **needs update** (the web changed after the native row was done).
 
 Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
@@ -31,24 +31,36 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Text size setting (12–15 px) | Dynamic Type | done (native equivalent) |
 | Pull to refresh | `.refreshable` on Now, Agents, sidebar | done |
 
-## Now (phone Home tab; PhoneNow.tsx)
+## Phone home and layout (web 2026-12-01: no phone- or tablet-only screens)
+
+The web removed its phone-only UI (PhoneNow.tsx, the bottom tabs Now · Agents · Chief): the phone shows
+the desktop's screens one at a time. **The native app should follow the same structure**: its home the
+sidebar's list (filter with Group by Agent / Status / None, sort) at full width, then Agents, Search, Chief, Settings
+as rows; every open request in an Actions dock at its bottom (the pane's pager, list and cards); no Now
+screen and no bottom tabs. The rows below that describe Now are kept for reference and marked **needs
+update**; no iOS work was done in this change.
 
 | Web | Native | Status |
 | --- | --- | --- |
-| Header line "N need you · W working" / "Nothing waiting on you" | NowView.summary | done |
+| Phone home = the sidebar at full width (filter with Group by Agent / Status / None, incl. "Recent, any status", sort, density), then Agents, Search, Chief (row with its needs-you badge), Quick actions, Settings (Reload in the installed app); no bottom tabs (V3App.tsx phoneHome, AgentNav.tsx SidebarNav chief) | NowView + tab bar | needs update |
+| Phone home's Actions dock: every open request, one at a time, oldest first ("1 of N", ‹ ›, the list menu with Snoozed (N)), the pane's compact cards; the agent's name in the meta line opens the request where it is (CatchupPane.tsx ActionsDock scope all) | NowView rows | needs update |
+| Agents and Search open over the home with ‹ back (opened directly, ‹ leads home); the Agents screen is the desktop's (filter, projects as headings) | Agents tab | needs update |
+| A task on the phone: the desktop's one header line ("‹ agent › task", ⋯, Tasks N ›) and task bar (status, progress → steps, now, Fold all, ⋯); no one-row task card with a chevron and a 2px progress line (TaskView.tsx) | TaskDetailView card | needs update |
+| Tablet: the sidebar folds away on an agent's page; ☰ brings it back as a drawer over the content (scrim; tap outside, Esc or a pick closes it) | iPad split view | needs update |
+| Header line "N need you · W working" / "Nothing waiting on you" | NowView.summary | needs update (web: Now removed; was: done) |
 | One Needs-you unit everywhere (open requests + needs-you tasks without a request; Later counts nowhere) | Core/Logic/NeedsYou (port of needsYou.ts), tab badge, sidebar badge, agent badges | done |
 | Badge breakdown only in the label ("3 need you: 2 questions, 1 task waiting on you") | NeedsYouCount.title as accessibility labels | done |
-| Rows for each open request (mark, title, time; agent › task; no state word, the mark's accessible name is Needs you / Allow? / To do / Approve?) | NowView.requestRow (RowContent mark + markLabel) | done |
-| Rows for each needs-you task with nothing to answer (tap opens it) | NowView, TaskRowView | done |
-| Order: auto-answer countdowns first (soonest), then newest | AppStore.nowOrder | done |
-| First request unfolded; tap unfolds/folds others | NowView.unfold | done |
-| More than four → "+N more" / "Show fewer" | NowView.maxRows | done |
-| "Open ›" under an unfolded request (its task) | NowView → TaskDetailView | done (opens the phase 1 task page) |
-| "In progress" list (Done · unread and Working) + "Agents ›" link | NowView In progress section | done (Agents is the next tab; no link) |
+| Rows for each open request (mark, title, time; agent › task; no state word, the mark's accessible name is Needs you / Allow? / To do / Approve?) | NowView.requestRow (RowContent mark + markLabel) | needs update (web: Now removed; was: done) |
+| Rows for each needs-you task with nothing to answer (tap opens it) | NowView, TaskRowView | needs update (web: Now removed; was: done) |
+| Order: auto-answer countdowns first (soonest), then newest | AppStore.nowOrder | needs update (web: Now removed; was: done) |
+| First request unfolded; tap unfolds/folds others | NowView.unfold | needs update (web: Now removed; was: done) |
+| More than four → "+N more" / "Show fewer" | NowView.maxRows | needs update (web: Now removed; was: done) |
+| "Open ›" under an unfolded request (its task) | NowView → TaskDetailView | needs update (web: Now removed; was: done (opens the phase 1 task page)) |
+| "In progress" list (Done · unread and Working) + "Agents ›" link | NowView In progress section | needs update (web: Now removed; was: done (Agents is the next tab; no link)) |
 | "This changed — refreshed" after a 409 (4 s) | AppStore.changed, NoteBanner | done |
-| "Answered: …" toast | AppStore.showToast, ToastView | done |
-| Search, Quick actions (palette) in the header (the web's New message button and ⌘N were removed on 2026-12-01) | NewGoalButton (the target `Label` in Now's and Agents' toolbars and the sidebar's) stands in for the web's ⌘K › New goal until the palette | phase 8 (search, palette) |
-| Got it / Undo on To read reports ("N older reports" fold) | — | phase 3 (Now's To read list; reading the report in its task marks it read now) |
+| "Answered: …" toast | AppStore.showToast, ToastView | needs update (web: Now removed; was: done) |
+| Search, Quick actions (palette) in the header (the web's New message button and ⌘N were removed on 2026-12-01) | NewGoalButton (the target `Label` in Now's and Agents' toolbars and the sidebar's) stands in for the web's ⌘K › New goal until the palette | needs update (web: Now removed; was: phase 8 (search, palette)) |
+| Got it / Undo on To read reports ("N older reports" fold) | — | needs update (web: Now removed; was: phase 3 (Now's To read list; reading the report in its task marks it read now)) |
 
 ## Answering requests (CatchupPane.tsx cards, Requests.tsx tray)
 
@@ -69,7 +81,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Command: the command line (+ cwd), Deny / Allow on its message; the note follows as a message on its task | ConfirmCard, AppStore.decide | done |
 | Action: Got it (Done) / Can't do it | ConfirmCard | done |
 | Chief's proposed answer bar on a request (approve / reject Chief's proposal) | — | phase 7 |
-| Answer dock in a stream or task (compact, or regular without room for the pane): "1 of 3 here · N more elsewhere", Next › (only that agent's requests in a stream, only that task's in a task: never another agent's card); with none left here no card, only one line "N waiting elsewhere ›" (a tap opens Now on a phone, else the next one where it is), no dock when nothing waits anywhere, and nothing moves on by itself after answering (web 2026-12-01: "Next · agent › task" + Skip removed, it showed another agent's request in a stream); folds to a "N waiting" pill while typing; title clamped with More; ≤ 45% of the column. Web 2026-12-01: its own surface (`dock` fill, 14px top corners, Dock edge shadow; the reply box's band in the same fill), a "Needs you" head, an action's / approval's body folded to one line with Details (whole on a tap, Less), ≤ 35% of the screen | Features/Stream/AnswerViews AnswerDock, Core/Logic/Conversation DockState | needs update (DockState still advances to another task's / agent's request with "Next · agent › task" + Skip: scope it to the stream's agent or the task and show the "N waiting elsewhere ›" line instead) |
+| Answer dock in a stream or task (compact, or regular without room for the pane): "1 of 3 here · N more elsewhere", the pane's pager (‹ ›, the list menu) (only that agent's requests in a stream, only that task's in a task: never another agent's card); with none left here no card, only one line "N waiting elsewhere ›" (a tap opens the phone's home, else the next one where it is), no dock when nothing waits anywhere, and nothing moves on by itself after answering (web 2026-12-01: "Next · agent › task" + Skip removed, it showed another agent's request in a stream); folds to a "N waiting" pill while typing; title clamped with More; ≤ 45% of the column. Web 2026-12-01: its own surface (`dock` fill, 14px top corners, Dock edge shadow; the reply box's band in the same fill), a "Needs you" head, an action's / approval's body folded to one line with Details (whole on a tap, Less), ≤ 35% of the screen | Features/Stream/AnswerViews AnswerDock, Core/Logic/Conversation DockState | needs update (web 2026-12-01: the dock is the pane's ActionsPager in a second host; was: needs update (DockState still advances to another task's / agent's request with "Next · agent › task" + Skip: scope it to the stream's agent or the task and show the "N waiting elsewhere ›" line instead)) |
 | Requests tray above the composer (desktop without the pane) | the dock covers it (no third surface) | n/a: the iPad shows the inspector or the dock |
 | Actions pane: one card at a time with ‹ "2 of 5" › pager (oldest first, no wrap, new ones appended without moving the current), list menu to jump, auto-advance after answering, "Answered elsewhere" (743d14c) | InspectorPane ActionsSection (regular-width inspector), Core/Logic/Conversation PagerState | done ([ ] / ← → keys: phase 8 with the other shortcuts); Now keeps the phone's list of rows |
 | Actions pane: a sideways swipe steps the pager like ‹ › (web 2026-12-01, useSwipePager.ts): two-finger trackpad swipe (wheel deltaX past 64px, once per gesture until the wheel is quiet 200 ms; left = next) or a finger dragged sideways (past 56px or a flick; the card follows it); no wrap (a rubber-band nudge at an end); vertical scrolling of a long card unaffected; the card slides in from the swipe's side (≤180ms, reduced motion: fade) | — | needs update (InspectorPane ActionsSection: a horizontal DragGesture on the card (minimumDistance ~10, horizontal-dominant so the ScrollView keeps vertical) stepping PagerState; iPad trackpad two-finger swipe arrives as the same pan; respect Reduce Motion) |
@@ -85,7 +97,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Agent view: each agent (attention first: needs you, unread, recent), its tasks one indent step in | AgentsList.byAgent, AppStore.agentTree | done |
 | Fold an agent's tasks (chevron after the name) | AgentRowView, Navigator.folded | done |
 | Status view: Needs you / Done · unread / Working / Blocked / Later / Done heads | AgentsList.byStatus | done |
-| ~~Actions view~~ removed on the web (2026-12-01): open requests are answered in the Catch up / Actions pane and on Now | Now on the phone; the inspector's ActionsSection on iPad | n/a (do not add it as a sidebar mode on iPad) |
+| ~~Actions view~~ removed on the web (2026-12-01): open requests are answered in the Catch up / Actions pane or its dock (the phone's home has one for every request) | Now on the phone (needs update: the home's dock); the inspector's ActionsSection on iPad | n/a (do not add it as a sidebar mode on iPad) |
 | Group by in the filter menu (2026-12-01, replaces the segmented Agent \| Status \| All switch above the list, whose row is now the list's): Agent / Status / None radios above Sort tasks, Agent by default; Reset to default groups by Agent again; the filter button is lit when the grouping or the states are not the default; same layout key `v3SbGroup` (None stored as `all`) | — (iOS: the AgentsList mode picker moves into the filter menu as Group by, above Sort tasks; Reset sets byAgent) | needs update |
 | Group by None (was the All view, 2026-12-01): every shown task in one flat list, no agent / status / project heads, the filter and Sort tasks applied (Status first by default); each row names its agent (Rich: line 2 `agent · doing`; Compact: a faint tag after the title, at most a third of the row); Chief's tasks not listed; a stored `actions` view reads as None | — (iOS: a third AgentsList mode beside byAgent / byStatus, rows with the agent name as in byStatus) | phase 3 |
 | Four status names only (Needs you, Working, Blocked, Done); Blocked coral; unread and Later are marks | TaskState.word, Palette StateTone | done |
@@ -130,7 +142,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Reply box: the "N picks" chip (drafted answers to the conversation's questions that go with Send; "· N done" for actions) opens a list above it: each question over its answer with Remove (unpicks it as on its card), Clear all; Esc / outside closes, focus in the list; 44 px targets on the phone | — | phase 3 |
 | Help me reply: when the agent spoke last (no open question, no waiting command, not ended); folded by default on the phone, open on wide screens unless folded before; single / multi chips, Other…, dismiss; "Q: … → A: …" lines before the words | ReplyHelpPanel, Core/Logic/Conversation ReplyHelp | done |
 | Read state (main 0aa08e0, usecases.md UC12): an agent message is read only when its row is on screen (at least half, or a tall one filling the view) for 400 ms, its conversation shown and the app active; landing at New reads only what shows there; nothing else reads (Now, the dock, the Actions pane, answering a request, Catch up, previews); "Mark unread from here". The open task stays listed while open; Chief's floating panel reads only while engaged | Core/Logic/Conversation ReadMarker (onScreen / drawn), ReadScheduler, ConversationList.reportSeen | done (the list shows every state, so an open task never leaves it; Chief's panel: n/a until phase 7, Chief is its own tab) |
-| Catch up card (phone): folded to one line (remembered), bullets, refresh, watched every 30 s while shown | AnswerViews CatchupCard, CatchupModel | done |
+| Catch up line (the dock host: a phone, a tablet without room for the pane; CatchupPane.tsx CatchupLine): folded to one line (remembered), bullets, refresh, watched every 30 s while shown | AnswerViews CatchupCard, CatchupModel | done |
 | Catch up / Actions pane beside a stream or task when the conversation keeps 480 pt (watched every 30 s while visible and active, refresh, "updated N ago", shown whole unless the pane is short → More / Less, stale / error / unavailable lines) | the split view's `.inspector` (InspectorPane), toggled from the toolbar | done |
 | `/goal` in the reply box (stream and task): the server already makes the goal from the words (free text: the whole text is the goal, done when it is true as the agent judges; no criteria; from a task, the task serves it), so sending works today; missing natively: the slash suggestion on `/`, the "Creates a goal" hint above the words (`Say what should be true · done when it is, as <agent> judges`), a criteria-less goal showing its whole text under Done when, Send reading "Set goal", and Esc / a clear button dropping the prefix | — | to do (web: Composer.tsx, goalCommand.ts) |
 | Fold all, artifacts grid, Linear bar, fork markers, quote-reply bubble, New task, move a message | — | phases 3, 5, 8 |
@@ -144,7 +156,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Files pane, attachment viewer, annotations, uploads | see "Files and the attachment viewer" | done (uploads: phase 2) |
 | Agent terminal and companion shell (WebSocket) | — | phase 6 |
 | Recent switcher (⌃Q, as Arc's Ctrl+Tab; Switcher.tsx): tasks and agents' streams most recent first (20 kept per browser); a tap flips to the previous view, held: the list (status mark, agent, time since), Q / ⇧Q / ↑↓ step, releasing ⌃ opens, Esc stays, a click opens; not in a terminal | — | phase 8 (iPad hardware keyboard: a `UIKeyCommand` for ⌃Q plus a held-modifier overlay; n/a on the iPhone, no keyboard) |
-| Chief tab: Chief's state and what it asks | ChiefView (status, needs-you count, its requests) | done (phase 1 placeholder) |
+| Chief: on the phone a row in the home's sidebar (needs-you badge; opens Chief's stream, or the Chief dialog when never started); the web has no Chief tab any more | ChiefView (status, needs-you count, its requests) | needs update (was: done, phase 1 placeholder, as a tab) |
 | Chief conversation, digest, proposals | — | phase 7 |
 | Settings: devices, hosts, coding agents, notifications, Slack, Linear, passkeys | app Settings: server, connection, this device's key, Disconnect | phase 8 |
 | Onboarding (first-run introduction) | Connect screen copy | phase 8 |

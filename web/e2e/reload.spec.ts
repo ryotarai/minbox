@@ -73,25 +73,26 @@ test('Quick actions: "Reload minbox" reloads the page', async ({ page, minbox })
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test('installed app: a pull down at the top of Home, the Agents tab and Search reloads; a short one does not', async ({ page, minbox }) => {
+  test('installed app: a pull down at the top of the home (the sidebar), Agents and Search reloads; a short one does not', async ({ page, minbox }) => {
     await standalone(page)
     await page.goto(minbox.url)
-    await expect(page.getByTestId('phone-home')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
 
     // Too short: the indicator shows while pulling, nothing reloads.
     await mark(page)
-    await pullOn(page, 'phone-home', 40)
+    await pullOn(page, 'sidebar', 40)
     await expectNotReloaded(page)
     await expect(page.getByTestId('pull-refresh')).toHaveCount(0)
 
-    await pullOn(page, 'phone-home', 160)
+    await pullOn(page, 'sidebar', 160)
     await expectReloaded(page)
-    await expect(page.getByTestId('phone-home')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
 
-    await page.getByTestId('tab-agents').tap()
+    await page.getByTestId('nav-agents').tap()
     await expect(page.getByTestId('agents-view')).toBeVisible()
     await mark(page)
-    await pullOn(page, 'agents-view', 160)
+    const list = (await page.getByTestId('agents-view').locator('.v-agents-scroll').boundingBox())!
+    await pull(page, list.x + list.width / 2, list.y + 20, 160)
     await expectReloaded(page)
 
     await page.goto(`${minbox.url}/#v=search`)
@@ -103,28 +104,24 @@ test.describe('phone', () => {
     await expectReloaded(page)
   })
 
-  test('installed app: the Agents tab ⋯ menu has Reload', async ({ page, minbox }) => {
+  test('installed app: the sidebar\'s foot has Reload', async ({ page, minbox }) => {
     await standalone(page)
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
-    await expect(page.getByTestId('agents-view')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
     await mark(page)
-    await page.getByTestId('phone-more').tap()
-    await page.getByTestId('phone-reload').tap()
+    await page.getByTestId('sidebar').getByTestId('phone-reload').tap()
     await expectReloaded(page)
   })
 
-  test('in the browser: no pull to refresh, no Reload in ⋯ (the browser has its own)', async ({ page, minbox }) => {
+  test('in the browser: no pull to refresh, no Reload in the sidebar (the browser has its own)', async ({ page, minbox }) => {
     await page.goto(minbox.url)
-    await expect(page.getByTestId('phone-home')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
     await mark(page)
-    await pullOn(page, 'phone-home', 160)
+    await pullOn(page, 'sidebar', 160)
     await expectNotReloaded(page)
     await expect(page.getByTestId('pull-refresh')).toHaveCount(0)
 
-    await page.getByTestId('tab-agents').tap()
-    await page.getByTestId('phone-more').tap()
-    await expect(page.getByTestId('phone-more-menu')).toBeVisible()
+    await expect(page.getByTestId('sidebar').getByTestId('open-settings')).toBeVisible()
     await expect(page.getByTestId('phone-reload')).toHaveCount(0)
   })
 })
@@ -209,7 +206,7 @@ test.describe('phone: connection banner', () => {
 
   test('Reload is a 44 px tap target inside the screen and reloads the page', async ({ page, minbox }) => {
     await page.goto(minbox.url)
-    await expect(page.getByTestId('phone-home')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
     await loseConnection(page)
     const reload = page.getByTestId('connection-banner').getByTestId('connection-reload')
     await expect(reload).toBeVisible()
@@ -221,6 +218,6 @@ test.describe('phone: connection banner', () => {
     await mark(page)
     await reload.tap()
     await expectReloaded(page)
-    await expect(page.getByTestId('phone-home')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
   })
 })

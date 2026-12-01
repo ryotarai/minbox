@@ -94,7 +94,7 @@ test.describe('phone', () => {
     await startAgent(minbox, 'phoney', 'proj', { env: { E2E_TOKEN: SECRET, E2E_A_RATHER_LONG_VARIABLE_NAME_FOR_THE_PHONE: '1', E2E_ENV_DUMP: dump } })
     await expect.poll(() => readDump(dump), { timeout: 15_000 }).not.toBeNull()
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
+    await page.getByTestId('nav-agents').tap()
     await page.getByTestId('agent-row').filter({ hasText: 'phoney' }).tap()
     await page.getByTestId('agent-menu').tap()
     await page.getByTestId('menu-edit-env').tap()

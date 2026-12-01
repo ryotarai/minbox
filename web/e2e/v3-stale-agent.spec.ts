@@ -153,7 +153,7 @@ test.describe('phone', () => {
     const a = await startAgent(minbox, 'api')
     setRun(minbox, a.id, 'run_plugin', 'oldplugin000')
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
+    await page.getByTestId('nav-agents').tap()
     await expect(page.getByTestId('agent-row').filter({ hasText: 'api' })).toBeVisible()
     await expect(page.getByTestId('agent-row').filter({ hasText: 'api' }).getByTestId('agent-stale-mark')).toHaveCount(0)
     await page.getByTestId('agent-row').filter({ hasText: 'api' }).tap()

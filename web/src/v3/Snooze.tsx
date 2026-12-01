@@ -1,18 +1,15 @@
 // Snooze a request (POST /api/v3/requests/{id}/snooze {until}; Unsnooze: DELETE): it leaves the Actions
-// (the pane's pager and its list, the phone's Now and dock) and every
+// (the pager and its list, in the pane and in the dock) and every
 // Needs-you count until its time, then comes back by itself (the server wakes it and tells every
 // device). The server keeps it as the request's Later (later_at / later_until), so it moves here at once
 // (taskState's optimistic Later) and the server follows. An auto question's countdown pauses while it is
 // snoozed and resumes when it comes back.
 //  - SnoozeButton: a card's "Snooze" (beside "Add note"), opening the times menu.
 //  - SnoozeTimes: the times (30 minutes, 1 hour, 3 hours, Tomorrow 9:00, Pick a time…), as menu items.
-//  - SnoozedList: the snoozed requests under a "Snoozed (N)" fold, each with when it comes back and
-//    Unsnooze (the end of Now).
 import { useEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { hm } from '../lib/format'
 import { Button, MenuItem, MenuLabel, Popover } from '../components/ui'
-import { IconChevronRight } from '../components/icons'
 import { laterOf, setLaterLocal } from './taskState'
 import { requestsApi, type Request } from './requestData'
 
@@ -186,41 +183,4 @@ export function snoozedOf(rs: Request[], now = Date.now()): Request[] {
 export function backWords(r: Request, now = Date.now()): string {
   const u = laterOf(r.id, r, now)?.until
   return u ? `until ${wakeWords(u, now)}` : 'until it changes'
-}
-
-/** "Snoozed (N)", folded by default; open, each with its title, where it is from, when it comes back and Unsnooze. */
-export function SnoozedList({ items, where, testid = 'snoozed' }: { items: Request[]; where: (r: Request) => string; testid?: string }) {
-  const { unsnooze } = useSnooze()
-  const [open, setOpen] = useState(false)
-  if (!items.length) return null
-  return (
-    <div className="sb-sgroup sz-group" data-testid={testid} data-count={items.length}>
-      <button type="button" className="sb-shead" data-testid={`${testid}-head`} aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span>Snoozed ({items.length})</span>
-        <IconChevronRight size={11} className={'sb-chev' + (open ? ' open' : '')} aria-hidden />
-      </button>
-      {open &&
-        items.map((r) => {
-          const title = r.kind === 'command' ? r.title || r.command || 'Run this command?' : r.title
-          const sub = [backWords(r), where(r)].filter(Boolean).join(' · ')
-          return (
-            <div key={r.id} className="sb-action sz-row" data-testid={`${testid}-row`} data-request={r.id}>
-              <div className="sb-action-main sz-main">
-                <span className="sb-l1">
-                  <span className="sb-tt">{title}</span>
-                </span>
-                <span className="sb-l2">
-                  <span className="sb-sub" data-testid={`${testid}-when`}>
-                    {sub}
-                  </span>
-                </span>
-              </div>
-              <button type="button" className="sb-gotit" data-testid={`${testid}-unsnooze`} aria-label={`Unsnooze: ${title}`} onClick={() => unsnooze(r)}>
-                Unsnooze
-              </button>
-            </div>
-          )
-        })}
-    </div>
-  )
 }

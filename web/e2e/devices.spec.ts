@@ -89,8 +89,8 @@ test('a remote browser pairs with a code accepted in Settings › Devices, and R
   await expect(page.getByTestId('device-row').filter({ hasText: 'Test phone' })).toBeVisible()
 
   // The phone signs in by itself and sees the sessions.
-  await expect(phone.getByTestId('phone-tabs')).toBeVisible({ timeout: 15_000 })
-  await phone.getByTestId('tab-agents').click()
+  await expect(phone.getByTestId('sidebar')).toBeVisible({ timeout: 15_000 })
+  await phone.getByTestId('nav-agents').click()
   await expect(phone.getByTestId('agent-row').filter({ hasText: 'home' })).toBeVisible()
 
   // Revoked: its next request finds it unpaired.

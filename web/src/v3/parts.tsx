@@ -44,7 +44,7 @@ import { MinboxEventRow, PromptUpdateRow, isMinboxNotice } from './MinboxEvent'
 export function useNav() {
   const { navigate, sessions, isPhone } = useApp()
   return {
-    // Away from an agent (after marking it unread, archiving it): a phone's Home tab (the sidebar's list),
+    // Away from an agent (after marking it unread, archiving it): a phone's home (the sidebar),
     // elsewhere the Agents screen (the sidebar stays beside it).
     home: () => navigate(isPhone ? { view: 'main', k: null, s: null, m: null, tab: 'inbox' } : { view: 'agents', k: null, s: null, m: null, tab: 'inbox' }, { push: true }),
     // A task opens in its agent's page, selected there (see taskOwner). A task the Board has not listed
@@ -107,26 +107,25 @@ export function routeLabel(r: Route | null, tasks: { id: string; title: string }
     case 'slack':
       return 'Slack'
     default:
-      // The home address: the phone's Home tab (elsewhere it opens an agent, or Agents).
+      // The home address: the phone's home, the sidebar (elsewhere it opens an agent, or Agents).
       return r.s ? (byId.get(r.s)?.name ?? 'Agent') : 'Home'
   }
 }
 
-/** The phone's Agents tab, with nothing selected. */
-const AGENTS_TAB: Partial<Route> = { ...HOME, view: 'agents', tab: 'inbox' }
+/** The phone's home (the sidebar), with nothing selected. */
+const PHONE_HOME: Partial<Route> = { ...HOME, tab: 'inbox' }
 
 /**
  * ‹ back, at the start of a view's header: to where the person came from in the app (as the
  * browser's back would), or to the Agents screen when the view was opened directly (a link, a reload).
  * It names where it leads; Esc does the same on a keyboard.
- * On a phone a bottom tab's root (Home, Agents, Search) has none: the tabs are how to move between
- * them. A page under the Agents tab (an agent) opened directly goes back to that tab.
+ * On a phone the home (the sidebar) has none, and a screen opened directly goes back to it.
  */
 export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; title: string }[]; fallback?: Partial<Route> }) {
   const { goBack, route, isPhone } = useApp()
   const byId = useSessionsById()
-  if (isPhone && (route.view === 'main' || route.view === 'agents' || route.view === 'search')) return null
-  fallback ??= isPhone && route.view === 'agent' ? AGENTS_TAB : undefined
+  if (isPhone && route.view === 'main') return null
+  fallback ??= isPhone ? PHONE_HOME : undefined
   // route: re-read history.state when it changes; with a fallback (opened directly), where that leads.
   const to = backTarget()
   // Opened directly, the Agents screen is where ‹ would lead: it has none.

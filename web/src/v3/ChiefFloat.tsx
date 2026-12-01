@@ -1,4 +1,4 @@
-// Chief at hand from anywhere (desktop and tablet; a phone has its Chief tab): at the right end of the
+// Chief at hand from anywhere (desktop and tablet; a phone has the Chief row in its sidebar): at the right end of the
 // bottom bar (BottomBar), Chief's most recent open tasks as chips, "Ask Chief" and its history; and a
 // panel floating above the bar's right end with Chief's conversation (one task's, from its chip; else its
 // whole stream) and its reply box. The panel is the agent stream's and the task view's own conversation

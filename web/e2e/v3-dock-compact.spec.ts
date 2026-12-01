@@ -1,4 +1,4 @@
-// The answer dock on a phone and a narrow tablet (PhoneNow.tsx ActionDock, phone.css .pd-dock): a
+// The answer dock on a phone and a narrow tablet (CatchupPane.tsx ActionsDock, catchup.css .cu-dock): a
 // surface of its own attached to the reply box, not one more message of the stream.
 //  - Its own fill (`dock`, not the stream's `bg`) and the Dock edge shadow on top.
 //  - Compact: the head line, the title (two lines at most), the answers. A long body is folded to one

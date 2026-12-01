@@ -253,10 +253,10 @@ test.describe('tablet', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('Agents tab: headings and their agents flush left, space between projects; no grip, … last; Move down from the menu', async ({ page, minbox }) => {
+  test('Agents screen: headings and their agents flush left, space between projects; no grip, … last; Move down from the menu', async ({ page, minbox }) => {
     const { a, d } = await three(minbox)
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
+    await page.getByTestId('nav-agents').tap()
     await expect(heading(page, a.project_id)).toBeVisible()
     const top: ReturnType<Page['locator']>[] = []
     await expectFlush(page, a.project_id, top)
@@ -277,15 +277,15 @@ test.describe('phone', () => {
     await expect.poll(() => headingNames(page)).toEqual([before[1], before[0], ...before.slice(2)])
   })
 
-  test('Agents tab: headings, no project sheet; ⋯ reaches Settings and Slack', async ({ page, minbox }) => {
+  test('Agents screen: headings, no project sheet; the home (the sidebar) reaches Settings and Slack', async ({ page, minbox }) => {
     const { e } = await three(minbox)
-    // Slack connected, so its entry is in ⋯.
+    // Slack connected, so its entry is in the sidebar.
     await page.goto(`${minbox.url}/#v=settings&ss=integrations`)
     await page.getByTestId('slack-token').fill(FAKE_USER_TOKEN)
     await page.getByTestId('slack-connect').click()
     await expect(page.getByTestId('slack-status')).toHaveText('Connected')
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
+    await page.getByTestId('nav-agents').tap()
     await expect(page.getByTestId('agents-view')).toBeVisible()
     await expect(page.getByTestId('project-switch')).toHaveCount(0)
     await expect(page.getByTestId('agent-group-head')).toHaveCount(3)
@@ -293,15 +293,14 @@ test.describe('phone', () => {
     await expect(heading(page, e.id).getByTestId('project-menu')).toBeVisible()
     await expect(heading(page, e.id).getByTestId('project-drag-handle')).toHaveCount(0)
     await shot(page, 'phone-agents')
-    await page.getByTestId('phone-more').tap()
-    await expect(page.getByTestId('phone-more-menu')).toBeVisible()
-    await shot(page, 'phone-more')
-    await page.getByTestId('phone-more-menu').getByTestId('slack-entry').tap()
+    await page.goBack()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
+    await shot(page, 'phone-home')
+    await page.getByTestId('sidebar').getByTestId('slack-entry').tap()
     await expect(page.getByTestId('slack-screen')).toBeVisible()
     await page.goBack()
-    await expect(page.getByTestId('agents-view')).toBeVisible()
-    await page.getByTestId('phone-more').tap()
-    await page.getByTestId('phone-more-menu').getByTestId('open-settings').tap()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
+    await page.getByTestId('sidebar').getByTestId('open-settings').tap()
     await expect(page.getByTestId('settings')).toBeVisible()
     // Settings › Projects lists them (and would restore archived ones).
     await page.goto(`${minbox.url}/#v=settings&ss=projects`)

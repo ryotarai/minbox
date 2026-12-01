@@ -6,7 +6,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Attachment } from '../api'
 import { useApp } from '../lib/app'
-import { IconChevronRight } from '../components/icons'
 import { short, useLive, useMarkRead, v3, type BoardTask, type Stream, type V3Message } from './data'
 import { SidebarButton } from './AgentNav'
 import { BackButton, MessageView, answersNearQuestions, useNav, useSessionsById } from './parts'
@@ -34,7 +33,7 @@ import { ChiefNotice } from './Chief'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { keyHint } from '../lib/shortcuts'
-import { ActionDock, CatchupCard } from './PhoneNow'
+import { ActionsDock, CatchupLine } from './CatchupPane'
 
 /** The agent's side panes as V3App fits them: the ones showing (in order) and their widths, and the
  *  actions on them (see useSidePanes). */
@@ -82,7 +81,7 @@ export function StreamView({
    *  bar here (a command still running keeps its Stop in the tray). */
   actionsPane?: boolean
   /** Phone (and a tablet too narrow for the pane): the Catch up card at the top of the conversation and
-   *  the dock of open requests above the reply box (PhoneNow.tsx), in place of the pane. */
+   *  the dock of open requests above the reply box (CatchupPane.tsx: ActionsDock), in place of the pane. */
   dock?: boolean
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
@@ -277,19 +276,14 @@ export function StreamView({
   return (
     <>
       <div className={'v-col' + (narrow ? ' v-narrow' : '')} data-testid={panel ? 'chief-float-stream' : 'stream-view'} data-session={id} data-detail={detail ?? undefined}>
-        {/* A task (not on a phone): its own one-line header, "agent › task" (TaskView). */}
-        {!panel && side && !(detail && !isPhone) && (
+        {/* A task: its own one-line header, "agent › task" (TaskView). */}
+        {!panel && side && !detail && (
         <div className="v-head">
           <div className="v-r1">
             <SidebarButton />
             {backBtn && <BackButton tasks={tasks} fallback={detail ? { k: null } : undefined} />}
-            <AgentHeadline sess={sess} onOpen={detail ? () => nav.agent(sess.id) : undefined} />
-            {isPhone && (
-              <button type="button" className="v-chip v-sheetbtn" data-testid="agent-sheet-open" aria-label={`Tasks (${openTasks.length} open), terminal, shell and files`} onClick={() => navigate({ tab: 'tasks' }, { push: true })}>
-                Tasks <b>{openTasks.length}</b> <IconChevronRight size={12} />
-              </button>
-            )}
-            <AgentPaneToggles sess={sess} side={side} />
+            <AgentHeadline sess={sess} />
+            <AgentPaneToggles sess={sess} side={side} openTasks={openTasks.length} />
           </div>
         </div>
         )}
@@ -311,13 +305,13 @@ export function StreamView({
                 bare={!!panel}
                 actionsPane={actionsPane}
                 dock={dock && !panel}
-                agentHead={!panel && side && !isPhone ? { sess, toggles: <AgentPaneToggles sess={sess} side={side} />, back: backBtn ? <BackButton tasks={tasks} fallback={{ k: null }} /> : null } : undefined}
+                agentHead={!panel && side ? { sess, toggles: <AgentPaneToggles sess={sess} side={side} openTasks={openTasks.length} />, back: backBtn ? <BackButton tasks={tasks} fallback={{ k: null }} /> : null } : undefined}
               />
             </div>
           </div>
         ) : (
         <RequestSplit reqs={s?.requests ?? []} off={actionsPane}>
-        {dock && !panel && <CatchupCard key={id} target={{ kind: 'session', id }} />}
+        {dock && !panel && <CatchupLine key={id} target={{ kind: 'session', id }} />}
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div
@@ -428,7 +422,7 @@ export function StreamView({
           </div>
         </div>
         <RequestTray sessionId={id} reqs={(s?.requests ?? []).filter((r) => !actionsPane || r.status !== 'open')} phone={isPhone} alone={actionsPane} />
-        {dock && !panel && <ActionDock key={id} target={{ kind: 'session', id }} />}
+        {dock && !panel && <ActionsDock key={id} scope={{ kind: 'session', id }} />}
         <Composer
           toId={id}
           toOptions={[sess]}
