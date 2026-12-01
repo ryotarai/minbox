@@ -44,8 +44,8 @@ final class Navigator {
     static func savedSort() -> TaskSort { TaskSort(rawValue: UserDefaults.standard.string(forKey: sortKey) ?? "") ?? .default }
     /// The Agents list is in its reorder mode (drag handles; Done ends it).
     var reordering = false
-    /// The New message / New goal sheet's state while it shows (outside the views: it survives a fold).
-    var compose: NewMessageModel?
+    /// The New goal sheet's state while it shows (outside the views: it survives a fold).
+    var newGoal: NewGoalModel?
     /// Regular width: the Catch up / Actions inspector beside a stream or a task.
     var inspector = true
     /// The split view's columns (regular width).

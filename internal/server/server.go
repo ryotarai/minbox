@@ -80,7 +80,7 @@ type Server struct {
 	suggest  *suggester
 	// catchup keeps the Catch up summaries (catchup.go).
 	catchup *catchupSvc
-	// profiles keeps the agents' profiles (summary / what) for the routing (agentprofile.go).
+	// profiles keeps the agents' profiles (summary / what) for the agent pick (agentprofile.go, agentpick.go).
 	profiles *profileSvc
 	// envMu serializes changes of an agent's environment variables (patchSessionEnv).
 	envMu sync.Mutex
@@ -90,9 +90,6 @@ type Server struct {
 	pickRun func(ctx context.Context, prompt string) ([]byte, error)
 	// agentPickRun runs the agent-picking model (agentpick.go; replaced in tests).
 	agentPickRun func(ctx context.Context, prompt string) ([]byte, error)
-	// routeRun runs the new message's routing model (route.go; replaced in tests); routes caches its answers.
-	routeRun   func(ctx context.Context, prompt string) ([]byte, error)
-	routeCache routeCache
 	// manualGoalTicks (tests): the goals' runs tick only when the test calls goalTick, never on the
 	// ticker or a kick (kickGoals), so a test decides when each tick happens.
 	manualGoalTicks atomic.Bool
@@ -246,7 +243,6 @@ func New(cfg Config, st *store.Store, web fs.FS) *Server {
 	s.profiles = newProfileSvc(s)
 	s.pickRun = s.runPick
 	s.agentPickRun = s.runAgentPick
-	s.routeRun = s.runRoute
 	key, err := hostauth.LoadOrCreateKey(filepath.Join(cfg.DataDir, "server-key"))
 	if err != nil {
 		log.Printf("server key: %v (using a key for this run only)", err)
@@ -436,7 +432,6 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/v3/sessions/{id}/stream", s.v3Stream)
 	mux.HandleFunc("POST /api/v3/sessions/{id}/messages", s.v3Send)
 	mux.HandleFunc("POST /api/v3/new", s.v3New)
-	mux.HandleFunc("POST /api/v3/route", s.v3Route)
 	mux.HandleFunc("PUT /api/v3/messages/{id}/task", s.v3SetTask)
 	mux.HandleFunc("POST /api/v3/messages/{id}/tasks", s.v3SetTask)
 	mux.HandleFunc("DELETE /api/v3/messages/{id}/tasks/{task}", s.v3UnlinkTask)

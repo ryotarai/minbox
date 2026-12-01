@@ -78,9 +78,7 @@ sends one attachment of each kind (Core/Demo/DemoFiles.swift) and has a folder f
   (`ConversationTests`): Markdown blocks and id links, the stream's layout (runs, chips, days, events,
   the New rule, reactions), sticking to the bottom, the read rule (visible + foreground only), the
   Actions pager, the answer dock, the reply help's text, checklist ticks, stand-ins and Retry, drafts.
-- Phase 3 (`Phase3Tests`): New message routing (the To line's states, best guess, Send waiting for a
-  pick for the current words, no pick while an IME composes, stale answers dropped, hand picks, a new
-  agent, a goal), the agents' order (unplaced first, local order until the server's, moves, a refused
+- Phase 3 (`Phase3Tests`): New goal (its text rules, its default agent, creating one), the agents' order (unplaced first, local order until the server's, moves, a refused
   save), Sort tasks, the status marks' names and the Working ring's shared phase; the read rule now reads
   only the rows on screen.
 - UI tests (`MinboxUITests`): Now in demo mode (Undo, then a held answer goes), the Agents tab; the
@@ -104,8 +102,7 @@ sends one attachment of each kind (Core/Demo/DemoFiles.swift) and has a folder f
   .env / download / a path outside refused. `Phase4UITests`: comment on lines → the panel → the reply's
   "1 annotation" chip → Send; a card opens the viewer, the version banner, Comment mode, the next file;
   the Files pane, a file, Insert @mention, search.
-- Phase 3 UI tests (`Phase3UITests`): New message picks an agent and sends ("Sent to …"), Choose agent
-  and Auto, Move to top from an agent's menu, a task row's preview; `testScreenshots` saves review
+- Phase 3 UI tests (`Phase3UITests`): New goal from the toolbar ("Goal set"), Move to top from an agent's menu, a task row's preview; `testScreenshots` saves review
   screenshots when `TEST_RUNNER_MINBOX_SHOT_DIR` is set.
 
 ```sh
@@ -140,13 +137,12 @@ Minbox/
                   Chief, Settings, Shell (Navigator, compact tabs / regular split view + inspector),
                   Stream (StreamScreen, TaskScreen, ConversationList, MessageRowView, MarkdownView, Composer,
                   AnswerViews: dock, Catch up card, inspector; ConversationModels: the open conversations' state;
-                  Attachments: files in a reply box or the New message sheet)
+                  Attachments: files in a reply box)
                   Viewer (AttachmentViewerScreen: header, versions, renderers per kind; Renderers: code lines,
                   zoomable image, PDFKit, the sandboxed HTML web view; Annotations: panel, comment sheet, Mark up;
                   ViewerModel kept in Navigator.viewer)
                   Files (FilesPaneView, TreeFileView; FilesModel kept in Navigator.files)
-                  NewMessage (NewMessageSheet: Message / Goal, To line, Choose agent; NewMessageModel kept in
-                  Navigator.compose; ComposeTextView: a UITextView that reports IME marked text)
+                  Goals (NewGoalSheet: title, criteria, agent, run; NewGoalModel kept in Navigator.newGoal)
 ```
 
 - **One service protocol.** Screens and the store talk to `MinboxService`; `LiveMinboxService` wraps the

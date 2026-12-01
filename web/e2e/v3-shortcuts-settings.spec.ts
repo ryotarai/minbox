@@ -166,7 +166,7 @@ test('single keys stored by an older minbox are ignored (and dropped); keys stor
       sessionStorage.setItem('seeded', '1')
       localStorage.setItem(
         'minbox:shortcuts',
-        JSON.stringify({ terminal: { code: 'KeyT' }, 'new-message': { code: 'KeyN', shift: true }, search: { code: 'KeyR', alt: true }, reply: { code: 'KeyR', alt: true } }),
+        JSON.stringify({ terminal: { code: 'KeyT' }, palette: { code: 'KeyN', shift: true }, search: { code: 'KeyR', alt: true }, reply: { code: 'KeyR', alt: true } }),
       )
     } catch {
       /* none */
@@ -175,7 +175,7 @@ test('single keys stored by an older minbox are ignored (and dropped); keys stor
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
   // The single keys are gone: back to no key, and dropped from the browser's storage.
   await expect(keyButton(page, 'terminal')).toHaveText('None')
-  await expect(keyButton(page, 'new-message')).toHaveText(mac ? '⌘N' : 'Ctrl+N')
+  await expect(keyButton(page, 'palette')).toHaveText(mac ? '⌘K' : 'Ctrl+K')
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('minbox:shortcuts'))) ?? '{}')).toEqual({ search: { code: 'KeyR', alt: true }, reply: { code: 'KeyR', alt: true } })
   // The two on ⌥R: shown in conflict.
   await expect(keyButton(page, 'search')).toHaveText(mac ? '⌥R' : 'Alt+R')
@@ -193,5 +193,5 @@ test('single keys stored by an older minbox are ignored (and dropped); keys stor
   await page.keyboard.press('Shift+N')
   await page.keyboard.press('t')
   await page.waitForTimeout(200)
-  await expect(page.getByTestId('new-message-dialog')).toHaveCount(0)
+  await expect(page.getByTestId('palette')).toHaveCount(0)
 })

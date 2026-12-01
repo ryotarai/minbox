@@ -9,7 +9,7 @@ import (
 
 // Agent profiles (server/agentprofile.go): for each agent, a short "summary" (what it is working on
 // now) and "what" (what it is for, its area), written by the helper agent from its recent messages
-// and tasks. The New message dialog's routing (server/route.go) reads them for every agent.
+// and tasks. The agent pick (server/agentpick.go) reads them to choose the agent that takes new work.
 
 const agentProfileSchema = `
 CREATE TABLE IF NOT EXISTS agent_profiles (

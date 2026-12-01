@@ -114,10 +114,8 @@ The page goes on by itself. Upgrading from a version that trusted any browser on
 your browser shows that screen once; do the same.
 
 Add a project (the ＋ at the bottom of the projects rail, or **Start one in a folder…**) and start an agent in it:
-minbox starts `claude` there with its mod loaded. Then write to it in its stream, or press **New message** (⌘N): minbox
-picks the agent whose work fits from what you write (a helper model reads a short profile of every running agent; an
-`@agent` mention decides at once), shows the pick and why, and you press Send (or **Choose agent** to pick one
-yourself). The agent puts the request in a task, and when it needs you, the question shows under NEEDS YOU.
+minbox starts `claude` there with its mod loaded. Then write to it in its stream. The agent puts the request in a task,
+and when it needs you, the question shows under NEEDS YOU.
 
 ```sh
 minbox status              # running? its URL and log (exit code 3 when stopped)
@@ -194,7 +192,7 @@ binary; the agents resume (or, if you untick that, end).
 ## Keyboard
 
 There are no single-key shortcuts: every shortcut takes ⌘, ⌃ or ⌥ (⇧ alone is not enough). ⌘ is
-Ctrl on Linux and Windows. **Settings → Keyboard** gives the other actions a key (search, new message, reply,
+Ctrl on Linux and Windows. **Settings → Keyboard** gives the other actions a key (search, reply,
 next unread agent, done, undo, the agent's terminal / files / Tasks pane, Decision mode…); they have none by
 default and are on their buttons and in `⌘K`. The palette's **Show keyboard shortcuts** lists the keys.
 

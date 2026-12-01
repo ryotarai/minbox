@@ -55,16 +55,13 @@
 .sb-agents[data-dragging], .sb-agents[data-dragging] * { cursor: grabbing !important; }
 .sb-agents[data-dragging] .sb-agent:hover { background: transparent; }
 @media (prefers-reduced-motion: no-preference) { .sb-agroup { transition: opacity .12s ease-out; } }
-.sb-agent { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 4px 0 8px; border-radius: 6px; cursor: pointer; }
+.sb-agent { display: flex; align-items: center; gap: 2px; height: 28px; padding: 0 8px; border-radius: 6px; cursor: pointer; }
 .sb-agent.sel { background: var(--mb-rowcur); font-weight: 500; }
 /* The fold chevron right after the name (small, muted), not a column of its own left of the dot. */
 .sb-fold { flex: none; display: grid; place-items: center; width: 18px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--mb-faint); }
 .sb-aname { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0; border: 0; background: none; color: var(--mb-fg); font-size: 13px; font-weight: inherit; text-align: left; }
 .sb-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sb-badges { margin-left: auto; display: flex; gap: 3px; flex: none; }
-.sb-new { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-left: 2px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--mb-subtle); opacity: .55; }
-.sb-new:focus-visible { opacity: 1; }
-.sb-new:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
 
 /* a task */
 /* A row's background means one thing only: it is the selected (current) one (--mb-rowcur); hover is
@@ -134,7 +131,6 @@
    whose hover changes it as the hover, and only the second as the click. */
 @media (hover: hover) and (pointer: fine) {
   .sb-agent:not(.sel):hover, .sb-task:not(.sel):hover, .sb-action:hover { background: var(--mb-rowhover); }
-  .sb-agent:hover .sb-new { opacity: 1; }
   .sb-fold:hover { color: var(--mb-fg); background: var(--mb-rowsel); }
   .sb-recent:hover { color: var(--mb-fg); background: var(--mb-rowhover); }
   .sb-recent:hover .sb-chev { color: var(--mb-subtle); }

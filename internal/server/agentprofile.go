@@ -21,7 +21,8 @@ import (
 // Catch up) and stored in SQLite (agent_profiles), so they survive restarts:
 //   - summary: what the agent is working on now, its state;
 //   - what:    what the agent is for, its area of responsibility.
-// The New message dialog's routing (route.go) reads every agent's profile to pick where a message goes.
+// The agent pick (agentpick.go: a Slack DM or channel thread, POST /api/v3/new without "to") reads the
+// profiles of the project's live agents to choose which one takes new work.
 // See docs/api-contract.md ("Agent profiles").
 //
 // Invalidation: an agent's content signature is its newest message (minbox's own nudges left out), the

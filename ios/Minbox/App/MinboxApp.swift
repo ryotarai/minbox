@@ -24,7 +24,6 @@ struct MinboxApp: App {
                     model.scene(active: phase == .active)
                 }
         }
-        .commands { NewMessageCommands() }
     }
 
     /// Screenshots of the iPhone in landscape (-MinboxOrientation landscape).

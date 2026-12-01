@@ -54,12 +54,11 @@ struct MainShell: View {
             }
         }
         .animation(.snappy, value: store.toast)
-        .sheet(item: $nav.compose, onDismiss: { nav.compose?.close() }) { m in
-            NewMessageSheet(model: m)
+        .sheet(item: $nav.newGoal) { m in
+            NewGoalSheet(model: m)
                 .environment(store)
                 .environment(nav)
         }
-        .focusedSceneValue(\.newMessage, NewMessageAction { if nav.compose == nil { nav.compose = NewMessageModel(store: store) } })
         .sheet(isPresented: $showSettings) {
             SettingsView(model: model).environment(store)
         }
@@ -101,16 +100,11 @@ extension MainShell {
         }
     }
 
-    /// -MinboxCompose message|goal / -MinboxComposeText <words> / -MinboxComposeTo <id|choose>: the
-    /// sheet open at launch (screenshots, UI tests).
+    /// -MinboxCompose goal / -MinboxComposeTo <agent id>: the New goal sheet open at launch (screenshots,
+    /// UI tests), that agent preselected.
     func seedCompose() {
-        guard let mode = model.options.compose else { return }
-        let m = NewMessageModel(store: store, mode: mode == "goal" ? .goal : .message)
-        if let w = model.options.composeText { m.setWords(w) }
-        if let to = model.options.composeTo {
-            if to == "choose" { m.choosing = true } else { m.choose(to) }
-        }
-        nav.compose = m
+        guard model.options.compose == "goal" else { return }
+        nav.newGoal = NewGoalModel(store: store, to: model.options.composeTo)
     }
 
     /// -MinboxOpenFile / -MinboxViewer / -MinboxFiles: the viewer or the Files pane open at launch
@@ -212,7 +206,7 @@ struct CompactShell: View {
             Tab("Now", systemImage: "checklist", value: AppTab.now) {
                 NavigationStack(path: nav.path(.now)) {
                     NowView()
-                        .toolbar { composeItem; settingsItem }
+                        .toolbar { newGoalItem; settingsItem }
                         .withRoutes()
                 }
             }
@@ -222,7 +216,7 @@ struct CompactShell: View {
             Tab("Agents", systemImage: "terminal", value: AppTab.agents) {
                 NavigationStack(path: nav.path(.agents)) {
                     AgentsView()
-                        .toolbar { composeItem; settingsItem }
+                        .toolbar { newGoalItem; settingsItem }
                         .withRoutes()
                 }
             }
@@ -239,8 +233,8 @@ struct CompactShell: View {
         .tint(MB.fg)
     }
 
-    private var composeItem: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { NewMessageButton() }
+    private var newGoalItem: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) { NewGoalButton() }
     }
 
     private var settingsItem: some ToolbarContent {
@@ -275,7 +269,7 @@ struct RegularShell: View {
             .navigationTitle("minbox")
             .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { NewMessageButton() }
+                ToolbarItem(placement: .topBarTrailing) { NewGoalButton() }
                 ToolbarItem(placement: .topBarTrailing) {
                     AgentsFilterMenu()
                 }

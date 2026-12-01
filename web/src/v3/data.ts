@@ -104,15 +104,6 @@ export type SearchResult = { tasks: Task[]; messages: { id: string; session_id: 
 /** task_id: the one task the message is about (a message belongs to exactly one task). */
 export type SendRequest = ReplyRequest & { task_id?: string }
 
-/** POST /api/v3/route: where a new message goes (internal/server/route.go). */
-export type RouteResult = {
-  session_id: string
-  confidence: number
-  reason: string
-  /** mention (@agent) · task (a task id in the text) · llm (the helper model, from the agents' profiles) · only (the only agent) · fallback (no helper answer: a guess from the words, else the most recently active agent) · none (no agent at all: the person chooses). confidence under 0.5 shows as a best guess */
-  source: string
-}
-
 const q = (o: Record<string, string | undefined>) => {
   const p = new URLSearchParams()
   for (const [k, v] of Object.entries(o)) if (v) p.set(k, v)
@@ -133,9 +124,8 @@ export const v3 = {
   stream: (session: string, opts: { before?: string; after?: string; limit?: number } = {}) =>
     call<Stream>('GET', `/api/v3/sessions/${session}/stream` + q({ before: opts.before, after: opts.after, limit: opts.limit ? String(opts.limit) : undefined })),
   send: (session: string, req: SendRequest, thread?: string) => call<Message>('POST', `/api/v3/sessions/${session}/messages` + q({ thread }), req),
+  /** POST /api/v3/new: a message to a new agent (to "new") started in the project, or to an agent. */
   newMessage: (req: SendRequest & { to: string; project_id: string; agent?: string; name?: string }) => call<Message>('POST', '/api/v3/new', req),
-  /** The agent a new message's text is for; session_id '' when minbox is not sure. */
-  route: (text: string, signal?: AbortSignal) => call<RouteResult>('POST', '/api/v3/route', { text }, signal),
   /** The message moves to the task (it leaves the one it was in: a message belongs to exactly one task). */
   setTask: (msg: string, task_id: string) => call<{ ok: boolean; from: string }>('PUT', `/api/v3/messages/${msg}/task`, { task_id }),
   /** An agent reply and the person's messages it answered move to another task (or a new one). */

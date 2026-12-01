@@ -1,31 +1,19 @@
-// UC3 (give a new request without thinking where it goes): ⌘N writes to an agent minbox picks from the
-// words (see v3-new-message-shortcut.spec.ts), or an agent chosen by hand ("Choose agent"), or a new one;
-// the agent decides existing task / new task, and says so in its reply's header. Every
-// message is about a task: chit-chat gets a small task of its own, done at once.
+// UC3 (give a new request without thinking where it goes): words written in an agent's stream; the agent
+// decides existing task / new task, and says so in its reply's header. Every message is about a task:
+// chit-chat gets a small task of its own, done at once.
 import { test, expect } from './fixtures'
-import { agentReply, api, board, shot, startAgent, taskOn } from './v3'
+import { board, shot, startAgent, taskOn } from './v3'
 
-test('New message to the default agent: new work becomes a task, a follow-up is about it, chit-chat is a small done task', async ({ page, minbox }) => {
+test("An agent's stream: new work becomes a task, a follow-up is about it, chit-chat is a small done task", async ({ page, minbox }) => {
   const main = await startAgent(minbox, 'api')
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('stream-view')).toBeVisible()
-
-  // New work.
-  await page.getByTestId('new-message').click()
-  const dlg = page.getByTestId('new-message-dialog')
-  await expect(page.getByTestId('new-to')).toHaveAttribute('data-state', 'idle')
-  await expect(page.getByTestId('new-body')).toBeFocused()
-  await page.keyboard.type('please add a dark mode toggle to settings')
-  // The only running agent: minbox's pick.
-  await expect(page.getByTestId('new-to')).toHaveAttribute('data-to', main.id)
-  await expect(page.getByTestId('new-route-reason')).toHaveText('the only running agent')
-  await shot(page, 'uc3-new-message', 'dark')
-  await page.keyboard.press('ControlOrMeta+Enter')
-  await expect(dlg).toBeHidden()
-  // The toast opens the agent's stream; the reply says what it decided.
-  await page.getByTestId('notice').filter({ hasText: 'Sent to api' }).getByTestId('undo').click()
+  await page.goto(`${minbox.url}/#v=agent&s=${main.id}`)
   const stream = page.getByTestId('stream-view')
   await expect(stream).toHaveAttribute('data-session', main.id)
+
+  // New work: the reply says what it decided.
+  await page.getByTestId('composer-text').fill('please add a dark mode toggle to settings')
+  await shot(page, 'uc3-new-request', 'dark')
+  await page.getByTestId('composer-send').click()
   const created = stream.locator('[data-testid="decision"][data-decision="created"]')
   await expect(created).toBeVisible({ timeout: 15_000 })
   await expect(created).toHaveAttribute('title', 'Add a dark mode toggle to settings')
@@ -56,23 +44,4 @@ test('New message to the default agent: new work becomes a task, a follow-up is 
   expect(dark.status).toBe('working')
   expect(dark.message_count).toBe(4)
   expect(b.tasks.find((t: any) => t.title === 'Is the staging server up').status).toBe('done')
-})
-
-test('New message to a new agent starts a session and its stream gets the message', async ({ page, minbox }) => {
-  const main = await startAgent(minbox, 'api')
-  await page.goto(minbox.url)
-  await page.getByTestId('new-message').click()
-  await page.getByTestId('new-choose').click()
-  await page.getByTestId('new-agent-search').fill('new agent')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('new-to-agent')).toContainText('New agent')
-  await page.getByLabel('Agent name').fill('helper')
-  await page.getByTestId('new-body').fill('is the staging server up?')
-  await page.getByTestId('new-send').click()
-  const stream = page.getByTestId('stream-view')
-  await expect(page.getByTestId('agent-name')).toHaveText('helper')
-  await expect(stream.locator('[data-testid="v3-message"][data-author="agent"]')).toContainText('Sure', { timeout: 20_000 })
-  const sessions = await api(minbox, 'GET', '/api/sessions')
-  expect(sessions.map((s: any) => s.name).sort()).toEqual(['api', 'helper'])
-  expect(sessions.find((s: any) => s.name === 'helper').id).not.toBe(main.id)
 })

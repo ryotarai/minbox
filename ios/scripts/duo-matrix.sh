@@ -51,8 +51,6 @@ screens() {
 07-stream-inspector-off|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxInspector;off
 08-task|$D;-MinboxTab;agents;-MinboxShowsDetail;tsk_login
 09-composer-file-help|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_web;-MinboxDraft;Looks good, ship it;-MinboxDraftFile;screenshot.png
-10-new-message|$D;-MinboxTab;now;-MinboxCompose;message;-MinboxComposeText;Add jitter to the webhook backoff
-11-choose-agent|$D;-MinboxTab;now;-MinboxCompose;message;-MinboxComposeText;Can someone look at this today;-MinboxComposeTo;choose
 12-new-goal|$D;-MinboxTab;now;-MinboxCompose;goal
 13-viewer-markdown|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed
 14-viewer-markdown-comment|$D;-MinboxTab;agents;-MinboxShowsDetail;ses_api;-MinboxOpenFile;att_plan;-MinboxViewer;seed,comment

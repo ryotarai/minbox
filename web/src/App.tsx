@@ -73,7 +73,7 @@ function Root() {
             agent: undefined,
             panes: [],
             togglePane: () => {},
-            openNew: (to) => toMain({ kind: 'v3-new', to }),
+            openNewGoal: (to) => toMain({ kind: 'v3-new', to }),
             openNewAgent: () => setOverlay({ kind: 'new-session' }),
             openHelp: () => toMain({ kind: 'v3-help' }),
             rename: () => {},

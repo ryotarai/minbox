@@ -137,11 +137,6 @@ test('Agent view: agents in the person\'s order (before any, most recently activ
   await page.getByTestId('sb-filter-reset').click()
   await page.keyboard.press('Escape')
   await shot(page, 'agent-rich')
-  // The new-message button: the New message dialog to that agent.
-  await agentRow(page, s.busy.id).getByTestId('sb-agent-new').click()
-  await expect(page.getByTestId('new-message-dialog')).toBeVisible()
-  await expect(page.getByTestId('new-to')).toHaveAttribute('data-to', s.busy.id)
-  await expect(page.getByTestId('new-to')).toHaveAttribute('data-state', 'manual')
 })
 
 test('Status view: Needs you, Working, Done · unread open; Blocked and Done folded; a fold is kept', async ({ page, minbox }) => {

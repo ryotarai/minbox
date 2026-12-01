@@ -160,17 +160,6 @@ test('New agent: the full dialog (folder, name) from the sidebar starts an agent
   await expect(page).not.toHaveURL(/tab=terminal/)
   await expectTerminal(page, 'ready>')
   await expect(page.getByTestId('terminal-toggle')).toHaveAttribute('aria-pressed', 'true')
-
-  // From the New message dialog's New agent… choice too.
-  await page.keyboard.press('Escape')
-  // ⌘K › New message (no sidebar button any more), out of the terminal.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-  await runAction(page, 'new message', 'new-message')
-  await page.getByTestId('new-choose').click()
-  await page.locator('[data-testid="new-agent-option"][data-id^="new:"]').first().click()
-  await page.getByTestId('new-agent-options').click()
-  await expect(dlg).toBeVisible()
-  await expect(page.getByTestId('new-session-project')).toBeVisible()
 })
 
 test('a plain shell an older build left is listed under Shells (the Agents tab) and opens on its terminal', async ({ page, minbox }) => {

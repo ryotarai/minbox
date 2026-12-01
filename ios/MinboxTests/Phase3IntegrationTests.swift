@@ -1,9 +1,8 @@
 import XCTest
 @testable import minbox
 
-/// Phase 3 against a throwaway minbox (scripts/run-integration.sh; its fake helper model answers the
-/// routing): POST /api/v3/route (an @mention, the helper's pick), a new message sent to the picked agent,
-/// a new goal, and the agents' order (PUT /api/v3/agents/order, sidebar_pos). Skipped without a server.
+/// Phase 3 against a throwaway minbox (scripts/run-integration.sh): a new goal, and the agents' order
+/// (PUT /api/v3/agents/order, sidebar_pos). Skipped without a server.
 final class Phase3IntegrationTests: XCTestCase {
     var svc: LiveMinboxService!
 
@@ -20,38 +19,6 @@ final class Phase3IntegrationTests: XCTestCase {
     func agent(_ name: String) async throws -> Session {
         let all = try await svc.sessions()
         return try XCTUnwrap(all.first { $0.name == name })
-    }
-
-    func testRouteByMentionAndByTheHelper() async throws {
-        let web = try await agent("web-ui")
-        let api = try await agent("api-server")
-        let m = try await svc.route(text: "@web-ui can you look at the settings page")
-        XCTAssertEqual(m.source, "mention")
-        XCTAssertEqual(m.sessionId, web.id)
-        let h = try await svc.route(text: "helper says api-server should take the cookie work")
-        XCTAssertEqual(h.sessionId, api.id, "\(h)")
-        XCTAssertFalse(h.reason.isEmpty)
-        // Always a pick (a guess when nothing fits), never "" while agents run.
-        let g = try await svc.route(text: "zzzz qqqq xxxx")
-        XCTAssertFalse(g.sessionId.isEmpty, "\(g)")
-        let empty = try await svc.route(text: "   ")
-        XCTAssertEqual(empty.source, "none")
-    }
-
-    func testNewMessageGoesToThePickedAgent() async throws {
-        let web = try await agent("web-ui")
-        let pick = try await svc.route(text: "@web-ui ping from the new message sheet")
-        let up = try await svc.upload(name: "new.txt", data: Data("new message file\n".utf8))
-        let sent = try await svc.newMessage(NewMessageRequest(to: pick.sessionId, projectId: web.projectId, words: "ping from the new message sheet", name: nil, uploads: [up.uploadId]))
-        XCTAssertFalse(sent.id.isEmpty)
-        let page = try await svc.stream(sessionId: web.id, before: "", after: "", limit: 0)
-        let mine = try XCTUnwrap(page.messages.first { $0.id == sent.id })
-        XCTAssertEqual(mine.text, "ping from the new message sheet")
-        XCTAssertEqual(mine.attachments.first?.name, "new.txt")
-        if !sent.threadId.isEmpty {
-            let sid = try await svc.threadSession(sent.threadId)
-            XCTAssertEqual(sid, web.id)
-        }
     }
 
     func testNewGoal() async throws {
