@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page, Route } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, asAgent, startAgent, type Agent } from './v3'
+import { api, asAgent, groupBy, startAgent, type Agent } from './v3'
 
 const shots = process.env.STATUS_MARK_SHOTS
 if (shots) {
@@ -101,11 +101,11 @@ test('rows show the status by their mark alone; the Working ring turns, every ro
   expect(a2).toBe(b2)
   expect(a2).not.toBe(a1)
   // The Status view: the same rows, the heads still name their groups.
-  await sb.getByTestId('sb-group').locator('button[data-value="status"]').click()
+  await groupBy(page, 'status')
   await expect(sb.locator('[data-testid="sb-status-head"][data-col="work"]')).toContainText('Working')
   await iconOnly(sb, marks)
   expect((await spin(ring(sb, s.work.id))).name).toBe('v-ring-spin')
-  await sb.getByTestId('sb-group').locator('button[data-value="agent"]').click()
+  await groupBy(page, 'agent')
   // The hover card (a detail card) keeps the word, and its shimmer.
   await row(sb, s.work.id).hover()
   const st = page.getByTestId('task-hovercard').getByTestId('thc-status')
@@ -130,7 +130,7 @@ test('All view: the mark alone says the status; the row names its agent', async 
   await asAgent(minbox, a, 'POST', '/api/agent/messages', { task_id: t.id, task_status: 'needs_you', body: 'Which one?', requests: [{ kind: 'question', title: 'Which session store?', choices: [{ label: 'Redis' }, { label: 'Postgres' }] }] })
   await page.goto(minbox.url)
   const sb = page.getByTestId('sidebar')
-  await sb.getByTestId('sb-group').locator('button[data-value="all"]').click()
+  await groupBy(page, 'all')
   const r = sb.getByTestId('sb-all').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await expect(r.getByRole('img', { name: 'Needs you', exact: true })).toBeVisible()
   await expect(r.getByTestId('sb-task-agent')).toHaveText('asks')

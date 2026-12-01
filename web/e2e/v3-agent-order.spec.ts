@@ -6,7 +6,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, startAgent, type Agent } from './v3'
+import { api, groupBy, startAgent, type Agent } from './v3'
 
 const shots = process.env.AGENT_ORDER_SHOTS
 
@@ -176,7 +176,7 @@ test('Chief is not listed in the Agent or Status view; what it waits on still co
   await expect(sb(page).locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toHaveCount(0)
   const summary = sb(page).getByTestId('sb-summary')
   await expect(summary).toHaveAttribute('title', /1 from Chief\)/)
-  await sb(page).getByTestId('sb-group').locator('button[data-value="status"]').click()
+  await groupBy(page, 'status')
   await expect(sb(page).getByTestId('sb-status-group').first()).toHaveCount(0)
   await expect(sb(page).locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toHaveCount(0)
 })

@@ -1,10 +1,11 @@
-// The sidebar's list (desktop and tablet, every screen with the sidebar): a view switch on two rows, then
-// the list. Row 1 picks what it lists: Agent (each agent with its tasks beneath), Status (the tasks under
-// Needs you / Working / Done · unread / Blocked / Done / Later headings) or All (every agent's tasks in
-// one list, no headings: each row names its agent). Row 2: what waits on the person in a few words, the
-// density (Compact: a line per task; Rich: two, the second "agent · doing now") and the filter (which
-// task states show, and the order of the tasks; the same in every view). Grouping, density, filter,
-// order and folds are kept in this browser (the layout, lib/app.tsx). The open requests are answered
+// The sidebar's list (desktop and tablet, every screen with the sidebar): one row above the list, then
+// the list. The row: what waits on the person in a few words, the density (Compact: a line per task;
+// Rich: two, the second "agent · doing now") and the filter menu: which task states show, how the list
+// is grouped and the order of the tasks. Group by: Agent (each agent with its tasks beneath, the
+// default), Status (the tasks under Needs you / Working / Done · unread / Blocked / Done / Later headings)
+// or None (every agent's tasks in one list, no headings: each row names its agent; stored as 'all').
+// Owner decision, 2026-12-01: the segmented Agent | Status | All switch is gone, Group by is in the menu.
+// Grouping, density, filter, order and folds are kept in this browser (the layout, lib/app.tsx). The open requests are answered
 // in the Catch up / Actions pane beside an agent or a task (the phone: Now and the dock); the sidebar
 // lists tasks only (owner decision, 2026-12-01: the Actions view is gone).
 // A task's status has four names, the same everywhere: Needs you, Working, Blocked, Done (data.ts:
@@ -53,17 +54,19 @@ export const SB_STATES: { id: SbState; label: string; icon: string; tone: string
 export const SB_DEFAULT_FILTER: SbState[] = ['needs', 'working', 'unread', 'recent']
 const ALL_STATES = SB_STATES.map((s) => s.id)
 
-/** The view switch's choices, in order (Agent, the default, first). */
+/** The filter menu's Group by choices, in order (Agent, the default, first). None, the flat list, keeps
+ *  the id of the All view it was (the stored value stays 'all', so a choice made before still holds). */
 export const SB_GROUPS: { id: SbGroup; label: string }[] = [
   { id: 'agent', label: 'Agent' },
   { id: 'status', label: 'Status' },
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'None' },
 ]
-/** The stored view, as one of today's: the Actions view (gone, 2026-12-01) reads as All, the flat list
- *  that puts what needs the person first (its default order); anything unknown as Agent. */
+export const SB_DEFAULT_GROUP: SbGroup = 'agent'
+/** The stored grouping, as one of today's: the Actions view (gone, 2026-12-01) reads as None, the flat
+ *  list that puts what needs the person first (its default order); anything unknown as Agent. */
 export function groupOf(v: string | undefined): SbGroup {
   if (v === 'actions') return 'all'
-  return SB_GROUPS.find((g) => g.id === v)?.id ?? 'agent'
+  return SB_GROUPS.find((g) => g.id === v)?.id ?? SB_DEFAULT_GROUP
 }
 
 /** The order of the tasks within an agent (Agent view), within a heading (Status view) and in All; the agents
@@ -95,8 +98,8 @@ export function useSidebarPrefs() {
     filter,
     sort,
     setSort: (o: SbSort) => setLayout({ v3SbSort: o }),
-    /** Reset to default: the filter and the order. */
-    reset: () => setLayout({ v3SbFilter: SB_DEFAULT_FILTER.filter((x) => x !== 'recent'), v3SbNoRecent: false, v3SbSort: SB_DEFAULT_SORT }),
+    /** Reset to default: the filter, the grouping and the order. */
+    reset: () => setLayout({ v3SbFilter: SB_DEFAULT_FILTER.filter((x) => x !== 'recent'), v3SbNoRecent: false, v3SbGroup: SB_DEFAULT_GROUP, v3SbSort: SB_DEFAULT_SORT }),
     setGroup: (g: SbGroup) => setLayout({ v3SbGroup: g }),
     setDensity: (d: SbDensity) => setLayout({ v3SbDensity: d }),
     setFilter: (f: SbState[]) => setLayout({ v3SbFilter: ALL_STATES.filter((x) => x !== 'recent' && f.includes(x)), v3SbNoRecent: !f.includes('recent') }),
@@ -227,7 +230,7 @@ function Note({ t, tone }: { t: BoardTask; tone: string }) {
 
 type Row = { t: BoardTask; col: Col }
 
-/** The view switch and the list. board: V3App's (or the standalone sidebar's). */
+/** The list (grouped as the filter menu says). board: V3App's (or the standalone sidebar's). */
 export function SidebarTree({ board }: { board: Board | null }) {
   const { group } = useSidebarPrefs()
   const { sessions } = useApp()
@@ -249,28 +252,23 @@ export function SidebarTree({ board }: { board: Board | null }) {
   )
 }
 
-/** The switch's two rows, the filter's menu, and the list under them. */
 /** A count in the summary: shown as its icon and number (one line at any sidebar width), said in full
  *  (label, with its number) in its title. */
 type Mark = { n: number; icon: string; tone: string; label: string; testid?: string }
 
+/** The row above the list (summary, density, the filter button), the filter's menu, and the list. */
 function Frame({ marks, none, children }: { marks: Mark[]; none: string; children: React.ReactNode }) {
   const on = marks.filter((m) => m.n > 0)
   const summary = on.map((m) => m.label).join(' · ') || none
   const prefs = useSidebarPrefs()
   const { group, density, filter } = prefs
   const [filterEl, setFilterEl] = useState<HTMLElement | null>(null)
-  const filterOn = SB_DEFAULT_FILTER.length !== filter.size || SB_DEFAULT_FILTER.some((x) => !filter.has(x))
+  // The button is lit when the list is not the default one: the states shown or the grouping (the order
+  // does not light it; the count is the states').
+  const filterOn = SB_DEFAULT_FILTER.length !== filter.size || SB_DEFAULT_FILTER.some((x) => !filter.has(x)) || group !== SB_DEFAULT_GROUP
   return (
     <div className="sb-tree-wrap" data-testid="sb-tree-wrap" data-group={group} data-density={density}>
       <div className="sb-switch">
-        <div className="sb-seg" role="radiogroup" aria-label="List" data-testid="sb-group">
-          {SB_GROUPS.map(({ id: v, label: l }) => (
-            <button key={v} type="button" role="radio" aria-checked={group === v} data-value={v} className={group === v ? 'on' : ''} onClick={() => prefs.setGroup(v)}>
-              {l}
-            </button>
-          ))}
-        </div>
         <div className="sb-row2">
           <span className="sb-summary" data-testid="sb-summary" title={summary} aria-label={summary} data-text={summary}>
             {on.length
@@ -299,10 +297,10 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
             data-testid="sb-filter"
             aria-haspopup="true"
             aria-expanded={!!filterEl}
-            aria-label={`Filter and sort tasks: ${SB_STATES.filter((s) => filter.has(s.id))
+            aria-label={`Filter, group and sort tasks: ${SB_STATES.filter((s) => filter.has(s.id))
               .map((s) => s.label)
-              .join(', ') || 'none'}; sorted by ${SB_SORTS.find((x) => x.id === prefs.sort)!.label}`}
-            title="Filter and sort tasks"
+              .join(', ') || 'none'}; grouped by ${SB_GROUPS.find((x) => x.id === group)!.label}; sorted by ${SB_SORTS.find((x) => x.id === prefs.sort)!.label}`}
+            title="Filter, group and sort tasks"
             onClick={(e) => setFilterEl(filterEl ? null : e.currentTarget)}
           >
             <IconFilter size={12} aria-hidden />
@@ -325,6 +323,18 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
                   {s.id === 'working' ? <WorkRing /> : s.id === 'recent' ? <IconClock size={10} strokeWidth={2.25} /> : s.icon}
                 </span>
                 <span>{s.label}</span>
+              </label>
+            ))}
+          </div>
+          {/* How the list is grouped (Agent, Status, None: the flat list). Native radios like Sort tasks. */}
+          <div role="radiogroup" aria-labelledby="sb-group-head" className="sb-fsort" data-testid="sb-group">
+            <div id="sb-group-head" className="sb-fhead">
+              Group by
+            </div>
+            {SB_GROUPS.map((o) => (
+              <label key={o.id} className="sb-fopt">
+                <input type="radio" name="sb-group" value={o.id} data-testid={'sb-group-' + o.id} checked={group === o.id} onChange={() => prefs.setGroup(o.id)} />
+                <span>{o.label}</span>
               </label>
             ))}
           </div>

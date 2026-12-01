@@ -7,7 +7,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures'
-import { api, board, sidebarRecentOff, startAgent } from './v3'
+import { api, board, groupBy, sidebarRecentOff, startAgent } from './v3'
 
 const shots = process.env.NOINBOX_SHOTS
 const shot = async (page: Page, name: string) => {
@@ -108,11 +108,9 @@ test.describe('phone', () => {
 
     await page.getByTestId('tab-agents').tap()
     const tree = page.getByTestId('phone-agents-tree')
-    await expect(tree.getByTestId('sb-group')).toBeVisible()
+    await expect(tree.getByTestId('sb-filter')).toBeVisible()
     await expect(tree.locator(`[data-testid="sb-agent"][data-session="${a.id}"]`)).toBeVisible()
-    await tree.locator('[data-testid="sb-group"] [data-value="status"]').tap()
-    await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'status')
-    await tree.locator('[data-testid="sb-group"] [data-value="all"]').tap()
-    await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
+    await groupBy(page, 'status', tree)
+    await groupBy(page, 'all', tree)
   })
 })

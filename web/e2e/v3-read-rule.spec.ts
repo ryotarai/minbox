@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test'
 import { test, expect } from './fixtures'
 import type { Minbox } from './fixtures'
-import { api, asAgent, board, sidebarRecentOff, startAgent, type Agent } from './v3'
+import { api, asAgent, board, groupBy, sidebarRecentOff, startAgent, type Agent } from './v3'
 
 const unread = async (m: Minbox, id: string): Promise<number> => (await board(m)).tasks.find((t: any) => t.id === id)?.unread ?? -1
 
@@ -169,7 +169,7 @@ test('the open task stays listed in the sidebar once read; it goes when another 
   for (const group of ['agents', 'status'] as const) {
     if (group === 'status') {
       await api(minbox, 'POST', '/api/v3/unread', { message_ids: (await api(minbox, 'GET', `/api/v3/tasks/${done}`)).messages.filter((m: any) => m.author === 'agent').map((m: any) => m.id) })
-      await page.getByTestId('sb-group').locator('[data-value="status"]').click()
+      await groupBy(page, 'status')
     } else await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${other}`)
     await expect(sbRow(page, done)).toHaveAttribute('data-unread', 'true')
     await sbRow(page, done).click()

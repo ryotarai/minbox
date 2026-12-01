@@ -7,7 +7,7 @@
 // under it. Older ones come with "Show older" (ShowOlder): the next 10, newest first, a press; the row stays
 // while older ones are left and goes with the last; a reload starts at 24 hours again.
 // The filter's "Recent, any status" (on by default) lists those tasks inline instead, with no fold, and
-// "Show older" at the end of the agent's tasks (Agent view) or of the list (Status, All); the fold's tests
+// "Show older" at the end of the agent's tasks (grouped by Agent) or of the list (grouped by Status or None); the fold's tests
 // below start with it off (a layout saved before the page loads).
 // Both rows are 11px in `faint`, in every view, theme and width.
 // SIDEBAR_RECENT_SHOTS=<dir> saves it open in light and dark, and the inline list with the filter menu.
@@ -16,7 +16,7 @@ import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, startAgent, type Agent } from './v3'
+import { api, groupBy, startAgent, type Agent } from './v3'
 
 const shots = process.env.SIDEBAR_RECENT_SHOTS
 const HOUR = 3600 * 1000
@@ -395,12 +395,12 @@ test('Recent, any status (the filter, on by default): every task of the last 24 
   await expect(row(page, blocked)).toHaveCount(1)
 })
 
-test('Status and All views: Recent of the last 24 hours, one Show older at the end of the list, 10 a press', async ({ page, minbox }) => {
+test('Grouped by Status and None: Recent of the last 24 hours, one Show older at the end of the list, 10 a press', async ({ page, minbox }) => {
   const { done, blockedOld } = await seed(minbox)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(minbox.url)
-  // All: one flat list; older ones (Done 3 … Done 12, Blocked long ago, Idle done A: 12) two presses away.
-  await pick(page, 'sb-group', 'all').click()
+  // None: one flat list; older ones (Done 3 … Done 12, Blocked long ago, Idle done A: 12) two presses away.
+  await groupBy(page, 'all')
   const all = sb(page).getByTestId('sb-all')
   const o = all.getByTestId('sb-show-older')
   await expect(o).toHaveCount(1)
@@ -422,7 +422,7 @@ test('Status and All views: Recent of the last 24 hours, one Show older at the e
   await expect(row(page, blockedOld)).toHaveCount(1)
   await expect(all.getByTestId('sb-show-older')).toHaveCount(0)
   // Status: its own list (back at 24 hours), the row after the headings.
-  await pick(page, 'sb-group', 'status').click()
+  await groupBy(page, 'status')
   await expect(row(page, blockedOld)).toHaveCount(0)
   const so = sb(page).getByTestId('sb-show-older')
   await expect(so).toHaveCount(1)

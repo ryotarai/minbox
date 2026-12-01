@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from './fixtures'
 import type { Page } from '@playwright/test'
-import { agentReply, api, say, startAgent, taskNamed } from './v3'
+import { agentReply, api, groupBy, say, startAgent, taskNamed } from './v3'
 
 /** CARD_SHOTS=<dir>: screenshots of the task card (for review). */
 async function shot(page: Page, name: string) {
@@ -134,7 +134,7 @@ test('a task no agent has touched opens in its project\'s most recently active a
   // The home address: it lands on an agent; the task is a row of the sidebar's Status view.
   await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'agent')
   const sb = page.getByTestId('sidebar')
-  await sb.locator('[data-testid="sb-group"] [data-value="status"]').click()
+  await groupBy(page, 'status')
   await expect(sb.locator(`[data-testid="sb-task"][data-task="${orphan.id}"]`)).toBeVisible()
 })
 

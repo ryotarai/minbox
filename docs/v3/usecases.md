@@ -22,7 +22,7 @@ is *about* one or more tasks (or none).
 
 ## UC1. Morning triage: what needs me
 - **Entry**: open minbox. Desktop: lands on the agent that most needs the person (the sidebar's Agent view order), the sidebar beside it; with no agent, Agents. Phone: the Now tab (a row for everything waiting on the person; answered in place).
-- *The rest of this use case describes the removed Inbox; the sidebar's Status view now groups the tasks the same way.*
+- *The rest of this use case describes the removed Inbox; the sidebar grouped by Status (the filter menu's Group by) now groups the tasks the same way.*
 - **Shown first**: NEEDS YOU (tasks set to *needs you*, and each open blocking request as a row), TO READ (finished work whose report is unread), WORKING (its quiet tasks, read and still for 24 h, folded inside it as "Quiet for 24h+ · n"), WAITING ON OTHERS, LATER, DONE (Today or This week). Each group folds.
 - **Actions**: `J/K` walk the rows (folded ones skipped), a click selects one (its task beside the list), `O`/`Enter` its reply box, `⇧L` Later; a row's right-click / long press: rename, done, its agent's page.
 - **Must not be required**: opening an agent or task to see what is asked; choosing a project's thread; reading every report.
@@ -52,7 +52,7 @@ is *about* one or more tasks (or none).
 - Spec: `v3-follow-up.spec.ts`.
 
 ## UC5. Check progress of one task across agents
-- **Entry**: a task row in the sidebar (Agent, Status or All view): the task in its agent's page.
+- **Entry**: a task row in the sidebar (grouped by Agent, Status or None: the filter menu's Group by): the task in its agent's page.
 - **Shown first**: segmented progress bar `n/m`, the step now in progress, who is involved.
 - **Actions**: none beyond expand / open. "Show context" between the task's messages shows the other messages around them in that agent's stream.
 - **Must not be required**: reading every agent's stream.
@@ -87,7 +87,7 @@ is *about* one or more tasks (or none).
 - Spec: `v3-follow-up.spec.ts` (switch recipient).
 
 ## UC10. Review and close done work
-- **Entry**: the sidebar: To read (unread reports), Done (Status view).
+- **Entry**: the sidebar: To read (unread reports), Done (grouped by Status).
 - **Actions**: a row's menu: Mark done / Reopen; the status menu in the task header. A message sent in a done task reopens it.
 - **Must not be required**: archiving threads; marking read separately (reading a task's messages marks them read).
 - Spec: `v3-triage.spec.ts` (X).
