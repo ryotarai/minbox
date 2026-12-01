@@ -10,10 +10,13 @@
 # Rotation is automated: each screen is launched with `-MinboxOrientation landscape` for the landscape
 # postures. Folding is not: no simctl command, XCUIDevice API or CoreSimulator CLI folds the simulator
 # (`simctl io … screenConfig power` only blanks a framebuffer; checked on Xcode 27.2), and Device Hub
-# has no scripting dictionary. So the script stops before the unfolded half and asks you to unfold the
-# device in Device Hub (the device's fold button), then press Return; with no terminal attached it
-# shoots the folded half only and says so. A throwaway minbox (test-server.mjs) serves the Pairing
-# screen; every other screen runs on the in-memory demo (-MinboxDemo YES).
+# has no scripting dictionary. So before the unfolded half the script waits for a person to unfold the
+# device in Device Hub (the device's fold button). It notices the unfold by itself: the inner display
+# (--display=3) has the same size folded and unfolded (2007×2853) but is a black frame while folded, so
+# it polls that display's screenshot until the PNG is no longer the black one (UNFOLD_TIMEOUT seconds,
+# default 3600; 0 = no polling). From a terminal, Return also goes on at once. A throwaway minbox
+# (test-server.mjs) serves the Pairing screen; every other screen runs on the in-memory demo
+# (-MinboxDemo YES).
 set -eu
 out=$1
 udid=$2
@@ -97,15 +100,47 @@ if [ "$which" != unfolded ]; then
   shoot folded-portrait 1 0
   shoot folded-landscape 1 1
 fi
-if [ "$which" != folded ]; then
-  if [ -t 0 ]; then
+unfolded() { # the inner display shows something (its black frame is a 106 KB PNG; any picture is bigger)
+  f=$out/.inner-probe.png
+  xcrun simctl io "$udid" screenshot --display=3 "$f" >/dev/null 2>&1 || return 1
+  size=$(wc -c <"$f" | tr -d ' ')
+  rm -f "$f"
+  [ "$size" -gt "${UNFOLD_MIN_BYTES:-130000}" ]
+}
+
+wait_unfold() { # polls the inner display; Return on a terminal skips the wait
+  timeout=${UNFOLD_TIMEOUT:-3600}
+  if [ "$timeout" = 0 ]; then # no polling: Return only (the old behaviour)
     printf 'Unfold the iPhone Duo in Device Hub (its fold button), then press Return… '
-    read -r _
+    read -r _ </dev/tty
+    return 0
+  fi
+  if unfolded; then echo "The iPhone Duo is unfolded."; return 0; fi
+  echo "Unfold the iPhone Duo in Device Hub (its fold button). Waiting up to ${timeout}s for the inner display${tty:+; or press Return}…"
+  start=$(date +%s)
+  while [ $(($(date +%s) - start)) -lt "$timeout" ]; do
+    if [ -n "$tty" ]; then
+      # shellcheck disable=SC2162
+      if read -t 5 _ </dev/tty 2>/dev/null; then return 0; fi
+    else
+      sleep 5
+    fi
+    if unfolded; then echo "Unfolded; letting the device settle."; sleep 5; return 0; fi
+  done
+  return 1
+}
+
+if [ "$which" != folded ]; then
+  tty=
+  [ -t 0 ] && tty=1
+  if [ "${UNFOLD_TIMEOUT:-3600}" = 0 ] && [ -z "$tty" ]; then
+    echo "UNFOLD_TIMEOUT=0 and no terminal: skipping the unfolded postures." >&2
+  elif wait_unfold; then
     shoot unfolded-portrait 3 0
     shoot unfolded-landscape 3 1
-    printf 'Fold it again in Device Hub when you are done (the next run starts folded). '
+    echo "Fold it again in Device Hub when you are done (the next run starts folded)."
   else
-    echo "No terminal to wait on: the unfolded postures need a person to unfold the device in Device Hub. Run again with 'unfolded' from a terminal." >&2
+    echo "The iPhone Duo was not unfolded within ${UNFOLD_TIMEOUT:-3600}s: no unfolded postures. Unfold it in Device Hub and run again with 'unfolded'." >&2
   fi
 fi
 echo "done: $out (index.txt lists $(wc -l <"$out/index.txt" | tr -d ' ') screenshots)"

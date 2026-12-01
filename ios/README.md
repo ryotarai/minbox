@@ -192,7 +192,9 @@ landscape. `scripts/duo-matrix.sh <out> <duo udid>` shoots every screen in all f
 `<out>/<posture>/` (the outer display while folded, the inner one while open; rotation through
 `-MinboxOrientation landscape`). Folding cannot be scripted (no simctl command, XCUIDevice API or
 Device Hub scripting; `simctl io … screenConfig power` only blanks a framebuffer), so the script shoots
-the folded half, then waits for you to unfold the device in Device Hub and press Return.
+the folded half, then waits (up to `UNFOLD_TIMEOUT`, default 3600 s) for you to unfold the device in
+Device Hub: it polls the inner display until it is no longer a black frame, so it also runs unattended;
+from a terminal, Return goes on at once.
 
 Testing: the iPhone Duo device type needs the iOS 27.2 runtime built for it: `xcrun simctl create
 "iPhone Duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo
