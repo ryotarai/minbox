@@ -161,3 +161,39 @@
    on a touch screen. */
 @media (max-width: 699px) { .v-app .v-sidebar.v-finger .v-sb-item { min-height: 44px; font-size: 14px; } }
 @media (pointer: coarse) { .v-sidebar .v-sb-item .v-kbd { display: none; } }
+
+/* The agent strip (AgentStrip.tsx): every agent side by side under the row above the list, in the Status
+   and None views. Borderless; items apart by their own room; only the selected one filled (rowcur), hover
+   rowhover with a mouse. The marks are neutral (chip, fg2 initials): colour stays for state, a 10px dot on
+   the mark (the agent row's dot: work blue, wait amber) cut out of the panel by a 2px surface ring. It
+   scrolls sideways (trackpad, finger, Shift + wheel) with no scrollbar; an edge with more past it fades
+   (data-more); overscroll-behavior-x keeps a swipe at an end from turning into back / forward. */
+.sb-strip { flex: none; padding: 2px 0 4px; }
+.sb-strip-in { display: flex; gap: 2px; padding: 0 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.sb-strip-in::-webkit-scrollbar { display: none; }
+.sb-strip-in[data-more="r"] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.sb-strip-in[data-more="l"] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.sb-strip-in[data-more="both"] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.sb-strip-it, .v-app .sb-strip-it { flex: none; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 3px 5px; border: 0; border-radius: 8px; background: transparent; color: var(--mb-subtle); font-size: 11px; font-weight: 400; line-height: 1.2; scroll-snap-align: start; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.sb-strip-it:focus-visible { outline-offset: -2px; }
+.sb-strip-av { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--mb-chip); color: var(--mb-fg2); font-size: 11.5px; font-weight: 600; letter-spacing: .02em; }
+.sb-strip-dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; box-shadow: 0 0 0 2px var(--mb-surface); }
+.sb-strip-nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-strip-it.sel { background: var(--mb-rowcur); color: var(--mb-fg); }
+.sb-strip-it.sel .sb-strip-nm { font-weight: 500; }
+.sb-strip-it.sel .sb-strip-av { color: var(--mb-fg); }
+/* The dot's cut-out ring is the item's own colour: the translucent row fill laid over the panel. */
+.sb-strip-it.sel .sb-strip-dot { box-shadow: 0 0 0 2px var(--mb-rowcur), 0 0 0 2px var(--mb-surface); }
+@media (hover: hover) and (pointer: fine) {
+  .sb-strip-it:not(.sel):hover { background: var(--mb-rowhover); color: var(--mb-fg); }
+  .sb-strip-it:not(.sel):hover .sb-strip-dot { box-shadow: 0 0 0 2px var(--mb-rowhover), 0 0 0 2px var(--mb-surface); }
+}
+/* The filter menu's "Agents across the top": under Group by, which it belongs to. */
+.sb-fstrip { margin-top: 2px; }
+.sb-fopt:has(input:disabled) { color: var(--mb-faint); cursor: default; }
+/* A phone's sidebar: finger-sized, 44px targets and more. */
+.v-finger .sb-strip { padding: 4px 0 6px; }
+.v-finger .sb-strip-in { padding: 0 8px; scroll-padding-inline: 8px; }
+.v-finger .sb-strip-it, .v-app .v-finger .sb-strip-it { width: 64px; gap: 5px; padding: 6px 3px; font-size: 12px; }
+.v-finger .sb-strip-av { width: 40px; height: 40px; font-size: 13.5px; }
+.v-finger .sb-strip-dot { width: 11px; height: 11px; }

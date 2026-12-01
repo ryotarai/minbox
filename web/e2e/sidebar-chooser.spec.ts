@@ -53,9 +53,20 @@ test('the introduction has a Sidebar step: presets with previews, a preset fills
   await expect(onb.locator('[data-testid="sbc-density"] [data-value="compact"]')).toHaveAttribute('aria-checked', 'true')
   for (const s of ['needs', 'working', 'waiting', 'done']) await expect(onb.getByTestId('sbc-show-' + s)).toBeChecked()
   for (const s of ['unread', 'recent', 'later']) await expect(onb.getByTestId('sbc-show-' + s)).not.toBeChecked()
+  // The agent strip across the top (AgentStrip.tsx): on by default, in the By status preview, not By agent
+  // (whose list rows are the agents: its control is off there).
+  await expect(onb.getByTestId('sbc-show-strip')).toBeChecked()
+  await expect(onb.getByTestId('sbc-show-strip')).toBeEnabled()
+  await expect(onb.getByTestId('sbc-card-status').getByTestId('sb-strip-agent')).toHaveCount(4)
+  await expect(onb.getByTestId('sbc-card-agent').getByTestId('sb-strip')).toHaveCount(0)
+  await onb.getByTestId('sbc-show-strip').uncheck()
+  await expect(onb.getByTestId('sbc-preset-custom')).toBeChecked()
+  await expect(onb.getByTestId('sbc-card-custom').getByTestId('sb-strip')).toHaveCount(0)
+  await onb.getByTestId('sbc-show-strip').check()
+  await expect(onb.getByTestId('sbc-preset-status')).toBeChecked()
   await onb.getByTestId('onboarding-sidebar-next').click()
   await expect(onb.getByRole('heading', { name: 'Start your first agent' })).toBeVisible()
-  expect(await layout(page)).toMatchObject({ v3SbGroup: 'status', v3SbDensity: 'compact', v3SbFilter: ['needs', 'working', 'waiting', 'done'], v3SbNoRecent: true })
+  expect(await layout(page)).toMatchObject({ v3SbGroup: 'status', v3SbDensity: 'compact', v3SbFilter: ['needs', 'working', 'waiting', 'done'], v3SbNoRecent: true, v3SbNoStrip: false })
   // Skipping the rest: this release counts as asked (no prompt on the next load).
   await onb.getByTestId('onboarding-skip').click()
   const rel = await release(freshMinbox.url)

@@ -25,6 +25,8 @@ export type SbDraft = {
   density: SbDensity
   filter: SbState[]
   sort: SbSort
+  /** The agent strip across the top (Status and None; AgentStrip.tsx). */
+  strip: boolean
 }
 
 const ALL_STATES = SB_STATES.map((s) => s.id)
@@ -44,6 +46,7 @@ export const SB_PRESETS: {
       density: 'compact',
       filter: ['needs', 'working', 'waiting', 'done'],
       sort: SB_DEFAULT_SORT,
+      strip: true,
     },
   },
   {
@@ -55,6 +58,7 @@ export const SB_PRESETS: {
       density: 'rich',
       filter: [...SB_DEFAULT_FILTER],
       sort: SB_DEFAULT_SORT,
+      strip: true,
     },
   },
 ]
@@ -68,6 +72,7 @@ export function draftOf(layout: Partial<Layout>): SbDraft {
     density: layout.v3SbDensity ?? 'rich',
     filter: ALL_STATES.filter((x) => f.includes(x)),
     sort: SB_SORTS.find((x) => x.id === layout.v3SbSort)?.id ?? SB_DEFAULT_SORT,
+    strip: !layout.v3SbNoStrip,
   }
 }
 
@@ -79,11 +84,14 @@ export function layoutOf(d: SbDraft): Partial<Layout> {
     v3SbFilter: ALL_STATES.filter((x) => x !== 'recent' && d.filter.includes(x)),
     v3SbNoRecent: !d.filter.includes('recent'),
     v3SbSort: d.sort,
+    v3SbNoStrip: !d.strip,
   }
 }
 
 export function sameDraft(a: SbDraft, b: SbDraft): boolean {
-  return a.group === b.group && a.density === b.density && a.sort === b.sort && a.filter.length === b.filter.length && a.filter.every((x) => b.filter.includes(x))
+  // The strip only shows grouped by Status or None: by Agent it makes no difference.
+  const strip = a.group === 'agent' || a.strip === b.strip
+  return a.group === b.group && a.density === b.density && a.sort === b.sort && strip && a.filter.length === b.filter.length && a.filter.every((x) => b.filter.includes(x))
 }
 
 // ---- once per release ----
@@ -313,6 +321,18 @@ export function SidebarChooser({ draft, onChange }: { draft: SbDraft; onChange: 
                 </label>
               )
             })}
+          </div>
+        </div>
+        {/* The agent strip across the top of the list (Status and None only: off grouped by Agent). */}
+        <div className="sbc-row sbc-show" role="group" aria-labelledby="sbc-agents-k">
+          <span className="sbc-k" id="sbc-agents-k">
+            Agents
+          </span>
+          <div className="sbc-chips">
+            <label className={'sbc-chip' + (draft.strip && draft.group !== 'agent' ? ' on' : '')} title={draft.group === 'agent' ? 'Grouped by agent, the list shows the agents' : undefined}>
+              <input type="checkbox" data-testid="sbc-show-strip" checked={draft.strip} disabled={draft.group === 'agent'} onChange={(e) => set({ strip: e.target.checked })} />
+              <span>Across the top</span>
+            </label>
           </div>
         </div>
       </div>
