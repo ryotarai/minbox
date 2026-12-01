@@ -34,7 +34,7 @@ func TestOrchestratorPromptSetting(t *testing.T) {
 	if !strings.HasPrefix(p, AgentSystemPrompt) || !strings.Contains(p, OrchestratorPrompt) {
 		t.Fatalf("prompt = %q", p)
 	}
-	for _, want := range []string{"ALWAYS start one subagent per task", "own git worktree", "merge conflicts", "the integration subagent resolves them", "Stay responsive", "one integration at a time", "not a git repository", "brief it with the task_id and the step numbers", "check_steps and a concrete summary"} {
+	for _, want := range []string{"ALWAYS start one subagent per task", "own git worktree", "merge conflicts", "the integration subagent resolves them", "Stay responsive", "one integration at a time", "not a git repository", "brief it with the task_id and the step numbers", "check_steps and a concrete summary", "Subagents only tick; the checklist is yours", "steps that describe the current plan", "rewrite the checklist with update_task steps", "never tick undone work", "Re-check it whenever you report"} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("prompt lacks %q", want)
 		}

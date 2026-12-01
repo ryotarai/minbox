@@ -316,7 +316,7 @@ const reasonGuide = "One line: with status needs_you (required to set it), what 
 func stepsSchema() jobj {
 	return jobj{
 		"type":        "array",
-		"description": "The checklist: short imperative steps, in order, each with done (sub-steps nest one level). Replaces the current steps.",
+		"description": "The checklist: short imperative steps of the current plan, in order, each with done (sub-steps nest one level). Replaces the current steps: when the plan changes, send the revised list (steps actually done stay done; drop the ones that will not happen).",
 		"items": jobj{
 			"type": "object",
 			"properties": jobj{
@@ -353,12 +353,12 @@ var taskDescription = map[string]string{
 	}, " "),
 	"update_task": strings.Join([]string{
 		"Update a task or goal of your project by its task_id (from create_task or list_tasks). Pass only what changed.",
-		"Tick steps as you finish them (check_steps: their numbers from 1, in reading order), or replace the checklist with steps. A goal: tick its criteria with check_criteria; when all are met it is done.",
+		"Tick steps as you finish them (check_steps: their numbers from 1, in reading order); when the plan changes, replace the checklist with steps instead of leaving stale ones (never tick undone work). A goal: tick its criteria with check_criteria; when all are met it is done.",
 		"Each send_message sets its task's status (task_status); set status here when it changes between messages: needs_you only while you are truly blocked on the person (with `reason`: what you need from them; better, ask them with `requests`), done when finished or dropped; a done task the person writes about stays done until you set it back to working (only when they ask for more work). Keep summary current: one line on what is being done now, concretely (not who does it or how), updated as the work moves (the person reads it under the task's title). report: a short \"where it stands\" the person reads with the task, as concrete.",
 		"requests: the task's whole set of open asks, as in send_message: {id} keeps one, an entry without id is new, an open one of yours left out is withdrawn (e.g. requests: [] withdraws all of them when they are no longer needed). Use it to add or withdraw asks without a message.",
 		"message_ids: earlier messages that are about this task (they move to it: a message belongs to exactly one task).",
 		"title: rename it when the work's scope becomes clear or changes, not on every step.",
-		"A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only.",
+		"A subagent briefed with a task_id calls it too, as each of its steps finishes: check_steps and summary only (the main agent revises the steps).",
 		"Parameters: task_id (required), title, summary, detail, report, status, reason, steps, check_steps, uncheck_steps, criteria, check_criteria, goal_id, message_ids, requests.",
 	}, " "),
 	"list_requests": strings.Join([]string{
