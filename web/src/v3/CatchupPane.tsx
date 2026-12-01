@@ -1263,12 +1263,16 @@ export function ConfirmCard({ r, onDone, onConflict, compact, onAnswered, bare, 
   const [noteOpen, setNoteOpen] = useState(false)
   const [note, setNote] = useState('')
   const n = note.trim()
-  // An approval's two answers, as the server names its choices (Approve / Reject).
+  // An approval's two answers, as the server names its choices (Approve / Reject); an action's, Done /
+  // Can't do it (the agent reads which one, with the note, under "## Actions").
   const approveLabel = r.choices.find((c) => /^approve/i.test(c.label))?.label ?? 'Approve'
   const rejectLabel = r.choices.find((c) => /^reject/i.test(c.label))?.label ?? 'Reject'
+  const doneLabel = r.choices.find((c) => /^done$/i.test(c.label))?.label ?? 'Done'
+  const cantLabel = r.choices.find((c) => /^can.?t\b/i.test(c.label))?.label ?? "Can't do it"
   const word = (l: string) => (l === approveLabel ? 'Approved' : l === rejectLabel ? 'Rejected' : l)
   const answer = (l: string, failed?: () => void) => run(() => requestsApi.answer([{ id: r.id, selected: [l], ...(n ? { note: n } : {}), version: r.version }]), said(word(l)), failed)
-  // An approval without a note is held 5 s (Sent · Undo), as a one-click question choice is.
+  // An approval or an action without a note is held 5 s (Sent · Undo), as a one-click question choice
+  // is; with a note it goes at once.
   const held = useHeldAnswer(
     r,
     (l) => answer(l, () => held.clear()),
@@ -1290,7 +1294,6 @@ export function ConfirmCard({ r, onDone, onConflict, compact, onAnswered, bare, 
       await v3.decideCommands(r.message_id, allow ? { allow: [r.command_id!] } : { deny: [r.command_id!] })
       if (n) await v3.send(r.session_id, { words: n, task_id: r.task_id || undefined }, r.thread_id || undefined)
     }, said(allow ? 'Allowed' : 'Denied'))
-  const gotIt = () => answer('Done')
   const undo = () => {
     const l = held.held?.label
     held.undo()
@@ -1312,7 +1315,7 @@ export function ConfirmCard({ r, onDone, onConflict, compact, onAnswered, bare, 
           {r.command}
         </pre>
       )}
-      {noteOpen && !holding && <NoteField open value={note} disabled={busy} onOpen={() => {}} onChange={setNote} onSubmit={() => (r.kind === 'action' ? gotIt() : undefined)} />}
+      {noteOpen && !holding && <NoteField open value={note} disabled={busy} onOpen={() => {}} onChange={setNote} onSubmit={() => {}} />}
       {held.held && <SentUndo held={held.held} onUndo={undo} />}
       <div className="cu-row end cu-fill">
         {!holding && (
@@ -1340,9 +1343,14 @@ export function ConfirmCard({ r, onDone, onConflict, compact, onAnswered, bare, 
             </button>
           </>
         ) : (
-          <button type="button" className="cu-btn" data-testid="cu-gotit" disabled={busy} title="Got it: answers Done" onClick={gotIt}>
-            Got it
-          </button>
+          <>
+            <button type="button" className={'cu-btn' + (pressed(cantLabel) ? ' on' : '')} data-testid="cu-cant" data-label={cantLabel} aria-pressed={pressed(cantLabel)} disabled={busy || (holding && !pressed(cantLabel))} title={n ? "Can't do it, with your note" : "Can't do it (Undo for 5 seconds). Add a note first to say why"} onClick={() => !holding && decideApproval(cantLabel)}>
+              {cantLabel}
+            </button>
+            <button type="button" className={'cu-btn pri' + (pressed(doneLabel) ? ' on' : '')} data-testid="cu-done" data-label={doneLabel} aria-pressed={pressed(doneLabel)} disabled={busy || (holding && !pressed(doneLabel))} title={n ? 'Done, with your note' : 'Done (Undo for 5 seconds)'} onClick={() => !holding && decideApproval(doneLabel)}>
+              {doneLabel}
+            </button>
+          </>
         )}
       </div>
     </article>

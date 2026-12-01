@@ -243,11 +243,14 @@ test('Add note: a pick-one choice then waits for Send (⌘↵ too); the note goe
   await expect
     .poll(async () => ((await api(minbox, 'GET', `/api/v3/sessions/${a.id}/stream`)).messages as any[]).some((m) => m.author === 'user' && /## Answers to your questions[\s\S]*Note: Keep the session short on Safari\./.test(m.body)))
     .toBe(true)
-  // An action's note, sent with ⌘↵ / Ctrl+↵.
+  // An action's note: ⌘↵ / Ctrl+↵ sends nothing (Done or Can't do it is the person's pick); Done sends it at once.
   const ac = page.getByTestId('catchup-pane').locator(`[data-request="${act.id}"]`)
   await ac.getByTestId('cu-add-note').click()
   await ac.getByTestId('cu-note').fill('Rotated, new key in 1Password.')
   await ac.getByTestId('cu-note').press('ControlOrMeta+Enter')
+  await page.waitForTimeout(300)
+  expect(sent).toHaveLength(1)
+  await ac.getByTestId('cu-done').click()
   await expect.poll(() => sent.length).toBe(2)
   expect(sent[1].answers[0]).toMatchObject({ id: act.id, selected: ['Done'], note: 'Rotated, new key in 1Password.' })
 })
@@ -268,7 +271,7 @@ test('an approval shows its body and Reject / Approve (held, Undo)', async ({ pa
   await expect(card.getByTestId('cu-confirm-more')).toHaveCount(0)
   await expect(card.getByTestId('cu-reject')).toHaveText('Reject')
   await expect(card.getByTestId('cu-approve')).toHaveText('Approve')
-  await expect(card.getByTestId('cu-gotit')).toHaveCount(0)
+  await expect(card.getByTestId('cu-done')).toHaveCount(0)
   // Reject: held, then ['Reject'] after the window.
   await card.getByTestId('cu-reject').click()
   await expect(card.getByTestId('cu-sent')).toBeVisible()

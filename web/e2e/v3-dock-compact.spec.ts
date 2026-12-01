@@ -107,7 +107,7 @@ for (const vp of SIZES) {
       const h = (await dock.boundingBox())!.height
       console.log(`dock ${vp.name}: folded ${Math.round(h)}px = ${Math.round((h / vh) * 100)}% of ${vh}`)
       expect(h).toBeLessThanOrEqual(vh * 0.35)
-      await expect(dock.getByTestId('cu-gotit')).toBeInViewport()
+      await expect(dock.getByTestId('cu-done')).toBeInViewport()
       const composer = page.locator('.v-composer').first()
       await expect(composer).toBeInViewport()
       // The dock sits right above the reply box.
@@ -126,7 +126,7 @@ for (const vp of SIZES) {
       expect(h2).toBeLessThanOrEqual(vh * 0.35 + 1)
       await expect(composer).toBeInViewport()
       await shot(page, `${TAG}-${vp.name}-details`)
-      const got = dock.getByTestId('cu-gotit')
+      const got = dock.getByTestId('cu-done')
       await got.scrollIntoViewIfNeeded()
       await expect(got).toBeInViewport()
       // Less folds it again.

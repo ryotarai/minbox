@@ -5,7 +5,7 @@
 // kept or removed locally, except a snooze made here (Snooze.tsx), which moves at once.
 // Snoozed requests are not among `requests` (nor questions, confirms): they are in `snoozed` until their
 // time, when the server brings them back (a "requests" event; a timer here as well).
-import { useCallback, useEffect } from 'react'
+import { useEffect } from 'react'
 import { useLive } from './data'
 import { requestsApi, type Request } from './requestData'
 import { laterOf, useTaskStateOverrides } from './taskState'
@@ -21,16 +21,6 @@ export type OpenActions = {
   /** kinds command, action, approval. */
   confirms: Request[]
   reload: () => void
-  /** Answers a request to confirm straight from a list (an action: Done; an approval: Approve), then
-   *  loads the list again. A command is never allowed from here: false (open its card instead). */
-  gotIt: (r: Request) => Promise<boolean>
-}
-
-/** The answer "Got it" gives: an action is Done. An approval (Approve or Reject, after reading its body)
- *  and a command (Allow or Deny) have none: they are decided on their card. */
-export function gotItAnswer(r: Pick<Request, 'kind'>): string | null {
-  if (r.kind === 'action') return 'Done'
-  return null
 }
 
 export function useOpenActions(): OpenActions {
@@ -64,19 +54,6 @@ export function useOpenActions(): OpenActions {
       if (t) clearTimeout(t)
     }
   }, [reload])
-  const gotIt = useCallback(
-    async (r: Request) => {
-      const label = gotItAnswer(r)
-      if (!label) return false
-      try {
-        await requestsApi.answer([{ id: r.id, selected: [label], version: r.version }])
-      } finally {
-        reload()
-      }
-      return true
-    },
-    [reload],
-  )
   const list = requests ?? []
-  return { requests, snoozed, questions: list.filter((r) => r.kind === 'question'), confirms: list.filter((r) => r.kind !== 'question'), reload, gotIt }
+  return { requests, snoozed, questions: list.filter((r) => r.kind === 'question'), confirms: list.filter((r) => r.kind !== 'question'), reload }
 }

@@ -1,7 +1,7 @@
 // The phone answers with the desktop's Actions (CatchupPane.tsx), no screen of its own:
 //  - The home is the sidebar at full width; every open request across the agents is in the Actions dock at
 //    its bottom, one at a time (the pane's pager: ‹ ›, the list), oldest first; a question answered by one
-//    tap on a choice (with the version it saw, Sent · Undo), an action with Got it. A task set to Needs you
+//    tap on a choice (with the version it saw, Sent · Undo), an action with Done. A task set to Needs you
 //    with nothing to answer is the sidebar's row.
 //  - In a task (or a stream) its open requests sit in the dock above the reply box; answered, the dock
 //    shows no other task's or agent's card: only "N waiting elsewhere ›" (a tap opens the home).
@@ -59,7 +59,7 @@ async function showInDock(page: Page, id: string) {
 
 const allReqs = async (m: Minbox) => (await api(m, 'GET', '/api/v3/requests?status=all')).requests as any[]
 
-test('the home: every open request in its dock, oldest first; a question answers in one tap, an action with Got it; a Needs-you task is a sidebar row', async ({ page, minbox }) => {
+test('the home: every open request in its dock, oldest first; a question answers in one tap, an action with Done; a Needs-you task is a sidebar row', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api-server')
   const b = await startAgent(minbox, 'web-ui')
   const login = await task(minbox, a, 'Login redirect loop')
@@ -111,9 +111,9 @@ test('the home: every open request in its dock, oldest first; a question answers
   await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1)
   expect(sent[0].answers[0]).toMatchObject({ id: q.id, selected: ['Redis'], version: q.version })
   expect((await allReqs(minbox)).find((x) => x.id === q.id)).toMatchObject({ status: 'answered', answer: { selected: ['Redis'] } })
-  // The next one: Got it on the action.
+  // The next one: Done on the action (held 5 s).
   await expect(dock).toHaveAttribute('data-request', act.id)
-  await dock.getByTestId('cu-gotit').tap()
+  await dock.getByTestId('cu-done').tap()
   await expect.poll(async () => (await allReqs(minbox)).find((x) => x.id === act.id)?.status).toBe('answered')
   await expect(page.getByTestId('action-dock')).toHaveCount(0, { timeout: 5_000 })
   // The Needs-you task opens in its agent's page.
