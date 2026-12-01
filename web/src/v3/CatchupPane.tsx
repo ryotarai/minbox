@@ -22,7 +22,7 @@ import { isTyping } from '../lib/hotkeys'
 import { ago, v3, type Board } from './data'
 import { needsYouOf } from './taskState'
 import { needsYouTitle } from './needsYou'
-import { taskOwner } from './parts'
+import { taskOwner, useNav } from './parts'
 import { useOpenActions } from './openActions'
 import { ChiefProposalBar } from './ChiefProposal'
 import { autoAtMs, requestsApi, type Request } from './requestData'
@@ -276,6 +276,7 @@ function ActionsPager({ loaded, requests, snoozed, target, onDone, onConflict }:
             open={open}
             setOpen={setOpen}
             who={who}
+            linkTask={target.kind === 'session'}
             onPick={(id) => {
               setGone(false)
               setCur(id)
@@ -303,7 +304,7 @@ function ActionsPager({ loaded, requests, snoozed, target, onDone, onConflict }:
 /** The list button and its menu: every open request (its title; the kind, its task or agent, how long
  *  it has waited), the one shown checked; picking one shows it. At the end, "Snoozed (N)" folds the
  *  snoozed ones (each: when it comes back, Unsnooze). ↑/↓ walk it, Esc closes it. */
-function RequestList({ items, snoozed, cur, open, setOpen, who, onPick }: { items: Request[]; snoozed: Request[]; cur: string | null; open: boolean; setOpen: (v: boolean) => void; who: (r: Request) => string; onPick: (id: string) => void }) {
+function RequestList({ items, snoozed, cur, open, setOpen, who, linkTask, onPick }: { items: Request[]; snoozed: Request[]; cur: string | null; open: boolean; setOpen: (v: boolean) => void; who: (r: Request) => string; /** who names the task (an agent's pane): it links to the task. */ linkTask: boolean; onPick: (id: string) => void }) {
   const btn = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const { unsnooze } = useSnooze()
@@ -347,27 +348,31 @@ function RequestList({ items, snoozed, cur, open, setOpen, who, onPick }: { item
           {items.map((x) => {
             const on = x.id === cur
             const sub = who(x)
+            // The row picks it (its button stretches over the row); the task's name in the meta line is
+            // its own link above that, to the task (a button cannot hold a link).
             return (
-              <button
-                key={x.id}
-                type="button"
-                role="menuitemradio"
-                aria-checked={on}
-                className={'cu-mi' + (on ? ' on' : '')}
-                data-testid="cu-list-item"
-                data-request={x.id}
-                onClick={() => {
-                  onPick(x.id)
-                  close()
-                }}
-              >
-                <span className="cu-mit">{x.kind === 'command' ? x.title || x.command || 'Run this command?' : x.title}</span>
-                <span className="cu-ch">
+              <div key={x.id} className={'cu-mi cu-mrow' + (on ? ' on' : '')} data-testid="cu-list-row" data-request={x.id}>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={on}
+                  aria-describedby={'cu-mm-' + x.id}
+                  className="cu-mib"
+                  data-testid="cu-list-item"
+                  data-request={x.id}
+                  onClick={() => {
+                    onPick(x.id)
+                    close()
+                  }}
+                >
+                  <span className="cu-mit">{x.kind === 'command' ? x.title || x.command || 'Run this command?' : x.title}</span>
+                </button>
+                <span className="cu-ch" id={'cu-mm-' + x.id}>
                   <span className={'cu-kind ' + (x.kind === 'question' ? 'wait' : 'work')}>{kindWord(x)}</span>
-                  {sub && <span className="cu-task">{sub}</span>}
+                  {sub && (linkTask ? <TaskLink r={x} role="menuitem" onGo={() => setOpen(false)} /> : <span className="cu-task">{sub}</span>)}
                   <span>{ago(x.created_at)}</span>
                 </span>
-              </button>
+              </div>
             )
           })}
           {snoozed.length > 0 && (
@@ -389,7 +394,7 @@ function RequestList({ items, snoozed, cur, open, setOpen, who, onPick }: { item
                         <span className="cu-mit">{title}</span>
                         <span className="cu-ch">
                           <span className={'cu-kind ' + (x.kind === 'question' ? 'wait' : 'work')}>{kindWord(x)}</span>
-                          {sub && <span className="cu-task">{sub}</span>}
+                          {sub && (linkTask ? <TaskLink r={x} role="menuitem" onGo={() => setOpen(false)} /> : <span className="cu-task">{sub}</span>)}
                           <span data-testid="cu-snoozed-when">{backWords(x)}</span>
                         </span>
                       </span>
@@ -655,9 +660,49 @@ function CardHead({ label, r, tone }: { label: string; r: Request; tone: 'wait' 
           Chief wants to…
         </span>
       )}
-      <span className="cu-task">{r.task_title ?? ''}</span>
+      <TaskLink r={r} />
       <span>{ago(r.created_at)}</span>
     </div>
+  )
+}
+
+/** Where a request's task opens: #v=task&k=… (V3App looks it up and opens it in its agent's page), so a
+ *  ⌘/Ctrl-click or a middle click opens it in a new tab. */
+const taskHref = (id: string) => '#' + new URLSearchParams({ v: 'task', k: id }).toString()
+
+/**
+ * A request's task in its meta line: a link to the task (its agent's page with the task open; on the
+ * phone, the task's screen), distinct from the card or row around it. Plain text where it would lead
+ * nowhere new: on that task's own page, or with no task (an agent-level request shows no task at all).
+ * The full name is its tooltip; it keeps the meta line's ellipsis.
+ */
+export function TaskLink({ r, role, onGo }: { r: Pick<Request, 'task_id' | 'task_title'>; /** In a menu: a menuitem, walked with ↑/↓. */ role?: 'menuitem'; /** After it navigates (a menu closes). */ onGo?: () => void }) {
+  const { route } = useApp()
+  const nav = useNav()
+  const name = r.task_title ?? ''
+  const here = (route.view === 'agent' || route.view === 'task') && !!route.k && route.k === r.task_id
+  if (!name || !r.task_id || here) return <span className="cu-task" title={name || undefined}>{name}</span>
+  return (
+    <span className="cu-task">
+      <a
+        className="cu-tasklink"
+        href={taskHref(r.task_id)}
+        role={role}
+        title={name}
+        data-testid="request-task-link"
+        data-task={r.task_id}
+        onClick={(e) => {
+          e.stopPropagation()
+          // A new tab (⌘/Ctrl, Shift, a middle click): the browser's own.
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return
+          e.preventDefault()
+          onGo?.()
+          nav.task(r.task_id)
+        }}
+      >
+        {name}
+      </a>
+    </span>
   )
 }
 

@@ -30,7 +30,11 @@
 .pd-rows { padding: 8px 8px 4px; gap: 4px; }
 .pd-item { display: flex; flex-direction: column; }
 .pd-rowbody { padding: 6px 8px 10px 26px; }
-.pd-rowfoot { display: flex; justify-content: flex-end; }
+.pd-rowfoot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+/* An unfolded Now row's task, a link to it, on the foot's left (Open on its right). */
+.cu-ch.pd-rowtask { flex: 1; min-width: 0; font-size: 12.5px; color: var(--mb-subtle); }
+/* The phone's task link: a taller hit area than its line (the line keeps its height). */
+.v-app .cu-card.ph .cu-tasklink, .v-app .pd-rowtask .cu-tasklink { padding-block: 7px; margin-block: -7px; }
 .v-app .pd-morerows { align-self: flex-start; margin: 2px 0 0 26px; }
 .pd-note { margin: 10px 16px 0; }
 .pd-empty { padding: 26px 18px 10px; color: var(--mb-subtle); font-size: 15px; }

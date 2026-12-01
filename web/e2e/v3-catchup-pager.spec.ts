@@ -66,8 +66,9 @@ test('one request at a time: ‹ › step and stop at the ends, the list jumps, 
   await expect(menu.getByTestId('cu-list-item')).toHaveCount(4)
   await expect(menu.getByTestId('cu-list-item').first()).toHaveAttribute('aria-checked', 'true')
   await expect(menu.getByTestId('cu-list-item').first()).toBeFocused()
-  await expect(menu.getByTestId('cu-list-item').nth(2)).toContainText('Question')
-  await expect(menu.getByTestId('cu-list-item').nth(2)).toContainText('Task 3')
+  // The row: the request's title (its button) over the meta line (the kind, the task as a link).
+  await expect(menu.getByTestId('cu-list-row').nth(2)).toContainText('Question')
+  await expect(menu.getByTestId('cu-list-row').nth(2).getByTestId('request-task-link')).toHaveText('Task 3')
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
   await expect(pane.getByTestId('cu-list')).toBeFocused()
