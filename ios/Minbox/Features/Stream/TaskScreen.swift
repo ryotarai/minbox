@@ -59,7 +59,7 @@ struct TaskScreen: View {
         .conversationBottom {
             VStack(spacing: 0) {
                 if !nav.inspectorShown {
-                    AnswerDock(target: .task(taskId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
+                    AnswerDock(scope: .task(taskId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
                 }
                 ComposerView(draftKey: "v3:task:" + taskId,
                              placeholder: "Message \(store.session(model.recipient)?.displayName ?? "the agent") about this \(task?.isGoal == true ? "goal" : "task")…",
@@ -70,7 +70,9 @@ struct TaskScreen: View {
                              annotationKeys: Array(Set(model.messages.map(\.threadId))).sorted(),
                              onSendPlain: { await model.send($0, to: TaskState.owner(task ?? BoardTask(id: "", title: ""), sessions: store.sessions) ?? model.recipient, plain: true) },
                              onSend: { await model.send($0) },
-                             focus: $typing)
+                             focus: $typing,
+                             agentName: store.session(model.recipient)?.displayName ?? "",
+                             servesTask: task.map { !$0.isGoal && $0.parentId.isEmpty } ?? false)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -83,6 +85,22 @@ struct TaskScreen: View {
             if let task { TaskMenuItems(task: task, model: model, renaming: $renaming, newTitle: $newTitle) }
         }
         .toolbar {
+            // "☰ agent › task": the agent's name a link to its stream (the title is the task's).
+            if let task, let owner = TaskState.owner(task, sessions: store.sessions), let s = store.session(owner) {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { nav.open(.agent(owner)) } label: {
+                        HStack(spacing: 4) {
+                            Text(s.displayName).lineLimit(1)
+                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(MB.faint)
+                        }
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(MB.fg2)
+                        .frame(maxWidth: 140, alignment: .leading)
+                    }
+                    .accessibilityLabel("\(s.displayName): open its stream")
+                    .accessibilityIdentifier("task-agent-link")
+                }
+            }
             if let task {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -249,7 +267,27 @@ struct TaskHeader: View {
                     Text(task.reason).font(MBFont.rowSub.weight(.semibold)).foregroundStyle(task.status == .needsYou ? MB.waitInk : MB.danger)
                 }
                 if !task.summary.isEmpty { MarkdownView(task.summary, font: MBFont.rowSub) }
-                if !task.detail.isEmpty { MarkdownView(task.detail, font: MBFont.rowSub).foregroundStyle(MB.muted) }
+                if task.isGoal && task.criteria.isEmpty {
+                    // A /goal is free text: its whole text under Done when, and how it ends (web Criteria.tsx).
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Done when").font(MBFont.listHead).foregroundStyle(MB.subtle).accessibilityAddTraits(.isHeader)
+                        if !task.detail.isEmpty {
+                            Text(task.detail)
+                                .font(MBFont.rowSub)
+                                .foregroundStyle(MB.body)
+                                .textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("goal-text")
+                        }
+                        Text("Done when \(task.detail.isEmpty ? "the goal is" : "this is") met, as its agent judges.")
+                            .font(MBFont.meta)
+                            .foregroundStyle(MB.faint)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("criteria-free")
+                } else if !task.detail.isEmpty {
+                    MarkdownView(task.detail, font: MBFont.rowSub).foregroundStyle(MB.muted)
+                }
                 let items = task.isGoal && !task.criteria.isEmpty ? task.criteria : task.steps
                 if !items.isEmpty {
                     let leaves = items.leaves.count

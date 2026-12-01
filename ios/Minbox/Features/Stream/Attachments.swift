@@ -44,6 +44,15 @@ struct FileAttacher {
         Task { await upload(f.id, name: f.name, data: data) }
     }
 
+    /// A drawing made in the reply box (Draw): a PNG, uploaded at once as any file.
+    func addDrawing(_ png: Data) {
+        let name = "drawing-\(Int(Date().timeIntervalSince1970)).png"
+        let thumb = UIImage(data: png)?.preparingThumbnail(of: CGSize(width: 96, height: 96))?.jpegData(compressionQuality: 0.7)
+        let f = ComposeFile(name: name, size: png.count, isImage: true, thumbnail: thumb)
+        drafts.update(draftKey) { $0.files.append(f) }
+        Task { await upload(f.id, name: name, data: png) }
+    }
+
     private func upload(_ id: UUID, name: String, data: Data) async {
         do {
             let u = try await store.service.upload(name: name, data: data)

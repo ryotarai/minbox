@@ -6,15 +6,20 @@ import Foundation
 //   -MinboxDemo YES               the in-memory demo server (no network)
 //   -MinboxServerURL <url>        connect to this server at launch
 //   -MinboxResetState YES         forget the server, the device key and cookies first
-//   -MinboxTab now|agents|chief   the tab (or sidebar item) to open
+//   -MinboxTab chief              Chief's screen at launch (now / agents: the home, kept for old scripts)
 //   -MinboxOrientation landscape  ask the window for landscape at launch (screenshots on iPhone)
 //   -MinboxShowsDetail <id>       open an agent (ses_…) or a task (tsk_…) at launch
 //   -MinboxSidebar hidden         regular width: start with the sidebar folded away (the detail alone)
 //   -MinboxInspector off          regular width: start with the Catch up / Actions inspector closed
 //   -MinboxDraft <words>          (with -MinboxShowsDetail) words in that reply box
 //   -MinboxDraftFile <name>       (with -MinboxShowsDetail) an attached file in that reply box (screenshots)
-//   -MinboxCompose goal           the New goal sheet open at launch
-//   -MinboxComposeTo <id>         (with -MinboxCompose) that agent preselected
+//   -MinboxCompose message        the New message sheet open at launch
+//   -MinboxComposeTo <id>         (with -MinboxCompose) that agent picked
+//   -MinboxSearch YES             the Search sheet open
+//   -MinboxDrawer YES             compact width: the ☰ drawer open (over -MinboxShowsDetail)
+//   -MinboxChooser YES            the "Choose your sidebar" sheet open (it never opens by itself in the demo)
+//   -v3SbGroup agent|status|all    the sidebar's Group by (also -v3SbDensity compact|rich, -v3SbNoStrip YES,
+//                                 -v3SbNoRecent YES: the sidebar's own keys, read through the argument domain)
 //   -MinboxTaskSort <sort>        status|updated|newest|oldest|title (the Agents filter menu's Sort tasks)
 //   -MinboxOpenFile <att_…>       (with -MinboxShowsDetail) that attachment open in the viewer
 //   -MinboxViewer <words>         (with -MinboxOpenFile) comma list: notes (the Annotations panel open), comment
@@ -42,6 +47,9 @@ struct LaunchOptions: Sendable {
     var files: String?
     var reorder = false
     var settings = false
+    var search = false
+    var drawer = false
+    var chooser = false
 
     static var current: LaunchOptions {
         let d = UserDefaults.standard
@@ -63,6 +71,9 @@ struct LaunchOptions: Sendable {
         o.files = d.string(forKey: "MinboxFiles")
         o.reorder = d.bool(forKey: "MinboxReorder")
         o.settings = d.bool(forKey: "MinboxSettings")
+        o.search = d.bool(forKey: "MinboxSearch")
+        o.drawer = d.bool(forKey: "MinboxDrawer")
+        o.chooser = d.bool(forKey: "MinboxChooser")
         if let s = d.string(forKey: "MinboxTaskSort") { d.set(s, forKey: Navigator.sortKey) }
         return o
     }

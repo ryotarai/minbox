@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
-// The two shells. Structure follows the width class only (never the device, the orientation or the
-// screen): compact width (an iPhone, an iPhone Duo folded, an iPad's narrow Split View window) gets
-// bottom tabs, Now · Agents · Chief, one stack each; regular width (an iPad, an iPhone Duo unfolded,
-// 669 × 951 pt) gets a sidebar (Now, Chief, the agents and their tasks) beside the detail where 700 pt
-// are left beside it, else behind ☰ as a drawer (Navigator.placement). Both read the same Navigator, so
-// the place survives a fold, a rotation or a window resize. There is no back button anywhere.
+// The two shells (web 2026-12-01/02: one set of screens at every size, no back button). Structure follows
+// the width class only (never the device, the orientation or the screen): compact width (an iPhone, an
+// iPhone Duo folded, an iPad's narrow Split View window) gets one stack whose root is the home, the
+// sidebar at full width with every open request in the Actions dock at its bottom; whatever is opened is
+// pushed (the history the system's edge swipe walks back), and its header starts with ☰, the same sidebar
+// as a drawer. Regular width (an iPad, an iPhone Duo unfolded, 669 × 951 pt) gets the sidebar beside the
+// detail where 700 pt are left beside it, else behind ☰ as a drawer (Navigator.placement). Both read the
+// same Navigator, so the place survives a fold, a rotation or a window resize.
 
 struct MainShell: View {
     let model: AppModel
@@ -17,12 +19,16 @@ struct MainShell: View {
 
     init(model: AppModel) {
         self.model = model
-        let tab = AppTab(rawValue: model.options.tab ?? "") ?? .now
-        let nav = Navigator(tab: tab)
+        let nav = Navigator()
         if model.options.sidebarHidden { nav.sidebarHidden = true }
         if model.options.inspectorOff { nav.inspector = false }
         if let d = model.options.detail {
-            nav.paths[tab] = [d.hasPrefix("tsk_") ? .task(d) : .agent(d)]
+            let r: Route = d.hasPrefix("tsk_") ? .task(d) : .agent(d)
+            nav.path = [r]
+            nav.selection = .route(r)
+        } else if model.options.tab == "chief" {
+            nav.path = [.chief]
+            nav.selection = .route(.chief)
         }
         _nav = State(initialValue: nav)
     }
@@ -45,6 +51,11 @@ struct MainShell: View {
             seedViewer()
             if model.options.reorder { nav.reordering = true }
             if model.options.settings { showSettings = true }
+            if model.options.search { nav.searching = true }
+            if model.options.drawer { nav.drawerOpen = true }
+            if model.options.chooser || SidebarChooserLogic.due(UserDefaults.standard, version: Bundle.main.appVersion, demo: model.options.demo) {
+                nav.choosing = true
+            }
         }
         .onChange(of: sizeClass) { _, c in nav.setRegular(c == .regular) }
         .overlay(alignment: .bottom) {
@@ -55,8 +66,18 @@ struct MainShell: View {
             }
         }
         .animation(.snappy, value: store.toast)
-        .sheet(item: $nav.newGoal) { m in
-            NewGoalSheet(model: m)
+        .sheet(item: $nav.compose) { m in
+            ComposeSheet(model: m)
+                .environment(store)
+                .environment(nav)
+        }
+        .sheet(isPresented: $nav.searching) {
+            SearchSheet()
+                .environment(store)
+                .environment(nav)
+        }
+        .sheet(isPresented: $nav.choosing) {
+            SidebarChooser()
                 .environment(store)
                 .environment(nav)
         }
@@ -95,18 +116,22 @@ extension MainShell {
     /// The toast's action: View opens the message just sent, in its agent's stream.
     func openToast(_ a: ToastAction) {
         store.dismissToast()
-        if case .agent(let sid) = a.route, let m = a.highlight {
+        if let id = a.undoSnooze {
+            Task { await store.unsnooze(id: id) }
+        } else if case .agent(let sid) = a.route, let m = a.highlight {
             RefOpener(store: store, nav: nav).openMessage(session: sid, message: m, task: "")
-        } else {
-            nav.open(a.route)
+        } else if let r = a.route {
+            nav.open(r)
         }
     }
 
-    /// -MinboxCompose goal / -MinboxComposeTo <agent id>: the New goal sheet open at launch (screenshots,
-    /// UI tests), that agent preselected.
+    /// -MinboxCompose message / -MinboxComposeTo <agent id>: the New message sheet open at launch
+    /// (screenshots, UI tests), that agent picked.
     func seedCompose() {
-        guard model.options.compose == "goal" else { return }
-        nav.newGoal = NewGoalModel(store: store, to: model.options.composeTo)
+        guard model.options.compose == "message" else { return }
+        let m = ComposeModel(store: store, preselect: nil)
+        if let to = model.options.composeTo { m.agent = to }
+        nav.compose = m
     }
 
     /// -MinboxOpenFile / -MinboxViewer / -MinboxFiles: the viewer or the Files pane open at launch
@@ -198,7 +223,7 @@ extension MainShell {
     }
 }
 
-/// Bottom tabs (compact width).
+/// One stack (compact width): the home, then what was opened from it.
 struct CompactShell: View {
     @Binding var showSettings: Bool
     @Environment(AppStore.self) private var store
@@ -206,47 +231,111 @@ struct CompactShell: View {
 
     var body: some View {
         @Bindable var nav = nav
-        let ny = store.needsYou()
-        let chiefCount = store.chief.flatMap { ny.byAgent[$0.id]?.total } ?? 0
-        TabView(selection: $nav.tab) {
-            Tab("Now", systemImage: "checklist", value: AppTab.now) {
-                NavigationStack(path: nav.path(.now)) {
-                    NowView()
-                        .toolbar { newGoalItem; settingsItem }
-                        .withRoutes()
-                }
-            }
-            .badge(ny.all.total)
-            .accessibilityLabel(ny.all.total > 0 ? "Now, \(ny.all.title)" : "Now")
-
-            Tab("Agents", systemImage: "terminal", value: AppTab.agents) {
-                NavigationStack(path: nav.path(.agents)) {
-                    AgentsView()
-                        .toolbar { newGoalItem; settingsItem }
-                        .withRoutes()
-                }
-            }
-
-            Tab("Chief", systemImage: "sparkles", value: AppTab.chief) {
-                NavigationStack(path: nav.path(.chief)) {
-                    ChiefView()
-                        .toolbar { settingsItem }
-                        .withRoutes()
-                }
-            }
-            .badge(chiefCount)
+        NavigationStack(path: $nav.path) {
+            HomeView(showSettings: $showSettings)
+                .withRoutes(drawer: true)
         }
+        .overlay { SidebarDrawer(showSettings: $showSettings) }
         .tint(MB.fg)
     }
+}
 
-    private var newGoalItem: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) { NewGoalButton() }
+/// The phone's home (web V3App phoneHome): the sidebar at full width, every open request in the Actions
+/// dock at its bottom (oldest first, one at a time).
+struct HomeView: View {
+    @Binding var showSettings: Bool
+    @Environment(AppStore.self) private var store
+    @Environment(Navigator.self) private var nav
+    @State private var height: CGFloat = 700
+
+    var body: some View {
+        SidebarList()
+            .safeAreaInset(edge: .top, spacing: 0) { ConnectionNotes() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !nav.reordering {
+                    AnswerDock(scope: .all, maxHeight: AnswerDock.maxHeight(screen: height))
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .navigationTitle("minbox")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ReorderDoneItem()
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                }
+            }
     }
+}
 
-    private var settingsItem: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+/// Reconnecting, a failed load, "This changed — refreshed": one line over the list.
+struct ConnectionNotes: View {
+    @Environment(AppStore.self) private var store
+
+    var body: some View {
+        VStack(spacing: 4) {
+            if store.connection == .reconnecting {
+                NoteBanner(text: "Reconnecting to \(store.serverLabel)…", symbol: "wifi.exclamationmark")
+            }
+            if let err = store.loadError, store.openRequests == nil {
+                NoteBanner(text: "Could not load: \(err)", symbol: "exclamationmark.triangle")
+            }
         }
+        .padding(.horizontal, 12)
+    }
+}
+
+/// The ☰ drawer (compact width, off the home): the same sidebar over the screen, min(340, 86%) wide,
+/// a scrim behind; a tap outside or a pick closes it.
+struct SidebarDrawer: View {
+    @Binding var showSettings: Bool
+    @Environment(Navigator.self) private var nav
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                if nav.drawerOpen {
+                    Color.black.opacity(0.35)
+                        .ignoresSafeArea()
+                        .onTapGesture { nav.drawerOpen = false }
+                        .accessibilityLabel("Close the sidebar")
+                        .accessibilityAddTraits(.isButton)
+                        .transition(.opacity)
+                    NavigationStack {
+                        SidebarList()
+                            .navigationTitle("minbox")
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .topBarLeading) {
+                                    Button { nav.home() } label: { Label("Home", systemImage: "house") }
+                                        .accessibilityIdentifier("drawer-home")
+                                }
+                                ReorderDoneItem()
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                                }
+                            }
+                    }
+                    .frame(width: min(340, geo.size.width * 0.86))
+                    .background(MB.bg)
+                    .transition(reduceMotion ? .opacity : .move(edge: .leading))
+                    .accessibilityIdentifier("sidebar-drawer")
+                    .accessibilityAddTraits(.isModal)
+                }
+            }
+            .animation(.snappy(duration: 0.25), value: nav.drawerOpen)
+        }
+    }
+}
+
+/// ☰ at the start of a screen's header: the sidebar as a drawer (compact width; regular width has the
+/// split view's own toggle).
+struct DrawerButton: View {
+    @Environment(Navigator.self) private var nav
+    var body: some View {
+        Button { nav.drawerOpen = true } label: { Label("Sidebar", systemImage: "line.3.horizontal") }
+            .accessibilityIdentifier("drawer-open")
     }
 }
 
@@ -258,36 +347,20 @@ struct RegularShell: View {
 
     var body: some View {
         @Bindable var nav = nav
-        let ny = store.needsYou()
         NavigationSplitView(columnVisibility: $nav.columns) {
-            List {
-                sidebarItem(.tab(.now), title: "Now", symbol: "checklist", count: ny.all.total, label: ny.all.title)
-                sidebarItem(.tab(.chief), title: "Chief", symbol: "sparkles", count: store.chief.flatMap { ny.byAgent[$0.id]?.total } ?? 0, label: "")
-                Section {
-                    AgentsList(selected: nav.selection)
-                } header: {
-                    ListHead(title: "Agents")
+            SidebarList()
+                .navigationTitle("minbox")
+                .navigationSplitViewColumnWidth(min: Navigator.sidebarWidth, ideal: Navigator.sidebarWidth, max: 320)
+                .toolbar {
+                    ReorderDoneItem()
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
+                    }
                 }
-            }
-            .mbList()
-            .reorderMode(nav.reordering)
-            .refreshable { await store.refreshAll() }
-            .navigationTitle("minbox")
-            .navigationSplitViewColumnWidth(min: Navigator.sidebarWidth, ideal: Navigator.sidebarWidth, max: 320)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { NewGoalButton() }
-                ToolbarItem(placement: .topBarTrailing) {
-                    AgentsFilterMenu()
-                }
-                ReorderDoneItem()
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
-                }
-            }
         } detail: {
             NavigationStack {
                 detail
-                    .withRoutes()
+                    .withRoutes(drawer: false)
             }
             // The side pane of the stream or the task shown (on the column, so the detail's toolbar stays its
             // own): the file open in the viewer (web: the file pane at the right edge) first, else the
@@ -315,7 +388,7 @@ struct RegularShell: View {
                             case .task(let id):
                                 let m = store.taskModel(id)
                                 InspectorPane(target: .task(id), name: m.task?.title ?? "", revealId: m.reveal?.id, revealSerial: m.reveal?.serial ?? 0)
-                            case nil:
+                            case .chief, nil:
                                 EmptyView()
                             }
                         }
@@ -345,57 +418,69 @@ struct RegularShell: View {
 
     /// The stream or task the detail shows (its inspector's target).
     private var inspectorRoute: Route? {
-        if case .route(let r) = nav.selection { return r }
+        if case .route(let r) = nav.selection, r != .chief { return r }
         return nil
     }
 
     @ViewBuilder private var detail: some View {
         switch nav.selection {
-        case .tab(.now), nil: NowView()
-        case .tab(.agents):
-            if nav.sidebarPlacement == .drawer {
-                // No sidebar beside it: the Agents list itself (the web's phone home), not an empty pick.
-                AgentsView()
-            } else {
-                ContentUnavailableView("Pick an agent", systemImage: "terminal", description: Text("Its tasks and what waits on you show here."))
-            }
-        case .tab(.chief): ChiefView()
+        case .home, nil: RegularHome()
+        case .route(.chief): ChiefView()
         case .route(.agent(let id)): StreamScreen(sessionId: id).id(id)
         case .route(.task(let id)): TaskScreen(taskId: id).id(id)
         }
     }
+}
 
-    private func sidebarItem(_ item: SidebarItem, title: String, symbol: String, count: Int, label: String) -> some View {
-        Button { nav.selection = item } label: {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.body)
-                    .foregroundStyle(MB.fg2)
-                    .frame(width: 24)
-                Text(title).font(.body.weight(.medium)).foregroundStyle(MB.fg)
-                Spacer()
-                if count > 0 {
-                    CountBadge(count: count, style: .needsYou).accessibilityLabel(label.isEmpty ? NeedsYouCount.words(count) : label)
-                }
+/// The regular width's detail before anything is opened: a pick prompt, and every open request in the
+/// Actions dock at its bottom (the phone's home dock).
+struct RegularHome: View {
+    @State private var height: CGFloat = 700
+    var body: some View {
+        ContentUnavailableView("Pick an agent or a task", systemImage: "sidebar.left", description: Text("Its conversation shows here, with what waits on you beside it."))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(MB.bg)
+            .safeAreaInset(edge: .top, spacing: 0) { ConnectionNotes() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                AnswerDock(scope: .all, maxHeight: AnswerDock.maxHeight(screen: height))
+                    .frame(maxWidth: 640)
             }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .mbRow(selected: nav.selection == item)
-        .accessibilityAddTraits(nav.selection == item ? .isSelected : [])
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
     }
 }
 
 extension View {
-    /// The pushed screens of a stack: an agent's page and a task's page.
-    func withRoutes() -> some View {
+    /// The pushed screens of a stack: an agent's page, a task's page, Chief. `drawer`: the compact stack,
+    /// whose screens have no ‹ back button but ☰ (the edge swipe still walks back).
+    func withRoutes(drawer: Bool) -> some View {
         navigationDestination(for: Route.self) { route in
-            switch route {
-            case .agent(let id): StreamScreen(sessionId: id)
-            case .task(let id): TaskScreen(taskId: id)
+            Group {
+                switch route {
+                case .agent(let id): StreamScreen(sessionId: id)
+                case .task(let id): TaskScreen(taskId: id)
+                case .chief: ChiefView()
+                }
+            }
+            .navigationBarBackButtonHidden(drawer)
+            .toolbar {
+                if drawer {
+                    ToolbarItem(placement: .topBarLeading) { DrawerButton() }
+                }
             }
         }
+    }
+}
+
+// The system's edge swipe back stays on where the back button is hidden (the history is the person's
+// way back: no ‹ button anywhere).
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1
     }
 }
 
