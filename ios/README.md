@@ -77,11 +77,17 @@ sends one attachment of each kind (Core/Demo/DemoFiles.swift) and has a folder f
   columns and status words, the 5 s answer hold, 409 handling, event parsing and backoff; phase 2
   (`ConversationTests`): Markdown blocks and id links, the stream's layout (runs, chips, days, events,
   the New rule, reactions), sticking to the bottom, the read rule (visible + foreground only), the
-  Actions pager, the answer dock, the reply help's text, checklist ticks, stand-ins and Retry, drafts.
-- Phase 3 (`Phase3Tests`): New goal (its text rules, its default agent, creating one), the agents' order (unplaced first, local order until the server's, moves, a refused
+  Actions pager, the reply help's text, checklist ticks, stand-ins and Retry, drafts.
+- Web parity of 2026-12-01/02 (`WebParityTests`): the sidebar's prefs on the web's keys, its filter
+  (Unread, Recent 24 h, Show older ten a press, the Recent fold), Group by None, /goal, the pager's swipe
+  step, Snooze (times, leaving the Actions, Unsnooze), New message's agent list, the chooser's presets and
+  once-per-version rule, the compact stack's history.
+- Phase 3 (`Phase3Tests`): New goal's text rules, the agents' order (unplaced first, local order until the server's, moves, a refused
   save), Sort tasks, the status marks' names and the Working ring's shared phase; the read rule now reads
   only the rows on screen.
-- UI tests (`MinboxUITests`): Now in demo mode (Undo, then a held answer goes), the Agents tab; the
+- UI tests (`MinboxUITests`): `HomeUITests`: the home (sidebar, no tabs, the Actions dock: ‹ › and
+  swipes, Done held with Undo, Snooze), Group by Status and the agent strip, no back button (☰ drawer,
+  the task's agent link, Home), Search as a sheet, New message (pick, filter, send), the /goal hint; the
   stream (lands on New, the dock, typing folds it, Send), the task page (tick a step, change the
   status), a task chip opening its task.
 - Integration (`MinboxTests/IntegrationTests`, skipped unless a server is given): against a throwaway
@@ -102,7 +108,7 @@ sends one attachment of each kind (Core/Demo/DemoFiles.swift) and has a folder f
   .env / download / a path outside refused. `Phase4UITests`: comment on lines → the panel → the reply's
   "1 annotation" chip → Send; a card opens the viewer, the version banner, Comment mode, the next file;
   the Files pane, a file, Insert @mention, search.
-- Phase 3 UI tests (`Phase3UITests`): New goal from the toolbar ("Goal set"), Move to top from an agent's menu, a task row's preview; `testScreenshots` saves review
+- Phase 3 UI tests (`Phase3UITests`): Move to top from an agent's menu, a task row's preview; `testScreenshots` saves review
   screenshots when `TEST_RUNNER_MINBOX_SHOT_DIR` is set.
 
 ```sh
