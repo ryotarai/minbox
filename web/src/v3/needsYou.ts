@@ -1,5 +1,5 @@
 // What "needs you" counts, everywhere it is counted (the sidebar's summary, each agent's badge, the
-// Actions pane's head, the phone's Now tab and its "N need you" line, the tab title):
+// Actions pane's head, the tab title):
 // one unit, the decisions waiting on the person. Each open request is one (a question, or a command,
 // an action or an approval to confirm), and each task set to Needs you with no open request is one
 // more (it waits on the person, but asks nothing in particular). A task with two questions is two,

@@ -1,7 +1,7 @@
 // Four fixes from a design critique of the desktop agent screen (web/src/v3):
 //  1. "Needs you" is counted in one unit everywhere (needsYou.ts): each open request, plus each task set
 //     to Needs you with none. A task with two questions is 2 in the sidebar's summary, on its agent's
-//     badge, in the All view's summary, in the pane's head and on the phone's Now tab.
+//     badge, in the All view's summary, in the pane's head and in the phone's home (the same sidebar).
 //  2. A status has four names (Needs you, Working, Blocked, Done); Blocked is coral wherever it shows; a
 //     row's right-hand note is its checklist's progress, never the status again.
 //  3. The recommended choice is marked only by its tag (not pre-selected); a one-click answer is held 5 s

@@ -1,5 +1,5 @@
 // A checklist's progress as a small ring (a row's note: the sidebar's task rows in every view and
-// density, the phone's Now and Agents rows): a grey track and an
+// density, the phone's home): a grey track and an
 // arc for the done part in the task's status colour (amber only while it needs the person); all done, a
 // full green ring with a check. Its text ("2 of 10 steps") is in its title and aria-label. Static: no
 // sweep (nothing to animate under reduced motion). Shared so the task header and the iOS port can draw

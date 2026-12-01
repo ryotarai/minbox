@@ -40,7 +40,7 @@ test('in the task view a pick selects, Send sends; the answer is about the task'
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  // A phone answers in the dock above the reply box (PhoneNow.tsx): one tap on a choice sends it.
+  // A phone answers in the dock above the reply box (CatchupPane.tsx ActionsDock): one tap on a choice sends it.
   test('a question in the agent stream: one tap on a choice in the dock answers it', async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api')
     await say(minbox, a, 'ASK about the deploy')

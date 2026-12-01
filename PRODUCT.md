@@ -59,7 +59,8 @@ sees at once what needs them, and agents keep working while they are away.
   agent; pursuing a goal until its criteria are met (set with `/goal` in the reply box); asking Chief about minbox.
 - Home: there is no Inbox page any more. The home address opens the agent that most needs the person (with no
   agent, the Agents screen). The sidebar list is always beside the screens and is the one place for every task.
-  On the phone, the screens are one at a time with bottom tabs Home · Agents · Chief; Home is the sidebar list.
+  The phone and the tablet have no screens of their own: the same screens, placed for the width. On the phone they
+  stand one at a time: the home is the sidebar at full width, with every open request in the Actions dock under it.
 
 ## Capabilities and Constraints
 
@@ -74,7 +75,7 @@ Terminology (UI vocabulary: *task, agent, message, question*; never "thread", ne
   Other, Skip, an auto-answer countdown with "Wait for me"); actions only the person can do; approvals; commands to
   allow or deny. Answers return to the agent under "## Answers to your questions".
 - **Needs you**: tasks and requests waiting on the person; the first group of the sidebar's Status view (and first in
-  its All view). Open requests are answered in the Catch up / Actions pane beside an agent or a task, and on the phone's Now.
+  its All view). Open requests are answered in the Catch up / Actions pane beside an agent or a task, or in its dock where the pane has no room (the phone's home has one for every open request).
 - **Goal**: an outcome with "done when" criteria; minbox can keep the agent going until they are met.
 - **Catch up**: a helper's short summary of where an agent or task stands, in a pane beside the stream.
 - **Chief**: minbox's operator agent, one Claude Code session the person starts and stops; it acts only when

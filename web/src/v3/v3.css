@@ -448,16 +448,6 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-mt.sel { background: var(--mb-rowcur); margin-left: -7px; margin-right: -4px; width: calc(100% + 11px); padding-left: 7px; padding-right: 4px; border-radius: 6px; }
 .v-goal { margin-right: 4px; }
 .v-ev-ic { display: inline-flex; align-items: center; gap: 3px; }
-/* The task picked in the agent's page: a card with its checklist beside the title, status and agents
-   (a right column when there is room; below them on a narrow pane or a phone). */
-.v-taskcard { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: flex-start; }
-.v-taskcard-main { flex: 1 1 300px; min-width: 0; }
-.v-column .v-taskcard .v-r2 { flex-wrap: wrap; }
-/* Its status and where it stands share one row: the status first, the summary cut short after it (a goal's
-   run controls between them; with no room left the summary takes the next line). */
-.v-column .v-taskcard .v-taskcard-r2 { margin-top: 4px; row-gap: 3px; }
-.v-taskcard-r2 > select { flex: none; }
-.v-taskcard-r2 > .v-colsub { margin-top: 0; flex: 1 1 200px; min-width: 0; }
 /* Compact rows (22px), three shown until "Show all". */
 .v-taskcheck { position: relative; flex: 0 1 340px; min-width: 220px; }
 .v-taskcheck-list { font-size: 13px; line-height: 20px; }
@@ -731,3 +721,38 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-flatconv > .v-delivery { align-self: flex-start; }
 .v-flatconv > .v-delivery [data-testid="delivery-line"] { justify-content: flex-start; text-align: left; }
 
+
+/* ---- Phone type and spacing (below 700px; DESIGN.md › Layout › Phone type and spacing) ----
+   The same screens as the desktop, one column; one scale at the 13px base (the text-size setting never
+   enlarges a phone: lib/app textZoom): 16px text fields only; 15px a header's title and a card's title;
+   14px body (messages, row titles, answers); 12.5px a row's second line and meta; 11–12px labels and
+   times. Gutters 12px, rows 10px top and bottom (44px minimum). */
+@media (max-width: 699px) {
+  /* Headers: one compact row; the title takes the room the buttons leave. */
+  .v-app .v-head { padding: 6px 12px; }
+  .v-app .v-head .v-r1 { gap: 8px; }
+  .v-app .v-head h2 { font-size: 15px; }
+  .v-app .v-head .v-hint { display: none; }
+  /* The agent's header: ‹, the agent, its ⋯ (a 40px ghost target), Tasks ›. */
+  .v-app .v-head [data-testid="agent-menu"] { width: 40px; height: 40px; margin: -6px -4px; justify-content: center; border-color: transparent; background: none; }
+  .v-app .v-sheetbtn { position: relative; flex: none; height: 30px; }
+  .v-app .v-sheetbtn::after { content: ''; position: absolute; inset: -7px -2px; }
+  /* The Agents screen: no line under its header; the agents by project as rows a finger tall. */
+  .v-app .v-agents .v-head { border-bottom: 0; }
+  .v-app .v-agents .v-ag { padding-top: 10px; padding-bottom: 10px; min-height: 44px; border-radius: 8px; }
+  /* The home (the sidebar at full width): the shared row at 14px / 12.5px, 10px top and bottom. */
+  .v-app .v-home .sb-tree-wrap { --row-py: 10px; --row-gap: 2px; }
+  .v-app .v-home .sb-tree-wrap[data-density="compact"] { --row-py: 8px; }
+  .v-app .v-home .sb-task { font-size: 14px; }
+  .v-app .v-home .sb-l2 { font-size: 12.5px; }
+  .v-app .v-home .sb-time { font-size: 11.5px; }
+  .v-app .v-home .sb-aname { font-size: 14px; }
+  .v-app .v-home .sb-seg > button { height: 30px; font-size: 13px; }
+  /* The conversation: 14px messages, 28px avatars. */
+  .v-app .v-msg.flat { grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; }
+  .v-app .v-msg.flat .v-av { width: 28px; height: 28px; border-radius: 7px; font-size: 13px; }
+  .v-app .v-msg.flat .v-nm { font-size: 14px; }
+  .v-app .v-msg.flat .v-bd .md { font-size: 14px; line-height: 1.5; }
+  .v-app .v-sev { grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; }
+  .v-app .v-flatconv > .v-msg.cont, .v-app .v-flatconv > .v-delivery, .v-app .v-flatconv > [data-kind="command"], .v-app .v-flatconv > .v-typing { margin-left: 46px; }
+}

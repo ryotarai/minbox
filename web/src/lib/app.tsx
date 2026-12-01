@@ -15,7 +15,7 @@ import { checkForUpdate, reloadApp } from './reload'
 
 // ---- route: the URL hash ----
 
-/** v3: main is the home address (a phone's Home tab; elsewhere it opens an agent, V3App); task, agent (a stream), agents (the Agents screen: pick an agent) and search. */
+/** v3: main is the home address (a phone's home, the sidebar; elsewhere it opens an agent, V3App); task, agent (a stream), agents (the Agents screen: pick an agent) and search. */
 export type View = 'main' | 'settings' | 'tasks' | 'review' | 'inbox' | 'issues' | 'slack' | 'task' | 'agent' | 'agents' | 'search'
 export type Route = {
   /** Selected session. */

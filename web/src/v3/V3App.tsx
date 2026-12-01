@@ -46,7 +46,6 @@ import { openRef } from './refs'
 import './v3.css'
 import './shimmer'
 import './shell.css'
-import './phone.css'
 
 export function V3App() {
   const app = useApp()

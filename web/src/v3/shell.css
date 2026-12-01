@@ -69,7 +69,7 @@
 .v-sb-foot-row { display: flex; }
 .v-sb-foot-row .v-sb-item { width: auto; flex: 1; }
 
-/* A project heading in the agent list (the phone's Agents tab): fold, ＋, … and no drag handle (a mouse drags the heading itself;
+/* A project heading in the agent list (the Agents screen): fold, ＋, … and no drag handle (a mouse drags the heading itself;
    touch reorders from its menu). Everything is flush left, no indent (it costs width): the heading's
    chevron and its agents' dots all on one line at 14px. A thin line above each
    project (and SHELLS) after the first tells the sections apart. */

@@ -441,40 +441,40 @@ function ActionsPager({
   if (dock && !r) return null
   const here = scope.kind === 'all' ? '' : ' here'
   const bar = (list.length > 1 || snoozed.length > 0) && (
-        <div className="cu-pagerbar">
-          {list.length > 1 && (
-            <>
-              <button type="button" className="cu-iconbtn cu-step" data-testid="cu-prev" aria-label="Previous request" title="Previous ([)" aria-disabled={atFirst} onClick={() => !atFirst && go(idx - 1)}>
-                <IconChevronLeft size={15} />
-              </button>
-              <span className="cu-pos" data-testid="cu-pos">
-                {idx + 1} of {list.length}
-              </span>
-              <button type="button" className="cu-iconbtn cu-step" data-testid="cu-next" aria-label="Next request" title="Next (])" aria-disabled={atLast} onClick={() => !atLast && go(idx + 1)}>
-                <IconChevronRight size={15} />
-              </button>
-            </>
-          )}
-          {list.length <= 1 && !dock && (
-            <span className="cu-pos cu-pos-sz" data-testid="cu-snoozed-count">
-              {snoozed.length} snoozed
-            </span>
-          )}
-          <RequestList
-            items={list}
-            snoozed={snoozed}
-            cur={r?.id ?? null}
-            open={open}
-            setOpen={setOpen}
-            who={who}
-            linkTask={scope.kind !== 'task'}
-            onPick={(id) => {
-              setGone(false)
-              setCur(id)
-            }}
-          />
-        </div>
-      )
+    <div className="cu-pagerbar">
+      {list.length > 1 && (
+        <>
+          <button type="button" className="cu-iconbtn cu-step" data-testid="cu-prev" aria-label="Previous request" title="Previous ([)" aria-disabled={atFirst} onClick={() => !atFirst && go(idx - 1)}>
+            <IconChevronLeft size={15} />
+          </button>
+          <span className="cu-pos" data-testid="cu-pos">
+            {idx + 1} of {list.length}
+          </span>
+          <button type="button" className="cu-iconbtn cu-step" data-testid="cu-next" aria-label="Next request" title="Next (])" aria-disabled={atLast} onClick={() => !atLast && go(idx + 1)}>
+            <IconChevronRight size={15} />
+          </button>
+        </>
+      )}
+      {list.length <= 1 && !dock && (
+        <span className="cu-pos cu-pos-sz" data-testid="cu-snoozed-count">
+          {snoozed.length} snoozed
+        </span>
+      )}
+      <RequestList
+        items={list}
+        snoozed={snoozed}
+        cur={r?.id ?? null}
+        open={open}
+        setOpen={setOpen}
+        who={who}
+        linkTask={scope.kind !== 'task'}
+        onPick={(id) => {
+          setGone(false)
+          setCur(id)
+        }}
+      />
+    </div>
+  )
   return (
     <div className={'cu-pager' + (dock ? ' cu-dockpager' : '')} ref={pane} data-testid="cu-pager" onKeyDown={onKey} aria-keyshortcuts="[ ] ArrowLeft ArrowRight">
       {dock ? (
