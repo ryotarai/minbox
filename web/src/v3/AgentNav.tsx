@@ -38,7 +38,7 @@ export type Counts = Record<string, { unread: number; needs_you: number; request
 
 type Entry = { id: string; testid: string; label: string; title: string; icon: React.ComponentType<{ size?: number; className?: string }>; active: boolean; run: () => void }
 
-/** Slack and My issues (when connected): screens beside Agents and Search. */
+/** Slack and My issues (when connected): screens beside Agents and Search (a dialog). */
 function useScreenEntries(): Entry[] {
   const { route, navigate } = useApp()
   const linear = useLinearStatus()
@@ -134,7 +134,14 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
           <IconAgent size={15} /> Agents
         </button>
   
-        <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
+        <button
+          type="button"
+          className="v-sb-item"
+          data-testid="nav-search"
+          aria-haspopup="dialog"
+          title={'Search tasks and messages' + (shortcutLabel('search') ? ` (${shortcutLabel('search')})` : '')}
+          onClick={nav.search}
+        >
           <IconSearch /> Search{' '}
           {shortcutLabel('search') && (
             <span className="v-cnt">

@@ -142,10 +142,6 @@ test('a task: one header line with no ‹, the thin bar (38 px, one line), steps
   await expect(page.getByTestId('stream-view')).not.toHaveAttribute('data-detail', /.+/)
   await expect(page.getByTestId('agent-name')).toContainText('api-server')
   await expect(page.getByTestId('back')).toHaveCount(0)
-  // Search's header too.
-  await page.getByTestId('nav-search').click()
-  await expect(page.getByTestId('search-view')).toBeVisible()
-  await expect(page.getByTestId('back')).toHaveCount(0)
 })
 
 test('the screen keeps to the window: many messages scroll inside, the reply box stays in view', async ({ page, minbox }) => {

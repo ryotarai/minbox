@@ -12,7 +12,7 @@ Screens and the one question each answers first:
 | **Actions** (the Catch up / Actions pane beside an agent or a task; where it has no room, the dock above the reply box; on the phone's home, the dock under the sidebar with every open request) | What waits on me, right now? One request at a time (‹ › and the list), one tap answers | 0 on the phone's home |
 | **Agents** | Which agent do I want? (a switcher: type, `Enter`) | `Esc`; browser back |
 | **Agent** (stream; the home address opens the one that most needs me) | What is this agent doing / saying? | `Esc` → where it came from, else Agents |
-| **Search** | Where was that said? Tasks done before this week | `Esc` |
+| **Search** (a floating dialog over any screen, not a page) | Where was that said? Tasks done before this week | `Esc` (or a press outside; phone: Cancel) |
 
 There is no Inbox page (removed in the UI overhaul) and no separate Tasks screen: the sidebar's list is
 the one place for every task; a task opens in its agent's page. Vocabulary in the UI: *task, agent, message, question*. Never *thread*, never *tag*: a message simply
@@ -73,9 +73,9 @@ is *about* one or more tasks (or none).
 - Spec: `v3-move.spec.ts`.
 
 ## UC8. Find something said last week
-- **Entry**: Search (the sidebar item, its key; on a phone the button in the headers). Tasks done before this week are found here (the sidebar lists done tasks of this week only).
-- **Shown first**: results as you type: TASKS (title, steps, summary) and MESSAGES (text with the match marked, agent, time, its tasks).
-- **Actions**: pick a result: a task opens the task view; a message opens its agent stream scrolled to it (highlighted), or its task.
+- **Entry**: Search, a floating dialog over whatever is open (there is no Search page; an old `#v=search` link opens the dialog over the home address): the sidebar item, its key from anywhere, the reply box included (⌃⌥F on a Mac, Ctrl+Shift+F elsewhere; Settings › Keyboard; not inside a terminal), ⌘K › Search, and on a phone the button in the headers (there a full-height sheet with Cancel). Tasks done before this week are found here (the sidebar lists done tasks of this week only).
+- **Shown first**: the input has the focus; results as you type: TASKS (title, steps, summary) and MESSAGES (text with the match marked, agent, time, its tasks); the project chips (two projects or more) narrow them to one project.
+- **Actions**: pick a result (a click, or ↑/↓ then Enter): a task opens in its agent's page; a message opens its agent stream scrolled to it (highlighted), or its task; either closes the dialog. A result's right-click menu is the list's (a task's menu; Open, Open in new tab, Copy text, Copy link for a message). Esc or a press outside closes it and the focus goes back where it was.
 - **Must not be required**: knowing the agent or task first.
 - Spec: `v3-search.spec.ts`.
 

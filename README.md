@@ -182,7 +182,8 @@ binary; the agents resume (or, if you untick that, end).
 - **Goals**: when you ask for an outcome ("keep fixing until CI is green"), the agent may make a goal with *done when*
   criteria and tasks under it. The Board shows it under GOALS with **Start run** / **Pause** / **Stop**: while a run
   is on, minbox continues the agent after each turn until the criteria are met; a question from the run waits for you.
-- **Search** (`/`): tasks (title, steps, summary) and messages, with the match marked. **Quick actions** (`⌘K`): one
+- **Search** (`⌃⌥F` on a Mac, `Ctrl+Shift+F` elsewhere, from anywhere): a floating dialog over the current view;
+  tasks (title, steps, summary) and messages, with the match marked; `↑`/`↓` and `Enter` open one. **Quick actions** (`⌘K`): one
   fuzzy list of actions, agents, tasks and projects (`>` actions, `@` agents, `#` tasks, `!` projects).
 - **The agent's menu** (`⋯` in its header, or right-click / long-press its row): Rename, **Restart** (kills the
   running agent and resumes its conversation in one step) or Resume, Stop, Archive, Delete.
@@ -192,7 +193,7 @@ binary; the agents resume (or, if you untick that, end).
 ## Keyboard
 
 There are no single-key shortcuts: every shortcut takes ⌘, ⌃ or ⌥ (⇧ alone is not enough). ⌘ is
-Ctrl on Linux and Windows. **Settings → Keyboard** gives the other actions a key (search, reply,
+Ctrl on Linux and Windows. **Settings → Keyboard** changes them and gives the other actions a key (reply,
 next unread agent, done, undo, the agent's terminal / files / Tasks pane, Decision mode…); they have none by
 default and are on their buttons and in `⌘K`. The palette's **Show keyboard shortcuts** lists the keys.
 

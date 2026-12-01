@@ -118,7 +118,7 @@
 
 /* A page's project filter (Board, Search): All + a chip per project, two projects or more. */
 .v-pchips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-.v-search + .v-pchips, .v-pchips.pad { padding: 0 18px; }
+.v-pchips.pad { padding: 0 18px; }
 .v-pchip { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; line-height: 20px; padding: 0 9px; border-radius: 999px; border: 1px solid var(--mb-line); background: none; color: var(--mb-fg2); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
 .v-pchip:hover { background: var(--mb-rowsel); }
 .v-pchip.on { background: var(--mb-rowsel); border-color: var(--mb-fg2); color: var(--mb-fg); font-weight: 600; }

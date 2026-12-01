@@ -75,14 +75,20 @@ test('desktop: no project list in the sidebar; Agents opens the Agents screen an
   await expect(view.getByTestId('agent-row')).toHaveCount(3)
 })
 
-test('desktop with nothing yet: the sidebar offers the first agent (and the introduction), still with no agent list', async ({ page, minbox }) => {
-  // (The home address opens the Agents screen, which offers it itself: the sidebar does beside Search.)
+test('desktop with nothing yet: the Agents screen offers the first agent (and the introduction), the sidebar no agent list', async ({ page, minbox }) => {
+  // (An old #v=search link: the home address, the Agents screen here, with the Search dialog over it; Esc
+  // closes it. The home address offers the first agent on the Agents screen; the sidebar does not repeat it.)
   await page.goto(minbox.url + '/#v=search')
+  await expect(page.getByTestId('search-dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('search-dialog')).toHaveCount(0)
   const sb = page.getByTestId('sidebar')
-  await expect(sb.getByTestId('first-agent')).toBeVisible()
-  await expect(sb.getByTestId('no-agents-introduction')).toBeVisible()
+  const main = page.locator('.v-main')
+  await expect(main.getByTestId('first-agent')).toBeVisible()
+  await expect(main.getByTestId('no-agents-introduction')).toBeVisible()
+  await expect(sb.getByTestId('first-agent')).toHaveCount(0)
   await expect(sb).not.toContainText('AGENTS')
-  await sb.getByTestId('first-agent').click()
+  await main.getByTestId('first-agent').click()
   await expect(page.getByRole('dialog', { name: 'New agent' })).toBeVisible()
 })
 

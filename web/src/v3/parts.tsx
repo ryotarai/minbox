@@ -42,7 +42,7 @@ import { openChiefTask } from './chiefRoute'
 import { MinboxEventRow, PromptUpdateRow, isMinboxNotice } from './MinboxEvent'
 
 export function useNav() {
-  const { navigate, sessions, isPhone } = useApp()
+  const { navigate, sessions, isPhone, setOverlay } = useApp()
   return {
     // Away from an agent (after marking it unread, archiving it): a phone's home (the sidebar),
     // elsewhere the Agents screen (the sidebar stays beside it).
@@ -58,11 +58,12 @@ export function useNav() {
     },
     agent: (id: string, m?: string) => navigate({ view: 'agent', s: id, m: m ?? null, tab: 'inbox' }, { push: true }),
     agents: () => navigate({ view: 'agents', tab: 'inbox' }, { push: true }),
-    search: () => navigate({ view: 'search', tab: 'inbox' }, { push: true }),
+    // Search is a floating dialog over the view (Search.tsx), not a page.
+    search: () => setOverlay({ kind: 'search' }),
   }
 }
 
-/** The tasks the Board last listed: a link to one opens its agent at once; ‹ names one also from Search or Settings. */
+/** The tasks the Board last listed: a link to one opens its agent at once; ‹ names one also from Settings. */
 const knownTasks = new Map<string, OwnedTask>()
 export function rememberTasks(tasks: BoardTask[]) {
   for (const t of tasks) knownTasks.set(t.id, t)
@@ -98,8 +99,6 @@ export function routeLabel(r: Route | null, tasks: { id: string; title: string }
       return (r.k && (tasks.find((t) => t.id === r.k)?.title ?? knownTasks.get(r.k)?.title)) || (r.s && byId.get(r.s)?.name) || 'Agent'
     case 'agents':
       return 'Agents'
-    case 'search':
-      return 'Search'
     case 'settings':
       return 'Settings'
     case 'issues':

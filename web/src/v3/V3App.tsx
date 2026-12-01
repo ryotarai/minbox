@@ -1,13 +1,13 @@
 // minbox v3's screens (docs/v3/usecases.md): the sidebar (its list of agents and tasks, SidebarTree; then
 // Agents, Search; AgentNav), and an agent's stream (a task: selected in its agent's page) / the Agents
-// screen (pick an agent) / Search. There is no Inbox: the home address (#, view main) opens the agent that
+// screen (pick an agent). Search is a floating dialog over any of them (Search.tsx, opened from App.tsx). There is no Inbox: the home address (#, view main) opens the agent that
 // most needs the person (see homeAgent), or the Agents screen with no agent. One set of screens for every
 // size; only where they sit changes (data-layout):
 //  - desktop: sidebar | Catch up / Actions pane | conversation | side panes;
 //  - tablet: the sidebar folds away on an agent's page (☰ brings it back), the Actions pane when there is
 //    room beside the Tasks pane, else the dock above the reply box;
 //  - phone: one column. The home address is the sidebar itself at full width, with the Actions (every open
-//    request) in the dock at its bottom; an agent's page, Agents and Search open over it with ‹ back. In a
+//    request) in the dock at its bottom; an agent's page and Agents open over it with ‹ back. In a
 //    stream or a task the open requests are answered in the dock above the reply box, under a Catch up line
 //    (CatchupPane.tsx: the dock host).
 // Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q by default, ↑/↓
@@ -31,7 +31,6 @@ import { TasksPane } from './AgentTasks'
 import { ActionsDock, CATCHUP_MAX, CATCHUP_MIN, CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
 import { AgentsList, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
 import { useOpenOnboarding } from './Onboarding'
-import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
@@ -75,7 +74,7 @@ export function V3App() {
   // #v=task&k=… (the task page is gone: old links, bookmarks, notifications) is on its way to the task's
   // agent (see the redirect below). home: the phone's home (the sidebar at full width); elsewhere on its way
   // to the agent that most needs the person (see the landing below).
-  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : route.view === 'search' ? 'search' : 'home'
+  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : 'home'
   const byId = useSessionsById()
   const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : undefined
   // The view has an agent's panes (terminal | shell | files): an agent's page.
@@ -305,10 +304,6 @@ export function V3App() {
       e.preventDefault()
       return setOverlay({ kind: 'v3-help' } as never)
     }
-    if (hit('search')) {
-      e.preventDefault()
-      return nav.search()
-    }
     if (hit('reply')) {
       // With text selected in the messages: quote it into the reply box (as the Reply bubble does).
       const sel = selectedInConversation()
@@ -406,7 +401,6 @@ export function V3App() {
   }
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget || dock} dock={dock} onOpenAttachment={onOpenAttachment} />
-  else if (view === 'search') main = <SearchView />
   else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} onNewAgent={newAgentIn} onRename={setRenaming} />
   else if (!isPhone) main = <div className="v-empty" data-testid="home-redirect" />
   const viewerSess = byId.get(viewerSession ?? route.s ?? '')
@@ -416,7 +410,7 @@ export function V3App() {
   const phoneHome = isPhone && view === 'home'
   // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again,
   // as a drawer over the content).
-  const sbPinned = !isTablet || view === 'home' || view === 'search' || view === 'agents'
+  const sbPinned = !isTablet || view === 'home' || view === 'agents'
   const sbDrawer = isTablet && !sbPinned && sbOpen
   sbDrawerRef.current = sbDrawer
   const showSidebar = isPhone ? phoneHome : sbPinned || sbOpen

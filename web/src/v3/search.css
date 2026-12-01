@@ -1,0 +1,42 @@
+/* The search dialog (Search.tsx): the palette's floating panel (ui.tsx Modal, `overlay`, 14px, `linestrong`,
+   shadow-pop) at 680px, as tall as its results allow; on a phone (Modal's bottom sheet) the whole height. */
+.v-searchdlg { display: flex; flex-direction: column; width: min(680px, 100%); max-height: min(72vh, 680px); overflow: hidden; }
+.v-searchdlg-in { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.v-searchdlg-head { flex: none; border-bottom: 1px solid var(--mb-line2); }
+.v-searchdlg-head .v-pchips { padding: 0 16px 12px; margin-top: 0; }
+.v-searchdlg-field { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 16px; }
+.v-searchdlg-field input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--mb-fg); font-size: 16px; outline: none; }
+.v-searchdlg-field input::placeholder { color: var(--mb-faint); }
+.v-searchdlg-cancel { flex: none; border: 0; background: none; color: var(--mb-fg2); font-size: 15px; font-weight: 500; padding: 0 2px; min-height: 44px; }
+.v-searchdlg-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 8px 8px; }
+.v-searchdlg-list:has(.v-searchdlg-empty:only-child) { padding: 0; }
+.v-searchdlg-sec { display: flex; align-items: baseline; gap: 6px; padding: 12px 10px 4px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mb-subtle); }
+.v-searchdlg-sec:first-child { padding-top: 6px; }
+.v-searchdlg-sec .v-x { letter-spacing: 0; font-weight: 500; color: var(--mb-faint); }
+.v-searchdlg-list .v-res { padding: 7px 10px; border-radius: 6px; }
+.v-searchdlg-list .v-res:hover { background: none; }
+.v-searchdlg-list .v-res.sel { background: var(--mb-rowcur); }
+.v-searchdlg-list .v-res[data-menu-open] { background: var(--mb-rowcur); outline: 0; }
+.v-res-t { font-size: 14px; color: var(--mb-fg); line-height: 1.4; overflow-wrap: anywhere; }
+.v-searchdlg-list .v-res .v-k { margin-top: 2px; }
+.v-searchdlg mark { background: color-mix(in srgb, var(--mb-accent) 45%, transparent); color: inherit; border-radius: 2px; }
+.v-searchdlg-empty { padding: 28px 18px; text-align: center; font-size: 13px; color: var(--mb-muted); }
+.v-searchdlg-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--mb-line2); padding: 10px 16px; font-size: 12px; color: var(--mb-subtle); }
+.v-searchdlg-foot kbd { color: var(--mb-fg2); font-family: inherit; }
+@media (prefers-reduced-motion: no-preference) {
+  .v-searchdlg { animation: v-searchdlg-in .14s cubic-bezier(.16, 1, .3, 1); }
+}
+@keyframes v-searchdlg-in { from { opacity: 0; transform: translateY(-6px) scale(.985); } }
+
+/* Phone: a full-height sheet under the status bar, no border or corners; the results run to the bottom edge. */
+@media (max-width: 699px) {
+  .v-searchdlg { width: 100%; height: 100dvh; max-height: none; border-radius: 0 !important; border: 0 !important; padding-top: env(safe-area-inset-top); }
+  .v-searchdlg-field { padding: 0 12px; }
+  .v-searchdlg-head .v-pchips { padding: 0 12px 10px; }
+  .v-searchdlg-list { padding: 4px 4px calc(8px + env(safe-area-inset-bottom)); }
+  .v-searchdlg-list .v-res { padding: 10px 10px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .v-searchdlg { animation-name: v-searchdlg-up; animation-duration: .2s; }
+  }
+}
+@keyframes v-searchdlg-up { from { transform: translateY(24px); opacity: 0; } }

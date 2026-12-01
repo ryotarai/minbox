@@ -44,7 +44,7 @@ update**; no iOS work was done in this change.
 | --- | --- | --- |
 | Phone home = the sidebar at full width (filter with Group by Agent / Status / None, incl. "Recent, any status", sort, density), then Agents, Search, Chief (row with its needs-you badge), Quick actions, Settings (Reload in the installed app); no bottom tabs (V3App.tsx phoneHome, AgentNav.tsx SidebarNav chief) | NowView + tab bar | needs update |
 | Phone home's Actions dock: every open request, one at a time, oldest first ("1 of N", ‹ ›, the list menu with Snoozed (N)), the pane's compact cards; the agent's name in the meta line opens the request where it is (CatchupPane.tsx ActionsDock scope all) | NowView rows | needs update |
-| Agents and Search open over the home with ‹ back (opened directly, ‹ leads home); the Agents screen is the desktop's (filter, projects as headings) | Agents tab | needs update |
+| Agents opens over the home with ‹ back (opened directly, ‹ leads home), Search is a sheet over it (the home's Search row); the Agents screen is the desktop's (filter, projects as headings) | Agents tab | needs update |
 | A task on the phone: the desktop's one header line ("‹ agent › task", ⋯, Tasks N ›) and task bar (status, progress → steps, now, Fold all, ⋯); no one-row task card with a chevron and a 2px progress line (TaskView.tsx) | TaskDetailView card | needs update |
 | Tablet: the sidebar folds away on an agent's page; ☰ brings it back as a drawer over the content (scrim; tap outside, Esc or a pick closes it) | iPad split view | needs update |
 | Header line "N need you · W working" / "Nothing waiting on you" | NowView.summary | needs update (web: Now removed; was: done) |
@@ -146,7 +146,7 @@ update**; no iOS work was done in this change.
 | Catch up / Actions pane beside a stream or task when the conversation keeps 480 pt (watched every 30 s while visible and active, refresh, "updated N ago", shown whole unless the pane is short → More / Less, stale / error / unavailable lines) | the split view's `.inspector` (InspectorPane), toggled from the toolbar | done |
 | `/goal` in the reply box (stream and task): the server already makes the goal from the words (free text: the whole text is the goal, done when it is true as the agent judges; no criteria; from a task, the task serves it), so sending works today; missing natively: the slash suggestion on `/`, the "Creates a goal" hint above the words (`Say what should be true · done when it is, as <agent> judges`), a criteria-less goal showing its whole text under Done when, Send reading "Set goal", and Esc / a clear button dropping the prefix | — | to do (web: Composer.tsx, goalCommand.ts) |
 | Fold all, artifacts grid, Linear bar, fork markers, quote-reply bubble, New task, move a message | — | phases 3, 5, 8 |
-| Search | — | phase 8 |
+| Search (web 2026-12-01: a floating dialog over the current view, no page of its own; a full-height sheet on a phone with Cancel; tasks then messages with the match marked, project chips, ↑/↓ Enter, Esc; a result opens and closes it; its key ⌃⌥F / Ctrl+Shift+F; an old #v=search link opens it over home) | — | needs update (phase 8: build it as a sheet over the current screen, `.searchable` in a sheet, not a pushed page) |
 
 ## Elsewhere
 
