@@ -121,12 +121,12 @@ export function useProjectReveal(): { id: string; n: number } {
   )
 }
 
-/** The project a new message or goal (⇧N) went to last, the dialogs' default when no agent is open. */
+/** The project a new goal went to last, the dialog's default when no agent is open. */
 const lastProject = stored<string>('minbox:v3-last-project', '')
 export const lastNewProject = () => lastProject.get()
 export const rememberNewProject = (id: string) => id && lastProject.set(id)
 
-/** The default project of ⇧N / New goal: the open agent's, else the one used last, else the first. */
+/** The default project of New goal: the open agent's, else the one used last, else the first. */
 export function defaultNewProject(projects: Project[] | null, openAgent?: Session): string {
   const live = projects ?? []
   if (openAgent?.project_id && live.some((p) => p.id === openAgent.project_id)) return openAgent.project_id

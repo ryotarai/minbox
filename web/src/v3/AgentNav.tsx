@@ -99,13 +99,13 @@ export function SidebarButton() {
 // ---- the sidebar ----
 
 /** The sidebar, top to bottom: the list (SidebarTree: its view switch, then the agents with their tasks,
- *  the tasks by status, or the open requests), a spacer, then New message (⌘N), Agents (the Agents screen, #v=agents:
+ *  the tasks by status, or the open requests), a spacer, then Agents (the Agents screen, #v=agents:
  *  every agent to pick from), Search, Slack, My issues at the bottom; Quick actions (its key as bound now),
  *  then Settings and Decide at the foot. Chief has no row (its float, the phone's tab, ⌘K). With no agent
  *  and no project yet, a way to start the first one instead of the list. `board` gives the tasks and
  *  counts (V3App's; the Slack and My issues screens load their own). */
 export function SidebarNav({ view, board }: { view: string; board: Board | null }) {
-  const { setOverlay, projects, navigate, route } = useApp()
+  const { setOverlay, projects, navigate } = useApp()
   const nav = useNav()
   const screens = useScreenEntries()
   const globals = useGlobalEntries()
@@ -119,26 +119,6 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
       {!none && <SidebarTree board={board} />}
       <div className="sb-fill">{none && view !== 'agents' && <NoAgents noProjects={!projects?.length} onNewAgent={() => setOverlay({ kind: 'new-session' })} />}</div>
       <div className="sb-bottom" data-testid="sidebar-nav">
-        {!none && (
-          <button
-            type="button"
-            className="v-sb-item"
-            data-testid="new-message"
-            title="New message: minbox picks the agent from what you write"
-            onClick={() => {
-              // The New message dialog is V3App's: from another screen (Slack, My issues), the Agents screen first.
-              if (!['main', 'agent', 'agents', 'search', 'task'].includes(route.view)) navigate({ view: 'agents', s: null, k: null, m: null, tab: 'inbox' }, { push: true })
-              setOverlay({ kind: 'v3-new' } as never)
-            }}
-          >
-            <IconPlus size={15} /> New message{' '}
-            {shortcutLabel('new-message') && (
-              <span className="v-cnt">
-                <span className="v-kbd">{shortcutLabel('new-message')}</span>
-              </span>
-            )}
-          </button>
-        )}
         <button
           type="button"
           className={'v-sb-item' + (onAgents ? ' sel' : '')}

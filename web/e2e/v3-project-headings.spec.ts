@@ -185,34 +185,14 @@ test('Search has its own project chips', async ({ page, minbox }) => {
   await expect(page.getByTestId('search-task')).toContainText('Fix the api login')
 })
 
-test('New message: no project picker; To is the open agent, its project beside it; a goal is in its agent\'s project', async ({ page, minbox }) => {
+test('New goal: no project picker; the open agent preselected; a goal is in its agent\'s project', async ({ page, minbox }) => {
   const { a, d } = await three(minbox)
   await page.goto(minbox.url)
   await expect(page.getByTestId('sidebar')).toBeVisible()
-  // From an agent's page: To is that agent (picked, not minbox's), with its project; no Project select.
-  await openAgent(page, 'docs-main')
-  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', d.id)
-  await runAction(page, 'new message', 'new-message')
-  await expect(page.getByTestId('new-project')).toHaveCount(0)
-  await expect(page.getByTestId('new-to')).toHaveAttribute('data-state', 'manual')
-  await expect(page.getByTestId('new-to')).toHaveAttribute('data-to', d.id)
-  await expect(page.getByTestId('new-to-agent')).toHaveText('docs-main · docs')
-  // The agent list holds every project's agents, each with its project.
-  await page.getByTestId('new-choose').click()
-  const opt = (id: string) => page.locator(`[data-testid="new-agent-option"][data-id="${id}"]`)
-  await expect(opt(a.id)).toContainText('api-main')
-  await expect(opt(a.id)).toContainText('api')
-  await expect(opt(d.id)).toContainText('docs')
-  await opt(a.id).click()
-  await expect(page.getByTestId('new-to')).toHaveAttribute('data-to', a.id)
-  await page.getByTestId('new-body').fill('is the staging server up?')
-  await page.getByTestId('new-send').click()
-  await expect(page.getByTestId('notice').filter({ hasText: 'Sent to api-main' })).toBeVisible()
-  // A goal: the agent decides the project (no picker); "No agent yet" names the project.
-  await page.getByTestId('nav-agents').click()
-  await expect(page.getByTestId('agents-view')).toBeVisible()
-  await page.getByTestId('new-message').click()
-  await page.getByTestId('new-mode-goal').click()
+  // From an agent's page: that agent; the agent decides the project (no picker).
+  await openAgent(page, 'api-main')
+  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
+  await runAction(page, 'new goal', 'new-goal')
   const goal = page.getByTestId('new-goal-dialog')
   await expect(goal.getByTestId('new-project')).toHaveCount(0)
   await expect(page.getByTestId('new-goal-agent')).toHaveValue(a.id)

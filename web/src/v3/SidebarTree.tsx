@@ -17,7 +17,6 @@ import { Kbd, MenuItem, Popover } from '../components/ui'
 import { ContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
-import IconCompose from 'lucide-react/icons/square-pen'
 import { ago, standing, type Board, type BoardTask } from './data'
 import { attentionCounts, baseColumnOf, columnOf, columns, doneAt, laterOf, needsYouOf, useTaskStateOverrides, WEEK, type Col } from './taskState'
 import { NONE, needsYouTitle, type NeedsYou } from './needsYou'
@@ -573,7 +572,6 @@ function RecentFold({ agent, rows, open, onToggle, sel, menu }: { agent: Session
 const altKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt+'
 
 function AgentLine({ a, counts, needs, sel, fold, canFold, onFold, rowProps, onMoveKey }: { a: Session; counts?: Board['agents'][string]; needs: NeedsYou; sel: boolean; fold: boolean; canFold: boolean; onFold: () => void; rowProps: Record<string, unknown>; onMoveKey: (d: 'up' | 'down' | 'top') => void }) {
-  const { setOverlay, navigate, route } = useApp()
   const nav = useNav()
   const asks = needs.total
   const waits = asks > 0
@@ -629,20 +627,6 @@ function AgentLine({ a, counts, needs, sel, fold, canFold, onFold, rowProps, onM
           </span>
         )}
       </span>
-      <button
-        type="button"
-        className="sb-new"
-        data-testid="sb-agent-new"
-        aria-label={'New message to ' + name}
-        title={'New message to ' + name}
-        onClick={() => {
-          // The New message dialog is V3App's: from another screen (Slack, My issues), the agent's page first.
-          if (!['main', 'agent', 'agents', 'search', 'task'].includes(route.view)) navigate({ view: 'agent', s: a.id, k: null, m: null, tab: 'inbox' }, { push: true })
-          setOverlay({ kind: 'v3-new', to: a.id } as never)
-        }}
-      >
-        <IconCompose size={14} aria-hidden />
-      </button>
     </div>
   )
 }

@@ -5,7 +5,7 @@ evolves. This file maps every web v3 feature (web/src/v3, docs/v3/usecases.md, d
 docs/api-contract.md) to its native state. **A change to the web UI updates this file in the same
 commit** (a new row, or a row moved to "needs update"); a native phase ticks rows off.
 
-Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done; phase 3 so far: icon-only rows, agent order, Sort tasks, row previews and menus, the read rule, and New message (was 4): done; phase 4: the attachment viewer, annotations and the Files pane (were 5): done;
+Status: **done** (in the app, verified) · **phase N** (planned; phase 2 stream/task/reply/answering in context: done; phase 3 so far: icon-only rows, agent order, Sort tasks, row previews and menus, the read rule, and New goal (was 4; New message was removed on 2026-12-01): done; phase 4: the attachment viewer, annotations and the Files pane (were 5): done;
 3 lists, menus and the rest of Now, 4 new message, 5 files, 6 terminal, 7 Chief, 8 settings and the rest) · **n/a** (with the reason) ·
 **needs update** (the web changed after the native row was done).
 
@@ -47,7 +47,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | "In progress" list (Done · unread and Working) + "Agents ›" link | NowView In progress section | done (Agents is the next tab; no link) |
 | "This changed — refreshed" after a 409 (4 s) | AppStore.changed, NoteBanner | done |
 | "Answered: …" toast | AppStore.showToast, ToastView | done |
-| New message button, Search, Quick actions (palette) in the header | NewMessageButton (compose `Label` in Now's and Agents' toolbars and the sidebar's), ⌘N (scene command `NewMessageCommands`) | done (new message); phase 8 (search, palette) |
+| Search, Quick actions (palette) in the header (the web's New message button and ⌘N were removed on 2026-12-01) | NewGoalButton (the target `Label` in Now's and Agents' toolbars and the sidebar's) stands in for the web's ⌘K › New goal until the palette | phase 8 (search, palette) |
 | Got it / Undo on To read reports ("N older reports" fold) | — | phase 3 (Now's To read list; reading the report in its task marks it read now) |
 
 ## Answering requests (CatchupPane.tsx cards, Requests.tsx tray)
@@ -134,7 +134,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 
 | Web | Native | Status |
 | --- | --- | --- |
-| New message (⇧N): routed by `/api/v3/route` from agent profiles (always the most likely agent; low confidence / fallback shown as "best guess"; asked 600 ms after typing pauses, never while an IME composes; only the latest words count, older requests cancelled; Send waits for the pick), To line with the reason, "Choose agent" (searchable; agent + project · kind · since…; New agent… per project with a name) and Auto, @agent mention (the server's), files, Message / Goal switch (goal: title, criteria per line, agent or No agent yet, autonomous run up to N turns), `/api/v3/new`, "Sent to X · View" | Features/NewMessage (NewMessageSheet, NewMessageModel in Navigator.compose, ComposeTextView for marked text), Core/Logic/NewMessageLogic | done (the words stay as a draft when the sheet is closed; "Kind, folder, host…" for a new agent: with the new-agent dialog, phase 8) |
+| New goal (⌘K › New goal on the web): title, criteria one per line, agent or No agent yet (the open agent preselected), autonomous run up to N turns, `POST /api/v3/tasks`, the goal opens. New message (⌘N, `/api/v3/route`) was removed on 2026-12-01, on the web and here | Features/Goals (NewGoalSheet, NewGoalModel in Navigator.newGoal), Core/Logic/NewGoalLogic | done |
 | Files pane, attachment viewer, annotations, uploads | see "Files and the attachment viewer" | done (uploads: phase 2) |
 | Agent terminal and companion shell (WebSocket) | — | phase 6 |
 | Chief tab: Chief's state and what it asks | ChiefView (status, needs-you count, its requests) | done (phase 1 placeholder) |

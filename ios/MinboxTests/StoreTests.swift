@@ -13,32 +13,13 @@ final class MockService: MinboxService, @unchecked Sendable {
     private(set) var commands: [(allow: [String], deny: [String])] = []
     private(set) var sent: [String] = []
 
-    // Phase 3: new message, goals, the agents' order.
+    // Phase 3: goals, the agents' order.
     var projectList: [Project] = []
     var sessionList: [Session] = []
-    /// route(text:)'s answers by text (else `routeDefault`), after `routeDelay`.
-    var routes: [String: RouteResult] = [:]
-    var routeDefault = RouteResult(sessionId: "", confidence: 0, reason: "no agent is running", source: "none")
-    var routeDelay: Duration = .zero
-    var routeError: Error?
-    private(set) var routeAsks: [String] = []
-    private(set) var newMessages: [NewMessageRequest] = []
     private(set) var newTasks: [NewTaskRequest] = []
     private(set) var orders: [[String]] = []
     var orderError: Error?
 
-    func route(text: String) async throws -> RouteResult {
-        lock.withLock { routeAsks.append(text) }
-        try await Task.sleep(for: routeDelay)
-        return try lock.withLock {
-            if let routeError { throw routeError }
-            return routes[text] ?? routeDefault
-        }
-    }
-    func newMessage(_ r: NewMessageRequest) async throws -> SentMessage {
-        lock.withLock { newMessages.append(r) }
-        return SentMessage(id: "msg_new", threadId: "thr_x", sessionId: r.to == "new" ? "ses_started" : r.to)
-    }
     func createTask(_ r: NewTaskRequest) async throws -> BoardTask {
         lock.withLock { newTasks.append(r) }
         return BoardTask(id: "tsk_goal", title: r.title, kind: r.kind)
@@ -49,7 +30,6 @@ final class MockService: MinboxService, @unchecked Sendable {
             if let orderError { throw orderError }
         }
     }
-    func threadSession(_ threadId: String) async throws -> String { "ses_started" }
 
     func projects() async throws -> [Project] { lock.withLock { projectList } }
     func sessions() async throws -> [Session] { lock.withLock { sessionList } }

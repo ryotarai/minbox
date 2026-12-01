@@ -32,8 +32,7 @@ import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
-import { NewGoalDialog, type NewMode } from './NewGoal'
-import { NewMessageDialog } from './NewMessage'
+import { NewGoalDialog } from './NewGoal'
 import { useBoard, v3, type Board, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
 import { rememberTasks, taskOwner, useNav, useSessionsById } from './parts'
@@ -280,14 +279,15 @@ export function V3App() {
     const s = homeAgent(agents, board)
     app.navigate(s ? { view: 'agent', s, k: null, m: null, tab: 'inbox' } : { view: 'agents', s: null, k: null, m: null, tab: 'inbox' }, { push: false })
   }, [isPhone, view, route.view, route.k, route.r, sessions === null, board === null]) // eslint-disable-line react-hooks/exhaustive-deps
-  const openNew = useCallback((to?: string, mode?: NewMode) => setOverlay({ kind: 'v3-new', to, mode } as never), [setOverlay])
+  // New goal (⌘K): its agent preselected when one is open.
+  const openNewGoal = useCallback((to?: string) => setOverlay({ kind: 'v3-new', to } as never), [setOverlay])
   // New agent: in the open agent's project by default (the dialog lets the person pick another, or a folder).
   const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: current?.project_id || undefined }), [setOverlay, current?.project_id])
   // The ＋ on a project's header in the agent list: the New agent dialog in that project.
   const newAgentIn = useCallback((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid || undefined }), [setOverlay])
   // The Agents screen (its key, the palette, the sidebar's row): the keys in its filter.
   const goAgents = useCallback(() => openAgents(app.navigate, view === 'agents'), [app.navigate, view])
-  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNew, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAgents: goAgents, openChief: isPhone ? undefined : () => window.dispatchEvent(new Event(CHIEF_FLOAT_EVENT)) }
+  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNewGoal, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAgents: goAgents, openChief: isPhone ? undefined : () => window.dispatchEvent(new Event(CHIEF_FLOAT_EVENT)) }
 
   // ---- keys ----
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -392,27 +392,6 @@ export function V3App() {
   }
   useEffect(() => {
     const on = (e: KeyboardEvent) => navKeysRef.current(e)
-    window.addEventListener('keydown', on, true)
-    return () => window.removeEventListener('keydown', on, true)
-  }, [])
-  // ⌘N / Ctrl+N and ⌃⌥N / Alt+Shift+N (Settings › Keyboard): the New message dialog, from anywhere (also
-  // a text box), minbox picking the agent from the words; already open: its text box takes the focus.
-  // Ctrl / Alt in a terminal or the palette are theirs (Ctrl+N: next line, next item; Alt is Meta).
-  const newKeysRef = useRef<(e: KeyboardEvent) => void>(() => {})
-  newKeysRef.current = (e: KeyboardEvent) => {
-    if (e.isComposing || e.keyCode === 229) return
-    if (!matches('new-message', e) && !matches('new-message-alt', e)) return
-    const t = (e.composedPath?.()[0] ?? e.target) as HTMLElement
-    if (!e.metaKey && t?.closest?.('.xterm, [data-testid="terminal"], [data-testid="palette"]')) return
-    e.preventDefault()
-    e.stopPropagation()
-    if (e.repeat) return
-    const open = document.querySelector<HTMLElement>('[data-testid="new-message-dialog"] textarea, [data-testid="new-goal-dialog"] textarea, [data-testid="new-goal-dialog"] input')
-    if (open) return open.focus()
-    openNew()
-  }
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => newKeysRef.current(e)
     window.addEventListener('keydown', on, true)
     return () => window.removeEventListener('keydown', on, true)
   }, [])
@@ -577,12 +556,7 @@ export function V3App() {
         />
       )}
       {overlay &&
-        (overlay as { kind: string }).kind === 'v3-new' &&
-        ((overlay as { mode?: NewMode }).mode === 'goal' ? (
-          <NewGoalDialog agents={agents} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
-        ) : (
-          <NewMessageDialog agents={agents} initialTo={(overlay as { to?: string }).to} onMode={(mode) => openNew((overlay as { to?: string }).to, mode)} onClose={() => setOverlay(null)} />
-        ))}
+        (overlay as { kind: string }).kind === 'v3-new' && <NewGoalDialog agents={agents} initialTo={(overlay as { to?: string }).to} onClose={() => setOverlay(null)} />}
       {overlay && (overlay as { kind: string }).kind === 'v3-help' && <HelpDialog onClose={() => setOverlay(null)} />}
       {route.f && isPhone && (
         <div className="v-overlay" style={{ padding: 0, alignItems: 'stretch' }} data-testid="attachment-overlay" onClick={closeViewer}>
@@ -620,7 +594,6 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     [
       [k('help'), 'This help'],
       [k('palette'), 'Quick actions: go to a task, an agent or a project (Settings › Projects; on a phone, its heading in the Agents tab), or run an action (> actions · @ agents · # tasks · ! projects)'],
-      [both(k('new-message'), k('new-message-alt')), `New message: minbox picks the agent from what you write (${k('new-message') || 'the first key'} only where the browser lets it through: an installed app's window; ${k('new-message-alt') || 'the second key'} everywhere)`],
       [k('search'), 'Search'],
       [k('all-agents'), 'Agents: find an agent (type, ↓ / ↑, Enter opens its page)'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],
@@ -668,7 +641,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
             Change the keys
           </button>{' '}
           in Settings › Keyboard. Apart from R on selected text, there are no single-key shortcuts
-: the other actions (search, new message, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
+: the other actions (search, reply, the agent&apos;s panes…) are on their buttons and in {k('palette')}, and take a key with ⌘, ⌃ or ⌥ there.
         </p>
         <p className="v-help-note">
           New to minbox?{' '}

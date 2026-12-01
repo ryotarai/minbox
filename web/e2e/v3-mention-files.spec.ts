@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type Minbox } from './fixtures'
 import { runAction, startAgent } from './v3'
 
-// v3 (ported from mention-files.spec.ts): in an agent stream's reply box and the New message dialog.
+// v3 (ported from mention-files.spec.ts): in an agent stream's reply box.
 // "@" at the start of a word in a message box completes files and folders of the session's folder
 // (docs/ui-mentions.md).
 
@@ -107,20 +107,6 @@ test('@ completes files in the reply box (desktop)', async ({ page, minbox }) =>
   await page.goto(minbox.url)
   await openThread(page, minbox)
   await walk(page, false)
-})
-
-test('@ completes files in the New message box too', async ({ page, minbox }) => {
-  await page.goto(minbox.url)
-  await openThread(page, minbox)
-  await runAction(page, 'new message', 'new-message')
-  const quick = page.getByTestId('new-body')
-  await quick.click()
-  await quick.pressSequentially('read @sr')
-  await page.locator('[data-testid="completion-item"][data-insert="src/"]').click()
-  await expect(quick).toHaveValue('read @src/')
-  await expect(page.locator('[data-testid="completion-item"][data-insert="src/main.go"]')).toBeVisible()
-  await quick.press('Escape')
-  await expect(page.getByTestId('completions')).toHaveCount(0)
 })
 
 test('@ completes files in the reply box (phone, dark theme)', async ({ page, minbox }) => {

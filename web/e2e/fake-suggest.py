@@ -47,50 +47,6 @@ if prompt.startswith("Choose which project the Linear issue") or prompt.startswi
     print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}", "structured_output": {"project_id": chosen}}))
     sys.exit(0)
 
-if prompt.startswith("Choose which running coding agent"):
-    # The New message dialog's routing (route.go): the agent named after "helper says " in the message,
-    # spelt with dots ("a.p.i"), else the one agent whose line (name, project, what, summary, title, open
-    # tasks) shares the most words of 4+ letters with the message, else (the prompt asks for one always)
-    # the first listed, with a low confidence. FAKE_ROUTE_DELAY (a
-    # file holding seconds) slows the answer down; FAKE_ROUTE_FAIL (a file) makes it fail.
-    import re
-    delay = os.environ.get("FAKE_ROUTE_DELAY")
-    if delay and os.path.exists(delay):
-        time.sleep(float(open(delay).read().strip() or "0"))
-    fail = os.environ.get("FAKE_ROUTE_FAIL")
-    if fail and os.path.exists(fail):
-        print("route failed on purpose", file=sys.stderr)
-        sys.exit(1)
-    msg = prompt.split("\n<message>\n", 1)[-1].split("</message>", 1)[0]
-    agents = []
-    for line in prompt.split("\n<agents>\n", 1)[-1].split("</agents>", 1)[0].splitlines():
-        if line.startswith("- id: "):
-            agents.append((line[len("- id: "):].split(" |", 1)[0], line))
-    chosen, reason = None, "no agent clearly fits"
-    m = re.search(r"helper says (\S+)", msg)
-    if m:
-        want = m.group(1).replace(".", "")
-        for aid, line in agents:
-            if (" | name: " + want + " |") in line + " |":
-                chosen, reason = aid, "the helper model's pick"
-    else:
-        stop = {"what", "should", "have", "with", "this", "that", "please", "again", "about", "there", "would", "could"}
-        words = {w for w in re.findall(r"[a-z]{4,}", msg.lower()) if w not in stop}
-        scored = []
-        for aid, line in agents:
-            text = line.split(" | ", 1)[-1].lower()
-            hits = sorted(w for w in words if re.search(r"\b" + w, text))
-            scored.append((len(hits), aid, hits))
-        scored.sort(key=lambda x: -x[0])
-        if scored and scored[0][0] > 0 and (len(scored) == 1 or scored[0][0] > scored[1][0]):
-            chosen, reason = scored[0][1], "its work is about " + ", ".join(scored[0][2][:3])
-    conf = 0.9 if chosen else 0.2
-    if not chosen and agents:
-        chosen, reason = agents[0][0], "nothing matches, so the most recent one"
-    out = {"agent": chosen, "confidence": conf, "reason": reason}
-    print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}", "structured_output": out}))
-    sys.exit(0)
-
 if prompt.startswith("Describe the coding agent"):
     # An agent's profile (agentprofile.go): "what" from its name, "summary" from its newest task.
     name = next((l[len("Agent: "):] for l in prompt.splitlines() if l.startswith("Agent: ")), "agent")

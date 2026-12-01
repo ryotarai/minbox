@@ -113,10 +113,6 @@ private struct AgentGroupRow: View {
     }
 
     @ViewBuilder private var agentMenu: some View {
-        Button { nav.compose = NewMessageModel(store: store, to: node.id) } label: {
-            Label("New message to \(node.agent.displayName)", systemImage: "square.and.pencil")
-        }
-        Divider()
         Button { store.moveAgent(node.id, to: 0) } label: { Label("Move to top", systemImage: "arrow.up.to.line") }
             .disabled(index <= 0)
         Button { store.moveAgent(node.id, to: index - 1) } label: { Label("Move up", systemImage: "arrow.up") }

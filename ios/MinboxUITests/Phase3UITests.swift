@@ -1,6 +1,6 @@
 import XCTest
 
-/// Phase 3 in demo mode: New message (minbox picks the agent, Choose agent, Auto, Send), the agents'
+/// Phase 3 in demo mode: New goal from the toolbar, the agents'
 /// order (Move to top from an agent's menu, dragging in the reorder mode), a task row's preview, and
 /// icon-only rows. With MINBOX_SHOT_DIR set (TEST_RUNNER_MINBOX_SHOT_DIR), testScreenshots saves the
 /// review screenshots.
@@ -15,58 +15,20 @@ final class Phase3UITests: XCTestCase {
         app.launch()
     }
 
-    func waitFor(_ el: XCUIElement, value: String, timeout: TimeInterval = 6) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if el.exists, (el.value as? String) == value { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        }
-        return false
-    }
-
-    func testNewMessagePicksAnAgentAndSends() throws {
-        // A blank draft first (drafts outlive the sheet), then the toolbar's compose button.
-        launch(["-MinboxTab", "now", "-MinboxCompose", "message", "-MinboxComposeText", " "])
-        XCTAssertTrue(app.buttons["new-cancel"].waitForExistence(timeout: 10))
-        app.buttons["new-cancel"].tap()
-        let compose = app.buttons["new-message"]
-        XCTAssertTrue(compose.waitForExistence(timeout: 10))
-        compose.tap()
-        let body = app.textViews["new-body"]
-        XCTAssertTrue(body.waitForExistence(timeout: 5))
-        let to = app.descendants(matching: .any)["new-to"]
-        XCTAssertTrue(waitFor(to, value: "idle"), "\(to.value ?? "")")
-        XCTAssertFalse(app.buttons["new-send"].isEnabled, "nothing to send yet")
-        body.typeText("Add jitter to the webhook backoff")
-        XCTAssertTrue(waitFor(to, value: "auto", timeout: 8), "minbox picks after the pause: \(to.value ?? "")")
-        XCTAssertTrue(to.label.contains("api-server"), to.label)
-        XCTAssertTrue(app.buttons["new-send"].isEnabled)
-        // Edited: Send waits for the new pick.
-        body.typeText(" today")
-        XCTAssertFalse(app.buttons["new-send"].isEnabled, "the pick is for the older words")
-        XCTAssertTrue(waitFor(to, value: "auto", timeout: 8))
-        app.buttons["new-send"].tap()
-        XCTAssertTrue(app.staticTexts["Sent to api-server"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["toast-action"].exists, "View opens the message")
-    }
-
-    func testChooseAgentThenAuto() throws {
-        launch(["-MinboxTab", "agents", "-MinboxCompose", "message", "-MinboxComposeText", "zzz qqq"])
-        let to = app.descendants(matching: .any)["new-to"]
-        XCTAssertTrue(waitFor(to, value: "guess", timeout: 10), "an unsure pick is a best guess: \(to.value ?? "")")
-        XCTAssertTrue(app.staticTexts["new-route-guess"].exists)
-        app.buttons["new-choose"].tap()
-        let options = app.buttons.matching(identifier: "new-agent-option")
-        XCTAssertTrue(options.firstMatch.waitForExistence(timeout: 5))
-        app.searchFields.firstMatch.typeText("web")
-        let web = options.element(boundBy: 0)
-        XCTAssertTrue(web.label.contains("web-ui"), web.label)
-        web.tap()
-        XCTAssertTrue(waitFor(to, value: "manual"))
-        XCTAssertTrue(to.label.contains("web-ui"), to.label)
-        XCTAssertTrue(app.buttons["new-send"].isEnabled, "a hand pick is ready whatever the words")
-        app.buttons["new-auto"].tap()
-        XCTAssertTrue(waitFor(to, value: "guess", timeout: 8))
+    func testNewGoalFromTheToolbar() throws {
+        launch(["-MinboxTab", "now"])
+        let button = app.buttons["new-goal"]
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["new-message"].exists, "no New message any more")
+        button.tap()
+        let title = app.textFields["new-goal-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["new-goal-create"].isEnabled, "nothing to create yet")
+        title.tap()
+        title.typeText("Webhook retries are calm")
+        XCTAssertTrue(app.buttons["new-goal-create"].isEnabled)
+        app.buttons["new-goal-create"].tap()
+        XCTAssertTrue(app.staticTexts["Goal set"].waitForExistence(timeout: 5))
     }
 
     func testMoveAgentToTopAndPreviewATask() throws {

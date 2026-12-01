@@ -1,7 +1,6 @@
 // New goal: a goal is an outcome an agent keeps working toward until its "done when" criteria are met
-// (docs/v3/redesign.md §12). The ⇧N dialog switches between a message and a goal (the Message / Goal
-// toggle); the Board's "New goal" and ⌘K › New goal open it on Goal. A goal has a title, criteria typed
-// one per line, the agent that pursues it (the same agent list as the message's "To"), and optionally
+// (docs/v3/redesign.md §12). ⌘K › New goal opens it, the open agent preselected. A goal has a title,
+// criteria typed one per line, the agent that pursues it, and optionally
 // its autonomous run started at once (up to N turns). There is no project to choose: a goal is in its
 // agent's project; with no agent yet, in the project picked with "No agent yet" (one entry per project).
 import { useState } from 'react'
@@ -13,23 +12,6 @@ import { defaultNewProject, rememberNewProject } from '../lib/projects'
 import { v3, type BoardTask } from './data'
 import { SendKey, agentHint, rememberTasks, useNav } from './parts'
 
-export type NewMode = 'message' | 'goal'
-
-/** The ⇧N dialog's Message / Goal switch. */
-export function NewModeToggle({ mode, onMode }: { mode: NewMode; onMode: (m: NewMode) => void }) {
-  return (
-    <div className="v-seg" role="tablist" aria-label="What to make" data-testid="new-mode">
-      {(['message', 'goal'] as const).map((m) => (
-        <button key={m} type="button" role="tab" aria-selected={mode === m} className={mode === m ? 'on' : ''} data-testid={'new-mode-' + m} onClick={() => onMode(m)}>
-          {m === 'message' ? 'Message' : 'Goal'}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-/** The agents a goal can go to, every project's: the name, then its project and kind (same-named
- *  agents of two projects tell apart). */
 export function AgentOptions({ agents }: { agents: Session[] }) {
   const { projects } = useApp()
   const projectName = (id: string | undefined) => (projects ?? []).find((p) => p.id === id)?.name ?? ''
@@ -56,7 +38,7 @@ export function parseCriteria(text: string): string[] {
     .filter(Boolean)
 }
 
-export function NewGoalDialog({ agents, initialTo, onMode, onClose }: { agents: Session[]; initialTo?: string; onMode: (m: NewMode) => void; onClose: () => void }) {
+export function NewGoalDialog({ agents, initialTo, onClose }: { agents: Session[]; initialTo?: string; onClose: () => void }) {
   const { error, toast, projects } = useApp()
   const nav = useNav()
   const [title, setTitle] = useState('')
@@ -113,7 +95,6 @@ export function NewGoalDialog({ agents, initialTo, onMode, onClose }: { agents: 
       <div className="v-dialog v-newgoal" onMouseDown={(e) => e.stopPropagation()} onKeyDown={keys}>
         <div className="v-dhead">
           <h3>New goal</h3>
-          <NewModeToggle mode="goal" onMode={onMode} />
         </div>
         <input
           type="text"

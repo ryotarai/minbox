@@ -109,7 +109,7 @@ export function useAgentDrag(list: React.RefObject<HTMLElement | null>, onDrop: 
   }
   const start = (id: string, e: React.PointerEvent<HTMLElement>) => {
     if (e.button !== 0 || e.isPrimary === false) return
-    if ((e.target as HTMLElement).closest('.sb-fold, .sb-new')) return
+    if ((e.target as HTMLElement).closest('.sb-fold')) return
     set({ id, pointerId: e.pointerId, touch: e.pointerType !== 'mouse', x: e.clientX, y: e.clientY, active: false, over: 0 })
   }
   useEffect(() => {

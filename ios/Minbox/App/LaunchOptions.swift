@@ -13,9 +13,8 @@ import Foundation
 //   -MinboxInspector off          regular width: start with the Catch up / Actions inspector closed
 //   -MinboxDraft <words>          (with -MinboxShowsDetail) words in that reply box
 //   -MinboxDraftFile <name>       (with -MinboxShowsDetail) an attached file in that reply box (screenshots)
-//   -MinboxCompose message|goal   the New message / New goal sheet open at launch
-//   -MinboxComposeText <words>    (with -MinboxCompose) its words (minbox picks the agent for them)
-//   -MinboxComposeTo <id|choose>  (with -MinboxCompose) an agent picked by hand, or the Choose agent list
+//   -MinboxCompose goal           the New goal sheet open at launch
+//   -MinboxComposeTo <id>         (with -MinboxCompose) that agent preselected
 //   -MinboxTaskSort <sort>        status|updated|newest|oldest|title (the Agents filter menu's Sort tasks)
 //   -MinboxOpenFile <att_…>       (with -MinboxShowsDetail) that attachment open in the viewer
 //   -MinboxViewer <words>         (with -MinboxOpenFile) comma list: notes (the Annotations panel open), comment
@@ -37,7 +36,6 @@ struct LaunchOptions: Sendable {
     var draft: String?
     var draftFile: String?
     var compose: String?
-    var composeText: String?
     var composeTo: String?
     var openFile: String?
     var viewer: Set<String> = []
@@ -59,7 +57,6 @@ struct LaunchOptions: Sendable {
         o.sidebarHidden = d.string(forKey: "MinboxSidebar") == "hidden"
         o.draftFile = d.string(forKey: "MinboxDraftFile")
         o.compose = d.string(forKey: "MinboxCompose")
-        o.composeText = d.string(forKey: "MinboxComposeText")
         o.composeTo = d.string(forKey: "MinboxComposeTo")
         o.openFile = d.string(forKey: "MinboxOpenFile")
         o.viewer = Set((d.string(forKey: "MinboxViewer") ?? "").split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) })

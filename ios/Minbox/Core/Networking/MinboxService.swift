@@ -67,16 +67,10 @@ protocol MinboxService: Sendable {
     /// GET /api/v3/messages/{id}/locate, /api/v3/requests/{id}/locate.
     func locate(messageId: String) async throws -> Located
     func locate(requestId: String) async throws -> Located
-    /// POST /api/v3/route {text}: the agent a new message is for (cancelled with its task).
-    func route(text: String) async throws -> RouteResult
-    /// POST /api/v3/new: a new message to an agent, or to a new agent in a project.
-    func newMessage(_ r: NewMessageRequest) async throws -> SentMessage
     /// POST /api/v3/tasks: a goal (or a task).
     func createTask(_ r: NewTaskRequest) async throws -> BoardTask
     /// PUT /api/v3/agents/order {ids}: the person's order of the Agents list, top first.
     func setAgentOrder(_ ids: [String]) async throws
-    /// GET /api/threads/{id}: the agent a thread belongs to (a new agent's stream).
-    func threadSession(_ threadId: String) async throws -> String
     /// The server's events while connected (invalidations: refetch what they name). The stream ends when
     /// the caller's task is cancelled; it reconnects by itself and says so with `.connected`.
     func events() -> AsyncStream<LiveEvent>
@@ -282,26 +276,11 @@ struct LiveMinboxService: MinboxService {
     func locate(messageId: String) async throws -> Located { try await client.get("/api/v3/messages/\(Self.path(messageId))/locate") }
     func locate(requestId: String) async throws -> Located { try await client.get("/api/v3/requests/\(Self.path(requestId))/locate") }
 
-    func route(text: String) async throws -> RouteResult {
-        struct Body: Encodable { var text: String }
-        return try await client.post("/api/v3/route", Body(text: text))
-    }
-
-    func newMessage(_ r: NewMessageRequest) async throws -> SentMessage { try await client.post("/api/v3/new", r) }
-
     func createTask(_ r: NewTaskRequest) async throws -> BoardTask { try await client.post("/api/v3/tasks", r) }
 
     func setAgentOrder(_ ids: [String]) async throws {
         struct Body: Encodable { var ids: [String] }
         let _: Empty = try await client.call("PUT", "/api/v3/agents/order", body: Body(ids: ids))
-    }
-
-    func threadSession(_ threadId: String) async throws -> String {
-        struct R: Decodable { var sessionId: String
-            init(from decoder: Decoder) throws { sessionId = try decoder.container(keyedBy: AnyKey.self).lenient(AnyKey("session_id"), "") }
-        }
-        let r: R = try await client.get("/api/threads/\(Self.path(threadId))")
-        return r.sessionId
     }
 
     func events() -> AsyncStream<LiveEvent> { EventStream(client: client).stream() }

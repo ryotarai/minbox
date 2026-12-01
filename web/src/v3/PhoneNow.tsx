@@ -21,7 +21,6 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { usePullToRefresh } from '../lib/reload'
 import { IconChevronDown, IconChevronRight, IconCommand, IconRefresh, IconSearch } from '../components/icons'
-import IconPlus from 'lucide-react/icons/plus'
 import { ago, standing, type Board, type BoardTask } from './data'
 import { useOpenActions } from './openActions'
 import { autoAtMs, type Request } from './requestData'
@@ -169,9 +168,6 @@ export function NowHome({ board }: { board: Board | null }) {
       <div className="v-head">
         <div className="v-r1">
           <h1>Now</h1>
-          <button type="button" className="v-btn" data-testid="new-message" aria-label="New message" onClick={() => setOverlay({ kind: 'v3-new' } as never)}>
-            <IconPlus size={14} /> New
-          </button>
           <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
             <IconSearch size={14} />
           </button>

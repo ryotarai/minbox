@@ -121,7 +121,7 @@ test('keyboard focus on a task row opens its card; no cached catch up says so', 
   const row = page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
   await expect(row).toBeVisible()
   // Focus the row before it from the keyboard, then Tab onto the task.
-  await page.getByTestId("sidebar").getByTestId("sb-agent-new").first().focus()
+  await page.getByTestId("sidebar").getByTestId("sb-agent-open").first().focus()
   await expect(card(page)).toHaveCount(0)
   for (let i = 0; i < 6 && !(await row.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab')
   await expect(row).toBeFocused()

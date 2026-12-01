@@ -103,7 +103,7 @@ export type PaletteCtx = {
   togglePane: (p: PaneKind) => void
   /** The agent's Tasks pane (desktop and tablet): shown, and show or fold it. */
   tasksPane?: { shown: boolean; show: (show: boolean) => void }
-  openNew: (to?: string, mode?: 'message' | 'goal') => void
+  openNewGoal: (to?: string) => void
   openNewAgent: () => void
   openHelp: () => void
   rename: (s: Session) => void
@@ -146,8 +146,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
   const actions = useMemo<Item[]>(() => {
     const list: Item[] = []
     const act = (id: string, title: string, run: () => void, o: Partial<Item> = {}) => list.push({ kind: 'action', id, title, run, ...o })
-    act('new-message', 'New message', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'compose write ask tell start task', shortcut: [shortcutLabel('new-message'), shortcutLabel('new-message-alt')].filter(Boolean).join(' · ') })
-    act('new-goal', 'New goal', () => ctx.openNew(cur && cur.kind !== 'shell' ? cur.id : undefined, 'goal'), { keywords: 'goal outcome criteria done when autonomous run keep going objective' })
+    act('new-goal', 'New goal', () => ctx.openNewGoal(cur && cur.kind !== 'shell' ? cur.id : undefined), { keywords: 'goal outcome criteria done when autonomous run keep going objective' })
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })
     act('all-agents', 'Open Agents', () => (ctx.openAgents ? ctx.openAgents() : go({ view: 'agents', s: null, k: null, m: null, tab: 'inbox' })), { keywords: 'agents sessions list switch pick find all', shortcut: shortcutLabel('all-agents') })
     if (ctx.openChief) act('chief-panel', 'Open Chief panel', ctx.openChief, { keywords: 'chief ask operator float panel bottom bar' })

@@ -1,4 +1,4 @@
-// The person sets goals from the UI: ⌘K › New goal (and New message's Message / Goal switch) with criteria one per line, its agent and optionally its run; the goal's "Done when" list is
+// The person sets goals from the UI: ⌘K › New goal with criteria one per line, its agent and optionally its run; the goal's "Done when" list is
 // edited in place (add, edit, delete, tick; all ticked: done); a task becomes a goal from its menu (its sidebar row);
 // the create flow fits a phone.
 import { mkdirSync } from 'node:fs'
@@ -95,19 +95,10 @@ test('New goal from ⌘K: criteria one per line; it shows in the sidebar; criter
   expect(d.task.status).toBe('done')
 })
 
-test('New message switches to Goal and ⌘K › New goal; the run can start at once with its turns', async ({ page, minbox }) => {
+test('⌘K › New goal: the run can start at once with its turns', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await page.goto(minbox.url)
   await expect(page.getByTestId('stream-view')).toBeVisible()
-  await page.getByTestId('new-message').click()
-  await expect(page.getByTestId('new-message-dialog')).toBeVisible()
-  await page.getByTestId('new-mode-goal').click()
-  await expect(page.getByTestId('new-goal-dialog')).toBeVisible()
-  await page.getByTestId('new-mode-message').click()
-  await expect(page.getByTestId('new-message-dialog')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByTestId('new-message-dialog')).toHaveCount(0)
-
   await page.keyboard.press(`${MOD}+k`)
   await page.getByTestId('palette-input').fill('new goal')
   await page.keyboard.press('Enter')
@@ -161,9 +152,10 @@ test.describe('phone', () => {
   test('the New goal dialog fits a phone, no horizontal scroll', async ({ page, minbox }) => {
     await startAgent(minbox, 'api')
     await page.goto(minbox.url)
-    // The phone's Home header has one New button; the dialog switches to Goal.
-    await page.getByTestId('new-message').tap()
-    await page.getByTestId('new-mode-goal').tap()
+    // The phone's Now header: Quick actions › New goal.
+    await page.getByTestId('open-palette').tap()
+    await page.getByTestId('palette-input').fill('>new goal')
+    await page.locator('[data-testid="palette-item"][data-id="new-goal"]').tap()
     const dlg = page.getByTestId('new-goal-dialog').locator('.v-dialog')
     await expect(dlg).toBeVisible()
     await page.getByTestId('new-goal-title').fill('Release 2.0 shipped')

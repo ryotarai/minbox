@@ -36,13 +36,13 @@ is *about* one or more tasks (or none).
 - **Must not be required**: navigating to the agent; typing a reply around the answer.
 - Spec: `v3-answer.spec.ts` (desktop + phone viewport), `v3-catchup-pager.spec.ts`.
 
-## UC3. Give a new request without thinking where it goes
-- **Entry**: ⌘N / ⌃⌥N anywhere (or an agent's ✎ in the sidebar, "New" on the phone's Now tab, ⌘K).
-- **Shown first**: a composer with no To dropdown and no project: the *To* line says minbox picks the agent from the words; as the person types it shows the pick (the agent, its project, the helper's reason, from every agent's cached profile; `@agent` decides at once), and **Choose agent** opens a searchable list of every agent (its project beside it) and a new agent per project. Opened from an agent, *To* is that agent. Send waits until the shown pick is for the current words; when minbox is not sure (or its helper fails) the *To* line asks the person to choose. The text box is focused.
-- **Actions**: type, `⌘↵`. The view moves to that agent's stream; the agent decides: an open task (the message is about it) or new work (creates a task). Every message is about a task: chit-chat that fits no task gets a small task of its own, done at once (straight to DONE). The reply shows the task it is about as a plain link (`in: <task>`); a note appears under it only when the agent created a task (`→ new task <task>`) or the person moved it. A message the agent has not placed yet says "waiting for <agent> to place it in a task"; minbox does not ask the agent about it after the turn (agents place their messages on their own).
+## UC3. Give a new request
+- **Entry**: an agent's stream (its reply box), or Chief. The New message dialog (⌘N), where minbox picked the agent from the words, was removed on 2026-12-01.
+- **Shown first**: the agent's stream with its reply box focused.
+- **Actions**: type, `⌘↵`. The agent decides: an open task (the message is about it) or new work (creates a task). Every message is about a task: chit-chat that fits no task gets a small task of its own, done at once (straight to DONE). The reply shows the task it is about as a plain link (`in: <task>`); a note appears under it only when the agent created a task (`→ new task <task>`) or the person moved it. A message the agent has not placed yet says "waiting for <agent> to place it in a task"; minbox does not ask the agent about it after the turn (agents place their messages on their own).
 - **Must not be required**: picking or naming a task; choosing "send as task"; picking a thread.
 - **Attachments**: paste an image (⌘V), drop files, or the attach button (on a phone the photo / camera picker); tiles show progress and can be removed; the sent message shows them (thumbnail → viewer). Same in the stream's and the task view's reply box.
-- Spec: `v3-new-request.spec.ts` (default agent, new agent, Let minbox choose), `v3-place.spec.ts` (a reply left in no task: no request to place it comes; the agent places it later).
+- Spec: `v3-new-request.spec.ts` (new work, a follow-up, chit-chat), `v3-place.spec.ts` (a reply left in no task: no request to place it comes; the agent places it later).
 
 ## UC4. Follow up on an existing piece of work
 - **Entry**: a task row in the sidebar (it opens in its agent's page), or a task chip anywhere.

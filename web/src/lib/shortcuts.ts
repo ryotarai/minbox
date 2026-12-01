@@ -17,8 +17,6 @@ export type Combo = { code: string; alt?: boolean; ctrl?: boolean; meta?: boolea
 export type ShortcutId =
   | 'palette'
   | 'help'
-  | 'new-message'
-  | 'new-message-alt'
   | 'search'
   | 'reply'
   | 'next-unread'
@@ -56,11 +54,6 @@ const nav = (code: string): Combo => (isMac() ? { code, ctrl: true, alt: true } 
 export const SHORTCUTS: Shortcut[] = [
   { id: 'palette', label: 'Quick actions', anywhere: true, def: () => mod('KeyK') },
   { id: 'help', label: 'Keyboard help', def: none },
-  // ⌘N / Ctrl+N: most browsers keep it for a new window in a normal tab (Chrome, Firefox: the page never
-  // sees it); an installed app's window (a PWA) and Playwright pass it to the page. The second key
-  // (⌃⌥N on a Mac, Alt+Shift+N elsewhere) is one no browser takes.
-  { id: 'new-message', label: 'New message', anywhere: true, def: () => mod('KeyN') },
-  { id: 'new-message-alt', label: 'New message (a key browsers always let through)', anywhere: true, def: () => (isMac() ? { code: 'KeyN', ctrl: true, alt: true } : { code: 'KeyN', alt: true, shift: true }) },
   { id: 'search', label: 'Search', def: none },
   { id: 'reply', label: 'Reply: quote the selection, or focus the reply box', def: none },
   { id: 'next-unread', label: 'Next agent with unread messages', def: none },

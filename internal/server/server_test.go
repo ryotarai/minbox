@@ -117,7 +117,6 @@ func newEnv(t *testing.T) *env {
 	srv.sessions.setHost(host)
 	// Never a real model in tests: the agent pick falls back unless a test answers for the helper.
 	srv.agentPickRun = func(context.Context, string) ([]byte, error) { return nil, agent.ErrNoneInstalled }
-	srv.routeRun = func(context.Context, string) ([]byte, error) { return nil, agent.ErrNoneInstalled }
 	// Agent profiles: no background runs; tests that want them tick by hand with a fake helper.
 	srv.profiles.manual.Store(true)
 	srv.profiles.run = func(context.Context, string) ([]byte, error) { return nil, agent.ErrNoneInstalled }
