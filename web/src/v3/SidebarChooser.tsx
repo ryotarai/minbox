@@ -38,11 +38,11 @@ export const SB_PRESETS: {
   {
     id: 'status',
     label: 'By status, compact',
-    desc: 'One line per task, under Needs you, Working, Blocked and Done.',
+    desc: 'One line per task, under Needs you, Working, Blocked and Done, plus anything unread.',
     draft: {
       group: 'status',
       density: 'compact',
-      filter: ['needs', 'working', 'waiting', 'done'],
+      filter: ['needs', 'working', 'waiting', 'done', 'unread'],
       sort: SB_DEFAULT_SORT,
     },
   },

@@ -45,17 +45,18 @@ test('the introduction has a Sidebar step: presets with previews, a preset fills
   // By agent, rich (the default) is picked to start with.
   await expect(onb.getByTestId('sbc-preset-agent')).toBeChecked()
   await expect(onb.locator('[data-testid="sbc-group"] [data-value="agent"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(onb.getByTestId('sbc-show-unread')).toBeChecked()
   await shot(page, 'sidebar-chooser-onboarding.png')
   // By status, compact fills the controls.
   await onb.getByTestId('sbc-card-status').click()
   await expect(onb.getByTestId('sbc-preset-status')).toBeChecked()
   await expect(onb.locator('[data-testid="sbc-group"] [data-value="status"]')).toHaveAttribute('aria-checked', 'true')
   await expect(onb.locator('[data-testid="sbc-density"] [data-value="compact"]')).toHaveAttribute('aria-checked', 'true')
-  for (const s of ['needs', 'working', 'waiting', 'done']) await expect(onb.getByTestId('sbc-show-' + s)).toBeChecked()
-  for (const s of ['unread', 'recent', 'later']) await expect(onb.getByTestId('sbc-show-' + s)).not.toBeChecked()
+  for (const s of ['needs', 'working', 'waiting', 'done', 'unread']) await expect(onb.getByTestId('sbc-show-' + s)).toBeChecked()
+  for (const s of ['recent', 'later']) await expect(onb.getByTestId('sbc-show-' + s)).not.toBeChecked()
   await onb.getByTestId('onboarding-sidebar-next').click()
   await expect(onb.getByRole('heading', { name: 'Start your first agent' })).toBeVisible()
-  expect(await layout(page)).toMatchObject({ v3SbGroup: 'status', v3SbDensity: 'compact', v3SbFilter: ['needs', 'working', 'waiting', 'done'], v3SbNoRecent: true })
+  expect(await layout(page)).toMatchObject({ v3SbGroup: 'status', v3SbDensity: 'compact', v3SbFilter: ['needs', 'working', 'waiting', 'done', 'unread'], v3SbNoRecent: true })
   // Skipping the rest: this release counts as asked (no prompt on the next load).
   await onb.getByTestId('onboarding-skip').click()
   const rel = await release(freshMinbox.url)
@@ -105,7 +106,7 @@ test('a new release asks once; Keep current (focused) changes nothing', async ({
   await expect(page.getByTestId('palette-item').filter({ hasText: /sidebar layout|choose your sidebar/i })).toHaveCount(0)
 })
 
-test('By status, compact applies Status, Compact and the four statuses to the sidebar', async ({ page, minbox }) => {
+test('By status, compact applies Status, Compact, the four statuses and Unread to the sidebar', async ({ page, minbox }) => {
   test.skip(!(await release(minbox.url)), 'this build has no release version')
   await startAgent(minbox, 'alpha')
   await page.goto(minbox.url)
@@ -116,7 +117,7 @@ test('By status, compact applies Status, Compact and the four statuses to the si
   const sb = page.getByTestId('sidebar')
   await expect(sb.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'status')
   await expect(sb.getByTestId('sb-tree-wrap')).toHaveAttribute('data-density', 'compact')
-  await expect(sb.getByTestId('sb-filter-count')).toHaveText('4')
+  await expect(sb.getByTestId('sb-filter-count')).toHaveText('5')
 })
 
 test('customizing makes it Custom, the preview follows, and Use this layout applies it', async ({ page, minbox }) => {
