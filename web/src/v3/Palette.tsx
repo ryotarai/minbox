@@ -20,6 +20,7 @@ import type { PaneKind } from './layout'
 import { taskOwner } from './parts'
 import { openChiefTask } from './chiefRoute'
 import { useOpenOnboarding } from './Onboarding'
+import { useOpenCompose } from './ComposeDialog'
 import { reloadApp } from '../lib/reload'
 import { composerOnScreen, startGoalInComposer } from './goalCommand'
 
@@ -116,6 +117,7 @@ export type PaletteCtx = {
 export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteCtx }) {
   const { projects, sessions, navigate, setOverlay, settings, saveSettings, isPhone, error, toast, route } = useApp()
   const openOnboarding = useOpenOnboarding()
+  const openCompose = useOpenCompose()
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const [tasks, setTasks] = useState<BoardTask[]>(lastTasks)
@@ -146,6 +148,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
   const actions = useMemo<Item[]>(() => {
     const list: Item[] = []
     const act = (id: string, title: string, run: () => void, o: Partial<Item> = {}) => list.push({ kind: 'action', id, title, run, ...o })
+    act('new-message', 'New message', openCompose, { keywords: 'compose write send ask tell agent', shortcut: [shortcutLabel('new-message'), shortcutLabel('new-message-alt')].filter(Boolean).join(' · ') })
     // A goal is set with "/goal" in the reply box: this starts one there.
     if (composerOnScreen()) act('new-goal', 'Set a goal (/goal)', startGoalInComposer, { keywords: 'new goal outcome criteria done when autonomous run keep going objective slash command' })
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })

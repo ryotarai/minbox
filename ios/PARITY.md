@@ -42,7 +42,7 @@ update**; no iOS work was done in this change.
 
 | Web | Native | Status |
 | --- | --- | --- |
-| Phone home = the sidebar at full width (filter with Group by Agent / Status / None, incl. "Recent, any status", sort, density), then Agents, Search, Chief (row with its needs-you badge), Quick actions, Settings (Reload in the installed app); no bottom tabs (V3App.tsx phoneHome, AgentNav.tsx SidebarNav chief) | NowView + tab bar | needs update |
+| Phone home = the sidebar at full width (filter with Group by Agent / Status / None, incl. "Recent, any status", sort, density), then Agents, New message, Search, Chief (row with its needs-you badge), Quick actions, Settings (Reload in the installed app); no bottom tabs (V3App.tsx phoneHome, AgentNav.tsx SidebarNav chief) | NowView + tab bar | needs update |
 | Phone home's Actions dock: every open request, one at a time, oldest first ("1 of N", ‹ ›, the list menu with Snoozed (N)), the pane's compact cards; the agent's name in the meta line opens the request where it is (CatchupPane.tsx ActionsDock scope all) | NowView rows | needs update |
 | Agents opens over the home with ‹ back (opened directly, ‹ leads home), Search is a sheet over it (the home's Search row); the Agents screen is the desktop's (filter, projects as headings) | Agents tab | needs update |
 | A task on the phone: the desktop's one header line ("‹ agent › task", ⋯, Tasks N ›) and task bar (status, progress → steps, now, Fold all, ⋯); no one-row task card with a chevron and a 2px progress line (TaskView.tsx) | TaskDetailView card | needs update |
@@ -59,7 +59,7 @@ update**; no iOS work was done in this change.
 | "In progress" list (Done · unread and Working) + "Agents ›" link | NowView In progress section | needs update (web: Now removed; was: done (Agents is the next tab; no link)) |
 | "This changed — refreshed" after a 409 (4 s) | AppStore.changed, NoteBanner | done |
 | "Answered: …" toast | AppStore.showToast, ToastView | needs update (web: Now removed; was: done) |
-| Search, Quick actions (palette) in the header (the web's New message button and ⌘N were removed on 2026-12-01) | NewGoalButton (the target `Label` in Now's and Agents' toolbars and the sidebar's) stands in for the web's ⌘K › New goal until the palette | needs update (web: Now removed; was: phase 8 (search, palette)) |
+| Search, Quick actions (palette) in the header (the web's routing New message was removed on 2026-12-01; New message with the agent picked by hand came back the same day: see the New message row) | NewGoalButton (the target `Label` in Now's and Agents' toolbars and the sidebar's) stands in for the web's ⌘K › New goal until the palette | needs update (web: Now removed; was: phase 8 (search, palette)) |
 | Got it / Undo on To read reports ("N older reports" fold) | — | needs update (web: Now removed; was: phase 3 (Now's To read list; reading the report in its task marks it read now)) |
 
 ## Answering requests (CatchupPane.tsx cards, Requests.tsx tray)
@@ -152,6 +152,7 @@ update**; no iOS work was done in this change.
 
 | Web | Native | Status |
 | --- | --- | --- |
+| New message (web: ComposeDialog.tsx; ⌘N / ⌃⌥N, the sidebar's row above Search (also on the phone home, the sidebar), ⌘K): pick the agent first (the sidebar's agents in its order, Chief left out, status dot, name, project; a field filters them, case-insensitive on name or project; the open agent highlighted first), then the stream's reply box addressed to it (files, drawing, @ files, /goal); its To chip goes back to the list; the draft stays across a change of agent and a close; Send posts to the agent's stream (`POST /api/v3/sessions/{id}/messages`) and opens it. A full-height sheet on the phone. No routing | — (the native NewMessage sheet, which routed by the words, was removed on 2026-12-01) | to do: a compose button in Now's and Agents' toolbars and ⌘N on iPad opening an agent picker sheet, then the stream's ReplyBox for that agent |
 | New goal (⌘K › New goal on the web): title, criteria one per line, agent or No agent yet (the open agent preselected), autonomous run up to N turns, `POST /api/v3/tasks`, the goal opens. New message (⌘N, `/api/v3/route`) was removed on 2026-12-01, on the web and here | Features/Goals (NewGoalSheet, NewGoalModel in Navigator.newGoal), Core/Logic/NewGoalLogic | done, but to move: the web dropped its New goal dialog on 2026-12-01 (goals are set with `/goal` in a reply box and ⌘K › Set a goal (/goal)); the native NewGoalSheet and the New goal toolbar button should give way to `/goal` in the reply box (see the `/goal` row below) |
 | Files pane, attachment viewer, annotations, uploads | see "Files and the attachment viewer" | done (uploads: phase 2) |
 | Agent terminal and companion shell (WebSocket) | — | phase 6 |

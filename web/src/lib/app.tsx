@@ -265,6 +265,8 @@ export type Overlay =
   | { kind: 'v3-help' }
   /** Search (v3/Search.tsx): a floating dialog over any view (an old #v=search link opens it too). */
   | { kind: 'search' }
+  /** New message (v3/ComposeDialog.tsx): pick an agent, then write to it; to: the agent shown first. */
+  | { kind: 'compose'; to?: string }
   | null
 
 export type AppState = {

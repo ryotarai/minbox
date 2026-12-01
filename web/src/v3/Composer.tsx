@@ -7,7 +7,7 @@
 // A task's box can also send without the task (a quieter second button, ⇧⌘↵): to an agent's stream,
 // untagged, as its stream's box does. "/goal …" sets a goal for the agent (goalCommand.ts): a hint
 // says how it reads, Send becomes "Set goal", and "/" at the start offers the slash commands.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Annotation, Answer, Session } from '../api'
 import { useApp } from '../lib/app'
 import { getReplyDraft, updateReplyDraft, useDraftsVersion, useReplyDraft } from '../lib/drafts'
@@ -55,6 +55,8 @@ export function Composer({
   helpTask,
   compact = false,
   untagged,
+  toChip,
+  onEscape,
 }: {
   toId: string
   toOptions: Session[]
@@ -80,6 +82,10 @@ export function Composer({
   compact?: boolean
   /** A task's box: the second, quieter send (⇧⌘↵) that sends to this agent's stream without the task. */
   untagged?: { to: string; onSend: (o: Outgoing) => Promise<void> }
+  /** New message (ComposeDialog): the recipient's chip, which goes back to the agent list, instead of its name. */
+  toChip?: ReactNode
+  /** Esc in the box (no list or /goal open): instead of leaving the box (New message: closes the dialog). */
+  onEscape?: () => void
 }) {
   const { isPhone, settings, toast, sessions } = useApp()
   const draft = useReplyDraft(draftKey)
@@ -291,7 +297,7 @@ export function Composer({
             <option value="new">New agent…</option>
           </select>
         ) : (
-          <span className="v-chip">{name}</span>
+          (toChip ?? <span className="v-chip">{name}</span>)
         )}
         {all.length > 0 && (
           <>
@@ -392,7 +398,10 @@ export function Composer({
               setWords((t) => dropGoal(t))
             } else if (e.key === 'Escape') {
               e.stopPropagation()
-              ;(e.target as HTMLElement).blur()
+              if (onEscape) {
+                e.preventDefault()
+                onEscape()
+              } else (e.target as HTMLElement).blur()
             }
           }}
         />

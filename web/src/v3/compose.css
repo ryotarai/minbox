@@ -1,0 +1,56 @@
+/* New message (ComposeDialog.tsx): the standard dialog (overlay, 12px, --mb-shadow), first the agent
+   list with its field, then the reply box. Rows are set apart by whitespace, never lines; only the
+   highlighted row has a fill (rowcur), a mouse's hover the lighter rowhover. On a phone: a full-height sheet. */
+.v-overlay.v-cmp-ov { padding-top: 10vh; }
+.v-dialog.v-cmp { display: flex; flex-direction: column; max-height: calc(100dvh - 20vh); padding: 12px 14px 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .v-cmp { animation: v-cmp-in .16s cubic-bezier(.16, 1, .3, 1); }
+}
+@keyframes v-cmp-in { from { opacity: 0; transform: translateY(-6px); } }
+.v-cmp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.v-cmp .v-cmp-head h3 { flex: 1; margin: 0; }
+.v-cmp-x { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: -4px -6px -4px 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--mb-subtle); }
+.v-cmp-x:hover { color: var(--mb-fg); background: var(--mb-rowhover); }
+
+/* Step 1: the field and the agents. */
+.v-cmp-pick { display: flex; flex-direction: column; min-height: 0; }
+.v-cmp .v-cmp-pick input.v-cmp-q { display: block; width: 100%; height: 36px; padding: 0 11px; border: 1px solid var(--mb-line2); border-radius: 8px; background: var(--mb-surface); color: var(--mb-fg); font-size: 14px; outline: 0; }
+.v-cmp .v-cmp-pick input.v-cmp-q:focus { border-color: var(--mb-accent); }
+.v-cmp-q::placeholder { color: var(--mb-faint); }
+.v-cmp-list { display: flex; flex-direction: column; gap: 2px; max-height: min(52vh, 392px); margin-top: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.v-cmp-opt { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 10px; border-radius: 6px; cursor: pointer; }
+.v-cmp-opt.on { background: var(--mb-rowcur); }
+@media (hover: hover) and (pointer: fine) { .v-cmp-opt:not(.on):hover { background: var(--mb-rowhover); } }
+.v-cmp-nm { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mb-fg); font-size: 13.5px; font-weight: 500; }
+.v-cmp-pj { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mb-subtle); font-size: 12.5px; }
+.v-cmp-doing { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mb-faint); font-size: 12.5px; text-align: right; }
+.v-cmp-empty { padding: 14px 10px; color: var(--mb-muted); font-size: 13px; }
+.v-cmp-keys { display: flex; gap: 14px; margin-top: 10px; padding: 0 2px; color: var(--mb-faint); font-size: 11.5px; }
+.v-cmp-keys kbd { display: inline-block; min-width: 16px; padding: 0 4px; border-radius: 4px; background: var(--mb-key); color: var(--mb-fg2); font-family: inherit; font-size: 11px; line-height: 16px; text-align: center; }
+
+/* Step 2: the reply box, flush in the dialog. Its To chip goes back to the list. */
+.v-cmp .v-composer { position: static; margin: 0; box-shadow: none; } /* not the phone's sticky, floating box */
+/* the box's own textarea, not .v-dialog's bordered one */
+.v-cmp .v-composer textarea { min-height: 96px; padding: 0; border: 0; border-radius: 0; background: transparent; resize: none; }
+.v-cmp:has(.v-composer.full) { height: calc(100dvh - 20vh); }
+.v-cmp .v-composer.full { min-height: 0; }
+.v-cmp-to { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; height: 22px; padding: 0 6px 0 8px; border: 0; border-radius: 6px; background: var(--mb-chip); color: var(--mb-fg2); font-size: 12px; cursor: pointer; }
+.v-cmp-to .v-dot { width: 7px; height: 7px; }
+.v-cmp-to-nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mb-fg); font-weight: 500; }
+.v-cmp-to-pj { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mb-subtle); }
+.v-cmp-to-x { flex: none; color: var(--mb-subtle); }
+.v-cmp-to:hover { background: var(--mb-rowcur); }
+.v-cmp-to:hover .v-cmp-to-x { color: var(--mb-fg); }
+
+/* The phone: a full-height sheet; bigger rows and a 16px field (no zoom on focus). */
+.v-overlay.v-cmp-ov.phone { padding: 0; align-items: stretch; }
+.v-cmp-ov.phone .v-dialog.v-cmp { width: 100vw; height: 100dvh; max-height: none; border: 0; border-radius: 0; padding: calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); animation: none; }
+.v-cmp-ov.phone .v-cmp-pick { flex: 1; }
+.v-cmp-ov.phone .v-cmp-list { flex: 1; max-height: none; }
+.v-cmp-ov.phone .v-cmp-pick input.v-cmp-q { height: 42px; font-size: 16px; }
+.v-cmp-ov.phone .v-cmp-opt { min-height: 44px; }
+.v-cmp-ov.phone .v-cmp-nm { max-width: 55%; font-size: 15px; }
+.v-cmp-ov.phone .v-cmp-pj { max-width: 45%; font-size: 13px; }
+.v-cmp-ov.phone .v-cmp-doing, .v-cmp-ov.phone .v-cmp-keys { display: none; }
+.v-cmp-ov.phone .v-cmp-x { width: 40px; height: 40px; }
+.v-cmp-ov.phone .v-cmp-to { height: 28px; font-size: 13px; }

@@ -22,6 +22,8 @@ import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { ProjectBadges, ProjectIcon, unreadText, ProjectMenu, RenameProject } from '../components/ProjectMenu'
 import { IconAgent, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack, IconSparkle } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
+import IconCompose from 'lucide-react/icons/square-pen'
+import { useOpenCompose } from './ComposeDialog'
 import { StuckMark } from './StuckAgent'
 import { BackButton, agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
@@ -103,8 +105,8 @@ export function SidebarButton() {
 
 /** The sidebar, top to bottom: the list (SidebarTree: its view switch, then the agents with their tasks,
  *  the tasks by status, or every agent's tasks), a spacer, then Agents (the Agents screen, #v=agents:
- *  every agent to pick from), Search, Slack, My issues at the bottom; Quick actions (its key as bound now),
- *  then Settings and Decide at the foot. Chief has a row only where there is no bottom bar with its float
+ *  every agent to pick from), New message (ComposeDialog: pick an agent, write to it), Search, Slack, My
+ *  issues at the bottom; Quick actions (its key as bound now), then Settings and Decide at the foot. Chief has a row only where there is no bottom bar with its float
  *  (chief: the phone); elsewhere the float and ⌘K. With no agent and no project yet, a way to start the
  *  first one instead of the list. `board` gives the tasks and counts (V3App's; the Slack and My issues
  *  screens load their own). */
@@ -115,6 +117,7 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
   const globals = useGlobalEntries()
   const { agents, shells } = useAgentLists()
   const onAgents = view === 'agents'
+  const openCompose = useOpenCompose()
   useShortcuts() // the Quick actions key, re-read when it is rebound
   const none = agents.length === 0 && shells.length === 0
   return (
@@ -133,7 +136,16 @@ export function SidebarNav({ view, board, chief = false }: { view: string; board
         >
           <IconAgent size={15} /> Agents
         </button>
-  
+        {!none && (
+          <button type="button" className="v-sb-item" data-testid="nav-new-message" title={'New message: pick an agent, then write to it' + newMessageKeys()} onClick={openCompose}>
+            <IconCompose size={15} aria-hidden /> New message{' '}
+            {newMessageKey() && (
+              <span className="v-cnt">
+                <span className="v-kbd">{newMessageKey()}</span>
+              </span>
+            )}
+          </button>
+        )}
         <button
           type="button"
           className="v-sb-item"
@@ -688,4 +700,16 @@ export function AgentsList({ counts, onNewAgent, onRename }: { counts: Counts; o
       </div>
     </div>
   )
+}
+
+/** New message's keys for a tooltip: " (⌘N · ⌃⌥N)", as bound now ('' with none). */
+export function newMessageKeys(): string {
+  const keys = [shortcutLabel('new-message'), shortcutLabel('new-message-alt')].filter(Boolean)
+  return keys.length ? ` (${keys.join(' · ')})` : ''
+}
+
+/** The New message key that works here: ⌘N in the installed app's window, the second key in a browser
+ *  tab (the browser keeps ⌘N for a new window there). */
+export function newMessageKey(): string {
+  return (isStandalone() && shortcutLabel('new-message')) || shortcutLabel('new-message-alt') || shortcutLabel('new-message')
 }

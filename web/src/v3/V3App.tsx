@@ -10,8 +10,8 @@
 //    request) in the dock at its bottom; an agent's page and Agents open over it with ‹ back. In a
 //    stream or a task the open requests are answered in the dock above the reply box, under a Catch up line
 //    (CatchupPane.tsx: the dock host).
-// Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q by default, ↑/↓
-// Enter F2 Esc fixed.
+// Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q ⌘N (New message;
+// ⌃⌥N in a browser tab) by default, ↑/↓ Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
@@ -32,6 +32,7 @@ import { ActionsDock, CATCHUP_MAX, CATCHUP_MIN, CATCHUP_MIN_CONV as MIN_CONV, CA
 import { AgentsList, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
 import { useOpenOnboarding } from './Onboarding'
 import { Switcher } from './Switcher'
+import { ComposeDialog } from './ComposeDialog'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
 import { useBoard, v3, type BoardTask, type Task, type V3Message } from './data'
@@ -499,6 +500,7 @@ export function V3App() {
       {chiefFloat.panel}
       <Switcher view={view} board={board} />
       {overlay?.kind === 'palette' && <V3Palette ctx={paletteCtx} onClose={() => setOverlay(null)} />}
+      {overlay?.kind === 'compose' && <ComposeDialog board={board} initialTo={overlay.to} onClose={() => setOverlay(null)} />}
       {renaming && <RenameAgentDialog session={renaming} onClose={() => setRenaming(null)} />}
       {renamingTask && (
         <RenameTaskDialog
@@ -545,6 +547,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
     [
       [k('help'), 'This help'],
       [k('palette'), 'Quick actions: go to a task, an agent or a project (its heading on the Agents screen), or run an action (> actions · @ agents · # tasks · ! projects)'],
+      [both(k('new-message'), k('new-message-alt')), `New message: pick the agent, then write to it (${k('new-message') || 'the first key'} where the browser lets it through, as in the installed app's window; ${k('new-message-alt') || 'the second key'} in a browser tab too)`],
       [k('search'), 'Search'],
       [k('all-agents'), 'Agents: find an agent (type, ↓ / ↑, Enter opens its page)'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],

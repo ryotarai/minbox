@@ -9,6 +9,8 @@ import { isMac } from './format'
 // have no key by default (unbound: the buttons and the palette reach them); the person can give one a
 // key with a modifier in Settings. A key kept from an older version without a modifier is ignored.
 //
+// ⌘N (New message) is a default too, with a second key for a browser tab, which keeps ⌘N for itself.
+//
 // Left fixed (not here): Esc, Enter, the arrows and F2 (rename), ⌘↵, and the keys of the palette, the
 // menus and the editors.
 
@@ -17,6 +19,8 @@ export type Combo = { code: string; alt?: boolean; ctrl?: boolean; meta?: boolea
 export type ShortcutId =
   | 'palette'
   | 'help'
+  | 'new-message'
+  | 'new-message-alt'
   | 'search'
   | 'reply'
   | 'next-unread'
@@ -57,6 +61,11 @@ export const SHORTCUTS: Shortcut[] = [
   // ⌃⌥F on a Mac (types nothing in a text box; no browser uses it; ⌘⇧F is Chrome's full-screen toolbar),
   // Ctrl+Shift+F elsewhere (Alt+F opens the browser's menu there). Also from a text box, not in a terminal.
   { id: 'search', label: 'Search', anywhere: true, def: () => (isMac() ? { code: 'KeyF', ctrl: true, alt: true } : { code: 'KeyF', ctrl: true, shift: true }) },
+  // ⌘N / Ctrl+N: browsers keep it for a new window in a normal tab (Chrome, Safari, Firefox: the page
+  // never sees it); an installed app's window (the PWA) passes it to the page. The second key (⌃⌥N on a
+  // Mac, Alt+Shift+N elsewhere) is one no browser takes, so New message has a key in a tab too.
+  { id: 'new-message', label: 'New message', anywhere: true, def: () => mod('KeyN') },
+  { id: 'new-message-alt', label: 'New message (a key browsers let through in a tab)', anywhere: true, def: () => (isMac() ? { code: 'KeyN', ctrl: true, alt: true } : { code: 'KeyN', alt: true, shift: true }) },
   { id: 'reply', label: 'Reply: quote the selection, or focus the reply box', def: none },
   { id: 'next-unread', label: 'Next agent with unread messages', def: none },
   { id: 'rename', label: 'Rename the task (also F2)', def: none },
