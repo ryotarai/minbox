@@ -65,3 +65,4 @@
 @media (prefers-reduced-motion: reduce) {
   .sbc-card { transition: none; }
 }
+.sbc-chip:has(input:disabled) { color: var(--mb-faint); cursor: default; }

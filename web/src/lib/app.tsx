@@ -195,6 +195,9 @@ export type Layout = { sidebarW: number; inboxW: number; threadW: number; inboxC
   /** v3 sidebar: the filter's "Recent, any status" turned off (on unless set: its own key, so a filter
    *  kept from before it existed starts with it on; SidebarTree.tsx: useSidebarPrefs). */
   v3SbNoRecent?: boolean
+  /** v3 sidebar: the agent strip across the top (Status and None views; AgentStrip.tsx) turned off (on
+   *  unless set). */
+  v3SbNoStrip?: boolean
 }
 function defaultLayout(): Layout {
   const w = window.innerWidth

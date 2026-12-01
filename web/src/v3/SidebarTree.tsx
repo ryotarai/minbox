@@ -4,6 +4,8 @@
 // is grouped and the order of the tasks. Group by: Agent (each agent with its tasks beneath, the
 // default), Status (the tasks under Needs you / Working / Done · unread / Blocked / Done / Later headings)
 // or None (every agent's tasks in one list, no headings: each row names its agent; stored as 'all').
+// Grouped by Status or None, the agent strip (AgentStrip.tsx) sits between the row and the list: every
+// agent side by side, a tap away (off in the filter menu: Agents across the top).
 // Owner decision, 2026-12-01: the segmented Agent | Status | All switch is gone, Group by is in the menu.
 // Grouping, density, filter, order and folds are kept in this browser (the layout, lib/app.tsx). The open requests are answered
 // in the Catch up / Actions pane beside an agent or a task (where there is no room for it: the dock); the sidebar
@@ -32,6 +34,7 @@ import { ProgressRing, progressOf } from './ProgressRing'
 import { TaskHoverCard } from './TaskHoverCard'
 import { WorkRing } from './WorkRing'
 import { unreadText } from '../components/ProjectMenu'
+import { AgentStrip } from './AgentStrip'
 import './sidebar.css'
 
 export type SbGroup = 'agent' | 'status' | 'all'
@@ -94,12 +97,15 @@ export function useSidebarPrefs() {
   const sort: SbSort = SB_SORTS.find((x) => x.id === layout.v3SbSort)?.id ?? SB_DEFAULT_SORT
   return {
     group,
+    /** The agent strip across the top (Status and None only: AgentStrip.tsx); on unless turned off. */
+    strip: !layout.v3SbNoStrip,
+    setStrip: (on: boolean) => setLayout({ v3SbNoStrip: !on }),
     density,
     filter,
     sort,
     setSort: (o: SbSort) => setLayout({ v3SbSort: o }),
     /** Reset to default: the filter, the grouping and the order. */
-    reset: () => setLayout({ v3SbFilter: SB_DEFAULT_FILTER.filter((x) => x !== 'recent'), v3SbNoRecent: false, v3SbGroup: SB_DEFAULT_GROUP, v3SbSort: SB_DEFAULT_SORT }),
+    reset: () => setLayout({ v3SbFilter: SB_DEFAULT_FILTER.filter((x) => x !== 'recent'), v3SbNoRecent: false, v3SbNoStrip: false, v3SbGroup: SB_DEFAULT_GROUP, v3SbSort: SB_DEFAULT_SORT }),
     setGroup: (g: SbGroup) => setLayout({ v3SbGroup: g }),
     setDensity: (d: SbDensity) => setLayout({ v3SbDensity: d }),
     setFilter: (f: SbState[]) => setLayout({ v3SbFilter: ALL_STATES.filter((x) => x !== 'recent' && f.includes(x)), v3SbNoRecent: !f.includes('recent') }),
@@ -247,7 +253,7 @@ export function SidebarTree({ board, preview }: { board: Board | null; preview?:
   const marks: Mark[] = [needs, { n: att.read, icon: '●', tone: 'work', label: `${att.read} done, unread`, testid: 'sb-summary-unread' }]
   return (
     <>
-      <Frame marks={marks} none="Nothing waits on you">{group === 'agent' ? <AgentView board={board} /> : group === 'status' ? <StatusView board={board} /> : <AllView board={board} />}</Frame>
+      <Frame marks={marks} none="Nothing waits on you" board={board}>{group === 'agent' ? <AgentView board={board} /> : group === 'status' ? <StatusView board={board} /> : <AllView board={board} />}</Frame>
       {!preview && <TaskHoverCard board={board} />}
     </>
   )
@@ -258,7 +264,7 @@ export function SidebarTree({ board, preview }: { board: Board | null; preview?:
 type Mark = { n: number; icon: string; tone: string; label: string; testid?: string }
 
 /** The row above the list (summary, density, the filter button), the filter's menu, and the list. */
-function Frame({ marks, none, children }: { marks: Mark[]; none: string; children: React.ReactNode }) {
+function Frame({ marks, none, board, children }: { marks: Mark[]; none: string; board: Board | null; children: React.ReactNode }) {
   const on = marks.filter((m) => m.n > 0)
   const summary = on.map((m) => m.label).join(' · ') || none
   const prefs = useSidebarPrefs()
@@ -339,6 +345,11 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
               </label>
             ))}
           </div>
+          {/* The agent strip across the top: only where no agent rows list the agents (Status, None). */}
+          <label className="sb-fopt sb-fstrip" title={group === 'agent' ? 'Grouped by agent, the list shows the agents' : undefined}>
+            <input type="checkbox" data-testid="sb-strip-toggle" checked={prefs.strip} disabled={group === 'agent'} onChange={(e) => prefs.setStrip(e.target.checked)} />
+            <span>Agents across the top</span>
+          </label>
           {/* The order of the tasks (not of the agents: theirs is the person's). Native radios: the arrow
               keys move the choice, one Tab stop. Not counted in the button's number (that counts states). */}
           <div role="radiogroup" aria-labelledby="sb-sort-head" className="sb-fsort" data-testid="sb-sort">
@@ -362,6 +373,7 @@ function Frame({ marks, none, children }: { marks: Mark[]; none: string; childre
           </div>
         </div>
       </Popover>
+      {group !== 'agent' && prefs.strip && <AgentStrip board={board} />}
       <div className="sb-tree" data-testid="sb-tree" role="group" aria-label={group === 'all' ? 'Tasks' : 'Agents and tasks'}>
         {children}
       </div>

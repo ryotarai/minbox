@@ -8,7 +8,7 @@ Screens and the one question each answers first:
 
 | Screen | Answers first | Way out (no ‹ back button: the sidebar, or its ☰ drawer, moves between places; the browser's back walks the history) |
 | --- | --- | --- |
-| **Sidebar list** (beside the screens on a desktop and a landscape tablet; the ☰ drawer on a portrait tablet's agent page and on every phone screen but the home; the phone's home at full width) | What needs me, and what is moving? Agents with their tasks (Agent), tasks by status (Status), every task in one list (None), from the filter menu's Group by | — (always there; phone: it is the first screen) |
+| **Sidebar list** (beside the screens on a desktop and a landscape tablet; the ☰ drawer on a portrait tablet's agent page and on every phone screen but the home; the phone's home at full width) | What needs me, and what is moving? Agents with their tasks (Agent), tasks by status (Status), every task in one list (None), from the filter menu's Group by; grouped by Status or None, the agents side by side across the top (a tap opens one) | — (always there; phone: it is the first screen) |
 | **Actions** (the Catch up / Actions pane beside an agent or a task; where it has no room, the dock above the reply box; on the phone's home, the dock under the sidebar with every open request) | What waits on me, right now? One request at a time (‹ › and the list), one tap answers | 0 on the phone's home |
 | **Agents** | Which agent do I want? (a switcher: type, `Enter`) | the sidebar; browser back |
 | **Agent** (stream; the home address opens the one that most needs me) | What is this agent doing / saying? | the sidebar; on a task, the header's agent name (or `Esc`) → its stream; browser back |
