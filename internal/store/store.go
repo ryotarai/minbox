@@ -643,6 +643,9 @@ func migrate(db *sql.DB) error {
 	if _, err := db.Exec(catchupSchema); err != nil {
 		return fmt.Errorf("catchups: %w", err)
 	}
+	if err := addColumns(db, catchupAddedColumns); err != nil {
+		return fmt.Errorf("catchups: %w", err)
+	}
 	if _, err := db.Exec(agentProfileSchema); err != nil {
 		return fmt.Errorf("agent_profiles: %w", err)
 	}

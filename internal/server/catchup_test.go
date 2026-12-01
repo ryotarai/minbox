@@ -380,3 +380,153 @@ func TestCatchupTask(t *testing.T) {
 		}
 	}
 }
+
+// catchupConversation is a realistic exchange: the person's short asks, the agent's longer reports.
+func catchupConversation(e *env, sess *store.Session, task string, from, n int) {
+	e.t.Helper()
+	for i := from; i < from+n; i++ {
+		var code int
+		var o map[string]any
+		if i%3 == 0 {
+			code, o, _ = e.do("POST", "/api/v3/sessions/"+sess.ID+"/messages", map[string]any{"task_ids": []string{task},
+				"words": fmt.Sprintf("conv-%d: Can you also check the retry path for the webhook handler and tell me what breaks?", i)}, nil)
+		} else {
+			code, o, _ = e.do("POST", "/api/agent/messages", map[string]any{"task_status": "working", "task_id": task,
+				"body": fmt.Sprintf("conv-%d: Finished another step of the webhook retries. I changed internal/webhook/retry.go so the backoff "+
+					"starts at 2 s and doubles up to 5 minutes, added jitter of ±20%%, and wrote tests for the 429 and 503 paths. "+
+					"`go test ./internal/webhook/...` is green. Next I will wire the dead-letter queue and update the docs. "+
+					"One open point: the 410 Gone case currently retries; I think it should stop at once.", i)}, bearer(sess))
+		}
+		if code >= 300 {
+			e.t.Fatalf("message %d: %d %v", i, code, o)
+		}
+	}
+}
+
+// After a first (full) summary, a few new messages are summarized incrementally: the prompt carries
+// the previous bullets, the requests answered since and only the new messages. It reports the input
+// size of both modes for 30 messages, then 3 new ones.
+func TestCatchupIncrementalInputSize(t *testing.T) {
+	e := newEnv(t)
+	f := installFakeCatchup(e)
+	sess := e.createSession()
+	_, tk, _ := e.do("POST", "/api/agent/tasks", map[string]any{"title": "Webhook retries"}, bearer(sess))
+	task := tk["task_id"].(string)
+	q := "task=" + task
+	ctx := context.Background()
+
+	catchupConversation(e, sess, task, 0, 29)
+	o := e.agentSays(sess, map[string]any{"task_id": task, "body": "conv-29: Should 410 stop the retries?", "requests": []any{
+		map[string]any{"kind": "approval", "title": "Stop retrying on 410 Gone", "body": "It retries now."}}})
+	rid := o["requests"].(map[string]any)["created"].([]any)[0].(string)
+	e.do("POST", "/api/v3/catchup/watch?"+q, nil, nil)
+	f.advance(time.Minute)
+	e.catchupTick()
+	if f.runs() != 1 {
+		t.Fatalf("first run: %d", f.runs())
+	}
+	first := f.last()
+	if strings.Contains(first, "previous catch-up") || !strings.Contains(first, "conv-29") {
+		t.Fatalf("first run is not full: %.300q", first)
+	}
+	if cu, err := e.st.GetCatchup(ctx, store.CatchupTask, task); err != nil || cu.PromptVersion != catchupPromptVersion || cu.IncrementalRuns != 0 || cu.CoveredAt == nil {
+		t.Fatalf("stored after full: %+v %v", cu, err)
+	}
+
+	// The person answers the request (a message), the agent writes 2 more.
+	if code, o, _ := e.do("POST", "/api/v3/requests/answer", map[string]any{"answers": []any{map[string]any{"id": rid, "selected": []any{"Approve"}}}}, nil); code != 201 {
+		t.Fatalf("answer: %d %v", code, o)
+	}
+	catchupConversation(e, sess, task, 31, 2)
+	f.set(`{"structured_output":{"bullets":["**Retries** done","**410** stops now"]}}`, nil)
+	e.do("POST", "/api/v3/catchup/watch?"+q, nil, nil)
+	f.advance(time.Minute)
+	e.catchupTick()
+	e.catchupTick()
+	if f.runs() != 2 {
+		t.Fatalf("second run: %d", f.runs())
+	}
+	incr := f.last()
+	for _, want := range []string{"The previous catch-up", "  - **Login** fixed", "  - Waiting on **review**", "conv-31", "conv-32",
+		"Requests the person answered since the previous catch-up:\n  - Stop retrying on 410 Gone", "Return the UPDATED full catch-up", "Task: Webhook retries"} {
+		if !strings.Contains(incr, want) {
+			t.Fatalf("incremental prompt lacks %q: %s", want, incr)
+		}
+	}
+	if strings.Contains(incr, "conv-29:") || strings.Contains(incr, "conv-1:") {
+		t.Fatalf("incremental prompt has old messages: %s", incr)
+	}
+	if o := e.catchupGet(q); o["status"] != "fresh" || fmt.Sprint(o["bullets"]) != "[**Retries** done **410** stops now]" {
+		t.Fatalf("after incremental: %v", o)
+	}
+	if cu, _ := e.st.GetCatchup(ctx, store.CatchupTask, task); cu.IncrementalRuns != 1 {
+		t.Fatalf("incremental runs: %d", cu.IncrementalRuns)
+	}
+
+	// Refresh: full again, over the same messages (what a full run costs now).
+	e.do("POST", "/api/v3/catchup/refresh?"+q, nil, nil)
+	e.srv.catchup.wg.Wait()
+	full := f.last()
+	if strings.Contains(full, "previous catch-up") || f.runs() != 3 {
+		t.Fatalf("refresh is not full: %.300q", full)
+	}
+	if cu, _ := e.st.GetCatchup(ctx, store.CatchupTask, task); cu.IncrementalRuns != 0 {
+		t.Fatalf("incremental runs after refresh: %d", cu.IncrementalRuns)
+	}
+	nf, ni := len([]rune(full)), len([]rune(incr))
+	t.Logf("catch up input, 30 messages then 3 new: full %d chars, incremental %d chars (%.0f%% less)", nf, ni, 100*(1-float64(ni)/float64(nf)))
+	if ni*3 > nf {
+		t.Fatalf("incremental input %d is not much smaller than full %d", ni, nf)
+	}
+}
+
+// planCatchup falls back to a full run whenever the previous summary is not a safe base.
+func TestPlanCatchupFallbacks(t *testing.T) {
+	now := time.Now()
+	gen := now.Add(-time.Minute)
+	old := now.Add(-catchupIncrMaxAge - time.Minute)
+	var ms []store.Message
+	for i := 0; i < 10; i++ {
+		ms = append(ms, store.Message{ID: fmt.Sprintf("m%d", i), Author: store.AuthorAgent, Body: "short"})
+	}
+	long := append([]store.Message{}, ms...)
+	for i := 0; i < 20; i++ {
+		long = append(long, store.Message{ID: fmt.Sprintf("b%d", i), Author: store.AuthorAgent, Body: strings.Repeat("y", 700)})
+	}
+	many := append([]store.Message{}, ms...)
+	for i := 0; i < catchupMsgCount+1; i++ {
+		many = append(many, store.Message{ID: fmt.Sprintf("n%d", i), Author: store.AuthorAgent, Body: "s"})
+	}
+	same := func(c *store.Catchup) *store.Catchup { return c }
+	cases := []struct {
+		name   string
+		mod    func(c *store.Catchup) *store.Catchup
+		ms     []store.Message
+		full   bool
+		incr   bool
+		reason string
+	}{
+		{"incremental", same, ms, false, true, "previous catch up"},
+		{"refresh", same, ms, true, false, "refresh"},
+		{"none", func(*store.Catchup) *store.Catchup { return nil }, ms, false, false, "no previous catch up"},
+		{"no bullets", func(c *store.Catchup) *store.Catchup { c.Bullets = nil; return c }, ms, false, false, "no previous catch up"},
+		{"old prompt", func(c *store.Catchup) *store.Catchup { c.PromptVersion = 0; return c }, ms, false, false, "older prompt version"},
+		{"failed", func(c *store.Catchup) *store.Catchup { c.Status = store.CatchupError; return c }, ms, false, false, "last run failed"},
+		{"too old", func(c *store.Catchup) *store.Catchup { c.GeneratedAt = &old; return c }, ms, false, false, "previous catch up too old"},
+		{"drift", func(c *store.Catchup) *store.Catchup { c.IncrementalRuns = catchupIncrMaxRuns; return c }, ms, false, false, "too many incremental updates in a row"},
+		{"out of window", func(c *store.Catchup) *store.Catchup { c.LastMessageID = "gone"; return c }, ms, false, false, "covered message not in the window"},
+		{"nothing new", func(c *store.Catchup) *store.Catchup { c.LastMessageID = "m9"; return c }, ms, false, false, "nothing new"},
+		{"many new", same, many, false, false, "too many new messages"},
+		{"long new", same, long, false, false, "new messages too long"},
+	}
+	for _, c := range cases {
+		prev := c.mod(&store.Catchup{Bullets: []string{"x"}, LastMessageID: "m6", GeneratedAt: &gen, Status: store.CatchupOK, PromptVersion: catchupPromptVersion})
+		p := planCatchup(prev, c.ms, c.full, now)
+		if p.incremental != c.incr || p.reason != c.reason {
+			t.Errorf("%s: incremental=%v reason=%q", c.name, p.incremental, p.reason)
+		}
+		if p.incremental && (len(p.delta) != 3 || p.delta[0].ID != "m7") {
+			t.Errorf("%s: delta %v", c.name, p.delta)
+		}
+	}
+}
