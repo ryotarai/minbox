@@ -50,10 +50,10 @@
   .v-overlay.sbc-ov { padding: 0; }
   .sbc-dlg { width: 100%; max-height: none; height: 100%; border-radius: 0; border: 0; }
   .sbc-body { padding: calc(16px + env(safe-area-inset-top)) 16px 12px; flex: 1; }
-  .sbc-body h2 { font-size: 21px; }
-  .sbc-lead { font-size: 15px; }
+  .sbc-body h2 { font-size: 14px; font-weight: 700; }
+  .sbc-lead { font-size: 14px; }
   .sbc-foot { padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--mb-line); }
-  .sbc-btn { padding: 11px 18px; font-size: 15px; }
+  .sbc-btn { padding: 11px 18px; font-size: 14px; }
   .sbc-cards, .sbc-cards.n3 { grid-template-columns: 1fr; }
   .sbc-pv { height: 220px; }
   .sbc-row { flex-direction: column; align-items: stretch; gap: 10px; }

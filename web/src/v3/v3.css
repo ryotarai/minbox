@@ -398,7 +398,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-msg .v-dlv.undelivered { color: var(--mb-danger); }
 @media (max-width: 699px) {
   .v-convwrap { flex: none; }
-  .v-composer textarea { min-height: 24px; font-size: 16px; }
+  .v-composer textarea { min-height: 24px; font-size: 14px; }
 }
 
 /* An agent's header led by its dot (or ☰ before it): the title keeps its own width first; the agent's kind gives way. */
@@ -448,7 +448,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-agfilter { flex: 0 1 280px; margin-right: auto; min-width: 120px; height: 28px; border: 1px solid var(--mb-line2); border-radius: 7px; background: var(--mb-sunken); color: var(--mb-fg); padding: 0 9px; font: inherit; font-size: 13px; outline: none; }
 .v-agfilter:focus { border-color: var(--mb-accent); }
 @media (max-width: 699px) {
-  .v-agfilter { flex: 1 1 auto; min-width: 0; height: 36px; font-size: 16px; }
+  .v-agfilter { flex: 1 1 auto; min-width: 0; height: 36px; font-size: 14px; }
   .v-main > .v-col.v-agents { flex: 1 1 auto; }
   .v-main > .v-col.v-agents > .v-agents-scroll { flex: 1 1 auto; }
 }
@@ -712,14 +712,15 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 
 /* ---- Phone type and spacing (below 700px; DESIGN.md › Layout › Phone type and spacing) ----
    The same screens as the desktop, one column; one scale at the 13px base (the text-size setting never
-   enlarges a phone: lib/app textZoom): 16px text fields only; 15px a header's title and a card's title;
-   14px body (messages, row titles, answers); 12.5px a row's second line and meta; 11–12px labels and
-   times. Gutters 12px, rows 10px top and bottom (44px minimum). */
+   enlarges a phone: lib/app textZoom). Nothing is larger than a message's 14px (owner, 2026-12-02): titles,
+   text fields and card titles at 14px too, set apart by weight; 12.5px a row's second line and meta;
+   11–12px labels and times. Gutters 12px, rows 10px top and bottom (44px minimum). */
 @media (max-width: 699px) {
   /* Headers: one compact row; the title takes the room the buttons leave. */
   .v-app .v-head { padding: 6px 12px; }
   .v-app .v-head .v-r1 { gap: 8px; }
-  .v-app .v-head h2 { font-size: 15px; }
+  .v-app .v-head h1, .v-app .v-head h2 { font-size: 14px; }
+  .v-dialog h3 { font-size: 14px; }
   .v-app .v-head .v-hint { display: none; }
   /* The agent's header: ☰, the agent, its ⋯ (a 40px ghost target), Tasks ›. */
   .v-app .v-head [data-testid="agent-menu"] { width: 40px; height: 40px; margin: -6px -4px; justify-content: center; border-color: transparent; background: none; }

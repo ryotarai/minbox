@@ -23,8 +23,8 @@
    is in the task's ⋯ menu, as F2 is on a keyboard). */
 @media (max-width: 699px) {
   .v-taskhead .v-r1 { gap: 6px; }
-  .v-app .v-th-agent { max-width: 28%; font-size: 15px; gap: 5px; }
-  .v-th-sep { font-size: 15px; }
+  .v-app .v-th-agent { max-width: 28%; font-size: 14px; gap: 5px; }
+  .v-th-sep { font-size: 14px; }
   .v-taskhead .v-r1 > .v-rename { display: none; }
   .v-taskbar { padding: 0 8px 0 12px; gap: 8px; }
 }

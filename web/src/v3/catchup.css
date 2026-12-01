@@ -172,8 +172,8 @@
 .v-app .cu-pill { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--mb-wait) 16%, var(--mb-dock)); color: var(--mb-fg); font-size: 13px; font-weight: 600; }
 .cu-pillmark { color: var(--mb-waitfg); }
 .cu-dock .cu-card { gap: 6px; }
-.cu-dock .cu-say { font-size: 15px; font-weight: 600; line-height: 1.35; }
-.cu-dock .cu-title { font-size: 15px; }
+.cu-dock .cu-say { font-size: 14px; font-weight: 600; line-height: 1.35; }
+.cu-dock .cu-title { font-size: 14px; }
 
 /* A compact card (the dock): +N more / Why? links, a confirm's answers filling the row, its body folded to
    its first line with Details at its end; opened, Less under it. */
@@ -200,14 +200,14 @@
 
 /* A touch screen (any host, any width) and a phone-wide window: a finger's targets, 44px at least, the text a step up. */
 @media (pointer: coarse), (max-width: 699px) {
-  .cu-card .cu-title { font-size: 15px; line-height: 1.35; }
+  .cu-card .cu-title { font-size: 14px; line-height: 1.35; }
   .cu-card .cu-ch { font-size: 11.5px; }
   .v-app .cu-card .cu-choice { min-height: 44px; padding: 8px 12px; }
   .cu-card .cu-cl { font-size: 14px; line-height: 1.35; }
   .cu-card .cu-why, .cu-card .cu-pc, .cu-card .cu-body { font-size: 12.5px; }
   .v-app .cu-card .cu-btn { height: 44px; padding: 0 14px; border-radius: 8px; font-size: 14px; }
   .v-app .cu-card .cu-auto .cu-btn { height: 40px; flex: none; }
-  .cu-card .cu-text { font-size: 16px; }
+  .cu-card .cu-text { font-size: 14px; }
   .v-app .cu-card .cu-foot .cu-linkbtn { min-height: 40px; }
   .v-app .cu-card .cu-tasklink { padding-block: 7px; margin-block: -7px; }
   .v-app .cu-iconbtn.cu-step, .v-app .cu-iconbtn.cu-listbtn { width: 40px; height: 40px; }

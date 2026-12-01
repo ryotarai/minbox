@@ -54,10 +54,10 @@
   .v-onb-steps li .v-onb-sl { display: none; }
   .v-onb-steps li.on .v-onb-sl { display: inline; }
   .v-onb-steps li + li::before { width: 10px; }
-  .v-onb-skip { font-size: 15px; padding: 10px 12px; }
+  .v-onb-skip { font-size: 14px; padding: 10px 12px; }
   .v-onb-body { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); flex: 1; }
-  .v-onb-body h2 { font-size: 21px; }
-  .v-onb-lead, .v-onb-concepts li { font-size: 15px; }
-  .v-onb-next, .v-onb-hint .v-btn.pri { padding: 11px 20px; font-size: 15px; }
+  .v-onb-body h2 { font-size: 14px; font-weight: 700; }
+  .v-onb-lead, .v-onb-concepts li { font-size: 14px; }
+  .v-onb-next, .v-onb-hint .v-btn.pri { padding: 11px 20px; font-size: 14px; }
   .v-onb-hint { left: 12px; right: 12px; width: auto; top: calc(64px + env(safe-area-inset-top)); bottom: auto; font-size: 14px; }
 }
