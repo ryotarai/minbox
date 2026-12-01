@@ -39,8 +39,8 @@ test('phone: the sidebar home, a task in its agent page with its checklist, an a
   await shot(page, 'uc11-phone-task', 'light')
   expect(await noHScroll()).toBe(true)
 
-  // ‹ home → Agents → the agent → its stream.
-  await page.getByTestId('back').tap()
+  // ☰ (the sidebar as a drawer) → Agents → the agent → its stream.
+  await page.getByTestId('sidebar-toggle').tap()
   await page.getByTestId('sidebar').getByTestId('nav-agents').tap()
   await expect(page.getByTestId('agents-view')).toBeVisible()
   await page.getByTestId('agent-row').first().tap()

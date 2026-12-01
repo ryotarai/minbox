@@ -1,17 +1,13 @@
 import { useEffect } from 'react'
 import { V3App } from './v3/V3App'
-import { V3Palette } from './v3/Palette'
 import { SearchDialog } from './v3/Search'
 import { AppProvider, useApp } from './lib/app'
 import { useHotkeys } from './lib/hotkeys'
-import { IssuesScreen } from './components/Issues'
-import { SlackScreen } from './components/Slack'
 import { GuidedReview } from './components/GuidedReview'
 import { DecisionMode, DeleteProject, DeleteSession, DraftsList, Toasts } from './components/Overlays'
 import { ProjectIconDialog } from './components/ProjectMenu'
 import { NewSessionDialog } from './components/NewSession'
 import { DeviceGate } from './components/Devices'
-import { SettingsPage } from './components/Settings'
 import { Onboarding } from './v3/Onboarding'
 import { useOpenCompose } from './v3/ComposeDialog'
 import { SidebarChooserGate } from './v3/SidebarChooser'
@@ -77,37 +73,11 @@ function Root() {
   })
 
   const close = () => setOverlay(null)
-  // Settings, My issues and Slack are not V3App's screens: the palette there has no agent of its own.
-  const outside = route.view === 'settings' || route.view === 'issues' || route.view === 'slack'
-  const toMain = (o: Parameters<typeof setOverlay>[0]) => {
-    navigate({ view: 'main' }, { push: true })
-    setOverlay(o)
-  }
   return (
     <>
-      {route.view === 'settings' ? (
-        <SettingsPage />
-      ) : route.view === 'issues' ? (
-        <IssuesScreen />
-      ) : route.view === 'slack' ? (
-        <SlackScreen />
-      ) : (
-        <V3App />
-      )}
+      {/* Every screen (Settings, My issues and Slack too) is V3App's: the sidebar or its ☰ drawer beside it. */}
+      <V3App />
       {route.view === 'review' && route.r && <GuidedReview attachmentId={route.r} />}
-      {overlay?.kind === 'palette' && outside && (
-        <V3Palette
-          onClose={close}
-          ctx={{
-            agent: undefined,
-            panes: [],
-            togglePane: () => {},
-            openNewAgent: () => setOverlay({ kind: 'new-session' }),
-            openHelp: () => toMain({ kind: 'v3-help' }),
-            rename: () => {},
-          }}
-        />
-      )}
       {overlay?.kind === 'search' && <SearchDialog onClose={close} />}
       {overlay?.kind === 'decide' && <DecisionMode onClose={close} />}
       {overlay?.kind === 'delete-session' && <DeleteSession session={overlay.session} onClose={close} />}

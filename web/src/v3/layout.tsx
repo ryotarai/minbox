@@ -93,8 +93,12 @@ export function writeFloatMode(k: FloatKind, m: FloatMode) {
 
 /** The narrowest a side pane gets (squeezed by the others, or dragged). */
 export const MIN_PANE = 240
-/** The narrowest the stream's messages get beside the side panes (else the Tasks pane folds to its strip). */
+/** The narrowest the stream's messages get beside the side panes (else they squeeze, then step aside). */
 export const MIN_STREAM = 380
+/** A tablet keeps the sidebar beside the content when this much is left beside it (a landscape tablet:
+ *  1024px with the 236px sidebar leaves 788); narrower (a portrait one), it folds away on an agent's page
+ *  and ☰ brings it back as a drawer. */
+export const TABLET_SIDEBAR_ROOM = 700
 /** The narrowest the file viewer gets as a pane beside the conversation. */
 export const FILE_MIN = 360
 

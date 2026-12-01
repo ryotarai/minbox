@@ -4,10 +4,14 @@
 // most needs the person (see homeAgent), or the Agents screen with no agent. One set of screens for every
 // size; only where they sit changes (data-layout):
 //  - desktop: sidebar | Catch up / Actions pane | conversation | side panes;
-//  - tablet: the sidebar folds away on an agent's page (☰ brings it back), the Actions pane when there is
-//    room beside the Tasks pane, else the dock above the reply box;
+//  - tablet: the desktop's sidebar beside the content when the stream keeps its room beside it (a
+//    landscape tablet); narrower, on an agent's page it folds away and ☰ brings it back as a drawer. The
+//    Actions pane when there is room, else the dock above the reply box. No pane of its own: the agent's
+//    tasks are in the sidebar, as on a desktop;
 //  - phone: one column. The home address is the sidebar itself at full width, with the Actions (every open
-//    request) in the dock at its bottom; an agent's page and Agents open over it with ‹ back. In a
+//    request) in the dock at its bottom; every other screen has ☰, the same sidebar as a drawer.
+// There is no ‹ back button at any size: the sidebar (or its ☰ drawer) is the way between places, a task's
+// header links its agent (agent › task), and the browser's (or the OS's) back walks the real history. In a
 //    stream or a task the open requests are answered in the dock above the reply box, under a Catch up line
 //    (CatchupPane.tsx: the dock host).
 // Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q ⌘N (New message;
@@ -20,15 +24,17 @@ import { setFaviconCount } from '../lib/alerts'
 import { NotificationAsk } from '../components/Sidebar'
 import { V3Palette, type PaletteCtx } from './Palette'
 import { RenameAgentDialog } from './AgentActions'
-import { FILE_MIN, FLOAT_KINDS, MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
+import { FILE_MIN, FLOAT_KINDS, MIN_PANE, MIN_STREAM, Resizer, TABLET_SIDEBAR_ROOM, clamp, fitPanes, readFloatMode, useSidePanes, useWindowWidth, useZoom, writeFloatMode, type FloatKind, type FloatMode, type PaneKind } from './layout'
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
 import { attentionCounts, useTaskStateOverrides } from './taskState'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
-import { TasksPane } from './AgentTasks'
 import { ActionsDock, CATCHUP_MAX, CATCHUP_MIN, CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
+import { SettingsPage } from '../components/Settings'
+import { IssuesScreen } from '../components/Issues'
+import { SlackScreen } from '../components/Slack'
 import { AgentsList, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
 import { useOpenOnboarding } from './Onboarding'
 import { Switcher } from './Switcher'
@@ -52,7 +58,7 @@ export function V3App() {
   const { route, isPhone, isTablet, overlay, setOverlay, sessions, settings, layout, setLayout } = app
   const [board, reloadBoard, setBoard] = useBoard()
   const [renamingTask, setRenamingTask] = useState<Task | null>(null)
-  // A task's menu (the Tasks pane, search) renames in the same dialog.
+  // A task's menu (the sidebar, the phone's sheet, search) renames in the same dialog.
   useEffect(() => {
     const on = (e: Event) => setRenamingTask((e as CustomEvent<Task>).detail)
     window.addEventListener(RENAME_TASK_DIALOG_EVENT, on)
@@ -66,8 +72,6 @@ export function V3App() {
   // as a drawer over the content (a tap outside, Esc or a pick closes it).
   const [sbOpen, setSbOpen] = useState(false)
   const sbDrawerRef = useRef(false)
-  // The agent's Tasks pane where there is no room for it beside the stream: unfolded over the stream.
-  const [tasksOver, setTasksOver] = useState(false)
   // Every live agent, most recently active first (plain shells an older build left are listed apart, in AgentNav).
   const { agents } = useAgentLists()
   // The Agents screen (#v=agents) is the sidebar's Agents row: every agent to pick from. The Inbox is gone, as are the Board and the Tasks screen: their links (#v=board, #v=inbox,
@@ -75,7 +79,9 @@ export function V3App() {
   // #v=task&k=… (the task page is gone: old links, bookmarks, notifications) is on its way to the task's
   // agent (see the redirect below). home: the phone's home (the sidebar at full width); elsewhere on its way
   // to the agent that most needs the person (see the landing below).
-  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : 'home'
+  // Settings, My issues and Slack are screens of the same shell: the sidebar (or its ☰ drawer) beside them.
+  const view =
+    route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' || route.view === 'settings' || route.view === 'issues' || route.view === 'slack' ? route.view : 'home'
   const byId = useSessionsById()
   const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : undefined
   // The view has an agent's panes (terminal | shell | files): an agent's page.
@@ -97,7 +103,6 @@ export function V3App() {
   // The docked panes (the floating ones are none of them).
   const sideOpen = side.open.filter((p) => !floating(p))
   useEffect(() => setSbOpen(false), [view, route.s, route.k])
-  useEffect(() => setTasksOver(false), [view, route.s])
   // The Tasks screen (All agents) and the Inbox are gone: an old #v=alltasks link, or a home address
   // naming a task (the Inbox's selected one), opens the task in its agent's page (the task redirect
   // below); without a task the home address lands as below. The entry is replaced.
@@ -114,18 +119,19 @@ export function V3App() {
       /* storage off: nothing kept */
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // The agent's Tasks pane (desktop and tablet; a plain shell has none). Beside the stream, shown or
-  // folded to a strip as the person left it (kept in the layout); with no room for it (the stream would
-  // get narrower than MIN_STREAM: a portrait tablet with a side pane or the sidebar open, a narrow window
-  // with side panes open) a strip that unfolds over the stream.
   const zoom = useZoom()
   const winW = useWindowWidth() / zoom
-  // A desktop has none: the sidebar lists the agent's tasks (and the Catch up / Actions pane is there).
-  const hasTasks = isTablet && view === 'agent' && !!current && current.kind !== 'shell'
-  // A tablet's default is narrower, so the stream keeps its room beside it.
-  const tasksW = clamp(layout.v3TasksW ?? (isTablet ? 232 : 260), 200, 480)
-  // The sidebar beside them (a tablet's only on the home address; brought back by ☰ it is a drawer over them).
-  const sbShownW = !isPhone && (!isTablet || view === 'home') ? clamp(layout.v3SidebarW ?? 236, 200, 480) : 0
+  const sbW = clamp(layout.v3SidebarW ?? 236, 200, 480)
+  // The sidebar is the desktop's at every size but the phone (SidebarTree, Agents, New message, Search…:
+  // the agents' tasks are listed there; an agent has no Tasks pane of its own). A tablet keeps it beside
+  // the content when the stream still has TABLET_SIDEBAR_ROOM beside it (a landscape tablet); narrower,
+  // it folds away on an agent's page and ☰ brings it back as a drawer over the content (sbPinned below).
+  const tabletRoom = winW - sbW >= TABLET_SIDEBAR_ROOM
+  // A phone: its home is the sidebar itself (full width); every other screen has ☰, the same sidebar as a drawer.
+  // A narrow tablet keeps it beside the lists (home, Agents, My issues, Slack); on an agent, a task or
+  // Settings (its own sections column) it folds away.
+  const sbPinned = isPhone ? view === 'home' : !isTablet || tabletRoom || view === 'home' || view === 'agents' || view === 'issues' || view === 'slack'
+  const sbShownW = !isPhone && sbPinned ? sbW : 0
   // A file open (route f), on a desktop or tablet: the viewer is a pane at the right edge, beside the
   // conversation (its own Full screen covers the window). Its width: dragged on its edge (kept in the
   // layout), half the room by default; the conversation keeps MIN_STREAM beside it. The room it takes
@@ -136,30 +142,24 @@ export function V3App() {
   const fileW = filePane ? Math.round(clamp(layout.v3FileW ?? Math.min(820, (winW - sbShownW) / 2), FILE_MIN, fileMaxW)) : 0
   const fileSpace = fileW ? fileW + 1 : 0
   // The agent's side panes (terminal | shell | files after the stream), each its own width. When the stream
-  // would get narrower than MIN_STREAM beside them, the Tasks pane folds to its strip first; still too
-  // narrow, the panes squeeze toward MIN_PANE and the ones opened longest ago stop showing (fitPanes).
+  // would get narrower than MIN_STREAM beside them, the panes squeeze toward MIN_PANE and the ones opened longest ago stop showing (fitPanes).
   const wantW = (p: PaneKind) => clamp(layout.v3PaneW?.[p] ?? (p === 'files' ? 400 : layout.v3WideW ?? Math.min(winW * 0.46, 760)), MIN_PANE, 4000)
-  const openW = agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0
-  const tasksCompact = winW - sbShownW - fileSpace - tasksW - openW < MIN_STREAM
-  const tasksShown = tasksCompact ? tasksOver : !layout.v3TasksHidden
-  const showTasks = useCallback((show: boolean) => (tasksCompact ? setTasksOver(show) : setLayout({ v3TasksHidden: !show })), [tasksCompact, setLayout])
-  const tasksSpace = !hasTasks ? 0 : tasksShown && !tasksCompact ? tasksW : 34
   // The Catch up / Actions pane (desktop, an agent's page: its stream, or a task in it), between the
   // sidebar and the conversation, while the conversation keeps its room beside it (and the docked side
   // panes theirs: with no room for both, the pane goes first and the answer bar is back in the conversation).
-  // A tablet too when there is room for it beside its Tasks pane; else (and on a phone) the dock above
+  // A tablet too when there is room for it; else (and on a phone) the dock above
   // the reply box answers them, under a Catch up line (CatchupPane.tsx: the dock host). Never the old answer bar.
   // Its width: dragged on its edge (kept in the layout), CATCHUP_W by default.
   const cuW = clamp(layout.v3CatchupW ?? CATCHUP_W, CATCHUP_MIN, CATCHUP_MAX)
-  const cuRoom = winW - sbShownW - fileSpace - cuW - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0) - (isTablet ? tasksSpace : 0)
+  const cuRoom = winW - sbShownW - fileSpace - cuW - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0)
   const cuTarget: CatchupTarget | null =
     !isPhone && view === 'agent' && !!current && current.kind !== 'shell' && cuRoom >= 0 ? (route.k ? { kind: 'task', id: route.k } : { kind: 'session', id: current.id }) : null
   const dock = view === 'agent' && !!current && !cuTarget && (isPhone || isTablet)
   const cuSpace = cuTarget ? cuW + 1 : 0
-  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - fileSpace - tasksSpace - cuSpace - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
+  const fitted = isPhone ? { shown: sideOpen, widths: {} } : fitPanes(sideOpen, wantW, winW - sbShownW - fileSpace - cuSpace - (cuTarget ? MIN_CONV : MIN_STREAM) - 2 * sideOpen.length)
   const shownPanes = agentPanes ? fitted.shown : []
   // The stream beside them (each pane's edge and border take a pixel or two): narrow, its header keeps to icons.
-  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - fileSpace - tasksSpace - cuSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
+  const streamNarrow = !isPhone && shownPanes.length > 0 && winW - sbShownW - fileSpace - cuSpace - shownPanes.reduce((n, p) => n + (fitted.widths[p] ?? 0), 0) < 480
   // Which panes float now (the callbacks below change with it).
   const floatsNow = FLOAT_KINDS.filter(floating).join(' ')
   const hideFloat = (k: FloatKind) => setOver((o) => (o === k ? null : o))
@@ -243,7 +243,7 @@ export function V3App() {
   useEffect(() => {
     if (unresolved && sessions !== null) void openRef(unresolved, app, false)
   }, [unresolved, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
-  // The home address (#, a reload of it, the ‹ of a screen opened directly) on a desktop or tablet: the
+  // The home address (#, a reload of it) on a desktop or tablet: the
   // agent that most needs the person, as the sidebar's Agent view lists them first (homeAgent), else the
   // Agents screen; the entry replaced. Once the agents and the tasks are loaded. A phone stays: its home is the sidebar.
   useEffect(() => {
@@ -257,7 +257,7 @@ export function V3App() {
   const newAgentIn = useCallback((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid || undefined }), [setOverlay])
   // The Agents screen (its key, the palette, the sidebar's row): the keys in its filter.
   const goAgents = useCallback(() => openAgents(app.navigate, view === 'agents'), [app.navigate, view])
-  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAgents: goAgents, openChief: isPhone ? undefined : () => window.dispatchEvent(new Event(CHIEF_FLOAT_EVENT)) }
+  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAgents: goAgents, openChief: isPhone ? undefined : () => window.dispatchEvent(new Event(CHIEF_FLOAT_EVENT)) }
 
   // ---- keys ----
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -273,10 +273,12 @@ export function V3App() {
       if (typing) return
       // A file open (its viewer's Esc leaves full screen, then closes it), or a menu that took the key.
       if (route.f || e.defaultPrevented || document.querySelector('[data-testid="attachment-viewer"]')) return
-      // Back to where the person came from (as the header's ‹ does), else the Agents screen.
-      if (view !== 'home') {
+      // A task open in its agent's page: up to the agent's stream (as the header's agent name does; a new
+      // history entry). Nothing else: there is no back of our own (the sidebar moves between places, the
+      // browser's back goes back).
+      if (view === 'agent' && route.k) {
         e.preventDefault()
-        app.goBack(view === 'agent' && route.k ? { k: null } : undefined)
+        app.navigate({ k: null, m: null }, { push: true })
       }
       return
     }
@@ -323,12 +325,7 @@ export function V3App() {
       e.preventDefault()
       return togglePane('files')
     }
-    // The agent's Tasks pane (show / fold), its terminal.
-    if (view === 'agent' && hit('tasks-pane')) {
-      e.preventDefault()
-      if (hasTasks) showTasks(!tasksShown)
-      return
-    }
+    // The agent's terminal.
     if (agentPanes && hit('terminal')) return togglePane('terminal')
     if (hit('next-unread')) {
       // The first agent with unread messages (most recently active first).
@@ -403,21 +400,24 @@ export function V3App() {
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget || dock} dock={dock} onOpenAttachment={onOpenAttachment} />
   else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} onNewAgent={newAgentIn} onRename={setRenaming} />
+  else if (view === 'settings') main = <SettingsPage />
+  else if (view === 'issues') main = <IssuesScreen />
+  else if (view === 'slack') main = <SlackScreen />
   else if (!isPhone) main = <div className="v-empty" data-testid="home-redirect" />
   const viewerSess = byId.get(viewerSession ?? route.s ?? '')
   // A viewer pushed on top of the view goes back (no duplicate entry of the view stays behind).
   const closeViewer = () => (history.state?.viewer ? history.back() : app.navigate({ f: null }, { push: false }))
   // Phone: the home address is the sidebar itself (full width), the Actions in the dock under it.
   const phoneHome = isPhone && view === 'home'
-  // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again,
-  // as a drawer over the content).
-  const sbPinned = !isTablet || view === 'home' || view === 'agents'
-  const sbDrawer = isTablet && !sbPinned && sbOpen
+  // No room for the sidebar beside the screen (a phone off its home, a portrait tablet on an agent or a
+  // task): it folds away; the ☰ in the header shows the same sidebar as a drawer over the content (a tap
+  // outside, Esc or a pick closes it).
+  const sbDrawer = !sbPinned && sbOpen
   sbDrawerRef.current = sbDrawer
-  const showSidebar = isPhone ? phoneHome : sbPinned || sbOpen
+  const showSidebar = sbPinned || sbOpen
   const sbRef = useRef<HTMLElement>(null)
   usePullToRefresh(sbRef, phoneHome)
-  const sidebarFolded = isTablet && !showSidebar
+  const sidebarFolded = !showSidebar
   useEffect(() => {
     setSidebarOpener(sidebarFolded ? () => setSbOpen(true) : null)
     return () => setSidebarOpener(null)
@@ -425,10 +425,8 @@ export function V3App() {
   // Phone: the agent's sheet (its tasks, terminal, shell, files) is a history entry (#…&tab=tasks): back closes it.
   const sheet = isPhone && view === 'agent' && route.tab === 'tasks'
   const wide = view === 'agent' && (shownPanes.length > 0 || sheet)
-  const sbW = clamp(layout.v3SidebarW ?? 236, 200, 480)
   const style = {
     '--v-sb-w': sbW + 'px',
-    '--v-tasks-w': tasksW + 'px',
     '--v-cu-w': cuW + 'px',
     ...(layout.v3SideW ? { '--v-side-w': layout.v3SideW + 'px' } : {}),
     ...(layout.v3WideW ? { '--v-wide-w': layout.v3WideW + 'px' } : {}),
@@ -449,7 +447,6 @@ export function V3App() {
   // The Catch up / Actions pane's edge: as wide as leaves the conversation MIN_CONV.
   const dragCatchup = (dx: number, start: number) => setLayout({ v3CatchupW: Math.round(clamp(start + dx / zoom, CATCHUP_MIN, Math.max(CATCHUP_MIN, Math.min(CATCHUP_MAX, winW - sbShownW - MIN_CONV)))) })
   const dragFile = (dx: number, start: number) => setLayout({ v3FileW: Math.round(clamp(start - dx / zoom, FILE_MIN, fileMaxW)) })
-  const dragTasks = (dx: number, start: number) => setLayout({ v3TasksW: Math.round(clamp(start + dx / zoom, 200, 480)) })
   const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - 360)))) })
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
   // Chief's stream is open (its float's items hide).
@@ -461,7 +458,7 @@ export function V3App() {
   return (
     <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={agentPanes ? shownPanes.join(' ') : undefined} data-bottombar={bottomBar || undefined} style={style}>
       {showSidebar && (
-        <nav className={'v-sidebar' + (phoneHome ? ' v-home' : '') + (sbDrawer ? ' v-drawer' : '')} data-testid="sidebar" data-drawer={sbDrawer || undefined} ref={sbRef}>
+        <nav className={'v-sidebar' + (phoneHome ? ' v-home' : '') + (isPhone ? ' v-finger' : '') + (sbDrawer ? ' v-drawer' : '')} data-testid="sidebar" data-drawer={sbDrawer || undefined} ref={sbRef}>
           <ConnectionBanner />
           <PairRequestBanner />
           <NotificationAsk />
@@ -472,9 +469,7 @@ export function V3App() {
       {showSidebar && !isPhone && !sbDrawer && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
       {cuTarget && <CatchupPane target={cuTarget} board={board} name={cuTarget.kind === 'task' ? (board?.tasks.find((t) => t.id === cuTarget.id)?.title ?? '') : (current?.name ?? '')} />}
       {cuTarget && <Resizer testid="catchup-resizer" className="v-rz-cu" measure={() => document.querySelector<HTMLElement>('.cu-pane')?.offsetWidth ?? cuW} onDrag={dragCatchup} onReset={() => setLayout({ v3CatchupW: undefined })} />}
-      {hasTasks && view === 'agent' && <TasksPane tasks={board?.tasks ?? []} sessionId={route.s!} shown={tasksShown} overlay={tasksCompact} onToggle={showTasks} />}
-      {hasTasks && tasksShown && !tasksCompact && <Resizer testid="tasks-resizer" className="v-rz-tasks" measure={() => document.querySelector<HTMLElement>('.v-tasks')?.offsetWidth ?? tasksW} onDrag={dragTasks} />}
-      {isPhone && !phoneHome && (
+      {isPhone && !phoneHome && !sbDrawer && (
         <>
           <ConnectionBanner />
           <PairRequestBanner />
@@ -557,12 +552,11 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
       [k('reply'), 'Reply: quote the selected text, or focus the reply box'],
       ['R with text selected', 'Reply quoting it (the selected text in a message)'],
       [k('terminal'), 'Terminal of the agent (show / hide; it stands beside the shell and the files)'],
-      [k('tasks-pane'), 'Tasks pane of the agent (show / fold); check tasks there to see them side by side'],
       [k('shell'), 'Shell of the agent (show / hide)'],
       [sw, 'Recent tasks and agents: tap to flip to the previous one; hold and press again for older ones (⇧ back), release to open, Esc to stay (in a terminal a Control key is the terminal\'s)'],
       [k('files'), 'Files of the agent (show / hide)'],
       [k('decide'), 'Decision mode (when on in Settings)'],
-      ['Esc', 'Close / back (where you came from, else the Agents screen)'],
+      ['Esc', "Close (a dialog, the sidebar's drawer); on a task, its agent's stream"],
     ] as [string, string][]
   ).filter(([key]) => key)
   return (

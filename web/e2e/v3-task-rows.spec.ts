@@ -1,5 +1,5 @@
-// An agent's Tasks pane: a plain list of rows, no checkboxes. A row shows that one task in place of the
-// stream (the row selected; the same row again, or ‹, back to the stream). The multi-select task columns
+// An agent's tasks (the sidebar's rows on a desktop and a tablet, the sheet's list on a phone): plain
+// rows, no checkboxes. A row shows that one task in place of the stream (the row selected). The multi-select task columns
 // (checkboxes, "All", "N checked · Clear", the pane's own message box) are gone: an old #v=columns link
 // lands on the Board, and columns once checked in this browser are ignored (and forgotten).
 import { mkdirSync } from 'node:fs'
@@ -21,40 +21,34 @@ const conv = (page: Page) => page.getByTestId('stream-view').getByTestId('conv-b
 test('desktop: task rows have no checkbox; an old columns choice is ignored and forgotten; one task opens in place', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t1 = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Fix the gauge reading', session_id: a.id })
-  const t2 = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Update the login screen copy', session_id: a.id })
-  await api(minbox, 'PATCH', `/api/v3/tasks/${t2.id}`, { status: 'done' })
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists them in the sidebar)
   // Columns checked in this browser before they were removed.
   await page.goto(minbox.url)
   await page.evaluate(([s, t]) => localStorage.setItem('minbox:v3-columns:' + s, JSON.stringify({ all: true, ids: [t] })), [a.id, t1.id])
   await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
   await page.reload()
-  const pane = page.getByTestId('tasks-pane')
-  await expect(pane).toHaveAttribute('data-shown', 'true')
-  await expect(pane.locator(`[data-testid="agent-task"][data-task="${t1.id}"]`)).toBeVisible()
-  await expect(pane.locator(`[data-testid="agent-task"][data-task="${t2.id}"]`)).toBeVisible()
-  // No checkbox anywhere in the pane (rows, "All", the header), no "checked" count, no pane message box.
-  await expect(pane.locator('input[type="checkbox"]')).toHaveCount(0)
-  await expect(pane.getByRole('checkbox')).toHaveCount(0)
-  await expect(pane).not.toContainText('checked')
+  // The sidebar lists the agent's tasks (no Tasks pane of its own).
+  const sb = page.getByTestId('sidebar')
+  const row = sb.locator(`[data-testid="sb-task"][data-task="${t1.id}"]`)
+  await expect(row).toBeVisible()
+  await expect(page.getByTestId('agent-tasks')).toHaveCount(0)
+  // No checkbox anywhere in the sidebar, no "checked" count, no pane message box.
+  await expect(sb.locator('input[type="checkbox"]')).toHaveCount(0)
+  await expect(sb.getByRole('checkbox')).toHaveCount(0)
+  await expect(sb).not.toContainText('checked')
   await expect(page.getByTestId('tasks-composer')).toHaveCount(0)
   // The stream, not columns.
   await expect(conv(page)).toBeVisible()
   await expect(page.getByTestId('task-column')).toHaveCount(0)
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('minbox:v3-columns:')))).toEqual([])
-  await snap(page, 'tasks-pane-desktop')
-  // One task: opens in place with the one box (two send buttons); the row again closes it.
-  await pane.locator(`[data-testid="agent-task"][data-task="${t1.id}"]`).click()
+  await snap(page, 'tasks-desktop')
+  // One task: opens in place with the one box (two send buttons).
+  await row.click()
   const detail = page.getByTestId('agent-task-detail')
   await expect(detail.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page.getByTestId('composer-text')).toHaveCount(1)
   await expect(detail.getByTestId('composer-send')).toBeVisible()
   await expect(detail.getByTestId('composer-send-untagged')).toBeVisible()
-  await expect(pane.locator('input[type="checkbox"]')).toHaveCount(0)
   await snap(page, 'task-picked-desktop')
-  await pane.locator(`[data-testid="agent-task"][data-task="${t1.id}"]`).click()
-  await expect(conv(page)).toBeVisible()
-  await expect(detail).toHaveCount(0)
 })
 
 test('a task row of the sidebar shows that task in the agent page, the row selected; routed, back to the stream', async ({ page, minbox }) => {
@@ -95,7 +89,7 @@ test('a task row of the sidebar shows that task in the agent page, the row selec
     })
     .toEqual([t1.id])
 
-  // Another row shows that one; a reload keeps it; Esc goes back to the one before (no ‹ on a desktop),
+  // Another row shows that one; a reload keeps it; the browser's back goes to the one before (no back button),
   // the agent's name in the header to the stream.
   await row(t2.id).click()
   await expect(detail.getByTestId('task-title')).toHaveText('Update the login screen copy')
@@ -103,8 +97,8 @@ test('a task row of the sidebar shows that task in the agent page, the row selec
   await page.reload()
   await expect(detail.getByTestId('task-title')).toHaveText('Update the login screen copy')
   await expect(page.getByTestId('back')).toHaveCount(0)
-  await detail.getByTestId('task-title').click()
-  await page.keyboard.press('Escape')
+  // The browser's back: the one before (there is no back of the app's own).
+  await page.goBack()
   await expect(detail.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await page.goForward()
   await expect(detail.getByTestId('task-title')).toHaveText('Update the login screen copy')
@@ -140,15 +134,17 @@ test('the Columns page is gone: no sidebar item, g c or palette entry; an old li
 })
 
 test.describe('tablet', () => {
-  test.use({ viewport: { width: 900, height: 800 } })
-  test('task rows have no checkbox', async ({ page, minbox }) => {
+  test.use({ viewport: { width: 900, height: 800 }, hasTouch: true, isMobile: true })
+  test('task rows have no checkbox; the agent page has no Tasks pane (the sidebar, in the ☰ drawer, lists them)', async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api')
     const t1 = await api(minbox, 'POST', '/api/v3/tasks', { title: 'Fix the gauge reading', session_id: a.id })
     await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
-    const pane = page.getByTestId('tasks-pane')
-    await expect(pane).toHaveAttribute('data-shown', 'true')
-    await expect(pane.locator(`[data-testid="agent-task"][data-task="${t1.id}"]`)).toBeVisible()
-    await expect(pane.locator('input[type="checkbox"]')).toHaveCount(0)
+    await expect(page.getByTestId('stream-view')).toBeVisible()
+    await expect(page.getByTestId('agent-tasks')).toHaveCount(0)
+    await page.getByTestId('sidebar-toggle').tap()
+    const sb = page.getByTestId('sidebar')
+    await expect(sb.locator(`[data-testid="sb-task"][data-task="${t1.id}"]`)).toBeVisible()
+    await expect(sb.locator('input[type="checkbox"]')).toHaveCount(0)
   })
 })
 

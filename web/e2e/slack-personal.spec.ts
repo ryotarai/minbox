@@ -312,7 +312,7 @@ test.describe('phone', () => {
     await expect(page.getByTestId('slack-pick-note')).toBeVisible()
     await shot(page, 'slack-start-thread-phone')
     await page.getByRole('button', { name: 'Cancel' }).tap()
-    await page.getByTestId('slack-detail-back').tap()
+    await page.getByTestId('slack-detail-list').tap()
     await expect(page.getByTestId('slack-screen')).toHaveAttribute('data-screen', 'list')
   })
 })

@@ -103,8 +103,6 @@ export type PaletteCtx = {
   /** The agent's side panes showing (terminal, shell, files), and show or hide one. */
   panes: PaneKind[]
   togglePane: (p: PaneKind) => void
-  /** The agent's Tasks pane (desktop and tablet): shown, and show or fold it. */
-  tasksPane?: { shown: boolean; show: (show: boolean) => void }
   openNewAgent: () => void
   openHelp: () => void
   rename: (s: Session) => void
@@ -169,8 +167,6 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
       const label = agentKindLabel(cur.agent)
       const pane = (p: PaneKind, on: string, off: string, kw: string, shortcut?: string) =>
         act(p + '-pane', ctx.panes.includes(p) ? off : on, () => ctx.togglePane(p), { keywords: `${kw} show hide pane toggle ${cur.name}`, shortcut })
-      const tp = ctx.tasksPane
-      if (tp) act('tasks-pane', tp.shown ? 'Hide tasks pane' : 'Show tasks pane', () => tp.show(!tp.shown), { keywords: `tasks list pane toggle fold ${cur.name}`, shortcut: shortcutLabel('tasks-pane') })
       pane('terminal', `Show ${label} terminal`, `Hide ${label} terminal`, 'go to focus console claude code pane toggle', shortcutLabel('terminal'))
       if (cur.kind !== 'shell' && cur.status !== 'ended') pane('shell', 'Show shell', 'Hide shell', 'open companion terminal shell folder cwd', shortcutLabel('shell'))
       pane('files', 'Show files', 'Hide files', 'file explorer tree browse folder git status', shortcutLabel('files'))
@@ -190,7 +186,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     if (size !== 13) act('text-reset', 'Reset text size', () => saveSettings({ text_size: 13 }), { keywords: 'text font zoom default' })
     return list.map((a) => ({ ...a, shortcut: a.shortcut?.replace(/⌘/g, mod) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cur, ctx.panes.join(' '), ctx.togglePane, ctx.openAgents, !!ctx.openChief, ctx.tasksPane?.shown, ctx.tasksPane?.show, isPhone, linear.available, slack.available, settings.decision_mode, settings.text_size, mod])
+  }, [cur, ctx.panes.join(' '), ctx.togglePane, ctx.openAgents, !!ctx.openChief, isPhone, linear.available, slack.available, settings.decision_mode, settings.text_size, mod])
 
   const projectName = (id?: string) => projects?.find((p) => p.id === id)?.name ?? ''
 

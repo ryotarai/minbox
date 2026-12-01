@@ -140,24 +140,24 @@
   button.sb-shead:hover { color: var(--mb-fg); background: color-mix(in srgb, var(--mb-rowsel) 60%, transparent); }
 }
 
-/* The phone's home (the sidebar at full width, V3App: .v-sidebar.v-home): the same rows, sized for a finger. */
+/* A phone's sidebar (its home at full width, or the ☰ drawer; V3App: .v-sidebar.v-finger): the same rows, sized for a finger. */
 .v-home-scroll { background: var(--mb-surface); }
-.v-home .sb-tree-wrap { padding-top: 6px; }
-.v-home .sb-tree { overflow: visible; padding: 2px 8px 12px; }
-.v-home .sb-seg > button { height: 32px; font-size: 13.5px; }
-.v-home .sb-seg.sm > button { height: 26px; font-size: 12px; padding: 0 8px; }
-.v-home .sb-filter { height: 28px; padding: 0 8px; font-size: 12.5px; }
-.v-home .sb-summary { font-size: 12.5px; }
-.v-home .sb-agent, .v-home .sb-aname { height: 40px; }
-.v-home .sb-fold { width: 32px; height: 40px; }
-.v-home .sb-aname { font-size: 15px; }
-.v-home .sb-tree-wrap { --row-py: 14px; --row-gap: 3px; }
-.v-home .sb-tree-wrap[data-density="compact"] { --row-py: 10px; }
-.v-home .sb-task { min-height: 44px; font-size: 15px; }
-.v-home .sb-l2 { font-size: 13px; }
-.v-home .sb-recent, .v-app .v-home .sb-recent { min-height: 36px; }
-.v-home .sb-time, .v-home .sb-ag { font-size: 12.5px; }
-/* The phone's home: its Agents, Search, Chief, Quick actions and Settings rows a finger tall; no key hints
+.v-finger .sb-tree-wrap { padding-top: 6px; }
+.v-finger .sb-tree { overflow: visible; padding: 2px 8px 12px; }
+.v-finger .sb-seg > button { height: 32px; font-size: 13.5px; }
+.v-finger .sb-seg.sm > button { height: 26px; font-size: 12px; padding: 0 8px; }
+.v-finger .sb-filter { height: 28px; padding: 0 8px; font-size: 12.5px; }
+.v-finger .sb-summary { font-size: 12.5px; }
+.v-finger .sb-agent, .v-finger .sb-aname { height: 40px; }
+.v-finger .sb-fold { width: 32px; height: 40px; }
+.v-finger .sb-aname { font-size: 15px; }
+.v-finger .sb-tree-wrap { --row-py: 14px; --row-gap: 3px; }
+.v-finger .sb-tree-wrap[data-density="compact"] { --row-py: 10px; }
+.v-finger .sb-task { min-height: 44px; font-size: 15px; }
+.v-finger .sb-l2 { font-size: 13px; }
+.v-finger .sb-recent, .v-app .v-finger .sb-recent { min-height: 36px; }
+.v-finger .sb-time, .v-finger .sb-ag { font-size: 12.5px; }
+/* A phone's sidebar: its Agents, Search, Chief, Quick actions and Settings rows a finger tall; no key hints
    on a touch screen. */
-@media (max-width: 699px) { .v-app .v-sidebar.v-home .v-sb-item { min-height: 44px; font-size: 14px; } }
+@media (max-width: 699px) { .v-app .v-sidebar.v-finger .v-sb-item { min-height: 44px; font-size: 14px; } }
 @media (pointer: coarse) { .v-sidebar .v-sb-item .v-kbd { display: none; } }

@@ -401,23 +401,9 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
   .v-composer textarea { min-height: 24px; font-size: 16px; }
 }
 
-/* ‹ back: the first thing in a view's header (to where the person came from, else the Board). */
-.v-back { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 2px; height: 30px; margin-left: -8px; padding: 0 8px 0 4px; border: 0; border-radius: 7px; background: none; color: var(--mb-fg2); font-size: 13px; max-width: min(200px, 26%); min-width: 0; cursor: pointer; }
-/* With ‹ in the row the title keeps its own width first; the back label and the agent's kind give way. */
-/* The same for an agent's header led by its dot. */
-.v-head .v-r1 > .v-back ~ h1, .v-head .v-r1 > .v-back ~ h2, .v-head .v-r1 > .v-dot ~ h2 { flex: 1 1 auto; min-width: 3em; }
-.v-head .v-r1 > .v-back ~ .v-kind, .v-head .v-r1 > .v-dot ~ .v-kind { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.v-back:hover { background: var(--mb-rowsel); color: var(--mb-fg); }
-.v-back:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: 1px; }
-.v-back svg { flex: none; }
-.v-back-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-@media (pointer: coarse) { .v-back { height: 40px; min-width: 40px; justify-content: center; } }
-@media (max-width: 699px) {
-  /* A phone: the arrow alone (44px to tap), the title has the room. */
-  .v-back { height: 44px; min-width: 44px; margin: -8px 0 -8px -12px; padding: 0; justify-content: center; }
-  .v-back-l { display: none; }
-  .v-back svg { width: 20px; height: 20px; }
-}
+/* An agent's header led by its dot (or ☰ before it): the title keeps its own width first; the agent's kind gives way. */
+.v-head .v-r1 > .v-sbbtn ~ h1, .v-head .v-r1 > .v-sbbtn ~ h2, .v-head .v-r1 > .v-dot ~ h2 { flex: 1 1 auto; min-width: 3em; }
+.v-head .v-r1 > .v-dot ~ .v-kind { flex: 0 3 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Phone: the agent's sheet (Tasks · Terminal · Shell · Files), opened from "Tasks N ›" in the header. */
 .v-sheetbtn { margin-left: auto; display: none; font-size: 12px; padding: 0 10px; height: 28px; align-items: center; gap: 4px; }
@@ -442,7 +428,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-column .v-conv { padding: 10px 12px; }
 .v-column .v-composer { margin: 0 10px 10px; }
 .v-colsub { margin-top: 4px; font-size: 12px; color: var(--mb-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The task shown in the agent's page (picked by its title in the Tasks pane). */
+/* The task shown in the agent's page (picked by its row in the sidebar or the phone's sheet). */
 /* Its highlight bleeds into the list's side padding (negative margins, the same padding back, a wider
    box), so selecting a row never moves its title, badge or progress. */
 .v-mt.sel { background: var(--mb-rowcur); margin-left: -7px; margin-right: -4px; width: calc(100% + 11px); padding-left: 7px; padding-right: 4px; border-radius: 6px; }
@@ -735,21 +721,21 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
   .v-app .v-head .v-r1 { gap: 8px; }
   .v-app .v-head h2 { font-size: 15px; }
   .v-app .v-head .v-hint { display: none; }
-  /* The agent's header: ‹, the agent, its ⋯ (a 40px ghost target), Tasks ›. */
+  /* The agent's header: ☰, the agent, its ⋯ (a 40px ghost target), Tasks ›. */
   .v-app .v-head [data-testid="agent-menu"] { width: 40px; height: 40px; margin: -6px -4px; justify-content: center; border-color: transparent; background: none; }
   .v-app .v-sheetbtn { position: relative; flex: none; height: 30px; }
   .v-app .v-sheetbtn::after { content: ''; position: absolute; inset: -7px -2px; }
   /* The Agents screen: no line under its header; the agents by project as rows a finger tall. */
   .v-app .v-agents .v-head { border-bottom: 0; }
   .v-app .v-agents .v-ag { padding-top: 10px; padding-bottom: 10px; min-height: 44px; border-radius: 8px; }
-  /* The home (the sidebar at full width): the shared row at 14px / 12.5px, 10px top and bottom. */
-  .v-app .v-home .sb-tree-wrap { --row-py: 10px; --row-gap: 2px; }
-  .v-app .v-home .sb-tree-wrap[data-density="compact"] { --row-py: 8px; }
-  .v-app .v-home .sb-task { font-size: 14px; }
-  .v-app .v-home .sb-l2 { font-size: 12.5px; }
-  .v-app .v-home .sb-time { font-size: 11.5px; }
-  .v-app .v-home .sb-aname { font-size: 14px; }
-  .v-app .v-home .sb-seg > button { height: 30px; font-size: 13px; }
+  /* The sidebar (the home at full width, or the ☰ drawer): the shared row at 14px / 12.5px, 10px top and bottom. */
+  .v-app .v-finger .sb-tree-wrap { --row-py: 10px; --row-gap: 2px; }
+  .v-app .v-finger .sb-tree-wrap[data-density="compact"] { --row-py: 8px; }
+  .v-app .v-finger .sb-task { font-size: 14px; }
+  .v-app .v-finger .sb-l2 { font-size: 12.5px; }
+  .v-app .v-finger .sb-time { font-size: 11.5px; }
+  .v-app .v-finger .sb-aname { font-size: 14px; }
+  .v-app .v-finger .sb-seg > button { height: 30px; font-size: 13px; }
   /* The conversation: 14px messages, 28px avatars. */
   .v-app .v-msg.flat { grid-template-columns: 28px minmax(0, 1fr); column-gap: 8px; }
   .v-app .v-msg.flat .v-av { width: 28px; height: 28px; border-radius: 7px; font-size: 13px; }

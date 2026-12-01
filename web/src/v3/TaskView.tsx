@@ -60,7 +60,7 @@ export function TaskView({
   dock?: boolean
   /** In its agent's page (every size): the one-line header "agent › task" with the agent's pane
    *  buttons, and the thin bar (status, checklist, now, Fold all, ⋯) for the task's card. */
-  agentHead?: { sess: Session; toggles: ReactNode; back: ReactNode }
+  agentHead?: { sess: Session; toggles: ReactNode }
 }) {
   const { error, sessions, toast } = useApp()
   const byId = useSessionsById()
@@ -293,7 +293,6 @@ export function TaskView({
         {menu(headMenu.at, headMenu.close)}
         {menu(menuAt, () => setMenuAt(null))}
         <SidebarButton />
-        {agentHead.back}
         <button type="button" className="v-th-agent" data-testid="agent-open-stream" title={`Open ${agentHead.sess.name}'s stream`} onClick={() => nav.agent(agentHead.sess.id)}>
           <span className={'v-dot ' + (agentHead.sess.status === 'working' ? 'd-work v-live' : agentHead.sess.status === 'ended' ? 'd-done' : 'd-idle')} aria-hidden="true" />
           <span className="v-th-name">{agentHead.sess.name}</span>

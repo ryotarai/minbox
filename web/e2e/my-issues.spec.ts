@@ -271,7 +271,7 @@ test.describe('phone', () => {
     await expect(page.getByTestId('issue-pick-note')).toBeVisible()
     await shot(page, 'issue-start-thread-phone')
     await page.getByRole('button', { name: 'Cancel' }).tap()
-    await page.getByTestId('issue-back').tap()
+    await page.getByTestId('issue-list-link').tap()
     await expect(page.getByTestId('issues-screen')).toHaveAttribute('data-screen', 'list')
     await page.getByTestId('issues-new').tap()
     await expect(page.getByTestId('linear-create-plain')).toBeVisible()

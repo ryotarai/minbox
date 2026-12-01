@@ -73,7 +73,8 @@ test('a picked key with a modifier: next unread agent', async ({ page, minbox })
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', b.id)
   void a
 
-  await page.keyboard.press('Escape')
+  // No back of the app's own: the browser's back.
+  await page.goBack()
   await expect(page.getByTestId('agents-view')).toBeVisible()
 })
 

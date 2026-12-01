@@ -4,19 +4,16 @@
 // the same place here and in the sidebar. A done task with an unread agent message about it stays among the open ones (its
 // status says Done) so it is not missed; once read it moves to the done ones only when it is no longer
 // looked at (see useStickyDone), never under the person's click.
-// On a desktop or tablet they are a pane of their own between the sidebar and the stream (its width
-// dragged and kept, folded to a strip with ⇧T); on a phone they are the first tab of the agent's sheet
-// ("Tasks N ›"). A task picked by its row shows in place of the stream, with the page's one message box
-// (which can also send to the agent without the task); the row again closes it. Every agent's tasks
-// together are in the sidebar (SidebarTree.tsx).
+// This list is the phone's: the first tab of the agent's sheet ("Tasks N ›"). A desktop and a tablet
+// have no pane of it (the old Tasks pane beside the stream is retired): their sidebar (SidebarTree.tsx)
+// lists every agent's tasks. A task picked by its row shows in place of the stream, with the page's one
+// message box (which can also send to the agent without the task); the row again closes it.
 import { useEffect, useRef, useState } from 'react'
-import { useApp } from '../lib/app'
 import { ago, standing, STATUS_LABEL, unreadCls, type BoardTask } from './data'
 import { Bar, StatusDot, useNav } from './parts'
-import { IconCheck, IconFoldLeft, IconGoal, IconTasks } from '../components/icons'
+import { IconCheck, IconGoal } from '../components/icons'
 import { useListContextMenu } from '../components/ContextMenu'
 import { TaskMenu } from './TaskMenu'
-import { keyHint } from '../lib/shortcuts'
 import { doneAt, isDoneIn, isQuiet } from './taskState'
 
 /** The tasks an agent works on: open first, then done. */
@@ -29,7 +26,7 @@ export function agentTasks(tasks: BoardTask[], sessionId: string) {
  * The done tasks the OPEN TASKS list keeps among the open ones: every done task with an unread agent
  * message about it (unless the person set it done by hand: they moved it themselves), and, once read, each one it listed so (sticky), until it is no longer looked at:
  * - it was the selected task (open beside the list) and the selection moved to another task or closed;
- * - the list went away (unmounted: the pane folded, another tab of the phone sheet, another view);
+ * - the list went away (unmounted: the sheet closed, another tab of it, another view);
  * - the list shows another agent (scope);
  * - the page was hidden (another browser tab, a minimized window).
  * So reading a task (opening it marks its messages read) never moves its row under the person's click,
@@ -249,121 +246,6 @@ export function AgentTaskList({ tasks, sessionId, onOpen, onSelect, selected }: 
       )}
       {menu.item && <TaskMenu t={tasks.find((x) => x.id === menu.item!.id) ?? menu.item} at={menu.at} onClose={menu.close} onOpen={() => menu.item!.id !== selected && go(menu.item!.id)} />}
     </div>
-  )
-}
-
-/**
- * The Tasks pane beside the stream (desktop and tablet). Shown, it lists the tasks under a header with
- * a fold button; folded, a narrow strip with the open count unfolds it. overlay: there is no room for
- * it beside the stream (the stream would get narrower than MIN_STREAM: a narrow window or tablet with
- * the terminal open), so unfolded it lies over
- * the stream and folds again when a task opens, on Esc or a click outside.
- */
-function TasksPaneFrame({
-  shown,
-  overlay,
-  onToggle,
-  open,
-  unread,
-  label,
-  stripTitle,
-  children,
-}: {
-  shown: boolean
-  overlay: boolean
-  onToggle: (show: boolean) => void
-  open: number
-  unread: number
-  label: string
-  stripTitle: string
-  children: React.ReactNode
-}) {
-  const ref = useRef<HTMLDivElement>(null)
-  const floating = overlay && shown
-  useEffect(() => {
-    if (!floating) return
-    const down = (e: PointerEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onToggle(false)
-    }
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      onToggle(false)
-    }
-    document.addEventListener('pointerdown', down, true)
-    window.addEventListener('keydown', key, true)
-    return () => {
-      document.removeEventListener('pointerdown', down, true)
-      window.removeEventListener('keydown', key, true)
-    }
-  }, [floating, onToggle])
-  const strip = (
-    <button
-      type="button"
-      className="v-tasks-strip"
-      data-testid="tasks-pane-toggle"
-      aria-expanded={shown}
-      aria-label={`${shown ? 'Hide' : 'Show'} tasks (${open} open)`}
-      title={`${shown ? 'Hide' : 'Show'} ${stripTitle}${keyHint('tasks-pane')}`}
-      onClick={() => onToggle(!shown)}
-    >
-      <IconTasks size={14} />
-      <span className="v-tasks-strip-l">Tasks</span>
-      <b>{open}</b>
-      {unread > 0 && <span className="v-unread" data-testid="tasks-strip-unread" title={`${unread} with unread messages`} />}
-    </button>
-  )
-  return (
-    <div ref={ref} className={'v-tasks-wrap' + (overlay ? ' overlay' : '')} data-testid="tasks-pane" data-shown={shown} data-overlay={overlay || undefined}>
-      {(!shown || overlay) && strip}
-      {shown && (
-        <aside className="v-tasks" aria-label={label}>
-          <div className="v-tasks-h">
-            TASKS
-            <button
-              type="button"
-              className="v-iconbtn"
-              data-testid={overlay ? 'tasks-pane-close' : 'tasks-pane-toggle'}
-              aria-expanded={true}
-              aria-label="Hide tasks"
-              title={`Hide the tasks${keyHint('tasks-pane')}`}
-              onClick={() => onToggle(false)}
-            >
-              <IconFoldLeft size={14} />
-            </button>
-          </div>
-          <div className="v-tasks-body">{children}</div>
-        </aside>
-      )}
-    </div>
-  )
-}
-
-type PaneProps = { tasks: BoardTask[]; shown: boolean; overlay: boolean; onToggle: (show: boolean) => void }
-
-/** An agent's Tasks pane: its tasks; a row shows that task in the agent's page. */
-export function TasksPane({ tasks, sessionId, shown, overlay, onToggle }: PaneProps & { sessionId: string }) {
-  const { open, done } = agentTasks(tasks, sessionId)
-  const unread = [...open, ...done].filter((t) => (t.unread ?? 0) > 0).length
-  // A title shows that one task in the agent's page (#…&k=: a first one pushes, another replaces, so ‹
-  // goes back to the stream; the shown one again closes it, back to the stream).
-  const { route, navigate } = useApp()
-  const detail = route.view === 'agent' ? route.k : null
-  const select = (id: string) =>
-    id === detail ? navigate({ k: null }, { push: false }) : navigate({ view: 'agent', s: sessionId, k: id, m: null, tab: 'inbox' }, { push: !detail })
-  return (
-    <TasksPaneFrame
-      shown={shown}
-      overlay={overlay}
-      onToggle={onToggle}
-      open={open.length}
-      unread={unread}
-      label="Tasks of the agent"
-      stripTitle="the agent's tasks"
-    >
-      <AgentTaskList tasks={tasks} sessionId={sessionId} onSelect={select} selected={detail} onOpen={overlay ? () => onToggle(false) : undefined} />
-    </TasksPaneFrame>
   )
 }
 

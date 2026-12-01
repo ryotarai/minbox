@@ -181,7 +181,7 @@ test("switching Chief's tasks stays in its floating panel: chips, task links in 
   // Ask Chief: the whole stream; a task badge in it switches the panel to that task, the main view staying.
   await page.getByTestId('chief-float-ask').click()
   await expect(panel).not.toHaveAttribute('data-task', /.+/)
-  await expect(page.getByTestId('chief-float-back')).toHaveCount(0)
+  await expect(page.getByTestId('chief-float-all')).toHaveCount(0)
   await panel.locator(`[data-testid="task-badge"][data-task="${login}"] .v-task-t`).first().click()
   await expect(panel).toHaveAttribute('data-task', login)
   await expect(title).toHaveText('Check the login page')
@@ -198,11 +198,11 @@ test("switching Chief's tasks stays in its floating panel: chips, task links in 
   expect(await hash()).toBe(before)
 
   // ‹ goes back to all of Chief.
-  await page.getByTestId('chief-float-back').click()
+  await page.getByTestId('chief-float-all').click()
   await expect(panel).not.toHaveAttribute('data-task', /.+/)
   await expect(title).toHaveText('Chief')
   await expect(panel.getByTestId('chief-float-stream')).toHaveAttribute('data-session', chief.id)
-  await expect(page.getByTestId('chief-float-back')).toHaveCount(0)
+  await expect(page.getByTestId('chief-float-all')).toHaveCount(0)
 
   // Minimized: a link to Chief's task in the main view opens the panel on it; the main view stays.
   await page.getByTestId('chief-float-min').click()
@@ -216,7 +216,7 @@ test("switching Chief's tasks stays in its floating panel: chips, task links in 
   await shotTo(page, 'chief-float-linked')
 
   // The palette's task search opens Chief's task there as well.
-  await page.getByTestId('chief-float-back').click()
+  await page.getByTestId('chief-float-all').click()
   await expect(panel).not.toHaveAttribute('data-task', /.+/)
   await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control'}+k`)
   await page.getByTestId('palette-input').fill('Check the login')

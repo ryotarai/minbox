@@ -25,14 +25,13 @@ import IconPlus from 'lucide-react/icons/plus'
 import IconCompose from 'lucide-react/icons/square-pen'
 import { useOpenCompose } from './ComposeDialog'
 import { StuckMark } from './StuckAgent'
-import { BackButton, agentHint, useNav } from './parts'
+import { agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
-import { v3, type Board } from './data'
+import type { Board } from './data'
 import { needsYouOf } from './taskState'
 import { needsYouTitle, NONE } from './needsYou'
 import { ChiefDialog, useChief } from './Chief'
-import { clamp } from './layout'
 import { SidebarTree } from './SidebarTree'
 
 /** Per agent: unread agent messages, and its open tasks set to needs you (where their replies go). */
@@ -54,9 +53,9 @@ function useScreenEntries(): Entry[] {
 /** Settings always; Decide when it is turned on; Reload in the installed app, which has no browser reload
  *  (the sidebar's foot). */
 function useGlobalEntries(): Entry[] {
-  const { settings, setOverlay, navigate, goBack, route } = useApp()
+  const { settings, setOverlay, navigate, route } = useApp()
   const out: Entry[] = [
-    { id: 'settings', testid: 'open-settings', label: 'Settings', title: 'Settings', icon: IconSettings, active: route.view === 'settings', run: () => (route.view === 'settings' ? goBack() : navigate({ view: 'settings' }, { push: true })) },
+    { id: 'settings', testid: 'open-settings', label: 'Settings', title: 'Settings', icon: IconSettings, active: route.view === 'settings', run: () => navigate({ view: 'settings' }, { push: true }) },
   ]
   if (settings.decision_mode) out.push({ id: 'decide', testid: 'open-decide', label: 'Decide', title: 'Decide (Shift+D)', icon: IconBolt, active: false, run: () => setOverlay({ kind: 'decide' }) })
   if (isStandalone()) out.push({ id: 'reload', testid: 'phone-reload', label: 'Reload', title: 'Reload minbox', icon: IconRefresh, active: false, run: reloadApp })
@@ -78,7 +77,7 @@ export function useAgentLists(): { agents: Session[]; shells: Session[] } {
 
 let sidebarOpener: (() => void) | null = null
 const openerListeners = new Set<() => void>()
-/** V3App sets it while the tablet's sidebar is folded away (null otherwise). */
+/** V3App sets it while the sidebar is folded away (a phone off its home, a portrait tablet on an agent; null otherwise): the ☰ in a screen's header opens it as a drawer. */
 export function setSidebarOpener(f: (() => void) | null) {
   if (sidebarOpener === f) return
   sidebarOpener = f
@@ -226,36 +225,6 @@ export function homeAgent(agents: Session[], board: Board | null): string | null
   let best: Session | null = null
   for (const a of agents) if (!best || rank(a) < rank(best)) best = a
   return best?.id ?? null
-}
-
-/** Slack and My issues: the same sidebar, with the tasks loaded on its own for the counts. Those screens are
- *  not V3App's, so it brings its own .v-app around it: the sidebar's type (13px, its line height, the
- *  buttons' font) and colours come from .v-app (v3.css), and outside it the items fell back to the
- *  browser's 16px. Its width is the one V3App's sidebar has (dragged there). */
-export function StandaloneSidebar() {
-  const { route, layout } = useApp()
-  const [board, setBoard] = useState<Board | null>(null)
-  useEffect(() => {
-    let live = true
-    const load = () =>
-      v3
-        .board('')
-        .then((b) => live && setBoard(b))
-        .catch(() => {})
-    load()
-    window.addEventListener('minbox:v3', load)
-    return () => {
-      live = false
-      window.removeEventListener('minbox:v3', load)
-    }
-  }, [])
-  return (
-    <div className="v-app" style={{ width: 'auto', flex: 'none' }}>
-      <nav className="v-sidebar" data-testid="sidebar" style={{ width: clamp(layout.v3SidebarW ?? 236, 200, 480) }}>
-        <SidebarNav view={route.view} board={board} />
-      </nav>
-    </div>
-  )
 }
 
 // ---- the agents under their projects ----
@@ -652,7 +621,7 @@ export function AgentsList({ counts, onNewAgent, onRename }: { counts: Counts; o
     <div className="v-col v-agents" data-testid="agents-view" ref={col} onKeyDown={onKeys}>
       <div className="v-head">
         <div className="v-r1">
-          <BackButton />
+          <SidebarButton />
           <h1>Agents</h1>
           <input
               ref={filter}

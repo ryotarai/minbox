@@ -21,8 +21,7 @@ test('reading a task marks its messages read; the stream marks the rest', async 
   await card.click()
   await expect(page.getByTestId('agent-task-detail')).toBeVisible()
   await expect.poll(async () => (await board(minbox)).agents[a.id].unread).toBe(1)
-  await page.keyboard.press("Escape")
-  await page.keyboard.press("Escape")
+  await page.goBack()
   await expect(page.getByTestId("agents-view")).toBeVisible()
 
   // The stream reads the rest.
@@ -30,9 +29,10 @@ test('reading a task marks its messages read; the stream marks the rest', async 
   await expect.poll(async () => (await board(minbox)).agents[a.id].unread).toBe(0)
 })
 
-// A task with an unread agent message about it shows its title in bold (the Tasks pane);
-// seeing it (the task opened in the agent's page) makes it normal, and a reload keeps it read.
-test('a task with unread agent messages is bold in the Tasks pane until opened', async ({ page, minbox }) => {
+// A task with an unread agent message about it is marked unread in the sidebar (the agent's tasks on a
+// desktop and a tablet); seeing it (the task opened in the agent's page) reads it, a new agent reply
+// about it marks it again, and a reload keeps it read. The phone's sheet bolds its unread rows.
+test('a task with unread agent messages is marked in the sidebar until opened; the phone sheet bolds it', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   await say(minbox, a, 'please fix the gauge reading')
   const gauge = await taskNamed(minbox, /Fix the gauge reading/)
@@ -41,60 +41,41 @@ test('a task with unread agent messages is bold in the Tasks pane until opened',
   const billing = await taskNamed(minbox, /Update the billing export/)
   await agentReply(minbox, a, /created a task.*billing/)
 
-  // The agent's page with the gauge task open (not the stream): the gauge task is read, billing stays bold.
-  await page.setViewportSize({ width: 1050, height: 900 }) // a tablet: the agent's Tasks pane (a desktop lists the tasks in the sidebar)
-  await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${gauge.id}`)
-  const pane = page.getByTestId('tasks-pane')
-  const title = (id: string) => pane.locator(`[data-testid="agent-task"][data-task="${id}"] .v-a`)
-  await expect(title(gauge.id)).not.toHaveAttribute('data-unread', /.*/)
-  expect(await title(gauge.id).evaluate((e) => getComputedStyle(e).fontWeight)).toBe('400')
+  // The phone's sheet over the agent's page (no task shown, so none is read yet): unread rows are bold.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(minbox.url + `/#v=agent&s=${a.id}&tab=tasks`)
+  const sheet = page.getByTestId('agent-side')
+  const title = (id: string) => sheet.locator(`[data-testid="agent-task"][data-task="${id}"] .v-a`)
   await expect(title(billing.id)).toHaveAttribute('data-unread', 'true')
   expect(await title(billing.id).evaluate((e) => getComputedStyle(e).fontWeight)).toBe('600')
-  // Read and not selected: a slightly dimmer title (--mb-fg2) than an unread one (--mb-fg).
-  await pane.locator('.v-sec').first().hover()
-  const color = (id: string) => title(id).evaluate((e) => getComputedStyle(e).color)
-  const cssVar = (n: string) => page.evaluate((n) => {
-    const d = document.createElement('div')
-    d.style.color = `var(${n})`
-    document.body.appendChild(d)
-    const c = getComputedStyle(d).color
-    d.remove()
-    return c
-  }, n)
-  await expect(title(gauge.id)).toHaveClass(/is-read/)
-  // The sidebar marks the unread one too (the Agents screen keeps it beside the list on a tablet).
-  await page.goto(minbox.url + '/#v=agents')
-  await expect(page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${gauge.id}"]`)).not.toHaveAttribute('data-unread', /.*/)
-  await expect(page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${billing.id}"]`)).toHaveAttribute('data-unread', 'true')
+
+  // A desktop: the agent's page with the gauge task open (not the stream): gauge read, billing marked.
+  await page.setViewportSize({ width: 1500, height: 900 })
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${gauge.id}`)
-  await pane.locator('.v-sec').first().hover()
-  await expect(pane.locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`)).toHaveAttribute('aria-current', 'true')
-  expect(await color(billing.id)).toBe(await cssVar('--mb-fg'))
+  const sb = (id: string) => page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${id}"]`)
+  await expect(sb(gauge.id)).not.toHaveAttribute('data-unread', /.*/)
+  await expect(sb(billing.id)).toHaveAttribute('data-unread', 'true')
 
-  // Opening it reads it: normal weight.
-  await pane.locator(`[data-testid="agent-task"][data-task="${billing.id}"]`).click()
-  await expect(page.getByTestId('agent-task-detail')).toBeVisible()
-  await expect(title(billing.id)).not.toHaveAttribute('data-unread', /.*/)
-  // Now the gauge task is read and not selected: dimmer than the unread title was.
-  await pane.locator('.v-sec').first().hover()
-  await expect(title(gauge.id)).toHaveClass(/is-read/)
-  expect(await color(gauge.id)).toBe(await cssVar('--mb-fg2'))
-  expect(await color(gauge.id)).not.toBe(await cssVar('--mb-fg'))
+  // Opening it reads it.
+  await sb(billing.id).click()
+  await expect(page).toHaveURL(new RegExp(`[#&]k=${billing.id}`))
+  await expect(sb(billing.id)).not.toHaveAttribute('data-unread', /.*/)
 
-  // Back on the gauge task, a new agent reply about billing makes it bold live (the person's own
+  // Back on the gauge task, a new agent reply about billing marks it again live (the person's own
   // message about it does not count).
-  await pane.locator(`[data-testid="agent-task"][data-task="${gauge.id}"]`).click()
+  await sb(gauge.id).click()
+  await expect(page).toHaveURL(new RegExp(`[#&]k=${gauge.id}`))
   await say(minbox, a, 'the billing export needs a header row')
   await agentReply(minbox, a, /adding this to “Update the billing export”/)
-  await expect(title(billing.id)).toHaveAttribute('data-unread', 'true')
-  await expect(title(gauge.id)).not.toHaveAttribute('data-unread', /.*/)
-  await pane.locator(`[data-testid="agent-task"][data-task="${billing.id}"]`).click()
-  await expect(title(billing.id)).not.toHaveAttribute('data-unread', /.*/)
+  await expect(sb(billing.id)).toHaveAttribute('data-unread', 'true')
+  await expect(sb(gauge.id)).not.toHaveAttribute('data-unread', /.*/)
+  await sb(billing.id).click()
+  await expect(sb(billing.id)).not.toHaveAttribute('data-unread', /.*/)
   await expect.poll(async () => (await board(minbox)).tasks.find((t: any) => t.id === billing.id).unread).toBe(0)
 
   // A reload keeps it read.
   await page.reload()
-  await expect(title(gauge.id)).toBeVisible()
-  await expect(title(billing.id)).not.toHaveAttribute('data-unread', /.*/)
-  await expect(title(gauge.id)).not.toHaveAttribute('data-unread', /.*/)
+  await expect(sb(gauge.id)).toBeVisible()
+  await expect(sb(billing.id)).not.toHaveAttribute('data-unread', /.*/)
+  await expect(sb(gauge.id)).not.toHaveAttribute('data-unread', /.*/)
 })

@@ -233,7 +233,7 @@ test('Agents tab with a mouse: headings and their agents flush left, space betwe
 
 test.describe('tablet', () => {
   test.use({ viewport: { width: 1024, height: 768 } })
-  test('the ☰ is in the agent header; the sidebar lists no projects', async ({ page, minbox }) => {
+  test('a landscape tablet keeps the sidebar beside the agent (no ☰); at 900px the ☰ is in the agent header; the sidebar lists no projects', async ({ page, minbox }) => {
     const { a } = await three(minbox)
     await page.goto(minbox.url + '/#v=agents')
     await expect(page.getByTestId('sidebar')).toBeVisible()
@@ -241,6 +241,9 @@ test.describe('tablet', () => {
     await expect(page.getByTestId('sidebar').getByTestId('agent-group-head')).toHaveCount(0)
     await shot(page, 'tablet-agents')
     await openAgent(page, 'api-main')
+    await expect(page.getByTestId('sidebar')).toBeVisible()
+    await expect(page.getByTestId('sidebar-toggle')).toHaveCount(0)
+    await page.setViewportSize({ width: 900, height: 768 })
     await expect(page.getByTestId('sidebar')).toHaveCount(0)
     const toggle = page.getByTestId('stream-view').getByTestId('sidebar-toggle')
     await expect(toggle).toBeVisible()

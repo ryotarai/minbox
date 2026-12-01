@@ -104,7 +104,7 @@ test('phone: an agent stream opens at its newest message, from the Agents tab an
   const last = page.getByTestId('stream-view').getByTestId('v3-message').last()
   await expect(last).toBeInViewport()
 
-  await page.getByTestId('back').tap()
+  await page.getByTestId('sidebar-toggle').tap()
   await page.getByTestId('sidebar').getByTestId('nav-agents').tap()
   await page.getByTestId('agent-row').filter({ hasText: 'api' }).tap()
   await expect(page.getByTestId('stream-view')).toBeVisible()

@@ -2,13 +2,11 @@ import { Component, useEffect, useState, useSyncExternalStore, type ReactNode } 
 import { api, type About, type AgentKind, type Project, type Session, type Storage, type Thread } from '../api'
 import { agentsSummary, installedAgents, useAgents } from '../lib/agents'
 import { hostAgentReasons } from './Hosts'
-import { leaveTarget, useApp } from '../lib/app'
+import { useApp } from '../lib/app'
 import { notificationPermission, notify, requestNotifications, dingDong } from '../lib/alerts'
 import { bytes, homeRelative, shortTime } from '../lib/format'
-import { useHotkeys } from '../lib/hotkeys'
 import { isStandalone, reloadApp } from '../lib/reload'
-import { IconBack } from './icons'
-import { routeLabel, useSessionsById } from '../v3/parts'
+import { SidebarButton } from '../v3/AgentNav'
 import { useOpenOnboarding } from '../v3/Onboarding'
 import { ChiefSettings } from '../v3/Chief'
 import { Button, Segmented, Switch, cx } from './ui'
@@ -44,39 +42,28 @@ const NAV: { id: string; label: string }[] = [
 ]
 
 export function SettingsPage() {
-  const { route, navigate, goBack, sessions, isPhone, hosts } = useApp()
-  const byId = useSessionsById()
-  // ‹ and Esc leave Settings (past its sections) to where it was opened from, else the Board.
-  const leave = () => goBack(undefined, { leave: true })
-  const backTo = leaveTarget()
-  const backLabel = routeLabel(backTo, [], byId)
+  const { route, navigate, sessions, isPhone, hosts } = useApp()
   const [about, setAbout] = useState<About | null>(null)
   useEffect(() => {
     api.about().then(setAbout).catch(() => {})
   }, [])
-  useHotkeys({ escape: leave })
   const archivedCount = (sessions ?? []).filter((s) => s.archived_at).length
   const section = route.ss
   const meta: Record<string, string> = { hosts: hosts.length ? String(hosts.length) : '', capabilities: 'Tasks · Decision mode', archived: archivedCount ? String(archivedCount) : '' }
   return (
     <div className={cx('flex h-full bg-bg', isPhone && 'flex-col')} data-testid="settings">
       <nav aria-label="Settings" className={cx('flex shrink-0 gap-0.5 bg-surface', isPhone ? 'overflow-x-auto border-b border-line px-2 pb-2 pt-[max(8px,env(safe-area-inset-top))]' : 'w-60 flex-col border-r border-line px-2 py-3.5')}>
-        <button
-          type="button"
-          data-testid="settings-back"
-          aria-label={`Back to ${backLabel}`}
-          title={`Back to ${backLabel} (Esc)`}
-          onClick={leave}
-          className={cx('flex h-[34px] shrink-0 items-center gap-1.5 border-0 bg-transparent px-2.5 text-left text-[13px] text-fg2 hover:text-fg', !isPhone && 'mb-2.5')}
-        >
-          <IconBack size={isPhone ? 18 : 14} /> <span className="max-w-[160px] truncate">{backLabel}</span>
-        </button>
+        {/* No back: the sidebar (beside, or its ☰ drawer where it folds away) leaves Settings. On a phone
+            ☰ stays at the start while the sections scroll sideways. */}
+        <span className={cx('flex shrink-0 items-center bg-surface empty:hidden', isPhone ? 'sticky left-0 z-[1] pl-3 pr-1' : 'mb-1.5 pl-2.5')}>
+          <SidebarButton />
+        </span>
         {NAV.map((n) => (
           <button
             key={n.id}
             type="button"
             data-testid={`settings-nav-${n.id}`}
-            onClick={() => navigate({ ss: n.id })}
+            onClick={() => navigate({ ss: n.id }, { push: true })}
             className={cx(
               'flex h-9 shrink-0 items-center justify-between gap-3 rounded-md border-0 px-3 text-left text-[13.5px]',
               section === n.id ? 'bg-sel font-[650]' : 'bg-transparent font-medium hover:bg-raised',

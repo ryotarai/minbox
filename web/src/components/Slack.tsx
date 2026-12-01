@@ -3,8 +3,8 @@ import { api, type SlackItem, type SlackThreadDetail } from '../api'
 import { useApp } from '../lib/app'
 import { fullTime, shortTime } from '../lib/format'
 import { GROUP_TITLES, matchesSlack, tomorrowMorning, useSlackThreads, type SlackState } from '../lib/slack'
-import { IconBack, IconChevronDown, IconChevronRight, IconExternal, IconLink, IconPaperclip, IconRefresh, IconSearch, IconSlack } from './icons'
-import { StandaloneSidebar } from '../v3/AgentNav'
+import { IconChevronDown, IconChevronRight, IconExternal, IconLink, IconPaperclip, IconRefresh, IconSearch, IconSlack } from './icons'
+import { SidebarButton } from '../v3/AgentNav'
 import { SlackStartThreadDialog } from './SlackStartThread'
 import { Button, IconButton, cx } from './ui'
 
@@ -26,13 +26,11 @@ function useSlackScreen() {
 }
 
 function SlackDesktop({ tablet }: { tablet: boolean }) {
-  const { goBack } = useApp()
   const c = useSlackScreen()
   return (
     <div className="flex h-full w-full overflow-hidden bg-bg" data-testid="slack-screen">
-      <StandaloneSidebar />
       <div style={{ width: tablet ? 320 : 400 }} className="shrink-0 border-r border-line">
-        <SlackList state={c.state} selected={c.selected} onSelect={c.select} onBack={() => goBack(undefined, { leave: true })} />
+        <SlackList state={c.state} selected={c.selected} onSelect={c.select} />
       </div>
       <div className="min-w-0 flex-1">
         {c.selected ? (
@@ -48,14 +46,14 @@ function SlackDesktop({ tablet }: { tablet: boolean }) {
 }
 
 function PhoneSlack() {
-  const { goBack } = useApp()
+  const { navigate } = useApp()
   const c = useSlackScreen()
   return (
-    <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-surface pt-[env(safe-area-inset-top)]" data-testid="slack-screen" data-screen={c.selected ? 'detail' : 'list'}>
+    <div className="flex h-full w-full flex-col overflow-hidden bg-surface" data-testid="slack-screen" data-screen={c.selected ? 'detail' : 'list'}>
       {c.selected ? (
-        <SlackDetail key={c.selected} id={c.selected} phone item={c.state.data?.items.find((i) => i.id === c.selected)} onBack={() => goBack({ slack: null })} onChanged={c.state.reload} />
+        <SlackDetail key={c.selected} id={c.selected} phone item={c.state.data?.items.find((i) => i.id === c.selected)} onBack={() => navigate({ slack: null }, { push: true })} onChanged={c.state.reload} />
       ) : (
-        <SlackList state={c.state} selected={null} phone onSelect={c.select} onBack={() => goBack(undefined, { leave: true })} />
+        <SlackList state={c.state} selected={null} phone onSelect={c.select} />
       )}
     </div>
   )
@@ -116,7 +114,7 @@ function SlackRow({ item: i, on, phone, onSelect }: { item: SlackItem; on: boole
   )
 }
 
-function SlackList({ state, selected, onSelect, phone, onBack }: { state: SlackState; selected: string | null; onSelect: (id: string) => void; phone?: boolean; onBack?: () => void }) {
+function SlackList({ state, selected, onSelect, phone }: { state: SlackState; selected: string | null; onSelect: (id: string) => void; phone?: boolean }) {
   const { navigate } = useApp()
   const [q, setQ] = useState('')
   const [showDismissed, setShowDismissed] = useState(false)
@@ -130,11 +128,8 @@ function SlackList({ state, selected, onSelect, phone, onBack }: { state: SlackS
   return (
     <section className="flex h-full min-h-0 flex-col" aria-label="Slack" data-testid="slack-list">
       <header className={cx('flex shrink-0 items-center gap-1.5 border-b border-line px-3', phone ? 'h-14' : 'h-12')}>
-        {onBack && (
-          <IconButton size={phone ? 44 : 32} aria-label="Back" title="Back (Esc)" data-testid="slack-back" onClick={onBack} className="-ml-2 text-fg2">
-            <IconBack size={phone ? 20 : 16} />
-          </IconButton>
-        )}
+        {/* No back: the sidebar (or its ☰ drawer where it folds away) leaves Slack. */}
+        <SidebarButton />
         <IconSlack size={15} className="shrink-0 text-fg2" />
         <h1 className="m-0 min-w-0 flex-1 truncate text-[15px] font-[650]">Slack</h1>
         {syncing && (
@@ -365,9 +360,9 @@ function SlackDetail({ id, item, phone, onBack, onChanged }: { id: string; item?
     <section className="relative flex h-full min-h-0 flex-col bg-surface" aria-label="Slack thread" data-testid="slack-detail" data-id={id}>
       <header className={cx('flex shrink-0 items-center gap-2 border-b border-line px-3', phone ? 'h-14' : 'h-12')}>
         {phone && (
-          <IconButton size={44} aria-label="Back to Slack threads" data-testid="slack-detail-back" onClick={onBack} className="-ml-2 text-fg2">
-            <IconBack size={20} />
-          </IconButton>
+          <button type="button" data-testid="slack-detail-list" aria-label="Slack threads" title="Slack threads" onClick={onBack} className="-ml-1 inline-flex h-11 shrink-0 items-center gap-1 border-0 bg-transparent px-1 text-[13.5px] text-fg2 hover:text-fg">
+            Slack <IconChevronRight size={12} className="text-faint" />
+          </button>
         )}
         <span data-testid="slack-detail-label" className="min-w-0 truncate text-[14px] font-semibold text-fg">
           {label}

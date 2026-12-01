@@ -1,7 +1,7 @@
 // Selecting a task row never moves its content: the selected row's background and accent edge are
-// drawn without changing the row's layout, so the title keeps its x and width. In an agent's Tasks pane,
-// at desktop and phone width (the phone's sheet shows the selected row when it is opened with a task
-// picked), light and dark.
+// drawn without changing the row's layout, so the title keeps its x and width. In the agent's sheet on a
+// phone (it shows the selected row when it is opened with a task picked), light and dark. (A desktop and
+// a tablet list the tasks in the sidebar: v3-sidebar-*.)
 import type { Locator, Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -77,13 +77,6 @@ async function check(page: Page, url: string, hash: string, id: string, list: ()
   // The selected row stays inside the list (no horizontal scroll from its highlight).
   expect(await list().evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
 }
-
-test('a tablet: selecting a row in the Tasks pane keeps its title in place', async ({ page, minbox }) => {
-  const { a, t1 } = await setup(minbox)
-  await page.setViewportSize({ width: 1050, height: 900 }) // a desktop has no Tasks pane
-  const pane = () => page.getByTestId('tasks-pane').locator('.v-tasks-body')
-  await check(page, minbox.url, `v=agent&s=${a.id}`, t1.id, pane, false, 'agent-desktop', false)
-})
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })

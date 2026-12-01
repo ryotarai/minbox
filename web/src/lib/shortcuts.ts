@@ -27,7 +27,6 @@ export type ShortcutId =
   | 'rename'
   | 'undo'
   | 'terminal'
-  | 'tasks-pane'
   | 'files'
   | 'shell'
   | 'task-switcher'
@@ -71,7 +70,6 @@ export const SHORTCUTS: Shortcut[] = [
   { id: 'rename', label: 'Rename the task (also F2)', def: none },
   { id: 'undo', label: 'Undo the last action', def: none },
   { id: 'terminal', label: "Agent's terminal (show / hide)", def: none },
-  { id: 'tasks-pane', label: "Agent's tasks pane (show / fold)", def: none },
   { id: 'files', label: "Agent's files (show / hide)", def: none },
   { id: 'shell', label: "Agent's shell (show / hide)", anywhere: true, def: () => ({ code: 'Backquote', ctrl: true }) },
   // ⌃Q on every platform, the physical Control key on a Mac too (⌘Q quits the browser; Ctrl+Tab is the
