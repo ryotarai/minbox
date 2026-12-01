@@ -137,8 +137,11 @@ type Server struct {
 	proxy     map[string]*proxyState
 	// promptSeen: the sessions whose agent reached this process already (promptupdate.go).
 	promptSeen sync.Map
-	closing    chan struct{}
-	closeOnce  sync.Once
+	// promptMu: one promptCheck at a time (a first contact and a settings change must not both send
+	// the same diff).
+	promptMu  sync.Mutex
+	closing   chan struct{}
+	closeOnce sync.Once
 	// Chief (chief.go): its restarts and the routes its tools call.
 	chief chiefState
 

@@ -22,7 +22,11 @@ import (
 //     on another machine and for an agent an older minbox started. A Claude Code agent on this
 //     machine gets it from its mod instead, as a system prompt section that the mod sends again,
 //     changed, to the running conversation (live instructions, docs/mod-protocol.md): once its mod
-//     says so in a heartbeat, a changed text no longer makes it stale.
+//     says so in a heartbeat, a changed text no longer makes it stale. Every other agent gets the
+//     changes as a prompt_update message (promptupdate.go) at its first contact with this server
+//     process, or at once for a settings change, and that moves RunPrompt to the current text. So
+//     "prompt" only lasts while an agent has not reached minbox since the change: it needs no
+//     restart, it updates by itself when it does (the browser says so).
 //
 // The person's environment variables for the agent (agentenv.go) are a third: they can be edited
 // while the agent runs (PATCH /api/sessions/{id}/env), and spawn records a salted hash of the ones

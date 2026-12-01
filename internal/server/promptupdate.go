@@ -32,7 +32,11 @@ import (
 //     when they differ, posts one message of kind prompt_update into the agent's stream with the diff
 //     per section, wrapped in <minbox_event kind="prompt_update" from="…" to="…">, and records the
 //     new bundle in the same transaction, so the diff is delivered exactly once. It is delivered like
-//     every message of minbox's (the pending poll, wakeText: as stored).
+//     every message of minbox's (the pending poll, wakeText: as stored). The same transaction moves
+//     the session's RunPrompt to the current instructions, so the stale check (stale.go) stops
+//     asking for a restart the diff made unnecessary;
+//   - a settings change the instructions follow (prompt_extra, orchestrator_prompt) checks every
+//     agent that reached this process already the same way (promptRecheck).
 //
 // An ended or archived session is skipped: its next start records the bundle without a diff. A
 // session with no record (started by an older minbox) only gets one. Chief is checked like any
@@ -102,6 +106,7 @@ func (s *Server) promptContact(ctx context.Context, id string) {
 	}
 	if _, err := s.promptCheck(context.WithoutCancel(ctx), id); err != nil {
 		log.Printf("prompt update: session=%s: %v", id, err)
+		s.promptSeen.Delete(id) // tried again at the next contact
 	}
 }
 
@@ -110,6 +115,8 @@ func (s *Server) promptContact(ctx context.Context, id string) {
 // prompt_update message and records the new bundle with it. An ended or archived session is left for
 // its next start. It answers the message posted (nil when none).
 func (s *Server) promptCheck(ctx context.Context, id string) (*store.Message, error) {
+	s.promptMu.Lock()
+	defer s.promptMu.Unlock()
 	sess, err := s.store.GetSession(ctx, id)
 	if err != nil {
 		return nil, err
@@ -125,24 +132,56 @@ func (s *Server) promptCheck(ctx context.Context, id string) (*store.Message, er
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
 		return nil, err
 	}
+	// runPrompt: the instructions hash the stale check compares (stale.go). The agent has the current
+	// text once the record says so, so it no longer needs a restart for it.
+	runPrompt := promptID(instructionsWith(stored, sess))
 	if rec != nil && rec.Hash == hash {
+		// Already given (an earlier diff, before the stale check followed it): catch the stale record up.
+		if sess.RunPrompt != "" && sess.RunPrompt != runPrompt {
+			if err := s.store.SetSessionRunPromptTx(ctx, nil, id, runPrompt); err != nil {
+				return nil, err
+			}
+			s.hub.publish(Event{Type: "sessions"})
+		}
 		return nil, nil
 	}
 	if rec == nil || rec.Sections == nil {
+		// Nothing to diff from: what the agent has is not known, so the stale check keeps its record.
 		return nil, s.store.SetSessionPrompt(ctx, id, hash, Version, cur)
 	}
 	body := promptUpdateText(promptVersionLabel(rec.Version, rec.Hash), promptVersionLabel(Version, hash), rec.Sections, cur)
 	if body == "" {
-		return nil, s.store.SetSessionPrompt(ctx, id, hash, Version, cur)
+		// The same text under another hash: nothing to send, and nothing older.
+		if err := s.store.SetSessionPrompt(ctx, id, hash, Version, cur); err != nil {
+			return nil, err
+		}
+		return nil, s.store.SetSessionRunPromptTx(ctx, nil, id, runPrompt)
 	}
 	_, msg, err := s.postToStream(ctx, id, store.NewMessage{Body: body, Kind: KindPromptUpdate}, nil, "", func(tx *sql.Tx, _ *store.Message) error {
-		return s.store.SetSessionPromptTx(ctx, tx, id, hash, Version, cur)
+		if err := s.store.SetSessionPromptTx(ctx, tx, id, hash, Version, cur); err != nil {
+			return err
+		}
+		return s.store.SetSessionRunPromptTx(ctx, tx, id, runPrompt)
 	})
 	if err != nil {
 		return nil, err
 	}
+	s.hub.publish(Event{Type: "sessions"}) // no longer stale for its instructions
 	log.Printf("prompt update: session=%s harness=%s %s -> %s bytes=%d", id, harness, rec.Hash, hash, len(body))
 	return msg, nil
+}
+
+// promptRecheck runs promptCheck for every agent that reached this process already, after a change
+// to what its bundle follows (the settings prompt_extra and orchestrator_prompt): the diff reaches a
+// running agent at once instead of at the next minbox restart. One that has not reached it yet gets
+// it on its first contact (promptContact).
+func (s *Server) promptRecheck(ctx context.Context) {
+	s.promptSeen.Range(func(k, _ any) bool {
+		if _, err := s.promptCheck(ctx, k.(string)); err != nil {
+			log.Printf("prompt update: session=%s: %v", k, err)
+		}
+		return true
+	})
 }
 
 // promptVersionLabel names a bundle in the event's from / to: the minbox version and the hash.

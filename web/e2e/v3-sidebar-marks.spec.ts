@@ -3,6 +3,7 @@
 // no status dot; folded, the agents' unread summed as a blue count. An agent row: [status dot] name kind
 // … [!] [blue unread], with no stale ("restart needed") mark. Every mark says what it means in a tooltip.
 // SIDEBAR_SHOTS=<dir> saves light and dark screenshots of the list.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -24,8 +25,8 @@ test('project headings and agent rows show only the needed marks', async ({ page
   await api(m, 'PATCH', `/api/v3/tasks/${gauge.id}`, { status: 'needs_you' })
   // A second agent in the same project, held at a startup prompt: stuck.
   await api(m, 'POST', '/api/sessions', { cwd: join(m.dataDir, 'proj'), name: 'web', env: { FAKE_TRUST_PROMPT: '1' } })
-  // Stale for api: the instructions changed after its start (the banner only, no sidebar mark).
-  await api(m, 'PUT', '/api/settings', { prompt_extra: 'be brief' })
+  // Stale for api: an older mod than a start would load now (the banner only, no sidebar mark).
+  execFileSync('sqlite3', [join(m.dataDir, 'minbox.db')], { input: `.timeout 5000\nUPDATE sessions SET run_plugin='oldplugin000' WHERE id='${a.id}';\n` })
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(m.url + '/#v=agents')

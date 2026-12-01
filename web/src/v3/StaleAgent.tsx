@@ -1,7 +1,9 @@
 // A running agent that loaded an older minbox mod or older instructions than a restart would give it
 // (the server's stale / stale_reasons, see internal/server/stale.go): a banner under the agent's
-// header with Restart, and a small mark on its row in the sidebar. Dismissing hides both for the
-// version the agent runs (run_version); a restart, or another change, brings them back if needed.
+// header with Restart. Older instructions alone need no restart (minbox sends the agent the diff when
+// it reaches minbox again): then the banner is a grey note that says so, without Restart. Dismissing
+// hides it for the version the agent runs (run_version); a restart, or another change, brings it back
+// if needed.
 import { useEffect, useState } from 'react'
 import { api, type Session } from '../api'
 import { useApp } from '../lib/app'
@@ -76,6 +78,16 @@ function what(s: Session): string {
   return m ? `${m}, ${own}` : own
 }
 
+/**
+ * Only the instructions are older: minbox sends the agent the changes itself (a prompt_update, see
+ * internal/server/promptupdate.go) as soon as it reaches minbox again, so nothing is asked of the
+ * person and the banner is a quiet note without Restart.
+ */
+function selfUpdating(s: Session): boolean {
+  const r = s.stale_reasons ?? []
+  return r.length > 0 && r.every((x) => x === 'prompt')
+}
+
 /** The banner's sentence. */
 function sentence(s: Session): string {
   const r = s.stale_reasons ?? []
@@ -95,6 +107,19 @@ export function StaleAgentBanner({ session }: { session: Session }) {
       .restartSession(session.id)
       .catch(error)
       .finally(() => setBusy(false))
+  }
+  if (selfUpdating(session)) {
+    return (
+      <div className="v-stale is-note" role="status" data-testid="stale-agent-banner" data-reasons={(session.stale_reasons ?? []).join(' ')}>
+        <span className="v-stale-dot" aria-hidden="true" />
+        <span className="v-stale-txt">This agent hasn’t received the latest minbox instructions yet. minbox sends them as soon as it reconnects; no restart needed.</span>
+        <span className="v-stale-acts">
+          <button type="button" className="v-btn" data-testid="stale-agent-dismiss" title="Hide this until the agent's version changes" onClick={() => dismiss(session)}>
+            Dismiss
+          </button>
+        </span>
+      </div>
+    )
   }
   return (
     <div className="v-stale" role="status" data-testid="stale-agent-banner" data-reasons={(session.stale_reasons ?? []).join(' ')}>

@@ -239,14 +239,96 @@ func TestStalePromptNotForLiveInstructions(t *testing.T) {
 		t.Fatalf("settings: %d", code)
 	}
 	e.wantStale(live.ID)
-	e.wantStale(old.ID, "prompt")
+	// The other one reached minbox already: the settings change sent it the diff, so it is current.
+	e.wantStale(old.ID)
+	if got := e.promptUpdates(old); len(got) != 1 {
+		t.Fatalf("prompt updates %d, want 1", len(got))
+	}
 	// The plugin still counts for a live agent.
 	e.srv.sessions.cfg.PluginDir = "/data/plugin/0123456789ab"
 	e.wantStale(live.ID, "plugin")
-	// A mod that stops saying so (an older one after a reload): the prompt counts again.
+	// A mod that stops saying so (an older one after a reload), with a text it has not been sent
+	// (its record set back): the prompt counts again.
 	e.srv.sessions.cfg.PluginDir = "/plugin"
+	got, _ := e.st.GetSession(ctx, live.ID)
+	_ = e.st.SetSessionRun(ctx, live.ID, got.RunPlugin, promptID("an older text"))
 	if code, _, _ := e.do("POST", "/api/agent/heartbeat", map[string]any{"seq": 2, "agent": "claude", "protocol": 1}, bearer(live)); code != 200 {
 		t.Fatalf("heartbeat: %d", code)
 	}
 	e.wantStale(live.ID, "prompt")
+}
+
+// The case behind "this agent is running older minbox instructions" after an update: an agent that
+// outlived a minbox restart into other instructions gets the diff at its first contact and is then
+// current, with no restart. Before that contact it is stale for "prompt" (the browser says it
+// updates by itself); a restart with the same text never makes it stale.
+func TestStalePromptClearedByPromptUpdate(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	sess := e.createSession()
+	_ = e.st.SetSessionStatus(ctx, sess.ID, store.StatusIdle)
+	hello(e, sess)
+	// What an older minbox started it with: another instructions text, recorded both ways.
+	old := oldBundle(t, e, sess)
+	if err := e.st.SetSessionPrompt(ctx, sess.ID, "0123456789ab", "v0.9.0", old); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := e.st.GetSession(ctx, sess.ID)
+	_ = e.st.SetSessionRun(ctx, sess.ID, got.RunPlugin, promptID(old[0].Text))
+
+	// The new minbox process, before the agent reached it.
+	e.restartPrompt()
+	e.wantStale(sess.ID, "prompt")
+	// Its first heartbeat (no live instructions: Pi, OpenCode, a remote or older Claude Code mod).
+	if code, _, _ := e.do("POST", "/api/agent/heartbeat", map[string]any{"seq": 1, "agent": "claude", "protocol": 1}, bearer(sess)); code != 200 {
+		t.Fatalf("heartbeat: %d", code)
+	}
+	if got := e.promptUpdates(sess); len(got) != 1 {
+		t.Fatalf("prompt updates %d, want 1", len(got))
+	}
+	e.wantStale(sess.ID)
+	// Restarts of minbox with the same text: still current, no more messages.
+	for range 2 {
+		e.restartPrompt()
+		e.wantStale(sess.ID)
+		hello(e, sess)
+	}
+	if got := e.promptUpdates(sess); len(got) != 1 {
+		t.Fatalf("prompt updates %d, want 1", len(got))
+	}
+}
+
+// An agent a minbox from before this fix already sent the diff (its bundle record current, its
+// RunPrompt still the start's): the next contact catches the record up without another message.
+func TestStalePromptCaughtUpWhenAlreadySent(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	sess := e.createSession()
+	_ = e.st.SetSessionStatus(ctx, sess.ID, store.StatusIdle)
+	got, _ := e.st.GetSession(ctx, sess.ID)
+	_ = e.st.SetSessionRun(ctx, sess.ID, got.RunPlugin, promptID("an older text"))
+	e.restartPrompt()
+	e.wantStale(sess.ID, "prompt")
+	hello(e, sess)
+	e.wantStale(sess.ID)
+	if got := e.promptUpdates(sess); len(got) != 0 {
+		t.Fatalf("prompt updates %d, want 0", len(got))
+	}
+}
+
+// An agent started before the record (nothing recorded) stays "unknown": a prompt update does not
+// pretend to know what its start loaded.
+func TestStalePromptUpdateKeepsUnknown(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	sess := e.createSession()
+	_ = e.st.SetSessionStatus(ctx, sess.ID, store.StatusIdle)
+	_ = e.st.SetSessionRun(ctx, sess.ID, "", "")
+	_ = e.st.SetSessionPrompt(ctx, sess.ID, "0123456789ab", "v0.9.0", oldBundle(t, e, sess))
+	e.restartPrompt()
+	hello(e, sess)
+	if got := e.promptUpdates(sess); len(got) != 1 {
+		t.Fatalf("prompt updates %d, want 1", len(got))
+	}
+	e.wantStale(sess.ID, "unknown")
 }

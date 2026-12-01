@@ -1046,6 +1046,19 @@ func (s *Store) SetSessionRun(ctx context.Context, id, plugin, prompt string) er
 	return s.exec(ctx, `UPDATE sessions SET run_plugin=?, run_prompt=? WHERE id=?`, plugin, prompt, id)
 }
 
+// SetSessionRunPromptTx records that the running agent now has the instructions of this hash:
+// minbox sent it the changes (a prompt_update, internal/server/promptupdate.go), so they no longer
+// need a restart. A session with nothing recorded (run_prompt empty: started by a minbox from before
+// the record) keeps it: what its start loaded is still not known. tx nil: on its own.
+func (s *Store) SetSessionRunPromptTx(ctx context.Context, tx *sql.Tx, id, prompt string) error {
+	const q = `UPDATE sessions SET run_prompt=? WHERE id=? AND run_prompt<>''`
+	if tx == nil {
+		return s.exec2(ctx, q, prompt, id)
+	}
+	_, err := tx.ExecContext(ctx, q, prompt, id)
+	return err
+}
+
 // SetSessionRunEnv records the (salted) hash of the variables the agent's start had.
 func (s *Store) SetSessionRunEnv(ctx context.Context, id, envHash string) error {
 	return s.exec(ctx, `UPDATE sessions SET run_env=? WHERE id=?`, envHash, id)
