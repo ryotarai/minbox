@@ -63,8 +63,10 @@ export function V3App() {
   // The file open over the conversation (route f: ] / [ in the viewer step through the files).
   const [viewerSession, setViewerSession] = useState<string | null>(null)
   const [renaming, setRenaming] = useState<Session | null>(null)
-  // Tablet: the sidebar folds away on a task or an agent (two panes); the ☰ in the header brings it back.
+  // Tablet: the sidebar folds away on a task or an agent (two panes); the ☰ in the header brings it back
+  // as a drawer over the content (a tap outside, Esc or a pick closes it).
   const [sbOpen, setSbOpen] = useState(false)
+  const sbDrawerRef = useRef(false)
   // The agent's Tasks pane where there is no room for it beside the stream: unfolded over the stream.
   const [tasksOver, setTasksOver] = useState(false)
   // Every live agent, most recently active first (plain shells an older build left are listed apart, in AgentNav).
@@ -123,8 +125,8 @@ export function V3App() {
   const hasTasks = isTablet && view === 'agent' && !!current && current.kind !== 'shell'
   // A tablet's default is narrower, so the stream keeps its room beside it.
   const tasksW = clamp(layout.v3TasksW ?? (isTablet ? 232 : 260), 200, 480)
-  // The sidebar beside them (a tablet's only when the header's ☰ brought it back).
-  const sbShownW = !isPhone && (!isTablet || sbOpen || view === 'home') ? clamp(layout.v3SidebarW ?? 236, 200, 480) : 0
+  // The sidebar beside them (a tablet's only on the home address; brought back by ☰ it is a drawer over them).
+  const sbShownW = !isPhone && (!isTablet || view === 'home') ? clamp(layout.v3SidebarW ?? 236, 200, 480) : 0
   // A file open (route f), on a desktop or tablet: the viewer is a pane at the right edge, beside the
   // conversation (its own Full screen covers the window). Its width: dragged on its edge (kept in the
   // layout), half the room by default; the conversation keeps MIN_STREAM beside it. The room it takes
@@ -265,6 +267,10 @@ export function V3App() {
     const typing = t.matches?.('input, textarea, select, [contenteditable=true]') || !!t.closest?.('.xterm')
     if (overlay) return
     if (e.key === 'Escape') {
+      if (sbDrawerRef.current && !typing) {
+        e.preventDefault()
+        return setSbOpen(false)
+      }
       if (typing) return
       // A file open (its viewer's Esc leaves full screen, then closes it), or a menu that took the key.
       if (route.f || e.defaultPrevented || document.querySelector('[data-testid="attachment-viewer"]')) return
@@ -409,8 +415,12 @@ export function V3App() {
   const closeViewer = () => (history.state?.viewer ? history.back() : app.navigate({ f: null }, { push: false }))
   // Phone: the home address is the sidebar itself (full width), the Actions in the dock under it.
   const phoneHome = isPhone && view === 'home'
-  // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again).
-  const showSidebar = isPhone ? phoneHome : !isTablet || view === 'home' || view === 'search' || view === 'agents' || sbOpen
+  // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again,
+  // as a drawer over the content).
+  const sbPinned = !isTablet || view === 'home' || view === 'search' || view === 'agents'
+  const sbDrawer = isTablet && !sbPinned && sbOpen
+  sbDrawerRef.current = sbDrawer
+  const showSidebar = isPhone ? phoneHome : sbPinned || sbOpen
   const sbRef = useRef<HTMLElement>(null)
   usePullToRefresh(sbRef, phoneHome)
   const sidebarFolded = isTablet && !showSidebar
@@ -457,14 +467,15 @@ export function V3App() {
   return (
     <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={agentPanes ? shownPanes.join(' ') : undefined} data-bottombar={bottomBar || undefined} style={style}>
       {showSidebar && (
-        <nav className={'v-sidebar' + (phoneHome ? ' v-home' : '')} data-testid="sidebar" ref={sbRef}>
+        <nav className={'v-sidebar' + (phoneHome ? ' v-home' : '') + (sbDrawer ? ' v-drawer' : '')} data-testid="sidebar" data-drawer={sbDrawer || undefined} ref={sbRef}>
           <ConnectionBanner />
           <PairRequestBanner />
           <NotificationAsk />
           <SidebarNav view={view} board={board} chief={isPhone} />
         </nav>
       )}
-      {showSidebar && !isPhone && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
+      {sbDrawer && <div className="v-scrim" data-testid="sidebar-scrim" aria-hidden="true" onClick={() => setSbOpen(false)} />}
+      {showSidebar && !isPhone && !sbDrawer && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
       {cuTarget && <CatchupPane target={cuTarget} board={board} name={cuTarget.kind === 'task' ? (board?.tasks.find((t) => t.id === cuTarget.id)?.title ?? '') : (current?.name ?? '')} />}
       {cuTarget && <Resizer testid="catchup-resizer" className="v-rz-cu" measure={() => document.querySelector<HTMLElement>('.cu-pane')?.offsetWidth ?? cuW} onDrag={dragCatchup} onReset={() => setLayout({ v3CatchupW: undefined })} />}
       {hasTasks && view === 'agent' && <TasksPane tasks={board?.tasks ?? []} sessionId={route.s!} shown={tasksShown} overlay={tasksCompact} onToggle={showTasks} />}

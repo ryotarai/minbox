@@ -128,3 +128,11 @@
 /* The file viewer as a pane at the window's right edge, beside the conversation (desktop and tablet; V3App). */
 .v-filepane { flex: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--mb-line); background: var(--mb-sunken); overflow: hidden; }
 .v-filepane > [data-testid="attachment-viewer"] { flex: 1; min-height: 0; }
+
+/* A tablet's sidebar brought back by ☰ on an agent's page: a drawer over the content (the Float elevation),
+   with a scrim; a tap on the scrim, Esc or a pick closes it. */
+.v-app .v-sidebar.v-drawer { position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; width: min(var(--v-sb-w, 236px), 86vw); max-width: 86vw; box-shadow: var(--mb-shadow); border-right: 1px solid var(--mb-line); animation: v-drawer-in .16s cubic-bezier(.2, .8, .2, 1); }
+.v-app[data-bottombar] .v-sidebar.v-drawer { bottom: var(--v-bbar-h); }
+.v-scrim { position: fixed; z-index: 44; inset: 0; background: rgba(0, 0, 0, .35); }
+@keyframes v-drawer-in { from { transform: translateX(-12px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .v-app .v-sidebar.v-drawer { animation: none; } }

@@ -3,8 +3,8 @@
 // long title and two long choices (18 more waiting elsewhere) still fits:
 //  - no text above 17px but the one screen title (Agents), at any text-size setting (the text size
 //    never enlarges the phone past its own scale);
-//  - the top bar is back, the agent (its name has the room), ⋯ and Tasks; the task's header is one row
-//    (status, title, status chip) with a 2px progress line, its summary and steps behind a tap;
+//  - the top bar is the desktop's line (back, "agent › task", ⋯, Tasks), then its task bar (status,
+//    progress, now) in one row, the steps behind a tap on the progress;
 //  - the Catch up folds to one line by default;
 //  - with the dock open, the composer shows (no tab bar under it: the home is the sidebar), and the first
 //    choice is fully on screen.
@@ -123,7 +123,7 @@ for (const vp of [
   test.describe(`${vp.width}x${vp.height}`, () => {
     test.use({ viewport: vp, hasTouch: true, isMobile: true, colorScheme: process.env.PHONE_DENSITY_DARK ? 'dark' : 'light' })
 
-    test('the task with its dock: one-row header, folded Catch up, the first choice and the composer all on screen', async ({ page, minbox }) => {
+    test('the task with its dock: the desktop\'s header line and bar, folded Catch up, the first choice and the composer all on screen', async ({ page, minbox }) => {
       const { a, t, q } = await seed(minbox)
       await mockCatchup(page)
       await safeArea(page)
@@ -138,28 +138,28 @@ for (const vp of [
       // Type: nothing above 17px.
       expect(await bigText(page)).toEqual([])
 
-      // The top bar: back, the agent (its name whole), ⋯, Tasks; the terminal and shell are in the sheet.
-      const name = page.getByTestId('stream-view').getByTestId('agent-name')
-      await expect(name).toHaveText('minbox-design')
-      expect(await name.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
-      await expect(page.getByTestId('agent-sheet-open')).toBeVisible()
-      await expect(page.getByTestId('stream-view').getByTestId('terminal-toggle')).toBeHidden()
-      await expect(page.getByTestId('stream-view').getByTestId('shell-toggle')).toBeHidden()
+      // The top bar is the desktop's line: back, "agent › task", ⋯, Tasks (the terminal and shell are in
+      // the sheet); one row, nothing cut off sideways.
+      const head = page.getByTestId('task-head')
+      expect((await head.boundingBox())!.height).toBeLessThanOrEqual(52)
+      await expect(head.getByTestId('agent-open-stream')).toContainText('minbox-design')
+      await expect(head.getByTestId('task-title')).toBeVisible()
+      await expect(head.getByTestId('agent-sheet-open')).toBeVisible()
+      await expect(head.getByTestId('terminal-toggle')).toBeHidden()
+      await expect(head.getByTestId('shell-toggle')).toBeHidden()
+      const hb = (await head.boundingBox())!
+      expect(hb.x + hb.width).toBeLessThanOrEqual(vp.width + 0.5)
 
-      // The task's header: one row (status, title, the status chip), the summary and steps behind a tap.
-      const card = page.getByTestId('task-card')
-      const cb = (await card.boundingBox())!
-      expect(cb.height).toBeLessThanOrEqual(52)
-      await expect(card.getByTestId('task-status')).toHaveValue('needs_you')
-      await expect(card.getByTestId('column-subtitle')).toBeHidden()
-      await expect(card.getByTestId('task-checklist')).toBeHidden()
-      await expect(card.getByTestId('task-progress-line')).toBeVisible()
-      await card.getByTestId('task-card-more').tap()
-      await expect(card.getByTestId('column-subtitle')).toBeVisible()
-      await expect(card.getByTestId('task-checklist')).toBeVisible()
-      if (vp.width === 375) await shot(page, 'task-card-open')
-      await card.getByTestId('task-card-more').tap()
-      await expect(card.getByTestId('task-checklist')).toBeHidden()
+      // The task bar under it (status, progress, now): one row; the steps behind the progress.
+      const bar = page.getByTestId('task-bar')
+      expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(44)
+      await expect(bar.getByTestId('task-status')).toHaveValue('needs_you')
+      await expect(page.getByTestId('task-checklist')).toHaveCount(0)
+      await bar.getByTestId('task-progress').tap()
+      await expect(page.getByTestId('task-checklist')).toBeVisible()
+      if (vp.width === 375) await shot(page, 'task-steps-open')
+      await bar.getByTestId('task-progress').tap()
+      await expect(page.getByTestId('task-checklist')).toHaveCount(0)
 
       // The Catch up: one line until tapped.
       const cu = page.getByTestId('catchup-line')

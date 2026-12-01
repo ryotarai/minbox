@@ -226,12 +226,25 @@ for (const width of [700, 768, 820, 900, 1024, 1099]) {
     await expect(page.getByTestId('tasks-pane')).toHaveAttribute('data-shown', 'true')
     await expect(page.getByTestId('tasks-pane')).not.toHaveAttribute('data-overlay', 'true')
 
-    // The ☰ in the agent's header brings the sidebar back; picking a row folds it again.
+    // The ☰ in the agent's header brings the sidebar back as a drawer over the content (the stream keeps
+    // its width); a tap outside or Esc closes it; picking a row opens it and folds the drawer.
+    const streamW = (await page.getByTestId('stream-view').boundingBox())!.width
+    await page.getByTestId('sidebar-toggle').click()
+    await expect(page.getByTestId('sidebar')).toHaveAttribute('data-drawer', 'true')
+    expect((await page.getByTestId('stream-view').boundingBox())!.width).toBeCloseTo(streamW, 0)
+    await noOverflow(page)
+    await page.mouse.click(width - 20, 400)
+    await expect(page.getByTestId('sidebar')).toHaveCount(0)
     await page.getByTestId('sidebar-toggle').click()
     await expect(page.getByTestId('sidebar')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('sidebar')).toHaveCount(0)
+    await expect(page.getByTestId('stream-view')).toBeVisible()
+    await page.getByTestId('sidebar-toggle').click()
     await page.getByTestId('nav-agents').click()
     await expect(page.getByTestId('agents-view')).toBeVisible()
     await expect(page.getByTestId('sidebar')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).not.toHaveAttribute('data-drawer', 'true')
     void a
   })
 }

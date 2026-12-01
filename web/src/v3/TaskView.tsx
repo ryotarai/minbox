@@ -12,7 +12,7 @@ import { useApp } from '../lib/app'
 import { updateReplyDraft } from '../lib/drafts'
 import { leaves, short, standing, useLive, useMarkRead, v3, hhmm, STATUS_LABEL, type BoardTask, type TaskDetail, type TaskRef, type TaskStatus, type V3Message } from './data'
 import { GoalRun } from './GoalRun'
-import { Bar, MessageView, StatusDot, Steps, TaskChip, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
+import { Bar, MessageView, Steps, TaskChip, agentName, answersNearQuestions, shownEvent, taskOwner, toggled, useNav, useSessionsById, WorkingLine } from './parts'
 import { Composer, type Outgoing } from './Composer'
 import { RequestSplit, RequestTray } from './Requests'
 import { revealRequest } from './requestData'
@@ -56,20 +56,17 @@ export function TaskView({
   reveal?: string | null
   /** The Catch up / Actions pane shows beside it: no answer bar here (see StreamView). */
   actionsPane?: boolean
-  /** Phone: the Catch up card and the dock of open requests (see StreamView). */
+  /** No room for the Catch up / Actions pane (a phone, a narrow tablet): the Catch up line and the dock of open requests (see StreamView). */
   dock?: boolean
-  /** In its agent's page (not on a phone): the one-line header "agent › task" with the agent's pane
+  /** In its agent's page (every size): the one-line header "agent › task" with the agent's pane
    *  buttons, and the thin bar (status, checklist, now, Fold all, ⋯) for the task's card. */
   agentHead?: { sess: Session; toggles: ReactNode; back: ReactNode }
 }) {
-  const { error, sessions, toast, isPhone } = useApp()
+  const { error, sessions, toast } = useApp()
   const byId = useSessionsById()
   const nav = useNav()
   const [d, reload, setD] = useLive<TaskDetail>(id, () => v3.task(id))
   const [ctx, setCtx] = useState<Record<string, V3Message[] | 'loading'>>({})
-  // Phone: the card is one row (status, title, status chip) and a 2px progress line; a tap on its chevron
-  // shows the whole title, where it stands and the steps.
-  const [phMore, setPhMore] = useState(false)
   const [to, setTo] = useState<string | null>(null)
   const [pending, setPending] = useState<V3Message[]>([])
   // Failed sends, by their stand-in's id: what Retry sends again (and with which button).
@@ -214,7 +211,6 @@ export function TaskView({
   const rx = reactions(mainMsgs, (tid) => (tid === t.id ? t.status : tasks.find((x) => x.id === tid)?.status))
   // Messages to more than one agent: the person's say to whom (one agent: no need).
   const mixed = new Set(items.flatMap((it) => ('m' in it ? [it.m.session_id] : []))).size > 1
-  const typing = t.agents.map((a) => byId.get(a.session_id)).filter((s) => s?.status === 'working')
   const assigned = t.agents.find((a) => a.role === 'assigned') ?? t.agents[0]
   const markUnread = (m: V3Message) =>
     markUnreadFrom(d.messages, m)
@@ -287,57 +283,6 @@ export function TaskView({
   // "Ask for status" goes to the task's assigned agent (still live), else to whom the composer would send.
   const assignedLive = assigned && byId.get(assigned.session_id) && !byId.get(assigned.session_id)!.archived_at ? assigned.session_id : ''
   const askTo = assignedLive || (toId !== 'new' ? toId : '')
-  const st = standing(t)
-  const working = typing.length > 0
-  const sub = st && (
-    <div className="v-colsub" data-testid="column-subtitle" data-from={st.from} title={st.text}>
-      {st.from === 'step' ? 'now: ' : ''}
-      {st.text}
-    </div>
-  )
-  const statusSel = (
-    <select className="v-chip" aria-label="Status" data-testid="task-status" value={t.status} onChange={(e) => v3.patchTask(t.id, { status: e.target.value as TaskStatus }).then(reload).catch(error)}>
-      {(['working', 'needs_you', 'blocked', 'done'] as const).map((s) => (
-        <option key={s} value={s}>
-          {STATUS_LABEL[s]}
-        </option>
-      ))}
-    </select>
-  )
-  // The card: its title (renamed in place), where it stands, its status (set here), and
-  // its checklist beside them (below them when narrow). On a phone: one row (see phMore).
-  const head = (
-    <div className={'v-head v-colhead v-taskcard' + (isPhone ? ' ph' + (phMore ? ' open' : '') : '')} data-testid="task-card">
-      <div className="v-taskcard-main">
-        <div className="v-r1" data-testid="task-card-title" {...headMenu.props}>
-          {headMenu.at && <TaskMenu t={t} at={headMenu.at} onClose={headMenu.close} onRename={() => window.dispatchEvent(new Event(RENAME_TASK_EVENT))} onChanged={reload} testid="task-head-menu" />}
-          <StatusDot t={t} live={working} />
-          <TaskTitle t={t} goal={t.kind === 'goal'} onShow={(title) => setD((x) => (x ? { ...x, task: { ...x.task, title } } : x))} onSaved={reload} />
-          {isPhone && (
-            <>
-              {/* The status as a chip: the select (16px, so iOS never zooms) lies invisible over its label. */}
-              <span className="v-phstat" data-status={t.status}>
-                <span aria-hidden="true">{STATUS_LABEL[t.status]}</span>
-                <IconChevronDown size={11} aria-hidden />
-                {statusSel}
-              </span>
-              <button type="button" className="v-tc-more" data-testid="task-card-more" aria-expanded={phMore} aria-label={phMore ? 'Hide the details' : 'Show where it stands and the steps'} onClick={() => setPhMore(!phMore)}>
-                <IconChevronDown size={16} aria-hidden />
-              </button>
-            </>
-          )}
-        </div>
-        {/* One row: its status (set here), then where it stands (cut short), so the card stays short. */}
-        <div className="v-r2 v-taskcard-r2">
-          {!isPhone && statusSel}
-          {t.kind === 'goal' && <GoalRun t={t} reload={reload} />}
-          {sub}
-        </div>
-      </div>
-      {(!isPhone || phMore) && <TaskChecklist t={t} reload={reload} />}
-      {isPhone && !phMore && <ProgressLine t={t} />}
-    </div>
-  )
   const askStatus = () => send({ words: ASK_STATUS, to: askTo, tasks: [t.id], uploads: [] })
   const menu = (at: MenuAt | null, close: () => void) =>
     at && <TaskMenu t={t} at={at} onClose={close} onRename={() => window.dispatchEvent(new Event(RENAME_TASK_EVENT))} onChanged={reload} testid="task-head-menu" />
@@ -369,7 +314,6 @@ export function TaskView({
       <div className="v-col v-column" data-testid="task-column" data-task={t.id} data-detail data-quote-scope="">
         {lineHead}
         {lineHead && <TaskBar t={t} reload={reload} foldAll={foldAll} onFoldAll={() => setFoldAll(!foldAll)} />}
-        {!bare && !lineHead && head}
         {/* Outside its agent's page: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
         <RequestSplit reqs={d?.requests ?? []} off={actionsPane}>
@@ -601,20 +545,6 @@ function TaskBar({ t, reload, foldAll, onFoldAll }: { t: TaskDetail['task']; rel
  *  it and one after), the rest scroll in it until then. */
 const FOLDED_STEPS = 3
 
-/** Phone: the task card's progress as a 2px line under it (done, then the current step), no count. */
-function ProgressLine({ t }: { t: BoardTask }) {
-  const items = t.kind === 'goal' && t.criteria.length ? t.criteria : leaves(t.steps)
-  if (!items.length) return null
-  const done = items.filter((s) => s.done).length
-  const pct = (n: number) => `${(n / items.length) * 100}%`
-  const cls = t.status === 'needs_you' ? 'wt' : t.status === 'blocked' ? 'blk' : t.status === 'done' ? 'ok' : 'doing'
-  return (
-    <div className="v-progline" data-testid="task-progress-line" role="img" aria-label={`${done} of ${items.length} done`}>
-      <i className="ok" style={{ width: pct(done) }} />
-      {done < items.length && t.status !== 'done' && <i className={cls} style={{ width: pct(1) }} />}
-    </div>
-  )
-}
 
 /**
  * The task card's checklist: just its steps (a goal: its "done when" criteria), each ticked by a click;

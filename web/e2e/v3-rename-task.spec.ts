@@ -69,9 +69,10 @@ test.describe('phone', () => {
     const t = await newTask(minbox, a.project_id, 'Phone task')
     await page.goto(minbox.url + `/#v=task&k=${t.id}`)
     await expect(page.getByTestId('task-title')).toHaveText('Phone task')
-    // The phone's card is one row; its chevron shows the whole title and the pencil.
-    await page.getByTestId('task-card-more').tap()
-    await page.getByTestId('task-rename').tap()
+    // The header's line ("agent › task", as on a desktop): Rename in its ⋯ (the pencil leaves the line on a phone).
+    await expect(page.getByTestId('task-rename')).toBeHidden()
+    await page.getByTestId('task-menu').tap()
+    await page.getByTestId('menu-rename-task').tap()
     const input = page.getByTestId('task-title-input')
     await expect(input).toBeFocused()
     await input.fill('Phone task, renamed')

@@ -1,4 +1,4 @@
-/* A task in its agent's page (not on a phone, TaskView.tsx): one header line "agent › task", then the
+/* A task in its agent's page (every size, TaskView.tsx): one header line "agent › task", then the
    thin bar (status, checklist progress, now, Fold all, ⋯), never wrapping. */
 .v-taskhead .v-r1 { gap: 8px; white-space: nowrap; min-width: 0; }
 .v-app .v-th-agent { flex: 0 1 auto; min-width: 0; max-width: 38%; display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--mb-subtle); font-size: 16px; font-weight: 600; }
@@ -19,3 +19,12 @@
 .v-taskbar .v-pill, .v-taskbar .v-run-reason { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .v-tb-steps { flex: none; max-height: 40vh; overflow: auto; padding: 8px 18px; border-bottom: 1px solid var(--mb-line); background: var(--mb-surface); }
 .v-tb-steps .v-taskcheck { width: auto; max-width: none; }
+/* A phone: the title has the room. The agent's name gives way first, the pencil leaves the line (Rename
+   is in the task's ⋯ menu, as F2 is on a keyboard). */
+@media (max-width: 699px) {
+  .v-taskhead .v-r1 { gap: 6px; }
+  .v-app .v-th-agent { max-width: 28%; font-size: 15px; gap: 5px; }
+  .v-th-sep { font-size: 15px; }
+  .v-taskhead .v-r1 > .v-rename { display: none; }
+  .v-taskbar { padding: 0 8px 0 12px; gap: 8px; }
+}

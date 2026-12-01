@@ -302,9 +302,9 @@ test.describe('phone', () => {
     await tasksList.locator(`[data-testid="agent-task"][data-task="${t.id}"]`).tap()
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
     await expect(back(page)).toHaveAccessibleName('Back to api')
-    // The task's checklist in its card, below the title (no Details pane).
-    await page.getByTestId('task-card-more').tap() // the phone's card is one row until its chevron opens it
-    await expect(page.getByTestId('task-card').getByTestId('task-checklist').getByTestId('step')).toHaveCount(4)
+    // The task's checklist under its bar (the desktop's: status, progress, now), below the title.
+    await page.getByTestId('task-progress').tap()
+    await expect(page.getByTestId('task-checklist').getByTestId('step')).toHaveCount(4)
     const card = (await page.getByTestId('task-title').boundingBox())!
     const list = (await page.getByTestId('task-checklist').boundingBox())!
     expect(list.y).toBeGreaterThan(card.y + card.height - 1)

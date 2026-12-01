@@ -307,6 +307,7 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
   .v-app { flex-direction: column; }
   .v-app .v-sidebar.v-home { flex: 1 1 auto; width: auto; min-height: 0; border-right: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
   .v-app .v-sidebar.v-home .sb-fill { flex: 1 0 auto; overflow: visible; }
+  .v-app .v-sidebar.v-home .sb-tree-wrap { flex: none; }
   .v-app > .cu-dock { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .v-main { flex-direction: column; overflow: auto; }
   .v-main > .v-col { flex: none; min-height: auto; }

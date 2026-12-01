@@ -23,17 +23,15 @@ test('phone: the sidebar home, a task in its agent page with its checklist, an a
   const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)
   expect(await noHScroll()).toBe(true)
 
-  // The task: tap its row in the home's list: its agent's page, its card (the checklist below the title),
-  // its messages, the reply at the bottom.
+  // The task: tap its row in the home's list: its agent's page, the desktop's header line and task bar
+  // (the checklist below the title, behind its progress), its messages, the reply at the bottom.
   await page.getByTestId('sidebar').locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
   await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
   await expect(page).toHaveURL(new RegExp(`s=${a.id}.*v=agent.*k=${t.id}`))
-  const card = page.getByTestId('task-card')
-  const check = card.getByTestId('task-checklist')
-  // The card is one row with a 2px progress line; its chevron shows the four steps.
-  await expect(card.getByTestId('task-progress-line')).toBeVisible()
+  const check = page.getByTestId('task-checklist')
+  await expect(page.getByTestId('task-bar')).toBeVisible()
   await expect(check).toHaveCount(0)
-  await card.getByTestId('task-card-more').tap()
+  await page.getByTestId('task-progress').tap()
   await expect(check.getByTestId('step')).toHaveCount(4)
   const title = (await page.getByTestId('task-title').boundingBox())!
   expect((await check.boundingBox())!.y).toBeGreaterThan(title.y + title.height - 1)
