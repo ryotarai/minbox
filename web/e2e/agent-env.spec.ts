@@ -76,7 +76,7 @@ test.describe('phone', () => {
   test('phone: the New agent sheet has the Advanced section, and its variables reach the agent', async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'first')
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
+    await page.getByTestId('nav-agents').tap()
     await page.getByTestId('project-new-agent').first().tap()
     const dlg = page.getByRole('dialog', { name: 'New agent' })
     await expect(dlg).toBeVisible()

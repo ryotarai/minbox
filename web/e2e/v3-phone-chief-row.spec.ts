@@ -1,6 +1,6 @@
-// The phone's bottom tabs: Home · Agents · Chief. Chief, the rightmost, opens Chief's stream in
-// one tap (never started: the Chief dialog, to start it), is on while that stream shows, and counts what
-// waits on the person there. (The three fitting at 360px: v3-phone-tabs.spec.ts.)
+// The phone has no bottom tabs: its home is the sidebar, and Chief is a row in it (where a desktop has
+// the bottom bar's float). The row opens Chief's stream in one tap (never started: the Chief dialog, to
+// start it) and counts what waits on the person there.
 import { test, expect } from './fixtures'
 import { agentReply, api, say, startAgent, type Agent } from './v3'
 
@@ -17,56 +17,41 @@ async function chiefAgent(m: { url: string }): Promise<Agent> {
   return { id: st.session_id, name: 'Chief', project_id: st.session.project_id }
 }
 
-test('the rightmost bottom tab is Chief: it starts Chief, opens its stream in one tap and counts what waits on the person', async ({ page, minbox: m }) => {
+test("the home's Chief row starts Chief, opens its stream in one tap and counts what waits on the person", async ({ page, minbox: m }) => {
   const worker = await startAgent(m, 'worker')
   await page.goto(m.url)
-  const tabs = page.getByTestId('phone-tabs').locator(':scope > button')
-  // Home · Agents · Chief: three, Chief the rightmost.
-  await expect(tabs).toHaveCount(3)
-  expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-home', 'tab-agents', 'tab-chief'])
-  const chiefTab = page.getByTestId('tab-chief')
-  await expect(chiefTab).toHaveText('Chief')
+  await expect(page.getByTestId('bottom-bar')).toHaveCount(0)
+  const row = page.getByTestId('sidebar').getByTestId('nav-chief')
+  await expect(row).toHaveText('Chief')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 
-  // Never started: the tap opens the Chief dialog, where it starts; then its stream, with its tab on.
-  await chiefTab.tap()
+  // Never started: the tap opens the Chief dialog, where it starts; then its stream.
+  await row.tap()
   await page.getByTestId('chief-dialog-start').tap()
   const chief = await chiefAgent(m)
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
   // No bar over Chief's stream, no Start / Stop: Chief simply runs.
   for (const id of ['chief-bar', 'chief-state', 'chief-stop', 'chief-start', 'chief-notice']) await expect(page.getByTestId(id)).toHaveCount(0)
-  await expect(chiefTab).toHaveClass(/\bon\b/)
-  await expect(page.getByTestId('tab-agents')).not.toHaveClass(/\bon\b/)
 
-  // Away (another agent's stream: the Agents tab on), one tap brings Chief's stream back.
-  await page.getByTestId('tab-agents').tap()
-  await page.locator(`[data-testid="agent-row"][data-session="${worker.id}"]`).tap()
+  // Away (another agent's stream), back home, one tap brings Chief's stream back.
+  await page.goto(m.url + `/#v=agent&s=${worker.id}`)
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', worker.id)
-  await expect(page.getByTestId('tab-agents')).toHaveClass(/\bon\b/)
-  await expect(chiefTab).not.toHaveClass(/\bon\b/)
-  await expect(page.getByTestId('tab-chief-badge')).toHaveCount(0)
+  await page.getByTestId('back').tap()
+  await expect(page.getByTestId('nav-chief-badge')).toHaveCount(0)
 
-  // A confirmation of Chief's waits on the person: the Chief tab counts it.
+  // A confirmation of Chief's waits on the person: the row counts it.
   await say(m, chief, 'CHIEF_TOOL chief_agent ' + JSON.stringify({ action: 'delete', session_id: worker.id }))
   await agentReply(m, chief, /waits on the person's confirmation/)
-  await expect(page.getByTestId('tab-chief-badge')).toHaveText('1')
-  await chiefTab.tap()
+  await expect(page.getByTestId('nav-chief-badge')).toHaveText('1')
+  await page.getByTestId('nav-chief').tap()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
-  await expect(chiefTab).toHaveClass(/\bon\b/)
-
-  // The other tabs still go where they did.
-  await page.getByTestId('tab-agents').tap()
-  await expect(page.getByTestId('agents-view')).toBeVisible()
-  await expect(chiefTab).not.toHaveClass(/\bon\b/)
-  await page.getByTestId('tab-home').tap()
-  await expect(page.getByTestId('tab-home')).toHaveClass(/\bon\b/)
 })
 
 test("on a phone, Chief's header ⋯ menu opens its audit log", async ({ page, minbox: m }) => {
   await api(m, 'POST', '/api/chief/start')
   const chief = await chiefAgent(m)
   await page.goto(m.url)
-  await page.getByTestId('tab-chief').tap()
+  await page.getByTestId('nav-chief').tap()
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', chief.id)
   for (const id of ['chief-bar', 'chief-state', 'chief-stop', 'chief-start', 'chief-notice']) await expect(page.getByTestId(id)).toHaveCount(0)
   const menu = page.getByTestId('agent-menu')

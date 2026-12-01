@@ -152,22 +152,22 @@ test.describe('reduced motion', () => {
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test("Now's rows: the mark alone, the Working ring turns", async ({ page, minbox }) => {
+  test("the home's rows (the sidebar at full width): the mark alone, the Working ring turns", async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
-    const list = page.getByTestId('now-list')
+    const list = page.getByTestId('sidebar')
     await expect(row(list, s.work.id)).toBeVisible()
     await iconOnly(list, { [s.work.id]: 'Working', [s.report.id]: 'Done, unread' })
     expect((await spin(ring(list, s.work.id))).name).toBe('v-ring-spin')
-    // The task that needs the person: its mark says so, line 2 is where it is from and what it is doing.
-    const need = page.locator(`[data-testid="now-task-open"][data-task="${s.need.id}"]`)
+    // The task that needs the person: its mark says so; no status word on the row.
+    const need = row(list, s.need.id)
     await expect(need.getByRole('img', { name: 'Needs you', exact: true })).toBeVisible()
     await expect(need.locator('.sb-l2')).not.toContainText('Needs you')
     if (shots) {
       for (const theme of ['light', 'dark'] as const) {
         await page.evaluate((th) => (document.documentElement.dataset.theme = th), theme)
         await page.waitForTimeout(200)
-        await page.screenshot({ path: join(shots, `phone-now-${theme}.png`) })
+        await page.screenshot({ path: join(shots, `phone-home-${theme}.png`) })
       }
     }
   })

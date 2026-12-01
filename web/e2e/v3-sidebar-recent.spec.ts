@@ -238,12 +238,12 @@ test('from the keyboard: the fold is a button that says its count and whether it
   await expect(r).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('phone Agents list: the same fold, any status', async ({ page, minbox }) => {
+test('phone home (the sidebar): the same fold, any status', async ({ page, minbox }) => {
   const { doer } = await seed(minbox)
   await page.setViewportSize({ width: 390, height: 844 })
   await recentOff(page)
-  await page.goto(minbox.url + '/#v=agents')
-  const home = page.getByTestId('phone-agents-tree')
+  await page.goto(minbox.url + '/#')
+  const home = page.getByTestId('sidebar')
   const g = home.locator(`[data-testid="sb-agent-group"][data-session="${doer.id}"]`)
   const r = g.getByTestId('sb-recent')
   await expect(r).toHaveText('Recent (10)')

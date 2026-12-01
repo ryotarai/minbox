@@ -1,12 +1,17 @@
 // minbox v3's screens (docs/v3/usecases.md): the sidebar (its list of agents and tasks, SidebarTree; then
 // Agents, Search; AgentNav), and an agent's stream (a task: selected in its agent's page) / the Agents
 // screen (pick an agent) / Search. There is no Inbox: the home address (#, view main) opens the agent that
-// most needs the person (see homeAgent), or the Agents screen with no agent. On a phone: one column with
-// bottom tabs Now (Home: cards for everything waiting on the person, then the tasks in progress;
-// PhoneNow.tsx) · Agents (the sidebar's list, then the agents by project) · Chief; Search is a button on
-// the Now and Agents headers. In a stream or a task on a phone (or a tablet too narrow for the Catch up /
-// Actions pane) the open requests are answered in a dock above the reply box, under a Catch up card. Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q by
-// default, ↑/↓ Enter F2 Esc fixed.
+// most needs the person (see homeAgent), or the Agents screen with no agent. One set of screens for every
+// size; only where they sit changes (data-layout):
+//  - desktop: sidebar | Catch up / Actions pane | conversation | side panes;
+//  - tablet: the sidebar folds away on an agent's page (☰ brings it back), the Actions pane when there is
+//    room beside the Tasks pane, else the dock above the reply box;
+//  - phone: one column. The home address is the sidebar itself at full width, with the Actions (every open
+//    request) in the dock at its bottom; an agent's page, Agents and Search open over it with ‹ back. In a
+//    stream or a task the open requests are answered in the dock above the reply box, under a Catch up line
+//    (CatchupPane.tsx: the dock host).
+// Keys (lib/shortcuts, changed in Settings › Keyboard; never a single key): ⌘K Ctrl+` ⌃Q by default, ↑/↓
+// Enter F2 Esc fixed.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, type Attachment, type Session } from '../api'
 import { opensBeside } from '../lib/attachments'
@@ -19,60 +24,29 @@ import { FILE_MIN, FLOAT_KINDS, MIN_PANE, MIN_STREAM, Resizer, clamp, fitPanes, 
 import { AttachmentViewer } from '../components/AttachmentViewer'
 import { ConnectionBanner } from '../components/Banners'
 import { PairRequestBanner } from '../components/Devices'
-import { attentionCounts, needsYouOf, useTaskStateOverrides } from './taskState'
-import { needsYouTitle, NONE } from './needsYou'
+import { attentionCounts, useTaskStateOverrides } from './taskState'
 import { RENAME_TASK_EVENT, RenameTaskDialog } from './RenameTask'
 import { StreamView, type FloatCtl, type SideCtl } from './StreamView'
 import { TasksPane } from './AgentTasks'
-import { CATCHUP_MAX, CATCHUP_MIN, CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
+import { ActionsDock, CATCHUP_MAX, CATCHUP_MIN, CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, CatchupPane, type CatchupTarget } from './CatchupPane'
 import { AgentsList, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
-import { NowHome } from './PhoneNow'
 import { useOpenOnboarding } from './Onboarding'
 import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
-import { useBoard, v3, type Board, type BoardTask, type Task, type V3Message } from './data'
+import { useBoard, v3, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
 import { rememberTasks, taskOwner, useNav, useSessionsById } from './parts'
+import { usePullToRefresh } from '../lib/reload'
 import { quoteIntoComposer, selectedInConversation } from './quote'
-// The phone's bottom tabs: Lucide icons, one module each (not the barrel), so only these ship. Chief's is
-// the sidebar's (Sparkles).
-import IconTabHome from 'lucide-react/icons/list-todo'
-import IconTabAgents from 'lucide-react/icons/bot'
-import IconTabChief from 'lucide-react/icons/sparkles'
-import { ChiefDialog, useChief } from './Chief'
 import { CHIEF_FLOAT_EVENT, useChiefFloat } from './ChiefFloat'
 import { BottomBar } from './BottomBar'
 import { openRef } from './refs'
 import './v3.css'
 import './shimmer'
 import './shell.css'
-
-/** The phone's rightmost tab: Chief's stream in one tap, or (never started) the Chief dialog to start it,
- *  as the sidebar's Chief row. Its badge: what waits on the person in Chief's stream, in the one unit
- *  (needsYou.ts: its open requests, e.g. its confirmations, and its tasks set to needs you with none). */
-function ChiefTab({ on, board }: { on: boolean; board: Board | null }) {
-  const [st] = useChief()
-  const nav = useNav()
-  const [open, setOpen] = useState(false)
-  const c = (st?.session_id && needsYouOf(board).byAgent.get(st.session_id)) || NONE
-  const n = c.total
-  return (
-    <>
-      <button type="button" data-testid="tab-chief" className={on ? 'on' : ''} onClick={() => (st?.session_id ? nav.agent(st.session_id) : setOpen(true))}>
-        <IconTabChief size={22} strokeWidth={1.75} aria-hidden />
-        Chief
-        {n > 0 && (
-          <span className="v-badge w" data-testid="tab-chief-badge" role="img" title={needsYouTitle(c)} aria-label={needsYouTitle(c)}>
-            {n}
-          </span>
-        )}
-      </button>
-      {open && <ChiefDialog onClose={() => setOpen(false)} />}
-    </>
-  )
-}
+import './phone.css'
 
 export function V3App() {
   const app = useApp()
@@ -95,11 +69,10 @@ export function V3App() {
   const [tasksOver, setTasksOver] = useState(false)
   // Every live agent, most recently active first (plain shells an older build left are listed apart, in AgentNav).
   const { agents } = useAgentLists()
-  // The Agents screen (#v=agents) is the phone's bottom tab and the sidebar's Agents row: every agent to
-  // pick from. The Inbox is gone, as are the Board and the Tasks screen: their links (#v=board, #v=inbox,
+  // The Agents screen (#v=agents) is the sidebar's Agents row: every agent to pick from. The Inbox is gone, as are the Board and the Tasks screen: their links (#v=board, #v=inbox,
   // #v=alltasks) are the home address (App.tsx, lib/app), with a task named (k) that task in its agent's page.
   // #v=task&k=… (the task page is gone: old links, bookmarks, notifications) is on its way to the task's
-  // agent (see the redirect below). home: the phone's Home tab (the sidebar's list); elsewhere on its way
+  // agent (see the redirect below). home: the phone's home (the sidebar at full width); elsewhere on its way
   // to the agent that most needs the person (see the landing below).
   const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : route.view === 'search' ? 'search' : 'home'
   const byId = useSessionsById()
@@ -219,11 +192,10 @@ export function V3App() {
     setMode: (m) => setFloatMode(k, m),
   })
   // Needs you (in its one unit, needsYou.ts) plus unread done tasks (every project): the tab title and
-  // the favicon; the phone's Now tab badges Needs you alone, as the sidebar's summary counts it.
+  // the favicon.
   useTaskStateOverrides()
   const att = attentionCounts(board)
   const attention = att.needs + att.read
-  const unread = board ? Object.values(board.agents).reduce((n, a) => n + a.unread, 0) : 0
   useEffect(() => {
     const n = settings.tab_count ? attention : 0
     document.title = n > 0 ? `(${n}) minbox` : 'minbox'
@@ -272,7 +244,7 @@ export function V3App() {
   }, [unresolved, sessions === null]) // eslint-disable-line react-hooks/exhaustive-deps
   // The home address (#, a reload of it, the ‹ of a screen opened directly) on a desktop or tablet: the
   // agent that most needs the person, as the sidebar's Agent view lists them first (homeAgent), else the
-  // Agents screen; the entry replaced. Once the agents and the tasks are loaded. A phone stays: its Home tab.
+  // Agents screen; the entry replaced. Once the agents and the tasks are loaded. A phone stays: its home is the sidebar.
   useEffect(() => {
     if (isPhone || view !== 'home' || route.k || route.r || sessions === null || board === null) return
     const s = homeAgent(agents, board)
@@ -430,14 +402,17 @@ export function V3App() {
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget || dock} dock={dock} onOpenAttachment={onOpenAttachment} />
   else if (view === 'search') main = <SearchView />
-  else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} board={board} onNewAgent={newAgentIn} onRename={setRenaming} />
-  else if (isPhone) main = <NowHome board={board} />
-  else main = <div className="v-empty" data-testid="home-redirect" />
+  else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} onNewAgent={newAgentIn} onRename={setRenaming} />
+  else if (!isPhone) main = <div className="v-empty" data-testid="home-redirect" />
   const viewerSess = byId.get(viewerSession ?? route.s ?? '')
   // A viewer pushed on top of the view goes back (no duplicate entry of the view stays behind).
   const closeViewer = () => (history.state?.viewer ? history.back() : app.navigate({ f: null }, { push: false }))
+  // Phone: the home address is the sidebar itself (full width), the Actions in the dock under it.
+  const phoneHome = isPhone && view === 'home'
   // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again).
-  const showSidebar = !isPhone && (!isTablet || view === 'home' || view === 'search' || view === 'agents' || sbOpen)
+  const showSidebar = isPhone ? phoneHome : !isTablet || view === 'home' || view === 'search' || view === 'agents' || sbOpen
+  const sbRef = useRef<HTMLElement>(null)
+  usePullToRefresh(sbRef, phoneHome)
   const sidebarFolded = isTablet && !showSidebar
   useEffect(() => {
     setSidebarOpener(sidebarFolded ? () => setSbOpen(true) : null)
@@ -473,7 +448,7 @@ export function V3App() {
   const dragTasks = (dx: number, start: number) => setLayout({ v3TasksW: Math.round(clamp(start + dx / zoom, 200, 480)) })
   const dragSidebar = (dx: number, start: number) => setLayout({ v3SidebarW: Math.round(clamp(start + dx / zoom, 200, Math.max(200, Math.min(480, winW - 360)))) })
   const layoutKind = isPhone ? 'phone' : isTablet ? 'tablet' : 'desktop'
-  // Chief's stream is open: its tab is on (not Agents').
+  // Chief's stream is open (its float's items hide).
   const onChief = view === 'agent' && byId.get(route.s ?? '')?.role === 'chief'
   // The bottom bar (desktop and tablet) while it has items: for now Chief's (once it has a session; on
   // Chief's own page its items hide, the bar stays). Its panel floats above the bar's right end.
@@ -482,28 +457,32 @@ export function V3App() {
   return (
     <div className="v-app" data-testid="v3-app" data-view={view} data-layout={layoutKind} data-panes={agentPanes ? shownPanes.join(' ') : undefined} data-bottombar={bottomBar || undefined} style={style}>
       {showSidebar && (
-        <nav className="v-sidebar" data-testid="sidebar">
+        <nav className={'v-sidebar' + (phoneHome ? ' v-home' : '')} data-testid="sidebar" ref={sbRef}>
           <ConnectionBanner />
           <PairRequestBanner />
           <NotificationAsk />
-          <SidebarNav view={view} board={board} />
+          <SidebarNav view={view} board={board} chief={isPhone} />
         </nav>
       )}
-      {showSidebar && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
+      {showSidebar && !isPhone && <Resizer testid="sidebar-resizer" className="v-rz-sb" measure={() => document.querySelector<HTMLElement>('.v-sidebar')?.offsetWidth ?? sbW} onDrag={dragSidebar} />}
       {cuTarget && <CatchupPane target={cuTarget} board={board} name={cuTarget.kind === 'task' ? (board?.tasks.find((t) => t.id === cuTarget.id)?.title ?? '') : (current?.name ?? '')} />}
       {cuTarget && <Resizer testid="catchup-resizer" className="v-rz-cu" measure={() => document.querySelector<HTMLElement>('.cu-pane')?.offsetWidth ?? cuW} onDrag={dragCatchup} onReset={() => setLayout({ v3CatchupW: undefined })} />}
       {hasTasks && view === 'agent' && <TasksPane tasks={board?.tasks ?? []} sessionId={route.s!} shown={tasksShown} overlay={tasksCompact} onToggle={showTasks} />}
       {hasTasks && tasksShown && !tasksCompact && <Resizer testid="tasks-resizer" className="v-rz-tasks" measure={() => document.querySelector<HTMLElement>('.v-tasks')?.offsetWidth ?? tasksW} onDrag={dragTasks} />}
-      {isPhone && (
+      {isPhone && !phoneHome && (
         <>
           <ConnectionBanner />
           <PairRequestBanner />
           <NotificationAsk />
         </>
       )}
-      <main className={'v-main' + (wide ? ' wide' : '') + (view === 'agent' && !wide ? ' conv' : '')}>
-        {main}
-      </main>
+      {phoneHome ? (
+        <ActionsDock scope={{ kind: 'all' }} />
+      ) : (
+        <main className={'v-main' + (wide ? ' wide' : '') + (view === 'agent' && !wide ? ' conv' : '')}>
+          {main}
+        </main>
+      )}
       {filePane && (
         <>
           <Resizer testid="file-resizer" className="v-rz-file" measure={() => document.querySelector<HTMLElement>('.v-filepane')?.offsetWidth ?? fileW} onDrag={dragFile} onReset={() => setLayout({ v3FileW: undefined })} />
@@ -511,33 +490,6 @@ export function V3App() {
             <AttachmentViewer attachmentId={route.f!} sessionName={viewerSess?.name ?? ''} sessionCwd={viewerSess?.cwd ?? ''} />
           </aside>
         </>
-      )}
-      {isPhone && (
-        <div className="v-tabs" data-testid="phone-tabs">
-          {(
-            [
-              ['home', IconTabHome, 'Now', att.needs, 'w', needsYouTitle(att.needsYou)],
-              ['agents', IconTabAgents, 'Agents', unread, 'u', `${unread} unread`],
-            ] as const
-          ).map(([v, I, l, c, k, said]) => (
-            <button
-              type="button"
-              key={v}
-              data-testid={'tab-' + v}
-              className={view === v || (v === 'agents' && view === 'agent' && !onChief) || (v === 'home' && view === 'task') ? 'on' : ''}
-              onClick={() => (v === 'home' ? nav.home() : nav.agents())}
-            >
-              <I size={22} strokeWidth={1.75} aria-hidden />
-              {l}
-              {c > 0 && (
-                <span className={'v-badge ' + k} data-testid={'tab-' + v + '-badge'} role="img" title={said} aria-label={said}>
-                  {c}
-                </span>
-              )}
-            </button>
-          ))}
-          <ChiefTab on={onChief} board={board} />
-        </div>
       )}
       {bottomBar && <BottomBar end={chiefFloat.items} />}
       {chiefFloat.panel}
@@ -588,7 +540,7 @@ function HelpDialog({ onClose }: { onClose: () => void }) {
   const rows: [string, string][] = (
     [
       [k('help'), 'This help'],
-      [k('palette'), 'Quick actions: go to a task, an agent or a project (Settings › Projects; on a phone, its heading in the Agents tab), or run an action (> actions · @ agents · # tasks · ! projects)'],
+      [k('palette'), 'Quick actions: go to a task, an agent or a project (its heading on the Agents screen), or run an action (> actions · @ agents · # tasks · ! projects)'],
       [k('search'), 'Search'],
       [k('all-agents'), 'Agents: find an agent (type, ↓ / ↑, Enter opens its page)'],
       ['⌘↵', 'Send the message (with any answers picked in the task or stream)'],

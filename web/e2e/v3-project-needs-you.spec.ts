@@ -56,14 +56,14 @@ test('the heading badge counts needs_you tasks, not unanswered questions, and up
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-  test('the Agents tab heading shows the same needs_you count', async ({ page, minbox }) => {
+  test('the Agents screen heading shows the same needs_you count', async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api', 'alpha')
     await say(minbox, a, 'please fix the gauge reading on the dashboard')
     const gauge = await taskNamed(minbox, /Fix the gauge reading/)
     await agentReply(minbox, a, /created a task/)
 
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
+    await page.getByTestId('nav-agents').tap()
     const head = page.locator(`[data-testid="agent-group-head"][data-project="${a.project_id}"]`)
     await expect(head).toBeVisible()
     await expect(head.getByTestId('project-waiting')).toHaveCount(0)

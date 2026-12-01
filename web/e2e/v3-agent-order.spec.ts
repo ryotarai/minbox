@@ -124,12 +124,12 @@ test('keyboard: Alt+↓ / Alt+↑ move the focused agent (said aloud), its menu 
   await expect.poll(() => order(page)).toEqual([b.id, c.id, a.id])
 })
 
-test('phone: in the Agents tab a held finger drags an agent; a tap still opens it', async ({ page, minbox, browserName }) => {
+test('phone: in the home (the sidebar) a held finger drags an agent; a tap still opens it', async ({ page, minbox, browserName }) => {
   test.skip(browserName !== 'chromium', 'touch through CDP')
   const [a, b, c] = await three(minbox)
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto(minbox.url + '/#v=agents')
-  const tree = page.getByTestId('phone-agents-tree')
+  await page.goto(minbox.url + '/#')
+  const tree = page.getByTestId('sidebar')
   await expect.poll(() => order(page, tree)).toEqual([a.id, b.id, c.id])
   const cdp = await page.context().newCDPSession(page)
   const touch = (type: string, x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] })
@@ -143,7 +143,7 @@ test('phone: in the Agents tab a held finger drags an agent; a tap still opens i
   if (shots) await page.screenshot({ path: join(shots, 'phone-mid-drag.png') })
   await touch('touchEnd', 0, 0)
   await expect.poll(() => order(page, tree)).toEqual([c.id, a.id, b.id])
-  await expect(page).toHaveURL(/#v=agents/)
+  await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'home')
   // A quick swipe (no hold) is a scroll, not a drag.
   const f2 = await mid(page, b.id, tree)
   await touch('touchStart', f2.x, f2.y)

@@ -388,7 +388,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // leave: back past every entry of this screen (to the one it was opened from).
       const base = opts?.leave ? Math.min(depth, st.base ?? 0) : depth
       if (base > 0) history.go(base - depth - 1)
-      else navigate(fallback ?? { ...HOME, view: 'agents', tab: 'inbox' }, { push: false })
+      // Nothing to go back to: the Agents screen (a phone: its home, the sidebar).
+      else navigate(fallback ?? (isPhoneWidth() ? { ...HOME, tab: 'inbox' } : { ...HOME, view: 'agents', tab: 'inbox' }), { push: false })
     },
     [navigate],
   )

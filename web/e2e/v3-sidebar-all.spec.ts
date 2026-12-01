@@ -236,11 +236,10 @@ test('All from the keyboard: the switch, then Tab through the rows, Enter opens 
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('the Agents tab: All lists every task with its agent, nothing sideways; kept', async ({ page, minbox }) => {
+  test('the home (the sidebar): All lists every task with its agent, nothing sideways; kept', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
-    await page.getByTestId('tab-agents').tap()
-    const tree = page.getByTestId('phone-agents-tree')
+    const tree = page.getByTestId('sidebar')
     await tree.locator('[data-testid="sb-group"] [data-value="all"]').tap()
     await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
     const list = tree.getByTestId('sb-all').getByTestId('sb-task')
@@ -263,8 +262,7 @@ test.describe('phone', () => {
     await tree.locator(`[data-testid="sb-task"][data-task="${s.bravo.id}"]`).tap()
     await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', s.bravo.id)
     // Kept.
-    await page.reload()
-    await page.getByTestId('tab-agents').tap()
+    await page.goto(minbox.url + '/#')
     await expect(tree.locator('[data-testid="sb-group"] [data-value="all"]')).toHaveAttribute('aria-checked', 'true')
   })
 })

@@ -343,6 +343,11 @@ function ActionsPager({
   // Answered here: hidden at once (before the list reloads), so the next one shows without a beat.
   const [mineDone, setMineDone] = useState<ReadonlySet<string>>(() => new Set())
   const list = useMemo(() => requests.filter((r) => !mineDone.has(r.id)), [requests, mineDone])
+  // One answered or snoozed here is hidden only until the list no longer has it: snoozed, it comes back
+  // with its time (or Unsnooze) and shows again.
+  useEffect(() => {
+    if ([...mineDone].some((id) => !requests.some((r) => r.id === id))) setMineDone((s) => new Set([...s].filter((id) => requests.some((r) => r.id === id))))
+  }, [requests, mineDone])
   const [cur, setCur] = useState<string | null>(dock?.prefer ?? null)
   useEffect(() => {
     if (dock?.prefer) setCur(dock.prefer)
@@ -853,10 +858,17 @@ export type CardOpts = {
 
 /** An item's meta line, under its title (never a label above it): what kind, its task, when. */
 function CardHead({ label, r, tone, agent }: { label: string; r: Request; tone: 'wait' | 'work'; agent?: string }) {
+  const app = useApp()
   return (
     <div className="cu-ch">
       <span className={'cu-kind ' + tone}>{label}</span>
-      {agent && <span className="cu-agent">{agent}</span>}
+      {agent && (
+        // Every agent's requests (the phone's home): its agent's name opens it where it is (its task, or the
+        // agent's stream), shown there first.
+        <button type="button" className="cu-agent" data-testid="request-open" title={`Open it in ${agent}`} onClick={() => void openRef(r.id, app, true)}>
+          {agent}
+        </button>
+      )}
       {r.source === 'chief' && (
         <span className="cu-chief" data-testid="request-chief-confirm" title="minbox asks you to confirm an action of Chief's; it runs only if you approve">
           Chief wants to…

@@ -137,7 +137,7 @@
   button.sb-shead:hover { color: var(--mb-fg); background: color-mix(in srgb, var(--mb-rowsel) 60%, transparent); }
 }
 
-/* The phone's Now and Agents tab (PhoneNow.tsx, AgentNav.tsx): the same rows as the page, sized for a finger. */
+/* The phone's home (the sidebar at full width, V3App: .v-sidebar.v-home): the same rows, sized for a finger. */
 .v-home-scroll { background: var(--mb-surface); }
 .v-home .sb-tree-wrap { padding-top: 6px; }
 .v-home .sb-tree { overflow: visible; padding: 2px 8px 12px; }
@@ -154,3 +154,7 @@
 .v-home .sb-l2 { font-size: 13px; }
 .v-home .sb-recent { min-height: 36px; font-size: 12px; }
 .v-home .sb-time, .v-home .sb-ag { font-size: 12.5px; }
+/* The phone's home: its Agents, Search, Chief, Quick actions and Settings rows a finger tall; no key hints
+   on a touch screen. */
+@media (max-width: 699px) { .v-app .v-sidebar.v-home .v-sb-item { min-height: 44px; font-size: 14px; } }
+@media (pointer: coarse) { .v-sidebar .v-sb-item .v-kbd { display: none; } }

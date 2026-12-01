@@ -24,7 +24,7 @@ async function setup(page: Page, m: Parameters<typeof startAgent>[0]) {
   await taskNamed(m, '日本語のページを直して')
   await agentReply(m, beta, /created a task/)
   await page.goto(m.url)
-  await expect(page.getByTestId('stream-view').or(page.getByTestId('phone-home')).first()).toBeVisible()
+  await expect(page.getByTestId('stream-view').or(page.getByTestId('sidebar')).first()).toBeVisible()
   return { alpha, beta }
 }
 
@@ -272,10 +272,10 @@ test('sidebar: Quick actions sits at the foot, directly above Settings, icons on
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test('the Agents tab’s ⌘ button opens a full-width sheet; a task opens from it', async ({ page, minbox }) => {
+  test('the home’s Quick actions opens a full-width sheet; a task opens from it', async ({ page, minbox }) => {
     await setup(page, minbox)
-    await page.getByTestId('tab-agents').tap()
-    await page.getByTestId('open-palette').tap()
+    await page.goto(minbox.url + '/#')
+    await page.getByTestId('sidebar').getByTestId('open-palette').tap()
     const dialog = page.getByRole('dialog', { name: 'Quick actions' })
     await expect(dialog).toBeVisible()
     const box = (await dialog.boundingBox())!

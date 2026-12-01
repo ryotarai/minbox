@@ -101,7 +101,7 @@ test.describe('desktop', () => {
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, colorScheme: 'dark' })
 
-  test('the answer dock and an unfolded Now row: the task name opens the task screen', async ({ page, minbox }) => {
+  test('the answer dock, in a stream and on the home: the task name opens the task screen', async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api')
     const t1 = await asks(minbox, a, 'Login redirect loop')
     await page.goto(minbox.url + `/#v=agent&s=${a.id}`)
@@ -117,14 +117,13 @@ test.describe('phone', () => {
     // The task's own dock: plain text.
     await expect(page.getByTestId('action-dock').getByTestId('request-task-link')).toHaveCount(0)
 
-    // Now: the first row is unfolded; its foot's task link opens the task (the row itself only folds).
+    // The home's dock (every open request): the card's task link opens the task.
     await page.goto(minbox.url)
-    const row = page.locator('[data-testid="now-card"][data-for-request]').first()
-    if ((await row.getByTestId('now-row').getAttribute('aria-expanded')) !== 'true') await row.getByTestId('now-row').tap()
+    const row = page.getByTestId('action-dock')
     const nowLink = row.getByTestId('request-task-link')
     await expect(nowLink).toHaveText('Login redirect loop')
     await expect(nowLink).toHaveAttribute('href', `#v=task&k=${t1}`)
-    await shot(page, 'phone-now-row')
+    await shot(page, 'phone-home-dock')
     await nowLink.tap()
     await expect(page.getByTestId('task-title')).toHaveText('Login redirect loop')
   })

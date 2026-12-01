@@ -233,30 +233,29 @@ test("switching Chief's tasks stays in its floating panel: chips, task links in 
 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test('there is no bottom bar: Chief is its tab', async ({ page, minbox: m }) => {
+  test('there is no bottom bar: Chief is a row in the home (the sidebar)', async ({ page, minbox: m }) => {
     await api(m, 'POST', '/api/chief/start')
     const chief = await chiefAgent(m)
     await chiefTask(m, chief, 'Check the login page')
     await page.addInitScript(() => localStorage.setItem('minbox:v3-chief-float', JSON.stringify({ open: true, task: null })))
     await page.goto(m.url)
-    await expect(page.getByTestId('tab-chief')).toBeVisible()
+    await expect(page.getByTestId('nav-chief')).toBeVisible()
     await expect(page.getByTestId('bottom-bar')).toHaveCount(0)
     await expect(page.getByTestId('chief-float-panel')).toHaveCount(0)
   })
 
-  test("a task of Chief's opens in its Chief tab, not the Agents stack", async ({ page, minbox: m }) => {
+  test("a task of Chief's opens in Chief's stream, not in a float", async ({ page, minbox: m }) => {
     await api(m, 'POST', '/api/chief/start')
     const chief = await chiefAgent(m)
     const login = await chiefTask(m, chief, 'Check the login page')
     await say(m, chief, 'How is the login page doing?', [login])
     await expect.poll(async () => (await api(m, 'GET', `/api/v3/tasks/${login}`)).messages.some((x: any) => x.author === 'agent'), { timeout: 20_000 }).toBe(true)
     await page.goto(m.url)
-    await page.getByTestId('tab-chief').click()
+    await page.getByTestId('nav-chief').click()
     const stream = page.getByTestId('stream-view')
     await expect(stream).toHaveAttribute('data-session', chief.id)
     await stream.locator(`[data-testid="task-badge"][data-task="${login}"] .v-task-t`).first().click()
     await expect(stream).toHaveAttribute('data-detail', login)
-    await expect(page.getByTestId('tab-chief')).toHaveClass(/\bon\b/)
     await expect(page.getByTestId('chief-float-panel')).toHaveCount(0)
   })
 })

@@ -8,7 +8,7 @@ const crash = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event
 
 async function openApp(page: Page, url: string) {
   await page.goto(url)
-  await expect(page.getByTestId('agents-view').or(page.getByTestId('phone-tabs')).first()).toBeVisible()
+  await expect(page.getByTestId('agents-view').or(page.getByTestId('sidebar')).first()).toBeVisible()
 }
 
 test('a render error shows the crash screen; Reload brings the app back; the server logs it', async ({ page, minbox }) => {
@@ -87,6 +87,6 @@ test.describe('phone', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
     await reload.tap()
     await expect(page.getByTestId('crash-screen')).toHaveCount(0)
-    await expect(page.getByTestId('phone-tabs')).toBeVisible()
+    await expect(page.getByTestId('sidebar')).toBeVisible()
   })
 })

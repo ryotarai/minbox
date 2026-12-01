@@ -302,11 +302,12 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-help td { padding: 3px 6px; border-bottom: 1px solid var(--mb-line); }
 .v-help td:first-child { white-space: nowrap; width: 120px; }
 
-/* phone */
-.v-tabs { display: none; }
+/* phone: one column. The home is the sidebar at full width (V3App: v-home), the Actions dock under it. */
 @media (max-width: 699px) {
   .v-app { flex-direction: column; }
-  .v-sidebar { display: none; }
+  .v-app .v-sidebar.v-home { flex: 1 1 auto; width: auto; min-height: 0; border-right: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
+  .v-app .v-sidebar.v-home .sb-fill { flex: 1 0 auto; overflow: visible; }
+  .v-app > .cu-dock { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .v-main { flex-direction: column; overflow: auto; }
   .v-main > .v-col { flex: none; min-height: auto; }
   .v-main .v-scroll { overflow: visible; }
@@ -314,13 +315,6 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
   .v-row .v-line { grid-template-columns: minmax(0, 1fr) 44px; }
   .v-row .v-ext { display: none; }
   .v-hide-phone { display: none !important; }
-  /* 50px of tabs, then exactly the home indicator's inset (no extra padding under it). */
-  .v-tabs { display: flex; border-top: 1px solid var(--mb-line); background: var(--mb-surface); padding: 0 0 env(safe-area-inset-bottom); flex: none; }
-  .v-tabs button { flex: 1; height: 50px; border: 0; background: none; font-size: 10.5px; line-height: 13px; color: var(--mb-subtle); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; padding: 0; }
-  .v-tabs button svg { display: block; }
-  .v-tabs button.on { color: var(--mb-fg); }
-  .v-tabs button.on svg { stroke-width: 2.25; }
-  .v-tabs .v-badge { position: absolute; top: 3px; left: calc(50% + 6px); }
   .v-dots { opacity: 1; }
   .v-row .v-sub .v-bar { width: 60px; }
   /* Action items on a phone: the text gets the width, Done / Can't do it go under it. */
@@ -471,10 +465,16 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-taskcheck-more { font-size: 12px; line-height: 16px; margin-top: 1px; border: 0; background: none; padding: 0; }
 @media (max-width: 699px) { .v-taskcheck { flex-basis: 100%; } }
 
-/* The Agents screen (AgentsList) wider than a phone: a filter in its header (a switcher), the rows at a readable width. */
-.v-app:not([data-layout="phone"]) .v-agents .v-head .v-r1 > h1 { flex: none; }
+/* The Agents screen (AgentsList): a filter in its header (a switcher), the rows at a readable width. A phone:
+   the filter takes the room the title and ＋ leave, 16px (iOS does not zoom), a finger's height. */
+.v-agents .v-head .v-r1 > h1 { flex: none; }
 .v-agfilter { flex: 0 1 280px; margin-right: auto; min-width: 120px; height: 28px; border: 1px solid var(--mb-line2); border-radius: 7px; background: var(--mb-sunken); color: var(--mb-fg); padding: 0 9px; font: inherit; font-size: 13px; outline: none; }
 .v-agfilter:focus { border-color: var(--mb-accent); }
+@media (max-width: 699px) {
+  .v-agfilter { flex: 1 1 auto; min-width: 0; height: 36px; font-size: 16px; }
+  .v-main > .v-col.v-agents { flex: 1 1 auto; }
+  .v-main > .v-col.v-agents > .v-agents-scroll { flex: 1 1 auto; }
+}
 .v-app:not([data-layout="phone"]) .v-agents-scroll > * { max-width: 760px; }
 .v-ag:focus-visible { outline: 2px solid var(--mb-accent); outline-offset: -2px; }
 .v-mt .v-a .v-done-t { min-width: 0; }

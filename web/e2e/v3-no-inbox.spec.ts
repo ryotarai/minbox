@@ -88,31 +88,26 @@ test('a task is set aside from its menu (Later) and brought back', async ({ page
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
-  test('Now is the Home tab (what waits on the person, then the tasks in progress); the Agents tab is the sidebar list: Agent / Status / Actions; a task opens in its agent', async ({ page, minbox: m }) => {
+  test('the home is the sidebar at full width (Agent / Status / All); nothing waiting: no Actions dock; a task opens in its agent', async ({ page, minbox: m }) => {
     const a = await startAgent(m, 'api')
     const t = await api(m, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Fix the gauge reading', session_id: a.id })
     await page.goto(m.url)
-    const tabs = page.getByTestId('phone-tabs').locator(':scope > button')
-    expect(await tabs.evaluateAll((bs) => bs.map((b) => b.getAttribute('data-testid')))).toEqual(['tab-home', 'tab-agents', 'tab-chief'])
-    await expect(page.getByTestId('tab-home')).toHaveClass(/\bon\b/)
-    const home = page.getByTestId('phone-home')
-    await expect(home).toBeVisible()
-    await expect(home.getByTestId('now-empty')).toBeVisible()
-    const row = home.getByTestId('now-list').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)
-    await expect(row).toBeVisible()
-    await shot(page, 'phone-home')
-
-    await row.tap()
-    await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-    await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', t.id)
-
-    await page.getByTestId('tab-agents').tap()
-    const tree = page.getByTestId('phone-agents-tree')
+    await expect(page.getByTestId('v3-app')).toHaveAttribute('data-view', 'home')
+    const tree = page.getByTestId('sidebar')
+    await expect(tree).toBeVisible()
+    expect((await tree.boundingBox())!.width).toBeGreaterThanOrEqual(389)
+    await expect(page.getByTestId('action-dock')).toHaveCount(0)
     await expect(tree.getByTestId('sb-group')).toBeVisible()
     await expect(tree.locator(`[data-testid="sb-agent"][data-session="${a.id}"]`)).toBeVisible()
+    await shot(page, 'phone-home')
     await tree.locator('[data-testid="sb-group"] [data-value="status"]').tap()
     await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'status')
     await tree.locator('[data-testid="sb-group"] [data-value="all"]').tap()
     await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
+
+    await tree.locator(`[data-testid="sb-task"][data-task="${t.id}"]`).tap()
+    await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
+    await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', t.id)
+    await expect(page.getByTestId('sidebar')).toHaveCount(0)
   })
 })

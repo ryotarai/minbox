@@ -155,7 +155,8 @@
 .cu-dockpager .cu-pos { display: none; }
 .cu-needs { flex: none; font-weight: 600; color: var(--mb-waitfg); }
 .cu-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.cu-agent { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--mb-subtle); }
+.v-app .cu-agent { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0; border: 0; background: none; color: var(--mb-fg2); font: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 2px; }
+@media (pointer: coarse), (max-width: 699px) { .v-app .cu-agent { padding-block: 7px; margin-block: -7px; } }
 /* Nothing here, something elsewhere: no card, one line ("N waiting elsewhere ›"), opened only on a tap. */
 .cu-dock[data-empty] { padding-top: 10px; }
 .v-app .cu-dock[data-away] { padding-top: 0; padding-bottom: 0; }

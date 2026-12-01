@@ -137,7 +137,7 @@ test("hovering a sidebar row (its hover card) does not read the task", async ({ 
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-  test("answering a request on the phone's Now answers it; the message that asked stays unread", async ({ page, minbox }) => {
+  test("answering a request in the phone's home dock answers it; the message that asked stays unread", async ({ page, minbox }) => {
     const a = await startAgent(minbox, 'api')
     const asks = await task(minbox, a, 'Pick the cache store')
     await asAgent(minbox, a, 'POST', '/api/agent/messages', {
@@ -150,8 +150,8 @@ test.describe('phone', () => {
     await expect.poll(async () => !!(req = (await api(minbox, 'GET', '/api/v3/requests?status=open')).requests.find((r: any) => r.task_id === asks))).toBe(true)
     await mockCatchup(page)
     await page.goto(minbox.url)
-    const row = page.getByTestId('now-cards').locator(`[data-for-request="${req.id}"]`)
-    if ((await row.getByTestId('now-row').getAttribute('aria-expanded')) !== 'true') await row.getByTestId('now-row').tap()
+    const row = page.getByTestId('action-dock')
+    await expect(row).toHaveAttribute('data-request', req.id)
     await row.locator('[data-testid="cu-choice"][data-label="Redis"]').tap()
     await expect.poll(async () => (await api(minbox, 'GET', '/api/v3/requests?status=open')).requests.length, { timeout: 15_000 }).toBe(0)
     await page.waitForTimeout(800)

@@ -91,11 +91,11 @@ test('one unit: a task with two questions plus a Needs-you task with none is 3 e
   // The All view's summary: the same 3.
   await page.getByTestId('sb-group').locator('[data-value="all"]').click()
   await expect(page.getByTestId('sb-summary').getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '3')
-  // The phone: the Now tab's badge and its line.
+  // The phone: its home is the same sidebar, with the same count; its Actions dock pages through the requests.
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(minbox.url + '/#')
-  await expect(page.getByTestId('tab-home-badge')).toHaveText('3')
-  await expect(page.getByTestId('now-summary')).toHaveText(/^3 need you/)
+  await expect(page.getByTestId('sidebar').getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '3')
+  await expect(page.getByTestId('action-dock').getByTestId('dock-count')).toHaveText('1 of 2')
 })
 
 test('four status names; Blocked is coral; the right-hand note is the checklist, never the status', async ({ page, minbox }) => {

@@ -1,6 +1,6 @@
 // Chief: minbox's operator agent (internal/server/chief.go). One Claude Code session the person starts
 // and stops here; it operates minbox with its own tools and every call it makes is in the audit log.
-// Its stream is a session like any agent's (the bottom bar's float, the phone's Chief tab, ⌘K; started
+// Its stream is a session like any agent's (the bottom bar's float, the phone's Chief row in the sidebar, ⌘K; started
 // from Settings › Chief or the phone tab's dialog). Once started, Chief simply
 // runs (minbox starts it with minbox and again when it crashes); it acts only when the person writes to
 // it. Its header's ⋯ menu opens the audit log (ChiefMenuItems, AgentActions); when it gave up after repeated crashes a

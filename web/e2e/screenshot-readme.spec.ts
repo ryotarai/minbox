@@ -224,7 +224,7 @@ test('README screenshots', async ({ page, minbox, browser }) => {
   await trustBrowser(ctx)
   const ph = await ctx.newPage()
   await ph.goto(minbox.url + '/#')
-  await expect(ph.getByTestId('phone-tabs')).toBeVisible()
+  await expect(ph.getByTestId('sidebar')).toBeVisible()
   await expect(ph.getByTestId('task-row').first()).toBeVisible()
   await shot('_phone-1', ph)
   writeFileSync(SUGGESTIONS, JSON.stringify([{ question: 'Routes without a limit of their own?', kind: 'single', options: [{ label: 'Use the global limit' }, { label: 'No limit' }] }]))

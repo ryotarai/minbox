@@ -1,7 +1,6 @@
-// The navigation: one sidebar (desktop and tablet; also beside Slack and My issues: the agents and their
-// tasks, SidebarTree.tsx, then Agents, Search, Slack, My issues), the phone's Now (PhoneNow.tsx: NowHome)
-// and the Agents screen (AgentsList: the phone's Agents tab, under the sidebar's list there,
-// and the sidebar's Agents row wider). There is no project list or project scope: the Agents screen is
+// The navigation: one sidebar (every size: beside the content on a desktop and a tablet, the home screen
+// at full width on a phone; also beside Slack and My issues: the agents and their tasks, SidebarTree.tsx,
+// then Agents, Search, Slack, My issues) and the Agents screen (AgentsList: the sidebar's Agents row). There is no project list or project scope: the Agents screen is
 // the one place that lists the agents by project, and projects are its headings; typed into its filter, it is a
 // switcher (the matching agents in one list, ↓ / ↑ and Enter open one). Each heading folds (remembered in this browser; folded, it sums its
 // needs-you and unread counts), carries the project's icon and status dot, a ＋ (a new agent in it) and
@@ -21,14 +20,16 @@ import { setProjectCollapsed, statOf, useCollapsedProjects, useProjectReveal, us
 import { SessionMenu } from '../components/Sidebar'
 import { useContextMenu, useListContextMenu } from '../components/ContextMenu'
 import { ProjectBadges, ProjectIcon, unreadText, ProjectMenu, RenameProject } from '../components/ProjectMenu'
-import { MenuItem, Popover } from '../components/ui'
-import { IconAgent, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack } from '../components/icons'
+import { IconAgent, IconBolt, IconChevronRight, IconCommand, IconLinear, IconMenu, IconMore, IconRefresh, IconSearch, IconSettings, IconSlack, IconSparkle } from '../components/icons'
 import IconPlus from 'lucide-react/icons/plus'
 import { StuckMark } from './StuckAgent'
 import { BackButton, agentHint, useNav } from './parts'
 import { useOpenOnboarding } from './Onboarding'
 import { isStandalone, reloadApp, usePullToRefresh } from '../lib/reload'
 import { v3, type Board } from './data'
+import { needsYouOf } from './taskState'
+import { needsYouTitle, NONE } from './needsYou'
+import { ChiefDialog, useChief } from './Chief'
 import { clamp } from './layout'
 import { SidebarTree } from './SidebarTree'
 
@@ -48,13 +49,15 @@ function useScreenEntries(): Entry[] {
   return out
 }
 
-/** Settings always; Decide when it is turned on (the sidebar's foot, the phone's ⋯). */
+/** Settings always; Decide when it is turned on; Reload in the installed app, which has no browser reload
+ *  (the sidebar's foot). */
 function useGlobalEntries(): Entry[] {
   const { settings, setOverlay, navigate, goBack, route } = useApp()
   const out: Entry[] = [
     { id: 'settings', testid: 'open-settings', label: 'Settings', title: 'Settings', icon: IconSettings, active: route.view === 'settings', run: () => (route.view === 'settings' ? goBack() : navigate({ view: 'settings' }, { push: true })) },
   ]
   if (settings.decision_mode) out.push({ id: 'decide', testid: 'open-decide', label: 'Decide', title: 'Decide (Shift+D)', icon: IconBolt, active: false, run: () => setOverlay({ kind: 'decide' }) })
+  if (isStandalone()) out.push({ id: 'reload', testid: 'phone-reload', label: 'Reload', title: 'Reload minbox', icon: IconRefresh, active: false, run: reloadApp })
   return out
 }
 
@@ -99,12 +102,13 @@ export function SidebarButton() {
 // ---- the sidebar ----
 
 /** The sidebar, top to bottom: the list (SidebarTree: its view switch, then the agents with their tasks,
- *  the tasks by status, or the open requests), a spacer, then Agents (the Agents screen, #v=agents:
+ *  the tasks by status, or every agent's tasks), a spacer, then Agents (the Agents screen, #v=agents:
  *  every agent to pick from), Search, Slack, My issues at the bottom; Quick actions (its key as bound now),
- *  then Settings and Decide at the foot. Chief has no row (its float, the phone's tab, ⌘K). With no agent
- *  and no project yet, a way to start the first one instead of the list. `board` gives the tasks and
- *  counts (V3App's; the Slack and My issues screens load their own). */
-export function SidebarNav({ view, board }: { view: string; board: Board | null }) {
+ *  then Settings and Decide at the foot. Chief has a row only where there is no bottom bar with its float
+ *  (chief: the phone); elsewhere the float and ⌘K. With no agent and no project yet, a way to start the
+ *  first one instead of the list. `board` gives the tasks and counts (V3App's; the Slack and My issues
+ *  screens load their own). */
+export function SidebarNav({ view, board, chief = false }: { view: string; board: Board | null; chief?: boolean }) {
   const { setOverlay, projects, navigate } = useApp()
   const nav = useNav()
   const screens = useScreenEntries()
@@ -143,6 +147,7 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
             <e.icon size={15} /> {e.label}
           </button>
         ))}
+        {chief && <ChiefRow board={board} />}
       </div>
       <div className="v-sb-foot" data-testid="sidebar-foot">
         <button type="button" className="v-sb-item" data-testid="open-palette" onClick={() => setOverlay({ kind: 'palette' })}>
@@ -159,6 +164,31 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
           ))}
         </div>
       </div>
+    </>
+  )
+}
+
+/** Chief's row (where there is no bottom bar with its float: the phone): Chief's stream in one tap, or
+ *  (never started) the Chief dialog to start it. Its badge: what waits on the person in Chief's stream, in
+ *  the one unit (needsYou.ts). */
+function ChiefRow({ board }: { board: Board | null }) {
+  const [st] = useChief()
+  const nav = useNav()
+  const [open, setOpen] = useState(false)
+  const c = (st?.session_id && needsYouOf(board).byAgent.get(st.session_id)) || NONE
+  return (
+    <>
+      <button type="button" className="v-sb-item" data-testid="nav-chief" title="Chief: hand it work without picking an agent" onClick={() => (st?.session_id ? nav.agent(st.session_id) : setOpen(true))}>
+        <IconSparkle size={15} /> Chief
+        {c.total > 0 && (
+          <span className="v-cnt">
+            <span className="v-badge w" data-testid="nav-chief-badge" role="img" title={needsYouTitle(c)} aria-label={needsYouTitle(c)}>
+              {c.total}
+            </span>
+          </span>
+        )}
+      </button>
+      {open && <ChiefDialog onClose={() => setOpen(false)} />}
     </>
   )
 }
@@ -549,7 +579,7 @@ export function NoAgents({ noProjects, onNewAgent }: { noProjects: boolean; onNe
   )
 }
 
-// ---- the Agents screen: the phone's Agents tab, the sidebar's Agents row ----
+// ---- the Agents screen: the sidebar's Agents row ----
 
 const AGENTS_FOCUS_EVENT = 'minbox:agents-focus'
 
@@ -566,16 +596,11 @@ const agentWords = (a: Session, projects: Project[] | null) => [a.name, a.title,
 /** The Agents screen: the agents under their projects (each heading folds, its ＋ starts one there), or,
  *  with words in its filter (desktop and tablet), the matching agents in one list, most recently active
  *  first: a switcher (↓ from the filter, then ↓ / ↑ between the rows; Enter opens the first match, or the
- *  row). A row opens the agent's page (its stream, terminal, shell, files, tasks). On a phone it is the
- *  Agents tab, its ⋯ holding Slack, My issues, Settings and Decide. */
-export function AgentsList({ counts, board = null, onNewAgent, onRename }: { counts: Counts; /** The phone's Agents tab: the sidebar's list (its Agent / Status / All views) above the agents by project. */ board?: Board | null; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
-  const { setOverlay, projects, isPhone, isTablet, navigate } = useApp()
-  const nav = useNav()
+ *  row). A row opens the agent's page (its stream, terminal, shell, files, tasks). The same screen at
+ *  every size (a phone opens it from its home, the sidebar, with ‹ back). */
+export function AgentsList({ counts, onNewAgent, onRename }: { counts: Counts; onNewAgent: (projectId?: string) => void; onRename: (s: Session) => void }) {
+  const { projects, isPhone, isTablet, navigate } = useApp()
   const { agents, shells } = useAgentLists()
-  const entries =[...useScreenEntries(), ...useGlobalEntries()]
-  // The installed app has no browser reload: ⋯ offers one (and a pull down at the top of the list).
-  if (isStandalone()) entries.push({ id: 'reload', testid: 'phone-reload', label: 'Reload', title: 'Reload minbox', icon: IconRefresh, active: false, run: reloadApp })
-  const [more, setMore] = useState<HTMLElement | null>(null)
   const col = useRef<HTMLDivElement>(null)
   usePullToRefresh(col)
   const [q, setQ] = useState('')
@@ -610,8 +635,7 @@ export function AgentsList({ counts, board = null, onNewAgent, onRename }: { cou
         <div className="v-r1">
           <BackButton />
           <h1>Agents</h1>
-          {!isPhone && (
-            <input
+          <input
               ref={filter}
               type="search"
               className="v-agfilter"
@@ -632,24 +656,10 @@ export function AgentsList({ counts, board = null, onNewAgent, onRename }: { cou
                 }
               }}
             />
-          )}
           <button type="button" className="v-btn" data-testid="phone-new-agent" aria-label="New agent" title="New agent: in a project's folder, or another folder" onClick={() => onNewAgent()}>
             <IconPlus size={14} strokeWidth={2} aria-hidden />
-            {!isPhone && ' New agent'}
+            <span className="v-hide-phone"> New agent</span>
           </button>
-          {isPhone && (
-            <>
-              <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
-                <IconSearch size={14} />
-              </button>
-              <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>
-                <IconCommand size={14} />
-              </button>
-              <button type="button" className="v-btn" data-testid="phone-more" aria-label="More: Settings, Slack, My issues" aria-haspopup="menu" onClick={(e) => setMore(e.currentTarget)}>
-                <IconMore size={14} />
-              </button>
-            </>
-          )}
         </div>
       </div>
       <div className="v-scroll v-agents-scroll" style={{ background: 'var(--mb-surface)' }}>
@@ -665,31 +675,10 @@ export function AgentsList({ counts, board = null, onNewAgent, onRename }: { cou
             )}
           </div>
         ) : (
-          <>
-            {isPhone && (agents.length > 0 || shells.length > 0) && (
-              <>
-                <div className="v-home pd-agents-tree" data-testid="phone-agents-tree">
-                  <SidebarTree board={board} />
-                </div>
-                <div className="pd-listhead" data-testid="agents-by-project">
-                  <span>BY PROJECT</span>
-                </div>
-              </>
-            )}
-            <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} onRename={onRename} onNewAgent={onNewAgent} />
-          </>
+          <AgentGroups agents={agents} shells={shells} sel={null} counts={counts} onRename={onRename} onNewAgent={onNewAgent} />
         )}
         {agents.length === 0 && shells.length === 0 && <NoAgents noProjects={!projects?.length} onNewAgent={onNewAgent} />}
       </div>
-      <Popover anchor={more} open={!!more} onClose={() => setMore(null)} align="end" className="w-[220px]" testid="phone-more-menu">
-        {entries.map((e) => (
-          <MenuItem key={e.id} testid={e.testid} onClick={() => (setMore(null), e.run())}>
-            <span className="flex items-center gap-2">
-              <e.icon size={15} /> {e.label}
-            </span>
-          </MenuItem>
-        ))}
-      </Popover>
     </div>
   )
 }

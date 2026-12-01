@@ -48,7 +48,7 @@ async function stubBrowser(page: Page, stub: Stub) {
 async function askWhileHidden(page: Page, minbox: any) {
   const a = await startAgent(minbox, 'api')
   await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
-  await expect(page.getByTestId('board').or(page.getByTestId('phone-tabs')).or(page.getByTestId('composer-text')).first()).toBeVisible()
+  await expect(page.getByTestId('board').or(page.getByTestId('sidebar')).or(page.getByTestId('composer-text')).first()).toBeVisible()
   await page.evaluate(() => ((window as any).__hidden = true))
   await say(minbox, a, 'ASK about the gauge deploy')
   await agentReply(minbox, a, /One decision first/)

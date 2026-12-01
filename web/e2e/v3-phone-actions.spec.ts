@@ -1,15 +1,15 @@
-// The phone, design option A "Now" (web/src/v3/PhoneNow.tsx):
-//  - Home ("Now") is a list of rows (apart by whitespace, no cards) for every open request across the
-//    agents (the first one's answers unfolded under it; a tap on a row unfolds its own; a question
-//    answered by one tap on a choice, with the version it saw; an action Got it), and the tasks set to
-//    Needs you with nothing to answer; more than four fold behind "+N more"; under them the tasks in progress.
-//  - In a task (or a stream) the open request sits in a dock above the reply box; answered, the dock shows
-//    no other task's or agent's card: only "N waiting elsewhere ›" (a tap opens Now). v3-dock-scope.spec.ts
-//    has the rest.
+// The phone answers with the desktop's Actions (CatchupPane.tsx), no screen of its own:
+//  - The home is the sidebar at full width; every open request across the agents is in the Actions dock at
+//    its bottom, one at a time (the pane's pager: ‹ ›, the list), oldest first; a question answered by one
+//    tap on a choice (with the version it saw, Sent · Undo), an action with Got it. A task set to Needs you
+//    with nothing to answer is the sidebar's row.
+//  - In a task (or a stream) its open requests sit in the dock above the reply box; answered, the dock
+//    shows no other task's or agent's card: only "N waiting elsewhere ›" (a tap opens the home).
+//    v3-dock-scope.spec.ts has the rest.
 //  - Nothing stale: a request withdrawn shows no more (the "requests" events); an answer to a request
 //    that changed meanwhile (409) reloads and says so.
-//  - There is no answer bar in the conversation; the Catch up shows as a card at its top.
-// PHONE_SHOTS=<dir> saves screenshots of Now, the Agents tab and a task with its dock.
+//  - There is no answer bar in the conversation; the Catch up shows as a line at its top.
+// PHONE_SHOTS=<dir> saves screenshots of the home, a task with its dock.
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, Route } from '@playwright/test'
@@ -45,17 +45,21 @@ async function mockCatchup(page: Page, bullets: string[]) {
   })
 }
 
-/** A Now row's answers: unfolded (a tap on the row when folded). */
-async function unfold(page: Page, id: string) {
-  const row = page.getByTestId('now-cards').locator(`[data-for-request="${id}"]`)
-  if ((await row.getByTestId('now-row').getAttribute('aria-expanded')) !== 'true') await row.getByTestId('now-row').tap()
-  await expect(row.getByTestId('now-row')).toHaveAttribute('aria-expanded', 'true')
-  return row
+/** The home dock showing that request (picked from its list when another one shows). */
+async function showInDock(page: Page, id: string) {
+  const dock = page.getByTestId('action-dock')
+  await expect(dock).toHaveAttribute('data-request', /.+/)
+  if ((await dock.getAttribute('data-request')) !== id) {
+    await dock.getByTestId('cu-list').tap()
+    await dock.locator(`[data-testid="cu-list-item"][data-request="${id}"]`).tap()
+  }
+  await expect(dock).toHaveAttribute('data-request', id)
+  return dock.locator(`.cu-card[data-request="${id}"]`)
 }
 
 const allReqs = async (m: Minbox) => (await api(m, 'GET', '/api/v3/requests?status=all')).requests as any[]
 
-test('Now: a card for every open request across the agents; a question answers in one tap, an action with Got it; a Needs-you task opens', async ({ page, minbox }) => {
+test('the home: every open request in its dock, oldest first; a question answers in one tap, an action with Got it; a Needs-you task is a sidebar row', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api-server')
   const b = await startAgent(minbox, 'web-ui')
   const login = await task(minbox, a, 'Login redirect loop')
@@ -70,23 +74,16 @@ test('Now: a card for every open request across the agents; a question answers i
   await asAgent(minbox, b, 'POST', '/api/agent/messages', { task_id: copy.id, task_status: 'needs_you', reason: 'Check /pricing on mobile', body: 'Deployed to staging. Check /pricing on mobile.' })
   await asAgent(minbox, a, 'POST', '/api/agent/messages', { task_id: working.id, task_status: 'working', body: 'Writing the backoff tests.' })
   await page.goto(minbox.url)
-  await expect(page.getByTestId('tab-home')).toContainText('Now')
-  const now = page.getByTestId('phone-home')
-  await expect(now.locator('h1')).toHaveText('Now')
-  const cards = now.getByTestId('now-cards')
-  await expect(cards.getByTestId('now-card')).toHaveCount(3)
-  await expect(now.getByTestId('now-summary')).toContainText('3 need you')
-  // A row: no border, no background; its state in a word and where it is from.
-  const row = cards.locator(`[data-for-request="${q.id}"]`)
-  await expect(row.getByTestId('now-row')).toContainText('Which session store should the fix use?')
-  // The mark alone says it (its accessible name), no word on the row.
-  await expect(row.getByTestId('now-row').getByRole('img', { name: 'Needs you', exact: true })).toHaveAttribute('title', 'Needs you')
-  await expect(row.getByTestId('now-row')).not.toContainText('Needs you')
-  await expect(row.getByTestId('now-row')).toContainText('api-server › Login redirect loop')
-  const look = await row.getByTestId('now-row').evaluate((e) => ({ b: getComputedStyle(e).borderTopWidth, bg: getComputedStyle(e).backgroundColor }))
-  expect(look.b).toBe('0px')
-  expect(look.bg).toBe('rgba(0, 0, 0, 0)')
-  const qc = (await unfold(page, q.id)).locator(`[data-request="${q.id}"]`)
+  const home = page.getByTestId('sidebar')
+  await expect(home.getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '3')
+  const dock = page.getByTestId('action-dock')
+  // The oldest first: the question; "1 of 2" (every agent's, so no "here").
+  await expect(dock).toHaveAttribute('data-request', q.id)
+  await expect(dock.getByTestId('dock-count')).toHaveText('1 of 2')
+  const qc = dock.locator(`.cu-card[data-request="${q.id}"]`)
+  // Its agent named in the meta line (it opens the request where it is), its task a link.
+  await expect(qc.getByTestId('request-open')).toHaveText('api-server')
+  await expect(qc.getByTestId('request-task-link')).toHaveText('Login redirect loop')
   // The answers: full width, a thumb's height.
   const redis = qc.locator('[data-testid="cu-choice"][data-label="Redis"]')
   const box = (await redis.boundingBox())!
@@ -97,32 +94,34 @@ test('Now: a card for every open request across the agents; a question answers i
   await qc.getByTestId('cu-why').tap()
   await expect(qc).toContainText('Already in staging')
   await expect(qc).toContainText('Sessions must survive the /callback redirect.')
-  await expect(cards.locator(`[data-task="${copy.id}"]`)).toContainText('Pricing page copy')
-  // The task in progress under the cards.
-  await expect(now.getByTestId('now-list').locator(`[data-testid="sb-task"][data-task="${working.id}"]`)).toBeVisible()
+  // The tasks: the sidebar's rows (the Needs-you one and the one in progress).
+  await expect(home.locator(`[data-testid="sb-task"][data-task="${copy.id}"]`)).toBeVisible()
+  await expect(home.locator(`[data-testid="sb-task"][data-task="${working.id}"]`)).toBeVisible()
   // No answer bar anywhere.
   await expect(page.getByTestId('request-tray')).toHaveCount(0)
-  await shot(page, 'now-home')
+  await shot(page, 'home')
 
-  // One tap answers, with the version the card showed.
+  // One tap answers, with the version the card showed (held 5 s: Sent · Undo).
   const sent: any[] = []
   page.on('request', (rq) => {
     if (rq.url().endsWith('/api/v3/requests/answer')) sent.push(rq.postDataJSON())
   })
   await redis.tap()
-  await expect(qc).toHaveCount(0)
+  await expect(qc.getByTestId('cu-sent')).toBeVisible()
+  await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1)
   expect(sent[0].answers[0]).toMatchObject({ id: q.id, selected: ['Redis'], version: q.version })
   expect((await allReqs(minbox)).find((x) => x.id === q.id)).toMatchObject({ status: 'answered', answer: { selected: ['Redis'] } })
-  // Got it on the action.
-  await (await unfold(page, act.id)).getByTestId('cu-gotit').tap()
-  await expect(cards.locator(`[data-for-request="${act.id}"]`)).toHaveCount(0)
-  expect((await allReqs(minbox)).find((x) => x.id === act.id)).toMatchObject({ status: 'answered' })
+  // The next one: Got it on the action.
+  await expect(dock).toHaveAttribute('data-request', act.id)
+  await dock.getByTestId('cu-gotit').tap()
+  await expect.poll(async () => (await allReqs(minbox)).find((x) => x.id === act.id)?.status).toBe('answered')
+  await expect(page.getByTestId('action-dock')).toHaveCount(0, { timeout: 5_000 })
   // The Needs-you task opens in its agent's page.
-  await cards.locator(`[data-for-task="${copy.id}"]`).getByTestId('now-task-open').tap()
+  await home.locator(`[data-testid="sb-task"][data-task="${copy.id}"]`).tap()
   await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', copy.id)
 })
 
-test('Now: more than four cards fold behind "+N more"; nothing waiting says so', async ({ page, minbox }) => {
+test('the home dock pages through many (‹ › and the list); all answered elsewhere, it goes', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t = await task(minbox, a, 'Many questions')
   await ask(
@@ -132,22 +131,22 @@ test('Now: more than four cards fold behind "+N more"; nothing waiting says so',
     [1, 2, 3, 4, 5, 6].map((i) => ({ kind: 'question', title: `Question ${i}?`, choices: [{ label: 'Yes' }, { label: 'No' }] })),
   )
   await page.goto(minbox.url)
-  const cards = page.getByTestId('now-cards')
-  await expect(cards).toHaveAttribute('data-count', '6')
-  await expect(cards.getByTestId('now-card')).toHaveCount(4)
-  await expect(page.getByTestId('now-more')).toHaveText('+2 more')
-  await page.getByTestId('now-more').tap()
-  await expect(cards.getByTestId('now-card')).toHaveCount(6)
-  await page.getByTestId('now-less').tap()
-  await expect(cards.getByTestId('now-card')).toHaveCount(4)
-  // All answered elsewhere: the cards go on the server's events, and Now says nothing waits.
+  const dock = page.getByTestId('action-dock')
+  await expect(dock.getByTestId('dock-count')).toHaveText('1 of 6')
+  await dock.getByTestId('cu-next').tap()
+  await expect(dock.getByTestId('dock-count')).toHaveText('2 of 6')
+  await dock.getByTestId('cu-list').tap()
+  await expect(dock.getByTestId('cu-list-item')).toHaveCount(6)
+  await dock.getByTestId('cu-list-item').last().tap()
+  await expect(dock.getByTestId('dock-count')).toHaveText('6 of 6')
+  await expect(dock.getByTestId('cu-next')).toHaveAttribute('aria-disabled', 'true')
+  // All answered elsewhere: the dock goes on the server's events.
   const open = (await api(minbox, 'GET', '/api/v3/requests?status=open')).requests as any[]
   await api(minbox, 'POST', '/api/v3/requests/answer', { answers: open.map((r) => ({ id: r.id, selected: ['Yes'] })) })
-  await expect(page.getByTestId('now-cards')).toHaveCount(0, { timeout: 5_000 })
-  await expect(page.getByTestId('now-empty')).toHaveText('Nothing waiting on you')
+  await expect(page.getByTestId('action-dock')).toHaveCount(0, { timeout: 5_000 })
 })
 
-test('a task: the dock above the reply box answers, then shows only "N waiting elsewhere" (a tap opens Now); no answer bar', async ({ page, minbox }) => {
+test('a task: the dock above the reply box answers, then shows only "N waiting elsewhere" (a tap opens the home); no answer bar', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api-server')
   const b = await startAgent(minbox, 'web-ui')
   const login = await task(minbox, a, 'Login redirect loop')
@@ -187,11 +186,14 @@ test('a task: the dock above the reply box answers, then shows only "N waiting e
   await expect(dock).not.toHaveAttribute('data-request', /.+/)
   await expect(dock.locator('.cu-card')).toHaveCount(0)
   await shot(page, 'task-dock-elsewhere')
-  // A tap on it opens Now, with both of them.
+  // A tap on it opens the home, its dock with both of them.
   await dock.getByTestId('dock-elsewhere').tap()
-  await expect(page.getByTestId('phone-home')).toBeVisible()
-  await expect(page.getByTestId('now-cards').locator(`[data-for-request="${ap.id}"]`)).toBeVisible()
-  await expect(page.getByTestId('now-cards').locator(`[data-for-request="${ac.id}"]`)).toBeVisible()
+  await expect(page.getByTestId('sidebar')).toBeVisible()
+  const home = page.getByTestId('action-dock')
+  await expect(home.getByTestId('dock-count')).toHaveText(/of 2$/)
+  await home.getByTestId('cu-list').tap()
+  await expect(home.locator(`[data-testid="cu-list-item"][data-request="${ap.id}"]`)).toBeVisible()
+  await expect(home.locator(`[data-testid="cu-list-item"][data-request="${ac.id}"]`)).toBeVisible()
 })
 
 test('a long approval body in the dock folds to its first line; Details shows it whole (the dock scrolls), Approve stays reachable, the reply box stays', async ({ page, minbox }) => {
@@ -229,7 +231,7 @@ test('a long approval body in the dock folds to its first line; Details shows it
   await expect(dock.getByTestId('cu-sent')).toBeVisible()
 })
 
-test('nothing stale: a request withdrawn goes from Now and the dock; an answer to a changed request (409) reloads and says so', async ({ page, minbox }) => {
+test('nothing stale: a request withdrawn goes from the home and the task dock; an answer to a changed request (409) reloads and says so', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t = await task(minbox, a, 'Cookie policy')
   const [q, act] = await ask(minbox, a, t.id, [
@@ -245,8 +247,7 @@ test('nothing stale: a request withdrawn goes from Now and the dock; an answer t
     await route.continue({ postData: JSON.stringify({ ...body, answers: body.answers.map((x: any) => ({ ...x, version: (x.version ?? 1) + 50 })) }) })
   })
   await page.goto(minbox.url)
-  const cards = page.getByTestId('now-cards')
-  const qc = (await unfold(page, q.id)).locator(`[data-request="${q.id}"]`)
+  const qc = await showInDock(page, q.id)
   await expect(qc).toHaveAttribute('data-version', String(q.version))
   await qc.locator('[data-testid="cu-choice"][data-label="Lax"]').tap()
   await expect(page.getByTestId('cu-changed')).toHaveText('This changed — refreshed')
@@ -264,9 +265,9 @@ test('nothing stale: a request withdrawn goes from Now and the dock; an answer t
   await asAgent(minbox, a, 'POST', '/api/agent/messages', { task_id: t.id, task_status: 'working', body: 'Never mind, I picked Lax.', requests: [] })
   await expect.poll(async () => (await allReqs(minbox)).find((x) => x.id === act.id)?.status).toBe('withdrawn')
   await expect(page.getByTestId('action-dock')).toHaveCount(0, { timeout: 5_000 })
-  await page.getByTestId('tab-home').tap()
-  await expect(page.getByTestId('now-cards')).toHaveCount(0)
-  await expect(page.getByTestId('now-empty')).toBeVisible()
+  await page.goto(minbox.url + '/#')
+  await expect(page.getByTestId('sidebar')).toBeVisible()
+  await expect(page.getByTestId('action-dock')).toHaveCount(0)
 })
 
 test('an auto question counts down on the card and in the dock; Wait for me stops it; the dock folds to a pill while typing', async ({ page, minbox }) => {
@@ -275,12 +276,11 @@ test('an auto question counts down on the card and in the dock; Wait for me stop
   const [q] = await ask(minbox, a, t.id, [{ kind: 'question', title: 'Which retry cap?', auto: true, recommended_reason: 'Five covers a minute of outage', choices: [{ label: '5 tries', recommended: true }, { label: '10 tries' }] }])
   expect(q.auto_at).toBeTruthy()
   await page.goto(minbox.url)
-  // The only one: its answers unfolded under its row.
-  const card = page.getByTestId('now-cards').locator(`[data-for-request="${q.id}"]`)
-  await expect(card.getByTestId('now-row')).toHaveAttribute('aria-expanded', 'true')
+  // The only one, in the home's dock: it counts down there too; its agent's name opens it in the task.
+  const card = page.getByTestId('action-dock').locator(`.cu-card[data-request="${q.id}"]`)
   await expect(card.getByTestId('cu-auto')).toContainText('5 tries')
   await expect(card.getByTestId('cu-countdown')).toHaveText(/^[0-5]:\d\d$/)
-  await card.getByTestId('now-open').tap()
+  await card.getByTestId('request-open').tap()
   await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', t.id)
   const dock = page.getByTestId('action-dock')
   await expect(dock.getByTestId('cu-auto')).toBeVisible()
@@ -293,20 +293,4 @@ test('an auto question counts down on the card and in the dock; Wait for me stop
   await dock.getByTestId('cu-wait').tap()
   await expect(dock.getByTestId('cu-auto')).toHaveCount(0)
   expect((await allReqs(minbox)).find((x) => x.id === q.id)).toMatchObject({ auto_stopped: true, status: 'open' })
-})
-
-test('Agents tab: the sidebar list (Agent / Status / Actions) above the agents by project', async ({ page, minbox }) => {
-  const a = await startAgent(minbox, 'api-server')
-  const t = await task(minbox, a, 'Login redirect loop')
-  await ask(minbox, a, t.id, [{ kind: 'question', title: 'Which store?', choices: [{ label: 'Redis' }, { label: 'Postgres' }] }])
-  await page.goto(minbox.url)
-  await page.getByTestId('tab-agents').tap()
-  const tree = page.getByTestId('phone-agents-tree')
-  await expect(tree.getByTestId('sb-group')).toBeVisible()
-  await expect(tree.locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toBeVisible()
-  await expect(page.getByTestId('agents-by-project')).toBeVisible()
-  await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`)).toHaveCount(1)
-  await shot(page, 'agents-tab')
-  await tree.getByTestId('sb-group').locator('[data-value="all"]').tap()
-  await expect(tree.getByTestId('sb-all').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toBeVisible()
 })
