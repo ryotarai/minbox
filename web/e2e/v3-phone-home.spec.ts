@@ -14,7 +14,9 @@ test('the home is the sidebar: a task opens from it and ‹ comes back; Agents a
   await expect(page.getByTestId('phone-tabs')).toHaveCount(0)
   const home = page.getByTestId('sidebar')
   await expect(home).toBeVisible()
-  for (const id of ['sb-group', 'sb-filter', 'nav-agents', 'nav-search', 'nav-chief', 'open-palette', 'open-settings']) await expect(home.getByTestId(id).first()).toBeVisible()
+  for (const id of ['sb-filter', 'nav-agents', 'nav-search', 'nav-chief', 'open-palette', 'open-settings']) await expect(home.getByTestId(id).first()).toBeVisible()
+  // Group by lives in the filter menu: no segmented Agent | Status | All switch above the list.
+  await expect(home.getByTestId('sb-group')).toHaveCount(0)
 
   // A task: from the list, in its agent's page; ‹ back to the home.
   const row = home.locator(`[data-testid="sb-task"][data-task="${t.id}"]`)

@@ -146,6 +146,8 @@
    its head staying on top). The band around the reply box takes the same fill, so dock and reply box read
    as one thing under the conversation. */
 .cu-dock { position: relative; z-index: 1; flex: none; max-height: 35vh; max-height: 35dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 10px; border-radius: 14px 14px 0 0; background: var(--mb-dock); box-shadow: var(--mb-dock-edge); display: flex; flex-direction: column; gap: 6px; scroll-padding-top: 44px; }
+/* A finger swipe moves the card sideways (useSwipePager.ts): nothing sideways scrolls out of the dock. */
+.cu-dock { overflow-x: hidden; overscroll-behavior-x: none; }
 .rq-split-main:has(> .cu-dock) { background: linear-gradient(to top, var(--mb-dock) 50%, var(--mb-bg) 50%); }
 .cu-dockbody { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .cu-dockbody[hidden] { display: none; }

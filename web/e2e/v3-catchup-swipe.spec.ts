@@ -173,3 +173,42 @@ test('a finger swiped sideways on the card steps it; a short or vertical drag do
   await page.mouse.up()
   await expect(pos).toHaveText('1 of 2')
 })
+
+test.describe('the dock (phone home)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  test('the Actions dock shares the pane pager: a finger swiped sideways steps it, no wrap', async ({ page, minbox }) => {
+    const a = await startAgent(minbox, 'api')
+    for (let i = 1; i <= 2; i++) await asks(minbox, a, `Task ${i}`)
+    await mockCatchup(page)
+    await page.goto(minbox.url)
+    const dock = page.getByTestId('action-dock')
+    const card = dock.getByTestId('cu-question')
+    const pos = dock.getByTestId('dock-count')
+    await expect(pos).toHaveText('1 of 2')
+    expect(await dock.getByTestId('cu-pager').evaluate((e) => getComputedStyle(e).touchAction)).toContain('pan-y')
+    const drag = (dx: number, dy: number) =>
+      card.evaluate(
+        async (el, [dx, dy]) => {
+          const t = el.querySelector('h3') ?? el
+          const r = t.getBoundingClientRect()
+          const x = r.left + r.width / 2
+          const y = r.top + r.height / 2
+          const ev = (type: string, i: number) => t.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x + (dx * i) / 6, clientY: y + (dy * i) / 6 }))
+          ev('pointerdown', 0)
+          for (let i = 1; i <= 6; i++) {
+            ev('pointermove', i)
+            await new Promise((r) => setTimeout(r, 30))
+          }
+          ev('pointerup', 6)
+        },
+        [dx, dy],
+      )
+    await drag(-120, 6) // left: next
+    await expect(pos).toHaveText('2 of 2')
+    await expect(card).toContainText('Task 2: which way?')
+    await drag(-120, 0) // at the last: no wrap
+    await expect(pos).toHaveText('2 of 2')
+    await drag(120, 0) // right: previous
+    await expect(pos).toHaveText('1 of 2')
+  })
+})
