@@ -23,8 +23,10 @@ final class Phase4UITests: XCTestCase {
         // Pick lines 3 to 5 and comment.
         let line3 = app.buttons["Line 3"].firstMatch
         XCTAssertTrue(line3.waitForExistence(timeout: 5))
-        line3.tap()
-        app.buttons["Line 5"].firstMatch.tap()
+        // Rows are as wide as the longest line: tap near their start (the number).
+        func tapLine(_ e: XCUIElement) { e.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 24, dy: 0)).tap() }
+        tapLine(line3)
+        tapLine(app.buttons["Line 5"].firstMatch)
         XCTAssertTrue(app.staticTexts["Lines 3–5"].waitForExistence(timeout: 3))
         app.buttons["comment-lines"].tap()
         let input = app.textViews["annotation-input"].exists ? app.textViews["annotation-input"] : app.textFields["annotation-input"]
@@ -80,19 +82,23 @@ final class Phase4UITests: XCTestCase {
         XCTAssertTrue(el("files-pane").waitForExistence(timeout: 5))
         let internalDir = app.buttons["internal, folder"]
         XCTAssertTrue(internalDir.waitForExistence(timeout: 5))
-        internalDir.tap()
-        app.buttons["queue, folder"].tap()
-        app.buttons["backoff.go"].tap()
-        XCTAssertTrue(el("file-viewer").waitForExistence(timeout: 5))
-        app.buttons["file-viewer-mention"].tap()
         // Search hides the rest.
-        app.navigationBars.buttons["Files"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("dead")
         XCTAssertTrue(app.buttons["dead_letter.go"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["README.md"].exists)
+        search.buttons.firstMatch.exists ? search.buttons.firstMatch.tap() : search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        // Folders open; a file opens; Insert @mention.
+        if app.buttons["Cancel"].exists { app.buttons["Cancel"].tap() }
+        XCTAssertTrue(internalDir.waitForExistence(timeout: 5))
+        internalDir.tap()
+        app.buttons["queue, folder"].tap()
+        app.buttons["backoff.go"].tap()
+        XCTAssertTrue(el("file-viewer").waitForExistence(timeout: 5))
+        app.buttons["file-viewer-mention"].tap()
+        XCTAssertTrue(app.staticTexts["Added @internal/queue/backoff.go to the reply"].waitForExistence(timeout: 3))
     }
 
     func testScreenshots() throws {
