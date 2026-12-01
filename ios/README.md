@@ -110,6 +110,11 @@ sends one attachment of each kind (Core/Demo/DemoFiles.swift) and has a folder f
   the Files pane, a file, Insert @mention, search.
 - Phase 3 UI tests (`Phase3UITests`): Move to top from an agent's menu, a task row's preview; `testScreenshots` saves review
   screenshots when `TEST_RUNNER_MINBOX_SHOT_DIR` is set.
+- Chief (`ChiefTests`): GET /api/chief's states, the audit log, proposals and their toasts, the store's
+  Start / Stop / Approve / Reject against the demo (`-MinboxChief running|confirm|stopped|gaveup|none`),
+  the bottom bar from 700 pt, a Chief task opening in the panel. `ChiefUITests`: the Chief row → its
+  stream → Audit log; the start screen; Restart; Approve / Reject on a card; Settings › Chief; on an iPad
+  the bottom bar, Ask Chief, a chip and Minimize.
 
 ```sh
 cd ios

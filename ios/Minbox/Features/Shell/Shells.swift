@@ -22,6 +22,11 @@ struct MainShell: View {
         let nav = Navigator()
         if model.options.sidebarHidden { nav.sidebarHidden = true }
         if model.options.inspectorOff { nav.inspector = false }
+        // The demo starts with Chief's panel folded (a run before may have left it open), or as asked.
+        if model.options.demo {
+            nav.chiefPanel = model.options.chiefPanel.map { ChiefPanelState(open: true, task: $0 == "task" ? "tsk_chief_triage" : nil) } ?? ChiefPanelState()
+        }
+        nav.chiefAuditAtLaunch = model.options.chiefAudit
         if let d = model.options.detail {
             let r: Route = d.hasPrefix("tsk_") ? .task(d) : .agent(d)
             nav.path = [r]
@@ -353,6 +358,7 @@ struct RegularShell: View {
             // kept its edit mode and toolbar from before (iPadOS 27).
             SidebarList()
                 .id(nav.reordering)
+                .chiefBarRoom()
                 .navigationTitle("minbox")
                 .navigationSplitViewColumnWidth(min: Navigator.sidebarWidth, ideal: Navigator.sidebarWidth, max: 320)
                 .toolbar {
@@ -364,6 +370,7 @@ struct RegularShell: View {
         } detail: {
             NavigationStack {
                 detail
+                    .chiefBarRoom()
                     .withRoutes(drawer: false)
             }
             // The side pane of the stream or the task shown (on the column, so the detail's toolbar stays its
@@ -399,6 +406,7 @@ struct RegularShell: View {
                         .inspectorColumnWidth(min: 300, ideal: 340, max: 480)
                     }
                 }
+                .chiefBarRoom()
             }
             // Measured around the inspector: the conversation and the pane together.
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.detailWidth = $0 }
@@ -421,6 +429,8 @@ struct RegularShell: View {
         }
         // Beside: the columns side by side; the drawer: the sidebar over the detail (☰ brings it).
         .navigationSplitViewStyle(SidebarPlacementStyle(placement: nav.sidebarPlacement))
+        // 700 pt and wider: the bottom bar with Chief's chips, Ask Chief and its floating panel.
+        .chiefFloat()
         .tint(MB.fg)
     }
 

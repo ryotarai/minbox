@@ -10,6 +10,10 @@ import UIKit
 
 struct TaskScreen: View {
     let taskId: String
+    /// In Chief's floating panel: its own Catch up card and answer dock, no toolbar (the panel's header).
+    var panel = false
+    /// Whether it may mark messages read (the panel: only while the person is turned to it).
+    var engaged = true
     @Environment(AppStore.self) private var store
     @Environment(Navigator.self) private var nav
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -22,6 +26,8 @@ struct TaskScreen: View {
 
     private var model: TaskModel { store.taskModel(taskId) }
     private var regular: Bool { sizeClass == .regular }
+    /// The page's inspector answers for it (not in the panel).
+    private var inspected: Bool { !panel && nav.inspectorShown }
 
     var body: some View {
         @Bindable var model = model
@@ -32,7 +38,7 @@ struct TaskScreen: View {
         let items = StreamLayout.build(messages: model.shown, taskEvents: model.detail?.events ?? [], firstNew: model.firstNew, statusOf: { id in id == taskId ? task?.status : store.task(id)?.status }, context: model.context, gapSessions: true)
         let mixed = Set(model.shown.map(\.sessionId)).count > 1
         ConversationList(items: items, follow: $model.follow, scrollCommand: model.scrollCommand, scrollSerial: model.scrollSerial, hasMore: false, loadingOlder: false, inTask: taskId, showAgent: mixed, highlight: model.highlight, actions: actions(opener), contextShown: Set(model.context.keys), onSeen: { model.setOnScreen($0, drawn: $1) }) {
-            if !nav.inspectorShown { CatchupCard(target: .task(taskId)) }
+            if !inspected { CatchupCard(target: .task(taskId)) }
             if model.detail != nil && items.isEmpty {
                 Text("No messages about this task yet. Write to an agent below: your message is about this task.")
                     .font(MBFont.rowSub)
@@ -58,7 +64,7 @@ struct TaskScreen: View {
         }
         .conversationBottom {
             VStack(spacing: 0) {
-                if !nav.inspectorShown {
+                if !inspected {
                     AnswerDock(scope: .task(taskId), typing: typing, revealId: model.reveal?.id, revealSerial: model.reveal?.serial ?? 0, maxHeight: AnswerDock.maxHeight(screen: height))
                 }
                 ComposerView(draftKey: "v3:task:" + taskId,
@@ -85,6 +91,7 @@ struct TaskScreen: View {
             if let task { TaskMenuItems(task: task, model: model, renaming: $renaming, newTitle: $newTitle) }
         }
         .toolbar {
+          if !panel {
             // "☰ agent › task": the agent's name a link to its stream (the title is the task's).
             if let task, let owner = TaskState.owner(task, sessions: store.sessions), let s = store.session(owner) {
                 ToolbarItem(placement: .topBarLeading) {
@@ -123,6 +130,7 @@ struct TaskScreen: View {
                         .accessibilityValue(nav.inspector ? "Shown" : "Hidden")
                 }
             }
+          }
         }
         .renameAction { renaming = true; newTitle = task?.title ?? "" }
         .alert("Rename the task", isPresented: $renaming) {
@@ -134,9 +142,10 @@ struct TaskScreen: View {
         .onChange(of: store.conversationTick) { _, _ in Task { await model.load() } }
         .onAppear {
             model.setActive(phase == .active)
-            model.setVisible(true)
+            model.setVisible(engaged)
         }
         .onDisappear { model.setVisible(false) }
+        .onChange(of: engaged) { _, e in model.setVisible(e) }
         .onChange(of: phase) { _, p in model.setActive(p == .active) }
     }
 
@@ -155,7 +164,7 @@ struct TaskScreen: View {
             openAttachment: { files.open($0) },
             openImage: { m, src in files.openImage(m, source: src, openURL: openURL) },
             showRequest: { id in
-                if nav.inspectorFits { nav.inspector = true }
+                if nav.inspectorFits && !panel { nav.inspector = true }
                 model.showRequest(id)
             },
             retry: { model.retry($0) },

@@ -47,7 +47,7 @@ final class AppModel {
             HTTPCookieStorage.shared.removeCookies(since: .distantPast)
         }
         if options.demo {
-            let store = AppStore(service: DemoMinboxService(), serverLabel: "Demo")
+            let store = AppStore(service: DemoMinboxService(chief: options.chief), serverLabel: "Demo")
             phase = .ready(store)
             store.start()
             return

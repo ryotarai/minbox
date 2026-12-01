@@ -110,6 +110,11 @@ struct AgentRequest: Decodable, Identifiable, Hashable, Sendable {
     var answer: MessageAnswer?
     /// A command's run (state pending | allowed | running | done | denied; exit code; stop).
     var run: RequestRun?
+    /// Chief's answer to it, waiting on the person (Approve or Reject on this request's card).
+    var chiefProposal: ChiefProposal?
+
+    /// minbox asks the person to confirm an action of Chief's (it runs only if they approve).
+    var fromChief: Bool { source == "chief" }
 
     var kind: RequestKind? { RequestKind(rawValue: kindRaw) }
     var status: RequestStatus? { RequestStatus(rawValue: statusRaw) }
@@ -148,6 +153,7 @@ struct AgentRequest: Decodable, Identifiable, Hashable, Sendable {
         case laterUntil = "later_until", recommendedReason = "recommended_reason", autoAt = "auto_at"
         case autoStopped = "auto_stopped", autoAnswered = "auto_answered", taskTitle = "task_title"
         case answer, run
+        case chiefProposal = "chief_proposal"
     }
 
     init(id: String, kind: RequestKind, style: QuestionStyle = .single, taskId: String = "", sessionId: String = "", projectId: String = "", threadId: String = "", messageId: String = "", key: String = "", title: String, body: String = "", choices: [Choice] = [], recommended: String = "", meta: RequestMeta = RequestMeta(), commandId: String = "", command: String = "", cwd: String = "", blocking: Bool = true, status: RequestStatus = .open, source: String = "agent", createdAt: Date? = nil, laterAt: Date? = nil, laterUntil: Date? = nil, version: Int? = 1, auto: Bool = false, recommendedReason: String = "", autoAt: Date? = nil, autoStopped: Bool = false, autoAnswered: Bool = false, taskTitle: String = "") {
@@ -196,6 +202,7 @@ struct AgentRequest: Decodable, Identifiable, Hashable, Sendable {
         taskTitle = c.lenient(.taskTitle, "")
         answer = c.lenient(.answer)
         run = c.lenient(.run)
+        chiefProposal = c.lenient(.chiefProposal)
     }
 
     /// A closed request's outcome in a few words (requestData.ts outcomeOf).

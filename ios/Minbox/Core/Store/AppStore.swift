@@ -52,6 +52,10 @@ final class AppStore {
     /// session; dropped on the task's `catchup` events. nil value: none could be read.
     private(set) var previewCatchups: [String: CatchupState?] = [:]
     @ObservationIgnored private var previewLoading: Set<String> = []
+    /// Chief's status (GET /api/chief), kept current with its `chief` and `sessions` events; nil until loaded.
+    private(set) var chiefStatus: ChiefStatus?
+    /// Bumped on the server's `chief_audit` events (an open audit log reloads).
+    private(set) var chiefAuditTick = 0
     /// An answer or a decision that did not go (shown as an alert).
     var errorMessage: String?
     /// The last load that failed (cleared by the next one that works).
@@ -126,7 +130,8 @@ final class AppStore {
         async let s: Void = reloadSessions()
         async let b: Void = reloadBoard()
         async let r: Void = reloadRequests()
-        _ = await (p, s, b, r)
+        async let c: Void = reloadChief()
+        _ = await (p, s, b, r, c)
     }
 
     func handle(_ ev: LiveEvent) async {
@@ -149,8 +154,9 @@ final class AppStore {
         switch type {
         case "requests": ["requests", "board"]
         case "tasks", "thread", "threads": ["board"]
-        case "sessions": ["sessions", "board"]
+        case "sessions": ["sessions", "board", "chief"]
         case "projects": ["projects"]
+        case "chief": ["chief", "sessions"]
         default: []
         }
     }
@@ -158,6 +164,7 @@ final class AppStore {
     private func route(_ e: ServerEvent) {
         for r in Self.resources(for: e.type) { schedule(r) }
         if ["thread", "threads", "tasks", "requests", "sessions"].contains(e.type) { schedule("conversation") }
+        if e.type == "chief_audit" { chiefAuditTick += 1 }
         if e.type == "catchup" {
             let key = e.threadId.hasPrefix("task:") ? e.threadId : "session:" + e.sessionId
             catchupTicks[key, default: 0] += 1
@@ -179,6 +186,7 @@ final class AppStore {
             case "board": await self.reloadBoard()
             case "sessions": await self.reloadSessions()
             case "projects": await self.reloadProjects()
+            case "chief": await self.reloadChief()
             case "conversation": self.conversationTick += 1
             default: break
             }
@@ -190,6 +198,10 @@ final class AppStore {
     func reloadProjects() async { await load { self.projects = try await self.service.projects() } }
     func reloadSessions() async { await load { self.sessions = try await self.service.sessions() } }
     func reloadBoard() async { await load { self.board = try await self.service.board(project: "") } }
+    /// Chief's status; a server without Chief (or a failure) leaves the last one.
+    func reloadChief() async {
+        if let st = try? await service.chief() { chiefStatus = st }
+    }
     func reloadRequests() async {
         await load {
             self.openRequests = try await self.service.openRequests()
@@ -261,6 +273,33 @@ final class AppStore {
     var orderedAgents: [Session] { AgentOrder.shown(agents, local: localAgentOrder) }
 
     var chief: Session? { sessions.first { $0.isChief && $0.isLive } }
+
+    /// Chief's session once it ever ran (its stream opens also while it is stopped), else nil: the
+    /// Chief row opens its stream, or the Chief screen to start it (AgentNav.tsx ChiefRow).
+    var chiefId: String? {
+        if let id = chiefStatus?.sessionId, !id.isEmpty { return id }
+        return chief?.id
+    }
+
+    /// Chief's open tasks, most recently active first (ChiefFloat.tsx: the bottom bar's chips).
+    func chiefOpenTasks() -> [BoardTask] {
+        guard let id = chiefId else { return [] }
+        return (board?.tasks ?? [])
+            .filter { t in t.status != .done && t.agents.contains { $0.sessionId == id } }
+            .sorted { ($0.lastActivity ?? .distantPast) > ($1.lastActivity ?? .distantPast) }
+    }
+
+    /// Whether a task is Chief's (it opens in Chief's panel while that is at hand: chiefRoute.ts).
+    func isChiefTask(_ taskId: String) -> Bool {
+        guard let id = chiefId, let t = task(taskId) else { return false }
+        return TaskState.owner(t, sessions: sessions) == id
+    }
+
+    /// Something of Chief's waits on the person: unread messages, open requests or needs-you tasks.
+    var chiefWaits: Bool {
+        guard let id = chiefId else { return false }
+        return (board?.agents[id]?.unread ?? 0) > 0 || (needsYou().byAgent[id]?.total ?? 0) > 0
+    }
 
     func session(_ id: String) -> Session? { sessions.first { $0.id == id } }
     func task(_ id: String) -> BoardTask? { board?.tasks.first { $0.id == id } }
@@ -383,6 +422,51 @@ final class AppStore {
             return .sent
         } catch {
             return await failure(error)
+        }
+    }
+
+    // MARK: - Chief
+
+    /// Starts Chief (the first time, after Stop, or after it gave up); true when it did.
+    @discardableResult
+    func startChief() async -> Bool {
+        do {
+            chiefStatus = try await service.chiefStart()
+            await reloadSessions()
+            return true
+        } catch {
+            _ = await failure(error)
+            return false
+        }
+    }
+
+    /// Stops Chief until the person starts it again.
+    @discardableResult
+    func stopChief() async -> Bool {
+        do {
+            chiefStatus = try await service.chiefStop()
+            await reloadSessions()
+            return true
+        } catch {
+            _ = await failure(error)
+            return false
+        }
+    }
+
+    /// Approves (from this paired device) or rejects Chief's proposed answers; says how it went
+    /// (ChiefProposal.tsx useDecide). An approved one answers its request: the pager moves on from it.
+    @discardableResult
+    func decideProposals(_ ids: [String], approve: Bool) async -> Bool {
+        guard !ids.isEmpty else { return false }
+        do {
+            let results = try await service.decideProposals(ids: ids, approve: approve)
+            if approve { answeredHere.formUnion(results.filter { $0.state == "approved" && !$0.requestId.isEmpty }.map(\.requestId)) }
+            showToast(ProposalResult.toast(results, approve: approve))
+            await afterAnswer()
+            return true
+        } catch {
+            _ = await failure(error)
+            return false
         }
     }
 

@@ -37,14 +37,18 @@ struct SidebarNavRows: View {
 
     var body: some View {
         let ny = store.needsYou()
-        let chiefCount = store.chief.flatMap { ny.byAgent[$0.id]?.total } ?? 0
+        let chiefCount = store.chiefId.flatMap { ny.byAgent[$0]?.total } ?? 0
         Group {
             item("New message", symbol: "square.and.pencil", id: "nav-new-message") {
                 nav.compose = ComposeModel(store: store, preselect: nav.openAgent)
             }
             item("Search", symbol: "magnifyingglass", id: "nav-search") { nav.searching = true }
-            item("Chief", symbol: "sparkles", id: "nav-chief", count: chiefCount, selected: store.chief.map { nav.current == .route(.agent($0.id)) } ?? (nav.current == .route(.chief))) {
-                if let c = store.chief { nav.open(.agent(c.id)) } else { nav.open(.chief) }
+            // Where there is no bottom bar with Chief's panel (a phone, an unfolded Duo in portrait): Chief's
+            // stream in one tap, or (never started) the Chief screen to start it.
+            if !nav.chiefBar {
+                item("Chief", symbol: "sparkles", id: "nav-chief", count: chiefCount, selected: store.chiefId.map { nav.current == .route(.agent($0)) } ?? (nav.current == .route(.chief))) {
+                    if let c = store.chiefId { nav.open(.agent(c)) } else { nav.open(.chief) }
+                }
             }
         }
     }
@@ -82,7 +86,10 @@ struct SidebarSummaryRow: View {
         @Bindable var nav = nav
         let ny = store.needsYou()
         let read = store.tasks(in: [.read]).count
-        let spoken = [ny.all.total > 0 ? ny.all.title : "", read > 0 ? "\(read) done, unread" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        // Chief is not listed, but what it waits on counts: said in the label (SidebarTree.tsx fromChief).
+        let fromChief = store.chiefId.flatMap { ny.byAgent[$0]?.total } ?? 0
+        let needs = ny.all.title + (fromChief > 0 ? " (\(fromChief) from Chief)" : "")
+        let spoken = [ny.all.total > 0 ? needs : "", read > 0 ? "\(read) done, unread" : ""].filter { !$0.isEmpty }.joined(separator: " · ")
         HStack(spacing: 10) {
             HStack(spacing: 10) {
                 if ny.all.total == 0 && read == 0 {

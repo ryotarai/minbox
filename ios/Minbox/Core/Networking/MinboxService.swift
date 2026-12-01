@@ -77,6 +77,16 @@ protocol MinboxService: Sendable {
     func unsnooze(requestId: String) async throws
     /// GET /api/v3/search?q=&project=: tasks, then messages.
     func search(_ q: String, project: String) async throws -> SearchResult
+    /// GET /api/chief: whether Chief runs, its session.
+    func chief() async throws -> ChiefStatus
+    /// POST /api/chief/start, /api/chief/stop: the person turns Chief on or off.
+    func chiefStart() async throws -> ChiefStatus
+    func chiefStop() async throws -> ChiefStatus
+    /// GET /api/chief/audit?limit=: every call Chief made, newest first.
+    func chiefAudit(limit: Int) async throws -> [ChiefAuditEntry]
+    /// POST /api/chief/proposals {ids, approve}: approves (from this paired device) or rejects Chief's
+    /// proposed answers, each once.
+    func decideProposals(ids: [String], approve: Bool) async throws -> [ProposalResult]
     /// The server's events while connected (invalidations: refetch what they name). The stream ends when
     /// the caller's task is cancelled; it reconnects by itself and says so with `.connected`.
     func events() -> AsyncStream<LiveEvent>
@@ -101,6 +111,11 @@ extension MinboxService {
     func snooze(requestId: String, until: Date) async throws { throw noFiles }
     func unsnooze(requestId: String) async throws { throw noFiles }
     func search(_ q: String, project: String) async throws -> SearchResult { SearchResult() }
+    func chief() async throws -> ChiefStatus { ChiefStatus() }
+    func chiefStart() async throws -> ChiefStatus { throw noFiles }
+    func chiefStop() async throws -> ChiefStatus { throw noFiles }
+    func chiefAudit(limit: Int) async throws -> [ChiefAuditEntry] { [] }
+    func decideProposals(ids: [String], approve: Bool) async throws -> [ProposalResult] { throw noFiles }
 }
 
 enum CatchupAction: String, Sendable { case get, watch, refresh }
@@ -303,6 +318,27 @@ struct LiveMinboxService: MinboxService {
     func setAgentOrder(_ ids: [String]) async throws {
         struct Body: Encodable { var ids: [String] }
         let _: Empty = try await client.call("PUT", "/api/v3/agents/order", body: Body(ids: ids))
+    }
+
+    func chief() async throws -> ChiefStatus { try await client.get("/api/chief") }
+    func chiefStart() async throws -> ChiefStatus { try await client.call("POST", "/api/chief/start", body: nil as Empty?) }
+    func chiefStop() async throws -> ChiefStatus { try await client.call("POST", "/api/chief/stop", body: nil as Empty?) }
+
+    func chiefAudit(limit: Int) async throws -> [ChiefAuditEntry] {
+        struct R: Decodable { var entries: [ChiefAuditEntry]
+            init(from decoder: Decoder) throws { entries = try decoder.container(keyedBy: AnyKey.self).lenient(AnyKey("entries"), []) }
+        }
+        let r: R = try await client.get("/api/chief/audit", query: ["limit": String(limit)])
+        return r.entries
+    }
+
+    func decideProposals(ids: [String], approve: Bool) async throws -> [ProposalResult] {
+        struct Body: Encodable { var ids: [String]; var approve: Bool }
+        struct R: Decodable { var results: [ProposalResult]
+            init(from decoder: Decoder) throws { results = try decoder.container(keyedBy: AnyKey.self).lenient(AnyKey("results"), []) }
+        }
+        let r: R = try await client.post("/api/chief/proposals", Body(ids: ids, approve: approve))
+        return r.results
     }
 
     func events() -> AsyncStream<LiveEvent> { EventStream(client: client).stream() }

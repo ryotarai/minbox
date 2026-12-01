@@ -28,6 +28,11 @@ import Foundation
 //   -MinboxReorder YES            the Agents list in its reorder mode
 //   -MinboxSettings YES           the Settings sheet open
 //   -MinboxFiles <path|open>      (with -MinboxShowsDetail ses_…) the agent's Files open (and that file in it)
+//   -MinboxChief <state>          the demo's Chief: running (default), confirm (a confirmation of its own
+//                                 waiting), stopped, gaveup, none (never started)
+//   -MinboxChiefPanel <open|task> regular width: Chief's floating panel open at launch (its whole stream,
+//                                 or the task tsk_chief_triage)
+//   -MinboxChiefAudit YES         Chief's audit log open at launch
 
 struct LaunchOptions: Sendable {
     var demo = false
@@ -50,6 +55,9 @@ struct LaunchOptions: Sendable {
     var search = false
     var drawer = false
     var chooser = false
+    var chief = "running"
+    var chiefPanel: String?
+    var chiefAudit = false
 
     static var current: LaunchOptions {
         let d = UserDefaults.standard
@@ -74,6 +82,9 @@ struct LaunchOptions: Sendable {
         o.search = d.bool(forKey: "MinboxSearch")
         o.drawer = d.bool(forKey: "MinboxDrawer")
         o.chooser = d.bool(forKey: "MinboxChooser")
+        o.chief = d.string(forKey: "MinboxChief") ?? "running"
+        o.chiefPanel = d.string(forKey: "MinboxChiefPanel")
+        o.chiefAudit = d.bool(forKey: "MinboxChiefAudit")
         if let s = d.string(forKey: "MinboxTaskSort") { d.set(s, forKey: Navigator.sortKey) }
         return o
     }

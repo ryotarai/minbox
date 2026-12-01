@@ -86,9 +86,40 @@ enum DemoStreams {
             agent("msg_4", "ses_docs", 10, "tsk_notes", "I have the merged PRs. Which sections should go in?"),
             agent("msg_5", "ses_docs", 14, "tsk_notes", "I need the release token to publish the draft."),
             agent("msg_d2", "ses_docs", 20, "tsk_staging", "When is staging free this week?"),
+            // Chief wrote this one for the person ("via Chief").
+            StreamMessage(id: "msg_d3", sessionId: "ses_docs", author: "user", body: "CI run #8812 is still running; hold the release notes until it is green.",
+                          words: "CI run #8812 is still running; hold the release notes until it is green.", createdAt: ago(24), delivery: "delivered",
+                          tasks: ref("tsk_deploy", "person"), via: "chief"),
         ].sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
 
+        // Chief's stream: the person asks, Chief reads first and answers; an old digest and minbox's notes.
+        let chiefTasks = [
+            TaskRef(taskId: "tsk_chief_triage", title: "Clear what waits on me", status: .working, source: "agent"),
+            TaskRef(taskId: "tsk_chief_watch", title: "Watch the staging deploy", status: .working, source: "agent"),
+        ]
+        func chief(_ id: String, _ at: Double, _ t: Int, _ body: String, read: Bool = true) -> StreamMessage {
+            StreamMessage(id: id, sessionId: "ses_chief", author: "agent", body: body, createdAt: ago(at), readAt: read ? ago(at - 0.5) : nil, tasks: [chiefTasks[t]])
+        }
+        func person(_ id: String, _ at: Double, _ t: Int, _ words: String) -> StreamMessage {
+            StreamMessage(id: id, sessionId: "ses_chief", author: "user", body: words, words: words, createdAt: ago(at), delivery: "delivered", tasks: [chiefTasks[t]])
+        }
+        let chiefStream: [StreamMessage] = [
+            StreamMessage(id: "msg_c0", sessionId: "ses_chief", author: "user", body: "minbox digest: 3 events\n- tsk_logs done (web-ui)\n- tsk_login needs you (api-server)\n- tsk_settings needs you (web-ui)", kind: "chief_digest", createdAt: ago(300), delivery: "delivered"),
+            person("msg_c1", 30, 1, "Watch the staging deploy and tell docs to hold the release notes until it is green."),
+            chief("msg_c2", 24, 1, "Read just now: **CI run #8812** is still running. I told docs to hold the release notes until it is green, and I'll check again when you ask."),
+            person("msg_c3", 7, 0, "What waits on me? Handle the easy ones."),
+            chief("msg_c4", 5, 0, """
+            Five requests wait on you. I proposed answers for two; nothing happens until you approve them on their cards:
+
+            - **Which sections go in the release notes?** (docs): Breaking changes, New features, Fixes
+            - **Run the queue's tests?** (api-server): Allow
+
+            The SameSite question and the schema change are yours to decide, and only you can add the release token.
+            """, read: false),
+            StreamMessage(id: "msg_c5", sessionId: "ses_chief", author: "user", body: "minbox: your proposal on “Run the queue's tests?” waits on the person", kind: "chief_result", createdAt: ago(1), delivery: "delivered"),
+        ]
+
         api.sort { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
-        return ["ses_api": api, "ses_web": web, "ses_docs": docs]
+        return ["ses_api": api, "ses_web": web, "ses_docs": docs, "ses_chief": chiefStream]
     }
 }

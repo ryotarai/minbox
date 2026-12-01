@@ -36,6 +36,7 @@ struct RequestHead: View {
                 Text(request.kind?.cardLabel ?? "Request")
                     .font(MBFont.meta.weight(.semibold))
                     .foregroundStyle(request.kind == .question ? MB.waitInk : MB.work)
+                if request.fromChief { ChiefConfirmTag() }
                 if !agent.isEmpty, let onAgent {
                     Button(agent, action: onAgent)
                         .buttonStyle(MetaLinkStyle(tone: MB.fg2))

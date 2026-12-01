@@ -84,7 +84,15 @@ screens() {
 24-files|$D;-MinboxShowsDetail;ses_api;-MinboxFiles;open
 25-files-file|$D;-MinboxShowsDetail;ses_api;-MinboxFiles;internal/queue/backoff.go
 26-settings|$D;-MinboxSettings;YES
-27-chief|$D;-MinboxTab;chief
+27-chief|$D;-MinboxTab;chief;-MinboxChief;none
+29-chief-stream|$D;-MinboxShowsDetail;ses_chief
+30-chief-confirm|$D;-MinboxShowsDetail;ses_chief;-MinboxChief;confirm
+31-chief-proposal|$D;-MinboxShowsDetail;tsk_backoff
+32-chief-audit|$D;-MinboxShowsDetail;ses_chief;-MinboxChiefAudit;YES
+33-chief-gave-up|$D;-MinboxShowsDetail;ses_chief;-MinboxChief;gaveup
+34-chief-panel|$D;-MinboxShowsDetail;ses_api;-MinboxChiefPanel;open
+35-chief-panel-task|$D;-MinboxChiefPanel;task
+36-chief-via|$D;-MinboxShowsDetail;ses_docs
 EOF
 }
 

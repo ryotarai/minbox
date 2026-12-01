@@ -9,8 +9,12 @@ actor DemoMinboxService: MinboxService {
     private var data: DemoData
     private var listeners: [UUID: AsyncStream<LiveEvent>.Continuation] = [:]
 
-    init(now: Date = .now) {
-        data = DemoData.make(now: now)
+    /// chief: Chief's state in the demo (-MinboxChief): running (default), confirm (running, with a
+    /// confirmation of its own waiting on the person), stopped, gaveup, none (never started).
+    init(now: Date = .now, chief: String = "running") {
+        var d = DemoData.make(now: now)
+        d.setChief(chief, now: now)
+        data = d
     }
 
     func projects() async throws -> [Project] { data.projects }
@@ -255,6 +259,64 @@ actor DemoMinboxService: MinboxService {
         emit("sessions")
     }
 
+    // MARK: Chief
+
+    func chief() async throws -> ChiefStatus { data.chiefStatus() }
+
+    func chiefStart() async throws -> ChiefStatus {
+        data.chiefState = .running
+        data.chiefEnabled = true
+        if let i = data.sessions.firstIndex(where: { $0.isChief }) {
+            data.sessions[i].status = "idle"
+        } else {
+            data.sessions.append(Session(id: "ses_chief", name: "Chief", cwd: "~/.minbox/chief", status: "idle", projectId: "prj_chief", role: "chief", lastActivity: Date()))
+            data.streams["ses_chief"] = [StreamMessage(id: "msg_chief_hello", sessionId: "ses_chief", author: "agent", body: "Chief is running. Ask me about any agent, task or request, or hand me work without picking an agent.", createdAt: Date(), readAt: Date())]
+        }
+        emit("sessions")
+        emit("chief")
+        return data.chiefStatus()
+    }
+
+    func chiefStop() async throws -> ChiefStatus {
+        data.chiefState = .stopped
+        data.chiefEnabled = false
+        if let i = data.sessions.firstIndex(where: { $0.isChief }) { data.sessions[i].status = "ended" }
+        emit("sessions")
+        emit("chief")
+        return data.chiefStatus()
+    }
+
+    func chiefAudit(limit: Int) async throws -> [ChiefAuditEntry] { Array(data.audit.prefix(limit > 0 ? limit : 200)) }
+
+    func decideProposals(ids: [String], approve: Bool) async throws -> [ProposalResult] {
+        var out: [ProposalResult] = []
+        for id in ids {
+            guard let i = data.requests.firstIndex(where: { $0.chiefProposal?.id == id }) else {
+                out.append(ProposalResult(id: id, state: "gone", result: "There is no such proposal."))
+                continue
+            }
+            let r = data.requests[i]
+            let answer = r.chiefProposal?.answer ?? ""
+            data.requests[i].chiefProposal = nil
+            data.requests[i].version = (r.version ?? 1) + 1
+            data.serial += 1
+            let at = Date()
+            let agent = data.sessions.first { $0.id == r.sessionId }?.name ?? "the agent"
+            if approve {
+                close(r.id, as: .answered)
+                out.append(ProposalResult(id: id, requestId: r.id, state: "approved", result: "“\(answer)” went to \(agent)."))
+            } else {
+                out.append(ProposalResult(id: id, requestId: r.id, state: "rejected", result: "The person rejected it: nothing was done; the request stays open."))
+            }
+            data.audit.insert(ChiefAuditEntry(id: "aud_demo\(data.serial)", at: at, sessionId: "ses_chief", tool: "chief_answer", args: .object(["request_id": .string(r.id)]), outcome: approve ? "approved" : "rejected", detail: (approve ? "Approved: " : "Rejected: ") + answer), at: 0)
+            data.streams["ses_chief", default: []].append(StreamMessage(id: String(format: "msg_demo%012d", data.serial), sessionId: "ses_chief", author: "user", body: "minbox: your proposal on “\(r.title)” was \(approve ? "approved" : "rejected")", kind: "chief_result", createdAt: at, delivery: "delivered"))
+        }
+        emit("requests")
+        emit("chief_audit")
+        emit("thread", session: "ses_chief")
+        return out
+    }
+
     private func setRead(_ ids: [String], _ at: Date?) {
         let set = Set(ids)
         for k in data.streams.keys {
@@ -317,8 +379,42 @@ struct DemoData: Sendable {
     var events: [StreamTaskEvent] = []
     var uploads: [String: String] = [:]
     var serial = 0
+    /// Chief: whether it runs, its state and its audit log (newest first).
+    var chiefEnabled = true
+    var chiefState: ChiefStatus.State = .running
+    var audit: [ChiefAuditEntry] = []
     /// How many messages a stream page holds (the server's default is larger).
     var pageSize = 40
+
+    func chiefStatus() -> ChiefStatus {
+        guard let s = sessions.first(where: \.isChief) else { return ChiefStatus(enabled: chiefEnabled, state: .none, dir: "~/.minbox/chief") }
+        return ChiefStatus(enabled: chiefEnabled, state: chiefState, sessionId: s.id, session: s, dir: "~/.minbox/chief")
+    }
+
+    /// Chief's demo state (DemoMinboxService.init): none takes it out (with its tasks and stream).
+    mutating func setChief(_ v: String, now: Date) {
+        switch v {
+        case "none":
+            sessions.removeAll(where: \.isChief)
+            tasks.removeAll { $0.agents.contains { $0.sessionId == "ses_chief" } }
+            streams["ses_chief"] = nil
+            audit = []
+            chiefEnabled = false
+            chiefState = .none
+            for i in requests.indices { requests[i].chiefProposal = nil }
+        case "stopped", "gaveup":
+            if let i = sessions.firstIndex(where: \.isChief) { sessions[i].status = "ended" }
+            chiefEnabled = v == "gaveup"
+            chiefState = v == "gaveup" ? .gaveUp : .stopped
+        case "confirm":
+            requests.append(AgentRequest(id: "req_chief_stop", kind: .approval, sessionId: "ses_chief", projectId: "prj_chief", messageId: "msg_chief_c",
+                                         title: "Chief wants to stop the agent docs",
+                                         body: "Chief asks to run `chief_agent` with `{\"action\":\"stop\",\"session_id\":\"ses_docs\"}`: docs has waited on CI run #8812 for 40 minutes. It runs only if you approve.",
+                                         choices: [Choice(label: "Approve"), Choice(label: "Reject")], source: "chief", createdAt: now.addingTimeInterval(-60), version: 1))
+        default:
+            break
+        }
+    }
 
     func agentCounts() -> [String: AgentCounts] {
         var out: [String: AgentCounts] = [:]
@@ -334,7 +430,7 @@ struct DemoData: Sendable {
             Session(id: "ses_api", name: "api-server", cwd: "~/src/api", status: "working", title: "Fixing the Safari login loop", projectId: api.id, lastActivity: ago(1), unread: 1),
             Session(id: "ses_web", name: "web-ui", cwd: "~/src/web", status: "idle", title: "Settings screen", projectId: web.id, lastActivity: ago(3)),
             Session(id: "ses_docs", name: "docs", cwd: "~/src/api", status: "working", title: "Release notes", projectId: api.id, lastActivity: ago(12)),
-            Session(id: "ses_chief", name: "Chief", status: "idle", projectId: api.id, role: "chief", lastActivity: ago(30)),
+            Session(id: "ses_chief", name: "Chief", cwd: "~/.minbox/chief", status: "idle", projectId: "prj_chief", role: "chief", lastActivity: ago(5), unread: 1),
         ]
         func agent(_ s: String) -> [TaskAgent] { [TaskAgent(sessionId: s, role: "assigned")] }
         let tasks = [
@@ -355,6 +451,11 @@ struct DemoData: Sendable {
                       agents: agent("ses_web"), reason: "Approve the schema change", statusAt: ago(8), lastActivity: ago(8), lastAgent: "ses_web"),
             BoardTask(id: "tsk_logs", projectId: web.id, title: "Rotate the client logs", status: .done, report: "Rotated at 5 MB; old file kept as .1", doneAt: ago(50), agents: agent("ses_web"), lastActivity: ago(50), lastAgent: "ses_web",
                       reportMessage: MessageRef(id: "msg_logs", body: "Rotated at 5 MB"), unreadIds: ["msg_logs"]),
+            // Chief's own tasks (not in the sidebar's lists: the bottom bar's chips, its stream).
+            BoardTask(id: "tsk_chief_triage", projectId: "prj_chief", title: "Clear what waits on me", summary: "Proposed answers for the easy requests",
+                      status: .working, agents: agent("ses_chief"), lastActivity: ago(5), lastAgent: "ses_chief"),
+            BoardTask(id: "tsk_chief_watch", projectId: "prj_chief", title: "Watch the staging deploy", status: .working,
+                      agents: agent("ses_chief"), lastActivity: ago(25), lastAgent: "ses_chief"),
         ]
         let requests = [
             AgentRequest(id: "req_samesite", kind: .question, taskId: "tsk_login", sessionId: "ses_api", projectId: api.id, messageId: "msg_1",
@@ -383,6 +484,20 @@ struct DemoData: Sendable {
         ]
         var d = DemoData(projects: [api, web], sessions: sessions, tasks: tasks, requests: requests)
         d.streams = DemoStreams.make(now: now, tasks: tasks)
+        // Chief's proposed answers, waiting on the person on the requests' own cards.
+        if let i = d.requests.firstIndex(where: { $0.id == "req_targets" }) {
+            d.requests[i].chiefProposal = ChiefProposal(id: "ccf_targets", answer: "Breaking changes, New features, Fixes", createdAt: ago(5))
+        }
+        if let i = d.requests.firstIndex(where: { $0.id == "req_cmd" }) {
+            d.requests[i].chiefProposal = ChiefProposal(id: "ccf_cmd", answer: "Allow", command: "go test ./internal/queue/... -run Backoff -count=1", createdAt: ago(1))
+        }
+        d.audit = [
+            ChiefAuditEntry(id: "aud_5", at: ago(1), sessionId: "ses_chief", tool: "chief_answer", args: .object(["request_id": .string("req_cmd"), "selected": .array([.string("Allow")])]), outcome: "confirm", detail: "Proposed on the request: waits on the person"),
+            ChiefAuditEntry(id: "aud_4", at: ago(5), sessionId: "ses_chief", tool: "chief_answer", args: .object(["request_id": .string("req_targets"), "selected": .array([.string("Breaking changes"), .string("New features"), .string("Fixes")])]), outcome: "confirm", detail: "Proposed on the request: waits on the person"),
+            ChiefAuditEntry(id: "aud_3", at: ago(6), sessionId: "ses_chief", tool: "chief_list", args: .object(["what": .string("requests"), "status": .string("open")]), outcome: "done", detail: "5 open requests"),
+            ChiefAuditEntry(id: "aud_2", at: ago(24), sessionId: "ses_chief", tool: "chief_send", args: .object(["session_id": .string("ses_docs"), "words": .string("CI run #8812 is still running; hold the release notes until it is green.")]), outcome: "done", detail: "Sent to docs"),
+            ChiefAuditEntry(id: "aud_1", at: ago(26), sessionId: "ses_chief", tool: "chief_agent", args: .object(["action": .string("delete"), "session_id": .string("ses_web")]), outcome: "refused", detail: "Deleting an agent waits on your confirmation; it was not asked again"),
+        ]
         d.events = [
             StreamTaskEvent(id: "sev_1", taskId: "tsk_backoff", at: ago(95), kind: "created", title: "Write the retry backoff"),
             StreamTaskEvent(id: "sev_2", taskId: "tsk_login", at: ago(4.5), kind: "status", title: "Fix the Safari login loop", status: .needsYou),

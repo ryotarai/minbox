@@ -217,14 +217,42 @@ final class Navigator {
 
     init() {}
 
+    // MARK: Chief at hand (regular width, 700 pt and wider: the web's bottom bar and floating panel)
+
+    /// Where Chief is at hand: the bottom bar with its chips, Ask Chief and its panel (the web's desktop
+    /// and tablet, 700 px and wider); narrower (a phone, an unfolded Duo in portrait) the sidebar's Chief
+    /// row instead (V3App.tsx bottomBar = !isPhone; AgentNav.tsx SidebarNav chief={isPhone}).
+    var chiefBar: Bool { regular && fullWidth >= Self.sidebarRoom }
+    /// Chief's floating panel: open or folded back to the bar, and the task it shows (nil: Chief's whole
+    /// stream). Kept on this device, as the web keeps it in the browser (minbox:v3-chief-float).
+    var chiefPanel: ChiefPanelState = .load() {
+        didSet { if chiefPanel != oldValue { chiefPanel.save() } }
+    }
+    /// Set while the panel is at hand (ChiefBar): opens a task of Chief's there and says so (chiefRoute.ts).
+    @ObservationIgnored var chiefTaskHandler: ((String) -> Bool)?
+    /// -MinboxChiefAudit: Chief's stream opens with its audit log (screenshots, UI tests).
+    @ObservationIgnored var chiefAuditAtLaunch = false
+
     /// Opens an agent, a task or Chief: pushed on the stack (compact: the history), or as the detail
-    /// (regular). Closes the drawer.
-    func open(_ route: Route) {
+    /// (regular). Closes the drawer. A task of Chief's opens in Chief's panel while that is at hand
+    /// (`inPanel` false: on the page, as the panel's expand does).
+    func open(_ route: Route, inPanel: Bool = true) {
         drawerOpen = false
+        if inPanel, case .task(let id) = route, let h = chiefTaskHandler, h(id) { return }
         if regular {
             selection = .route(route)
         } else if path.last != route {
             path.append(route)
+        }
+    }
+
+    /// Puts `new` where `old` is shown (Chief's start screen gives way to its stream), without a step in
+    /// the history.
+    func replace(_ old: Route, with new: Route) {
+        if regular {
+            if selection == .route(old) { selection = .route(new) }
+        } else if let i = path.lastIndex(of: old) {
+            path[i] = new
         }
     }
 
@@ -247,5 +275,22 @@ final class Navigator {
             }
         }
         drawerOpen = false
+    }
+}
+
+/// Chief's floating panel (ChiefFloat.tsx FloatState): open, and the task it shows (nil: the whole stream).
+struct ChiefPanelState: Codable, Equatable, Sendable {
+    var open = false
+    var task: String?
+
+    nonisolated static let key = "minbox:v3-chief-float"
+
+    static func load(_ d: UserDefaults = .standard) -> ChiefPanelState {
+        guard let data = d.data(forKey: key), let s = try? JSONDecoder().decode(ChiefPanelState.self, from: data) else { return ChiefPanelState() }
+        return s
+    }
+
+    func save(_ d: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(self) { d.set(data, forKey: Self.key) }
     }
 }
