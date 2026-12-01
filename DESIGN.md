@@ -7,6 +7,7 @@ colors:
   surface: "#111114"
   raised: "#18181c"
   overlay: "#1c1c21"
+  dock: "#1b1b20"
   card: "#16161a"
   sunken: "#0e0e11"
   sel: "#26262c"
@@ -44,6 +45,7 @@ colors:
   surface-light: "#ffffff"
   raised-light: "#f1f1f4"
   overlay-light: "#ffffff"
+  dock-light: "#ededf1"
   card-light: "#fbfbfc"
   sunken-light: "#f5f5f7"
   sel-light: "#e6e6eb"
@@ -263,9 +265,10 @@ components:
     padding: "8px 16px 14px"
     width: "360px"
   answer-dock:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "{colors.dock}"
     textColor: "{colors.fg2}"
-    padding: "4px 12px 8px"
+    rounded: "{rounded.sheet} {rounded.sheet} 0 0"
+    padding: "0 12px 8px"
   answer-dock-pill:
     textColor: "{colors.fg}"
     rounded: "15px"
@@ -427,7 +430,7 @@ Spacing is a tight 2/4/6/8/12/14/18 rhythm. Rows carry their own vertical paddin
 - **12.5–13.5px:** the second line of a row, a task's summary and steps, Catch up points (13.5px), link-like actions.
 - **10.5–12px:** labels, meta lines, times, the status chip (12px/600), tab labels (10.5px).
 - **Spacing:** 12px gutters; headers `6px 12px`; rows 10px top and bottom with a 44px minimum; answers 44px tall with `8px 12px` padding and an 8px radius; the tab bar 50px plus the safe-area inset.
-- **Show and hide:** the agent's header is ‹, the agent (its name gets the room), ⋯ (a 40px ghost target) and `Tasks N ›` (the sheet with Tasks, Terminal, Shell, Files). A task's card is **one row** (status dot, title cut short, the status as a 24px chip with the real select invisible over it and 44px to tap, a 40px chevron) with its checklist progress as a **2px line** on the card's bottom edge (done in green, then the current step in its state's hue); the chevron opens the whole title, the rename pencil, where it stands and the steps. The Catch up card is **folded to one line** until tapped. The dock shows the question's title in two lines with `More` when cut.
+- **Show and hide:** the agent's header is ‹, the agent (its name gets the room), ⋯ (a 40px ghost target) and `Tasks N ›` (the sheet with Tasks, Terminal, Shell, Files). A task's card is **one row** (status dot, title cut short, the status as a 24px chip with the real select invisible over it and 44px to tap, a 40px chevron) with its checklist progress as a **2px line** on the card's bottom edge (done in green, then the current step in its state's hue); the chevron opens the whole title, the rename pencil, where it stands and the steps. The Catch up card is **folded to one line** until tapped. The dock shows the question's title in two lines with `More` when cut, and an action's body folded to one line with `Details`.
 
 ### Named Rules
 **The Whitespace Separates Rule.** *(Owner decision, 2026-12-01: confirmed direction.)* Rows and lists separate by whitespace, not borders or dividers. A selected row is a subtle rounded tint, never a line. Lines remain for pane edges and header bottoms only (the phone's Now and Agents headers drop even that). Since main 3e826ae the v3 lists follow it (`.v-mt`, `.v-res`, `.sb-*` rows, project groups, the Actions list, the phone's Now); the settings screens' rows and two tables still have lines (see Known Inconsistencies).
@@ -442,7 +445,7 @@ minbox is flat by default. Depth comes from tonal layering (`bg` behind, `surfac
 - **Float** (`box-shadow: 0 16px 40px rgba(0,0,0,.5)` dark / `0 16px 40px rgba(20,20,30,.18)` light, `--mb-shadow`): menus, dialogs, popovers, floating panes and Chief, pills.
 - **Toolbar** (`box-shadow: 0 2px 10px rgba(0,0,0,.18)`): the hover toolbar on a stream row.
 - **New pill** (`box-shadow: 0 4px 14px rgba(0,0,0,.25)`): the blue "new messages" pill.
-- **Dock edge** (`box-shadow: 0 -6px 14px -10px rgba(0,0,0,.25)`): the phone's answer dock, set off from the conversation above it by a soft upward shadow instead of a line.
+- **Dock edge** (`--mb-dock-edge`: `0 -8px 22px -8px rgba(0,0,0,.75)` dark / `0 -6px 18px -8px rgba(20,20,30,.22)` light): the answer dock (phone, narrow tablet), which floats over the bottom of the conversation: a soft upward shadow instead of a line, with the `dock` fill and 14px top corners.
 - **Segment thumb** (`box-shadow: 0 0 0 1px var(--mb-line)`): the selected segment of the sidebar switch.
 - **Arrival ring** (`box-shadow: 0 0 0 2px color-mix(in srgb, var(--mb-wait) 60%, transparent)` or `var(--mb-accent)`): the requests tray or a catch-up card flashing when something new lands (fades over 1.6s).
 - **Live pulse** (`box-shadow` 0 → 6px ring of `work` at 65%, 1.4s): a working agent's dot.
@@ -507,7 +510,7 @@ Between the sidebar (or the Tasks pane) and the conversation, on `bg` with a `li
 ### Phone: Now and the answer dock
 - **Now:** the Home tab. A header with a 12.5px `subtle` summary and no bottom line, then a row (the shared row at phone size: 44px minimum, 14px title, 12.5px second line, 11.5px time, `10px 8px` padding) for each open request across every agent (a `?` `$` `!` `✓` mark, the question or command, when; then `agent › task`; the mark alone says the kind, its accessible name `Needs you` / `Allow?` / `To do` / `Approve?`), and for each task set to Needs you with nothing to answer. The first request's answers unfold under its row (indented 26px), so one tap answers it; past four, the rest fold behind `+N more`. Under them, a 12.5px/600 `subtle` list head and the tasks in progress as the same rows.
 - **Answer cards on the phone:** the pane's cards with full-width answers at least 44px tall (8px radius, `8px 12px`, 14px labels, 15px title, 11.5px meta line); past three choices, the rest behind `+N more`, and the reasons, pros and cons behind `Why?`. Link-like actions (`Open`, `Skip`, `Next`, `More`, `+N more`) are 12.5px/600 `waitfg` text buttons, 28–32px tall. (A tablet too narrow for the pane keeps the older 48px / 15px / 16px card.)
-- **Answer dock:** in a stream or a task, pinned above the reply box on `surface` with the Dock edge shadow and no line, `4px 12px 8px`, never taller than 45% of the column (it scrolls inside), so the reply box and the tabs always show. A head line (11.5px `subtle`: `1 here · N more elsewhere`, or `Next · agent › task` once it moves on to another task's request, with `Skip`; `More` when the title is cut), then the card, its title clamped to two lines. While the person types it folds to a 30px pill (15px radius, 16% `wait` wash into `surface`, 13px/600 `fg`).
+- **Answer dock** (phone, and a tablet too narrow for the pane): in a stream or a task, pinned above the reply box as **a surface of its own, never a stream message**: the `dock` fill (a step above the stream's `surface` in dark, a grey tray under the white stream in light), 14px top corners, the Dock edge shadow cast up on the conversation, no line; the band around the reply box takes the same fill, so dock and reply box read as one thing. `0 12px 8px` (14px on a tablet), **never taller than 35% of the screen** (it scrolls inside, its head sticking on top), so the conversation, the reply box and the tabs always show. **Compact by default:** a head line (11.5px: `Needs you` 600 `waitfg`, then `1 here · N more elsewhere` in `subtle`; or `Next · agent › task` once it moves on to another task's request, with `Skip`; `More` when the title is cut), the title (15px/600, two lines), the meta line, then the answers. An action's or approval's body is **folded to its first line** (12.5px `muted`, plain text, cut with an ellipsis) with a 600 `waitfg` `Details` at its end; `Details` shows the body whole (Markdown) inside the dock with `Less` under it. Only the dock folds the body: the desktop pane and Now show it whole. A question's body and reasons stay behind `Why?`. While the person types it folds to a 30px pill (15px radius, 16% `wait` wash into `dock`, 13px/600 `fg`).
 - **Catch up card:** at the top of the phone's conversation, **folded to one line by default** (an 11px/600 `subtle` label, a 13px `body` one-liner and a chevron, 36px); open (the choice is remembered), 13.5px points, at most 30% of the viewport.
 
 ### Requests tray (signature)
@@ -563,5 +566,5 @@ Recorded from the shipped code on 2026-12-01 (main e786487), revised for main 3e
 14. **Breakpoints disagree:** the layout is phone below 700px (JS `SINGLE_COLUMN_BELOW` and CSS `max-width: 699px`), but the requests tray switches at 640px and the 16px-field rule at 767px.
 15. **Text characters stand in for status icons:** rows mark state with Unicode glyphs in an 11px span (`?` needs you, `◌` working, `●` unread, `⏸` blocked, `↧` later, `✓` done; requests `?` question, `$` command, `!` action, `✓` approval) beside lucide SVG icons in the same rows (the goal mark, chevrons). The glyphs render differently per platform font, do not follow the icon stroke, and overload meanings: `✓` is both "done" and "approve / to confirm", `●` stands in for the status mark on an unread row.
 16. ~~**Request rows colour the same kind differently**~~ (resolved 2026-12-01: rows carry no state word; marks are amber for a question, `subtle` otherwise, on Now and in Actions alike).
-17. **The answer dock has its own shadow:** `.pd-dock`'s `0 -6px 14px -10px rgba(0,0,0,.25)` is a fixed dark value with no light variant and no token, on an element that does not float (against the Flat Panes, Floating Menus Rule, which would give it `--mb-shadow` or nothing).
+17. ~~**The answer dock has its own shadow**~~ (resolved 2026-12-01: the dock floats over the conversation's bottom, so it keeps an edge shadow, now the `--mb-dock-edge` token with a light value, on the `dock` fill).
 18. **A highlighted message tints its row amber:** `.v-msg.flat.hl` (a message opened from a link) is a 12% `accent` wash, the one row fill that is neither `rowhover` nor `rowcur` and an amber use for something that does not wait on the person (against the Row Fill Means Selected and Amber Means You rules).

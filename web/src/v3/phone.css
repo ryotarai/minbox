@@ -38,14 +38,30 @@
 .pd-listhead .pd-link { margin-left: auto; }
 .pd-now .sb-tree[data-testid="now-list"] { padding: 2px 8px 16px; }
 
-/* The dock: pinned above the reply box, never taller than about half the screen; set off by a soft
-   shadow rather than a line. */
-.pd-dock { flex: none; max-height: 52%; overflow-y: auto; overscroll-behavior: contain; padding: 8px 14px 10px; background: var(--mb-surface); box-shadow: 0 -6px 14px -10px rgba(0, 0, 0, .25); display: flex; flex-direction: column; gap: 6px; }
-.pd-dockh { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: 12px; color: var(--mb-subtle); }
+/* The dock: pinned above the reply box, a surface of its own (the `dock` fill, its top corners rounded,
+   the Dock edge cast up on the stream), never taller than 35% of the screen (it scrolls inside, its head
+   staying on top). The band around the reply box takes the same fill, so dock and reply box read as one
+   thing under the conversation. Compact: head line, the title in two lines (More), a long body folded to
+   one line (Details, CatchupPane FoldedBody), the answers. */
+.pd-dock { position: relative; z-index: 1; flex: none; max-height: 35vh; max-height: 35dvh; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px 10px; border-radius: 14px 14px 0 0; background: var(--mb-dock); box-shadow: var(--mb-dock-edge); display: flex; flex-direction: column; gap: 6px; scroll-padding-top: 40px; }
+.rq-split-main:has(> .pd-dock) { background: linear-gradient(to top, var(--mb-dock) 50%, var(--mb-bg) 50%); }
+.pd-dockh { position: sticky; top: 0; z-index: 2; flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding-top: 4px; background: var(--mb-dock); font-size: 12px; color: var(--mb-subtle); }
 .pd-dockh .pd-origin { flex: 1 1 auto; }
+.pd-needs { flex: none; font-weight: 600; color: var(--mb-waitfg); }
 .pd-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pd-dock.pill { padding: 4px 14px; flex-direction: row; }
-.v-app .pd-pill { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--mb-wait) 16%, var(--mb-surface)); color: var(--mb-fg); font-size: 13px; font-weight: 600; }
+.pd-dock.pill { padding: 6px 14px; flex-direction: row; }
+.pd-dock[data-empty] { padding-top: 10px; }
+.v-app .pd-pill { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--mb-wait) 16%, var(--mb-dock)); color: var(--mb-fg); font-size: 13px; font-weight: 600; }
+/* The title: two lines (the head's More shows the rest). */
+.pd-dock .cu-card.ph:not(.bare) > :is(.cu-title, .cu-say) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; }
+.pd-dock[data-title-full] .cu-card.ph > :is(.cu-title, .cu-say) { display: block; -webkit-line-clamp: none; line-clamp: none; }
+.pd-dock .cu-say { font-size: 15px; font-weight: 600; line-height: 1.35; }
+/* The body folded to its first line, Details at its end (a thumb's target); opened, Less under it. */
+.v-app .cu-peek { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0; border: 0; background: none; text-align: left; font-size: 12.5px; color: var(--mb-muted); }
+.cu-peekt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-peekl { flex: none; font-weight: 600; color: var(--mb-waitfg); }
+.v-app .cu-linkbtn.cu-less { align-self: flex-start; padding: 4px 0; min-height: 32px; }
+.pd-dock .cu-card.ph { gap: 6px; }
 
 /* The Catch up at the top of the conversation: a section, folding to one line. */
 .pd-cu { flex: none; padding: 6px 16px 4px; }
@@ -115,13 +131,10 @@
   .v-app .pd-cut { min-height: 36px; }
   .pd-cu .cu-bullets { font-size: 13.5px; gap: 4px; }
 
-  /* The dock: at most 45% of the column, scrolling inside, so the reply box and the tabs always show;
-     the question's title two lines (More shows the rest). */
-  .v-app .pd-dock { max-height: 45%; padding: 4px 12px 8px; gap: 4px; }
-  .pd-dockh { min-height: 24px; font-size: 11.5px; }
+  /* The dock: 12px gutters, the head a little smaller. */
+  .v-app .pd-dock { padding: 0 12px 8px; gap: 4px; }
+  .pd-dockh { min-height: 32px; font-size: 11.5px; }
   .v-app .pd-dockh .pd-link { min-height: 28px; }
-  .pd-dock .cu-card.ph:not(.bare) .cu-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
-  .pd-dock[data-title-full] .cu-card.ph .cu-title { display: block; -webkit-line-clamp: none; line-clamp: none; }
 
   /* The answer cards (the dock, under a Now row): 15px titles, 14px answers, 44px targets. */
   .cu-card.ph { gap: 6px; }

@@ -70,11 +70,11 @@ function OpenLink({ r }: { r: Request }) {
 }
 
 /** A request as a card (the dock: its head and title; under a Now row: bare), the phone's look (big answers). */
-export function RequestCard({ r, onDone, onConflict, onAnswered, onSnoozed, bare = false }: { r: Request; onDone: () => void; onConflict: () => void; onAnswered?: (said: string) => void; onSnoozed?: () => void; bare?: boolean }) {
+export function RequestCard({ r, onDone, onConflict, onAnswered, onSnoozed, bare = false, compact = false }: { r: Request; onDone: () => void; onConflict: () => void; onAnswered?: (said: string) => void; onSnoozed?: () => void; bare?: boolean; compact?: boolean }) {
   return r.kind === 'question' ? (
     <QuestionCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} onSnoozed={onSnoozed} />
   ) : (
-    <ConfirmCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} onSnoozed={onSnoozed} />
+    <ConfirmCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} compact={compact} onAnswered={onAnswered} onSnoozed={onSnoozed} />
   )
 }
 
@@ -310,7 +310,7 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
   const [titleCut, setTitleCut] = useState(false)
   useEffect(() => setTitleFull(false), [r?.id])
   useLayoutEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>('.cu-card.ph:not(.bare) > .cu-title')
+    const el = box.current?.querySelector<HTMLElement>('.cu-card.ph:not(.bare) > .cu-title, .cu-card.ph:not(.bare) > .cu-say')
     setTitleCut(!!el && el.scrollHeight > el.clientHeight + 1)
   })
   if (!r)
@@ -356,6 +356,7 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
           </>
         ) : (
           <>
+            <span className="pd-needs">Needs you</span>
             <span className="pd-count" data-testid="dock-count">
               {here.length > 1 ? `${curIdx + 1} of ${here.length} here` : '1 here'}
               {elsewhere > 0 ? ` · ${elsewhere} more elsewhere` : ''}
@@ -378,7 +379,7 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
           {note}
         </div>
       )}
-      <RequestCard key={r.id + ':' + (r.version ?? 0)} r={r} onDone={actions.reload} onConflict={changed} onAnswered={onAnswered} onSnoozed={onSnoozed} />
+      <RequestCard key={r.id + ':' + (r.version ?? 0)} r={r} compact onDone={actions.reload} onConflict={changed} onAnswered={onAnswered} onSnoozed={onSnoozed} />
     </div>
   )
 }

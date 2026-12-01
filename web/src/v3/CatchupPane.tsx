@@ -642,6 +642,7 @@ export type CardOpts = {
   onAnswered?: (said: string) => void
   /** Under its row (Now): without its head and title (the row shows them). */ bare?: boolean
   /** Snoozed from its card (it leaves at once). */ onSnoozed?: () => void
+  /** In the phone's dock: a long body folded to its first line with Details (shown whole on a tap). */ compact?: boolean
 }
 
 /** An item's meta line, under its title (never a label above it): what kind, its task, when. */
@@ -933,7 +934,36 @@ function MdBody({ text }: { text: string }) {
   return <div className="md cu-body cu-md" data-testid="cu-confirm-body" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare, onSnoozed }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
+/** A body's first line as plain text (the dock's folded body): no Markdown marks. */
+export function firstLine(text: string): string {
+  const line = text.split('\n').map((l) => l.trim()).find((l) => l) ?? ''
+  return line
+    .replace(/^(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/, '')
+    .replace(/(\*\*|__|`)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+}
+
+/** The dock's body: folded to its first line with Details, or whole with Less. */
+function FoldedBody({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  if (open)
+    return (
+      <>
+        <MdBody text={text} />
+        <button type="button" className="cu-linkbtn cu-less" data-testid="cu-body-less" aria-expanded onClick={() => setOpen(false)}>
+          Less
+        </button>
+      </>
+    )
+  return (
+    <button type="button" className="cu-peek" data-testid="cu-body-peek" aria-expanded={false} title="Show the whole text" onClick={() => setOpen(true)}>
+      <span className="cu-peekt">{firstLine(text)}</span>
+      <span className="cu-peekl">Details</span>
+    </button>
+  )
+}
+
+export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare, onSnoozed, compact }: { r: Request; onDone: () => void; onConflict: () => void } & CardOpts) {
   const app = useApp()
   const { busy, run } = useAnswer(onDone, onConflict)
   const said = (w: string) => (onAnswered ? () => onAnswered(w) : undefined)
@@ -979,13 +1009,13 @@ export function ConfirmCard({ r, onDone, onConflict, phone, onAnswered, bare, on
   return (
     <article className={'cu-card' + (phone ? ' ph' : '') + (bare ? ' bare' : '')} data-testid="cu-confirm" data-request={r.id} data-kind={r.kind} data-version={r.version ?? ''} data-held={holding || undefined} aria-label={`${label}: ${say}`}>
       {!bare && (
-        <p className="cu-body cu-say">
+        <p className="cu-body cu-say" data-testid="cu-say">
           <BoldText text={say} />
         </p>
       )}
       {!bare && <CardHead label={label} r={r} tone="work" />}
       {r.chief_proposal && <ChiefProposalBar r={r} onDone={onDone} />}
-      {r.kind !== 'command' && r.body?.trim() && <MdBody text={r.body.trim()} />}
+      {r.kind !== 'command' && r.body?.trim() && (compact ? <FoldedBody key={r.id} text={r.body.trim()} /> : <MdBody text={r.body.trim()} />)}
       {r.kind === 'command' && r.command && (
         <pre className="cu-cmd" data-testid="cu-command">
           {r.command}
