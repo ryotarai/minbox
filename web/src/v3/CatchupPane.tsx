@@ -19,6 +19,7 @@ import { renderMarkdown } from '../lib/markdown'
 import { useApp } from '../lib/app'
 import { IconChevronLeft, IconChevronRight, IconList, IconRefresh } from '../components/icons'
 import { isTyping } from '../lib/hotkeys'
+import { useSwipePager, type SwipeDir } from './useSwipePager'
 import { ago, v3, type Board } from './data'
 import { needsYouOf } from './taskState'
 import { needsYouTitle } from './needsYou'
@@ -156,12 +157,15 @@ export function CatchupPane({ target, name, board }: { target: CatchupTarget; /*
   )
 }
 
+const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
 /** The kind as the cards' meta line words it. */
 const kindWord = (r: Pick<Request, 'kind'>) => (r.kind === 'question' ? 'Question' : r.kind === 'command' ? 'Command' : r.kind === 'approval' ? 'Approval' : 'To confirm')
 
 /**
  * The target's open requests one at a time: ‹ / › (and [ / ], ← / → while the pane has focus and no
- * text field does) step through them, "2 of 5" says where; the list button lists them all to jump to one.
+ * text field does; a sideways two-finger trackpad swipe or finger swipe, useSwipePager.ts) step through them, "2 of 5" says where; the list button lists them all to jump to one.
  * No wrap: at the ends the arrow is off, so "1 of 5" is always the oldest. It opens on the first (the
  * oldest: it has waited longest). An answer from here moves on (the one after it, else the one before;
  * none: "Nothing to answer."); one closed elsewhere does the same and says "Answered elsewhere". New
@@ -197,19 +201,47 @@ function ActionsPager({ loaded, requests, snoozed, target, onDone, onConflict }:
     setCur(r?.id ?? null)
     if (r) lastIdx.current = idx
   }, [loaded, cur, list, idx, r, mineDone, snoozed])
+  // A step with ‹ / ›, the keys or a swipe: the next card comes in from the side it was asked from.
+  const enter = useRef<SwipeDir | 0>(0)
   const go = (i: number) => {
     const next = list[Math.max(0, Math.min(list.length - 1, i))]
     if (!next) return
+    if (next.id !== r?.id) enter.current = i > idx ? 1 : -1
     setGone(false)
     setCur(next.id)
   }
   const [open, setOpen] = useState(false)
   const pane = useRef<HTMLDivElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  // Another item starts at its top.
+  const cardEl = () => scroller.current?.firstElementChild as HTMLElement | null | undefined
+  // Another item starts at its top (and slides in when it was stepped to).
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0
+    const dir = enter.current
+    enter.current = 0
+    const el = cardEl()
+    if (dir && el?.animate) el.animate(reduced() ? [{ opacity: 0.4 }, { opacity: 1 }] : [{ opacity: 0, transform: `translateX(${dir * 20}px)` }, { opacity: 1, transform: 'none' }], { duration: reduced() ? 120 : 180, easing: EASE_OUT })
   }, [r?.id])
+  // At an end (no wrap) a swipe gets a small rubber-band nudge, and the arrow that is off pulses.
+  const nudge = (dir: SwipeDir) => {
+    const el = cardEl()
+    if (el?.animate && !reduced()) el.animate([{ transform: 'none' }, { transform: `translateX(${-dir * 10}px)` }, { transform: 'none' }], { duration: 240, easing: EASE_OUT })
+    pane.current?.querySelector<HTMLElement>(`[data-testid="${dir > 0 ? 'cu-next' : 'cu-prev'}"]`)?.animate?.([{ opacity: 0.35 }, { opacity: 0.9 }, { opacity: 0.35 }], { duration: 300 })
+  }
+  // A finger's sideways drag: the card follows it (damped, more so at an end), and springs back when let go.
+  const drag = (dx: number | null) => {
+    const el = cardEl()
+    if (!el) return
+    if (dx !== null) {
+      const edge = dx < 0 ? idx >= list.length - 1 : idx <= 0
+      el.style.transform = `translateX(${dx * (edge ? 0.15 : 0.4)}px)`
+      return
+    }
+    const from = el.style.transform
+    el.style.transform = ''
+    if (from && el.animate && !reduced()) el.animate([{ transform: from }, { transform: 'none' }], { duration: 160, easing: EASE_OUT })
+  }
+  useSwipePager(pane, { enabled: list.length > 1 && !open, canPrev: idx > 0, canNext: idx < list.length - 1, onStep: (d) => go(idx + d), onEdge: nudge, onDrag: drag })
   // The history's "Open" on an asking message: that one shown here, flashed.
   const [flash, setFlash] = useState<{ id: string; n: number } | null>(null)
   useEffect(() => {

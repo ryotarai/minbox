@@ -32,9 +32,9 @@ is *about* one or more tasks (or none).
 - **Entry**: a request in the Catch up / Actions pane or the phone's Now, the task in its agent's page, the agent's stream, or a notification.
 - **Shown first**: the question and its choices.
 - **Actions**: one click / tap on a choice (or `1–9`); free text in "Other…" + Enter; a free-text question is answered in place on its card. Long choices wrap as a list, not giant buttons. The answer goes to the agent that asked, about the question's tasks; the task leaves NEEDS YOU when its status changes (the agent sets it back to working).
-- **Desktop pane**: beside an agent's stream or a task, the Catch up / Actions pane shows the open requests one at a time, the oldest first: `‹` / `›` (or `[` / `]`, `←` / `→` with the pane focused) step through them, "2 of 5" says where, the list button lists them all to jump to one. An answer moves on to the next; one answered elsewhere moves to its neighbour ("Answered elsewhere"); a new one does not move the one shown.
+- **Desktop pane**: beside an agent's stream or a task, the Catch up / Actions pane shows the open requests one at a time, the oldest first: `‹` / `›` (or `[` / `]`, `←` / `→` with the pane focused, or a sideways two-finger trackpad swipe or finger swipe over it: one step per gesture, no wrap) step through them, "2 of 5" says where, the list button lists them all to jump to one. An answer moves on to the next; one answered elsewhere moves to its neighbour ("Answered elsewhere"); a new one does not move the one shown.
 - **Must not be required**: navigating to the agent; typing a reply around the answer.
-- Spec: `v3-answer.spec.ts` (desktop + phone viewport), `v3-catchup-pager.spec.ts`.
+- Spec: `v3-answer.spec.ts` (desktop + phone viewport), `v3-catchup-pager.spec.ts`, `v3-catchup-swipe.spec.ts`.
 
 ## UC3. Give a new request
 - **Entry**: an agent's stream (its reply box), or Chief. The New message dialog (⌘N), where minbox picked the agent from the words, was removed on 2026-12-01.
