@@ -19,7 +19,7 @@ import { IconChevronRight, IconGoal } from '../components/icons'
 import IconFilter from 'lucide-react/icons/list-filter'
 import IconCompose from 'lucide-react/icons/square-pen'
 import { ago, standing, type Board, type BoardTask } from './data'
-import { attentionCounts, baseColumnOf, columnOf, columns, needsYouOf, useTaskStateOverrides, type Col } from './taskState'
+import { attentionCounts, baseColumnOf, columnOf, columns, doneAt, needsYouOf, useTaskStateOverrides, WEEK, type Col } from './taskState'
 import { NONE, needsYouTitle, type NeedsYou } from './needsYou'
 import { taskOwner, useNav } from './parts'
 import { TaskMenu } from './TaskMenu'
@@ -89,6 +89,8 @@ export function useSidebarPrefs() {
     setAgentFold: (id: string, fold: boolean, empty: boolean) => setLayout({ v3SbFold: { ...layout.v3SbFold, [id]: { fold, empty } } }),
     statusFolds: layout.v3SbStatusFold ?? {},
     setStatusFold: (col: string, fold: boolean) => setLayout({ v3SbStatusFold: { ...layout.v3SbStatusFold, [col]: fold } }),
+    recentOpen: layout.v3SbRecent ?? {},
+    setRecentOpen: (id: string, open: boolean) => setLayout({ v3SbRecent: { ...layout.v3SbRecent, [id]: open } }),
   }
 }
 
@@ -376,8 +378,10 @@ function useLookedAt(rows: Row[], filter: Set<SbState>, owner: (t: BoardTask) =>
 }
 
 /** Agent view: each agent in the person's order (agentOrder.ts: drag a row, Alt+↑ / Alt+↓, or its menu),
- *  its shown tasks beneath; one with none shown has nothing beneath and no fold (no hidden count: the filter
- *  hides what it hides; Show all in the filter brings it back; owner decision, 2026-12-01). Chief is not listed (its entry is
+ *  its shown tasks beneath; one with none shown has no fold of its own (no hidden count: the filter
+ *  hides what it hides; Show all in the filter brings it back; owner decision, 2026-12-01). Last under
+ *  each, its done tasks of the week the filter hides, in a "Recently done (N)" fold (RecentDone; also
+ *  right under an agent with none shown). Chief is not listed (its entry is
  *  the float, the phone's Chief tab): its open requests stay in the Actions view and the counts. */
 function AgentView({ board }: { board: Board | null }) {
   const { sessions } = useApp()
@@ -397,13 +401,20 @@ function AgentView({ board }: { board: Board | null }) {
       if (!by.has(s)) by.set(s, [])
       by.get(s)!.push(r)
     }
+    const now = Date.now()
     // A row kept though the filter hides it now (useLookedAt) sorts where it was listed.
     const col = (r: Row) => (shown(r.t, r.col, prefs.filter) ? r.col : (kept(r) ?? r.col))
     return order.ordered.map((a) => {
       // Sorted as chosen, a kept row by the heading it was listed under.
       const mine = sortRows((by.get(a.id) ?? []).map((r) => ({ ...r, col: col(r), row: r })), prefs.sort).map((x) => x.row)
-      const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter) || !!kept(r))
-      return { a, mine, visible }
+      // The done ones the filter hides go in the agent's "Recently done" fold. One the list keeps (the
+      // open task: useLookedAt) stays in the fold while it is open (a row opened there does not jump up
+      // the list); with the fold closed it is listed with the tasks, as any kept row.
+      const hidden = recentDone(mine.filter((r) => !shown(r.t, r.col, prefs.filter)), now)
+      const inFold = new Set(prefs.recentOpen[a.id] ? hidden.map((r) => r.t.id) : [])
+      const visible = mine.filter((r) => shown(r.t, r.col, prefs.filter) || (!!kept(r) && !inFold.has(r.t.id)))
+      const listed = new Set(visible.map((r) => r.t.id))
+      return { a, mine, visible, recent: hidden.filter((r) => !listed.has(r.t.id)) }
     })
   })()
   const menu = useListContextMenu<BoardTask>({ key: (t) => t.id })
@@ -438,7 +449,7 @@ function AgentView({ board }: { board: Board | null }) {
   if (!list.length) return null
   return (
     <div ref={wrap} className="sb-agents" data-testid="sb-agents" data-dragging={dnd.drag?.id} onClickCapture={dnd.clickCapture}>
-      {list.map(({ a, mine, visible }, index) => {
+      {list.map(({ a, visible, recent }, index) => {
         const empty = visible.length === 0
         const o = prefs.agentFolds[a.id]
         // A fold by hand holds while the agent's "nothing shown" stays as it was then; else the default.
@@ -471,6 +482,10 @@ function AgentView({ board }: { board: Board | null }) {
             {tasks.map((r) => (
               <TaskLine key={r.t.id} r={r} indent sel={sel.task === r.t.id} menuProps={menu.props(r.t)} />
             ))}
+            {/* Under the shown tasks (or right under the agent when none is shown), unless folded by hand. */}
+            {(empty || !fold) && recent.length > 0 && (
+              <RecentDone agent={a} rows={recent} open={!!prefs.recentOpen[a.id]} onToggle={(o) => prefs.setRecentOpen(a.id, o)} sel={sel.task} menu={menu} />
+            )}
           </div>
         )
       })}
@@ -494,6 +509,50 @@ function AgentView({ board }: { board: Board | null }) {
         )}
       </ContextMenu>
     </div>
+  )
+}
+
+/** The "Recently done" fold: how far back it looks (the Done scope's week, all the server lists of done
+ *  tasks; older ones are found with Search) and how many it lists at most. */
+const RECENT_MAX = 10
+
+/** Of an agent's tasks the filter hides, the done ones (read ones, mostly: Unread shows the others) done in
+ *  the last 7 days, newest first, at most RECENT_MAX. Not one set aside (Later is its own place). */
+function recentDone(hidden: Row[], now: number): Row[] {
+  return hidden
+    .filter((r) => r.t.status === 'done' && (r.col === 'done' || r.col === 'read') && doneAt(r.t) >= now - WEEK)
+    .sort((x, z) => doneAt(z.t) - doneAt(x.t))
+    .slice(0, RECENT_MAX)
+}
+
+/** The quiet fold at the end of an agent's tasks: "Recently done (N)", folded by default (kept per agent in
+ *  this browser); open, the tasks as the list's own rows (their mark, ring, hover card, menu). */
+function RecentDone({ agent, rows, open, onToggle, sel, menu }: { agent: Session; rows: Row[]; open: boolean; onToggle: (open: boolean) => void; sel: string | null; menu: { props: (t: BoardTask) => Record<string, unknown> } }) {
+  const id = 'sb-recent-' + agent.id
+  const name = agent.role === 'chief' ? 'Chief' : agent.name
+  return (
+    <>
+      <button
+        type="button"
+        className="sb-recent"
+        data-testid="sb-recent"
+        data-n={rows.length}
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-label={`Recently done (${rows.length}), ${name}`}
+        onClick={() => onToggle(!open)}
+      >
+        <span>Recently done ({rows.length})</span>
+        <IconChevronRight size={11} className={'sb-chev' + (open ? ' open' : '')} aria-hidden />
+      </button>
+      {open && (
+        <div id={id} className="sb-recent-list" role="group" aria-label={`Recently done, ${name}`} data-testid="sb-recent-list">
+          {rows.map((r) => (
+            <TaskLine key={r.t.id} r={r} indent sel={sel === r.t.id} menuProps={menu.props(r.t)} />
+          ))}
+        </div>
+      )}
+    </>
   )
 }
 
