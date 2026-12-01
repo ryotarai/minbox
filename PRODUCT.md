@@ -56,7 +56,7 @@ sees at once what needs them, and agents keep working while they are away.
   as untrusted.
 - Daily rhythm (`docs/v3/usecases.md`): morning triage of what needs the person; answering a question fast on
   desktop and phone; giving a new request without choosing where it goes ("Let minbox choose"); catching up on an
-  agent; pursuing a goal until its criteria are met; asking Chief about minbox.
+  agent; pursuing a goal until its criteria are met (set with `/goal` in the reply box); asking Chief about minbox.
 - Home: there is no Inbox page any more. The home address opens the agent that most needs the person (with no
   agent, the Agents screen). The sidebar list is always beside the screens and is the one place for every task.
   On the phone, the screens are one at a time with bottom tabs Home · Agents · Chief; Home is the sidebar list.

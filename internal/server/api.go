@@ -451,6 +451,23 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Words = rest
+	// "/goal …" sets a goal for the agent; "\/goal" is the text "/goal…" (goalcommand.go).
+	var goalCmd *goalCommand
+	switch gk, grest := splitGoal(req.Words); gk {
+	case "escaped":
+		req.Words = grest
+	case "goal":
+		if req.AnswersFor != "" || len(req.Answers) > 0 || len(req.Annotations) > 0 || len(req.Uploads) > 0 {
+			httpError(w, 422, "a message that starts with /goal sets a goal; send it without answers, files or markups (start with \\/goal to send the text)")
+			return
+		}
+		gc := parseGoalCommand(grest)
+		if gc.Title == "" {
+			httpError(w, 422, "write the goal after /goal: its outcome on the first line, then \"- \" lines for when it is done")
+			return
+		}
+		goalCmd = &gc
+	}
 	words := strings.TrimSpace(req.Words)
 	var questions []question.Question
 	var answers []question.Answer
@@ -531,6 +548,14 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		if len(req.TaskIDs) > 0 {
 			task = req.TaskIDs[0]
 		}
+		if goalCmd != nil {
+			g, prompt, err := s.setGoalFromReply(ctx, target.ID, task, *goalCmd)
+			if err != nil {
+				v3TaskError(w, err)
+				return
+			}
+			body, task = prompt, g.ID
+		}
 		stream, msg, err := s.postToStream(ctx, target.ID, store.NewMessage{Body: body, Words: words, Urgent: req.Urgent, Annotations: annotations}, ups, task, nil)
 		if err != nil {
 			storeError(w, err)
@@ -541,6 +566,19 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if goalCmd != nil {
+		from := ""
+		if len(req.TaskIDs) > 0 {
+			from = req.TaskIDs[0]
+		}
+		g, prompt, err := s.setGoalFromReply(ctx, th.SessionID, from, *goalCmd)
+		if err != nil {
+			v3TaskError(w, err)
+			return
+		}
+		body, req.TaskIDs = prompt, []string{g.ID}
+		s.publishTasks()
+	}
 	m := store.NewMessage{Author: store.AuthorUser, Body: body, Words: words, Answers: answers, Urgent: req.Urgent, Annotations: annotations}
 	if len(answers) > 0 {
 		m.AnswersFor = req.AnswersFor

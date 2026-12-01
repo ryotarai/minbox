@@ -185,26 +185,6 @@ test('Search has its own project chips', async ({ page, minbox }) => {
   await expect(page.getByTestId('search-task')).toContainText('Fix the api login')
 })
 
-test('New goal: no project picker; the open agent preselected; a goal is in its agent\'s project', async ({ page, minbox }) => {
-  const { a, d } = await three(minbox)
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('sidebar')).toBeVisible()
-  // From an agent's page: that agent; the agent decides the project (no picker).
-  await openAgent(page, 'api-main')
-  await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
-  await runAction(page, 'new goal', 'new-goal')
-  const goal = page.getByTestId('new-goal-dialog')
-  await expect(goal.getByTestId('new-project')).toHaveCount(0)
-  await expect(page.getByTestId('new-goal-agent')).toHaveValue(a.id)
-  await page.getByTestId('new-goal-agent').selectOption(d.id)
-  await page.getByTestId('new-goal-title').fill('Docs are complete')
-  await page.getByTestId('new-goal-create').click()
-  await expect(goal).toHaveCount(0)
-  await expect(page.getByTestId('task-title')).toHaveText('Docs are complete')
-  const tasks = await api(minbox, 'GET', '/api/v3/board')
-  expect(tasks.tasks.find((t: any) => t.title === 'Docs are complete').project_id).toBe(d.project_id)
-})
-
 test('Agents tab: ⌘K ! a project unfolds its heading and scrolls to it (a desktop: Settings › Projects, see v3-sidebar-tasks)', async ({ page, minbox }) => {
   const { d } = await three(minbox)
   await agentsTab(page, minbox)

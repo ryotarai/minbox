@@ -284,20 +284,8 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-dialog textarea { width: 100%; min-height: 110px; border: 1px solid var(--mb-line2); border-radius: 8px; padding: 8px 10px; outline: 0; resize: vertical; background: var(--mb-surface); }
 .v-dialog .v-foot { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-size: 12px; color: var(--mb-faint); }
 .v-dialog .v-foot .v-sp { flex: 1; }
-/* New goal: the title row; its fields */
 .v-dialog .v-dhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .v-dialog .v-dhead h3 { margin: 0; flex: 1; }
-.v-newgoal .v-ng-title { width: 100%; font-size: 14px; padding: 6px 10px !important; margin-bottom: 10px; background: var(--mb-surface); outline: 0; }
-.v-newgoal .v-ng-label { display: block; font-size: 12.5px; font-weight: 600; color: var(--mb-fg2); margin-bottom: 4px; }
-.v-newgoal .v-ng-hint { font-weight: 400; color: var(--mb-faint); }
-.v-newgoal .v-ng-criteria { min-height: 92px; margin-bottom: 8px; }
-.v-newgoal .v-ng-run label { display: inline-flex; align-items: center; gap: 6px; }
-.v-newgoal .v-ng-run input[type=number] { width: 64px; border: 1px solid var(--mb-line2); border-radius: 6px; padding: 2px 6px; background: var(--mb-surface); }
-.v-newgoal select { max-width: 100%; min-width: 0; flex: 1 1 200px; }
-@media (max-width: 699px) {
-  .v-overlay:has(.v-newgoal) { padding-top: 16px; }
-  .v-newgoal .v-ng-title, .v-newgoal textarea, .v-newgoal select { font-size: 16px; }
-}
 /* A goal's criteria, edited in the task card */
 .v-crit-row { display: flex; align-items: center; gap: 4px; }
 .v-crit-row > .v-st { flex: 1; min-width: 0; }
@@ -356,6 +344,11 @@ ul.v-steps ul.v-steps { padding-left: 22px; }
 .v-composer .v-sketch { padding: 0; }
 .v-composer .v-sketch button { color: inherit; padding: 2px 4px; }
 .v-cmdhint { font-size: 12px; color: var(--mb-subtle); margin: 2px 0 4px; }
+/* "/goal …" in the composer: what Send will do, above the words (violet: the goal hue). */
+.v-goalhint { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; font-size: 12px; color: var(--mb-subtle); margin: 0 0 6px; }
+.v-goalhint > svg { color: var(--mb-purple); align-self: center; flex: none; }
+.v-goalhint b { color: var(--mb-fg2); font-weight: 600; }
+.v-goalhint .v-goalhint-how { color: var(--mb-subtle); }
 .v-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
 .v-pchip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 6px; background: var(--mb-chip); font-size: 12px; color: var(--mb-fg2); }
 .v-pchip button { border: 0; background: none; color: var(--mb-subtle); padding: 0 2px; }

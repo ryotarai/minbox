@@ -32,7 +32,6 @@ import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
-import { NewGoalDialog } from './NewGoal'
 import { useBoard, v3, type Board, type BoardTask, type Task, type V3Message } from './data'
 import { RENAME_TASK_DIALOG_EVENT } from './TaskMenu'
 import { rememberTasks, taskOwner, useNav, useSessionsById } from './parts'
@@ -279,15 +278,13 @@ export function V3App() {
     const s = homeAgent(agents, board)
     app.navigate(s ? { view: 'agent', s, k: null, m: null, tab: 'inbox' } : { view: 'agents', s: null, k: null, m: null, tab: 'inbox' }, { push: false })
   }, [isPhone, view, route.view, route.k, route.r, sessions === null, board === null]) // eslint-disable-line react-hooks/exhaustive-deps
-  // New goal (⌘K): its agent preselected when one is open.
-  const openNewGoal = useCallback((to?: string) => setOverlay({ kind: 'v3-new', to } as never), [setOverlay])
   // New agent: in the open agent's project by default (the dialog lets the person pick another, or a folder).
   const openNewAgent = useCallback(() => setOverlay({ kind: 'new-session', projectId: current?.project_id || undefined }), [setOverlay, current?.project_id])
   // The ＋ on a project's header in the agent list: the New agent dialog in that project.
   const newAgentIn = useCallback((pid?: string) => setOverlay({ kind: 'new-session', projectId: pid || undefined }), [setOverlay])
   // The Agents screen (its key, the palette, the sidebar's row): the keys in its filter.
   const goAgents = useCallback(() => openAgents(app.navigate, view === 'agents'), [app.navigate, view])
-  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNewGoal, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAgents: goAgents, openChief: isPhone ? undefined : () => window.dispatchEvent(new Event(CHIEF_FLOAT_EVENT)) }
+  const paletteCtx: PaletteCtx = { agent: current, panes: agentPanes && over && floating(over) ? [...shownPanes, over] : shownPanes, togglePane, tasksPane: hasTasks ? { shown: tasksShown, show: showTasks } : undefined, openNewAgent, openHelp: () => setOverlay({ kind: 'v3-help' } as never), rename: setRenaming, openAgents: goAgents, openChief: isPhone ? undefined : () => window.dispatchEvent(new Event(CHIEF_FLOAT_EVENT)) }
 
   // ---- keys ----
   const keysRef = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -555,8 +552,6 @@ export function V3App() {
           onSaved={reloadBoard}
         />
       )}
-      {overlay &&
-        (overlay as { kind: string }).kind === 'v3-new' && <NewGoalDialog agents={agents} initialTo={(overlay as { to?: string }).to} onClose={() => setOverlay(null)} />}
       {overlay && (overlay as { kind: string }).kind === 'v3-help' && <HelpDialog onClose={() => setOverlay(null)} />}
       {route.f && isPhone && (
         <div className="v-overlay" style={{ padding: 0, alignItems: 'stretch' }} data-testid="attachment-overlay" onClick={closeViewer}>

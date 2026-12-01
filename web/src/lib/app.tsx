@@ -261,7 +261,6 @@ export type Overlay =
   | { kind: 'edit-project'; project: Project }
   | { kind: 'delete-project'; project: Project }
   | { kind: 'project-icon'; project: Project }
-  | { kind: 'v3-new'; to?: string }
   | { kind: 'v3-help' }
   | null
 

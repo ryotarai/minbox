@@ -343,7 +343,7 @@ func (s *Server) chiefExecute(ctx context.Context, c *store.ChiefConfirm, dev *d
 		}
 	case "chief_send":
 		body, _ := e["body"].(string)
-		if strings.HasPrefix(body, "!") {
+		if strings.HasPrefix(body, "!") || goalCommandRe.MatchString(body) {
 			body = `\` + body
 		}
 		req := jobj{"words": body, "project_id": argStr(e, "project_id"), "to": "new", "agent": argStr(e, "agent"), "name": argStr(e, "name")}

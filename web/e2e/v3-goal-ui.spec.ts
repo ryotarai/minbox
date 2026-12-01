@@ -1,6 +1,6 @@
-// The person sets goals from the UI: ⌘K › New goal with criteria one per line, its agent and optionally its run; the goal's "Done when" list is
-// edited in place (add, edit, delete, tick; all ticked: done); a task becomes a goal from its menu (its sidebar row);
-// the create flow fits a phone.
+// The person's goals in the UI: one set with "/goal" in the reply box (v3-goal-command has the box
+// itself); the goal's "Done when" list is edited in place (add, edit, delete, tick; all ticked: done);
+// a task becomes a goal from its menu (its sidebar row).
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
@@ -19,27 +19,17 @@ async function snap(page: Page, name: string) {
 
 const criteriaTexts = (page: Page) => page.getByTestId('criterion').allInnerTexts()
 
-test('New goal from ⌘K: criteria one per line; it shows in the sidebar; criteria edited inline; all ticked is done', async ({ page, minbox }) => {
+test('a goal set with /goal: it shows in the sidebar; criteria edited inline; all ticked is done', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('stream-view')).toBeVisible()
-  await page.keyboard.press(`${MOD}+k`)
-  await page.getByTestId('palette-input').fill('new goal')
-  await page.keyboard.press('Enter')
-  const dlg = page.getByTestId('new-goal-dialog')
-  await expect(dlg).toBeVisible()
-  await expect(page.getByTestId('new-goal-title')).toBeFocused()
-  await page.getByTestId('new-goal-title').fill('Checkout is fast')
-  await page.getByTestId('new-goal-title').press('Enter') // on to the criteria
-  await expect(page.getByTestId('new-goal-criteria')).toBeFocused()
-  await page.keyboard.type('- p95 under 300 ms\n- No N+1 queries\n\nLoad test passes')
-  await expect(page.getByTestId('new-goal-agent')).toHaveValue(a.id)
-  await expect(page.getByTestId('new-goal-run')).not.toBeChecked()
+  await page.goto(`${minbox.url}/#v=agent&s=${a.id}`)
+  const box = page.getByTestId('composer').getByTestId('composer-text')
+  await box.fill('/goal Checkout is fast\n- p95 under 300 ms\n- No N+1 queries\n* Load test passes')
   await snap(page, 'create-goal')
-  await page.getByTestId('new-goal-create').click()
-  await expect(dlg).toHaveCount(0)
+  await page.keyboard.press(`${MOD}+Enter`)
+  await expect(box).toHaveValue('')
 
-  // It opens: the goal with its criteria under the bar's progress (the list markers dropped).
+  // Its row in the sidebar opens it: the goal with its criteria under the bar's progress (the list markers dropped).
+  await page.getByTestId('sidebar').getByTestId('sb-task').filter({ hasText: 'Checkout is fast' }).click()
   await expect(page.getByTestId('task-title')).toHaveText('Checkout is fast')
   await page.getByTestId('task-bar').getByTestId('task-progress').click()
   expect(await criteriaTexts(page)).toEqual(['p95 under 300 ms', 'No N+1 queries', 'Load test passes'])
@@ -95,31 +85,6 @@ test('New goal from ⌘K: criteria one per line; it shows in the sidebar; criter
   expect(d.task.status).toBe('done')
 })
 
-test('⌘K › New goal: the run can start at once with its turns', async ({ page, minbox }) => {
-  const a = await startAgent(minbox, 'api')
-  await page.goto(minbox.url)
-  await expect(page.getByTestId('stream-view')).toBeVisible()
-  await page.keyboard.press(`${MOD}+k`)
-  await page.getByTestId('palette-input').fill('new goal')
-  await page.keyboard.press('Enter')
-  await expect(page.getByTestId('new-goal-dialog')).toBeVisible()
-  await page.getByTestId('new-goal-title').fill('Flaky tests fixed')
-  await page.getByTestId('new-goal-criteria').fill('checkout spec passes 20 runs')
-  await page.getByTestId('new-goal-run').check()
-  await expect(page.getByTestId('new-goal-turns')).toHaveValue('20')
-  await page.getByTestId('new-goal-turns').fill('5')
-  await page.keyboard.press(`${MOD}+Enter`)
-  await expect(page.getByTestId('new-goal-dialog')).toHaveCount(0)
-  await expect(page.getByTestId('task-title')).toHaveText('Flaky tests fixed')
-  const id = (await page.getByTestId('task-column').getAttribute('data-task'))!
-  const d = await api(minbox, 'GET', `/api/v3/tasks/${id}`)
-  expect(d.task.kind).toBe('goal')
-  expect(d.task.auto.session_id).toBe(a.id)
-  expect(d.task.auto.max_turns).toBe(5)
-  expect(['running', 'stopped']).toContain(d.task.auto.state) // the fake agent may meet it at once
-  expect(d.task.agents.map((x: any) => x.session_id)).toContain(a.id)
-})
-
 test('a task becomes a goal from its menu; its criteria are added on the goal', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api')
   const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: a.project_id, title: 'Speed up CI', session_id: a.id })
@@ -144,37 +109,4 @@ test('a task becomes a goal from its menu; its criteria are added on the goal', 
   await expect(page.getByTestId('criterion')).toHaveText(['CI under 10 minutes'])
   await expect(page.getByTestId('criteria-empty')).toHaveCount(0)
   await expect.poll(async () => (await api(minbox, 'GET', `/api/v3/tasks/${t.id}`)).task.criteria).toEqual([{ text: 'CI under 10 minutes', done: false }])
-})
-
-test.describe('phone', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
-
-  test('the New goal dialog fits a phone, no horizontal scroll', async ({ page, minbox }) => {
-    await startAgent(minbox, 'api')
-    await page.goto(minbox.url)
-    // The phone's Now header: Quick actions › New goal.
-    await page.getByTestId('open-palette').tap()
-    await page.getByTestId('palette-input').fill('>new goal')
-    await page.locator('[data-testid="palette-item"][data-id="new-goal"]').tap()
-    const dlg = page.getByTestId('new-goal-dialog').locator('.v-dialog')
-    await expect(dlg).toBeVisible()
-    await page.getByTestId('new-goal-title').fill('Release 2.0 shipped')
-    await page.getByTestId('new-goal-criteria').fill('Changelog written\nTag pushed\nBinaries uploaded')
-    await page.getByTestId('new-goal-run').check()
-    const box = (await dlg.boundingBox())!
-    expect(box.x).toBeGreaterThanOrEqual(0)
-    expect(box.x + box.width).toBeLessThanOrEqual(390)
-    for (const id of ['new-goal-title', 'new-goal-criteria', 'new-goal-agent', 'new-goal-turns', 'new-goal-create']) {
-      const b = (await page.getByTestId(id).boundingBox())!
-      expect(b.x + b.width, id).toBeLessThanOrEqual(390)
-      expect(b.y + b.height, id).toBeLessThanOrEqual(844)
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
-    await snap(page, 'phone-create-goal')
-    await page.getByTestId('new-goal-create').tap()
-    await expect(page.getByTestId('task-title')).toHaveText('Release 2.0 shipped')
-    await page.getByTestId('task-card-more').tap() // the phone's card is one row until its chevron opens it
-    await expect(page.getByTestId('criterion')).toHaveCount(3)
-    await snap(page, 'phone-goal')
-  })
 })

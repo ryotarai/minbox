@@ -21,6 +21,12 @@ reply, and as the first message of a new thread (`\!` works there, as text). It 
 
 The composer shows "Runs as a command in <folder>" while the text starts with `!`, and the button says Run.
 
+## `/goal`
+
+A reply that starts with `/goal` (any case) sets a goal for the agent instead: the first line after it is the outcome,
+`- ` / `* ` lines are the "done when" criteria. `\/goal` sends the text. The composer shows a hint and the button says
+Set goal. See docs/v3/redesign.md §12.
+
 ## Running
 
 - `sh -c '<command>'` in the agent's folder (`cwd`; a pending project-folder change applies at the next start, as for

@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react'
-import type { Project, Session } from '../api'
+import type { Session } from '../api'
 import { useApp } from './app'
 import { homeRelative } from './format'
 
@@ -119,19 +119,5 @@ export function useProjectReveal(): { id: string; n: number } {
     },
     () => reveal,
   )
-}
-
-/** The project a new goal went to last, the dialog's default when no agent is open. */
-const lastProject = stored<string>('minbox:v3-last-project', '')
-export const lastNewProject = () => lastProject.get()
-export const rememberNewProject = (id: string) => id && lastProject.set(id)
-
-/** The default project of New goal: the open agent's, else the one used last, else the first. */
-export function defaultNewProject(projects: Project[] | null, openAgent?: Session): string {
-  const live = projects ?? []
-  if (openAgent?.project_id && live.some((p) => p.id === openAgent.project_id)) return openAgent.project_id
-  const last = lastNewProject()
-  if (last && live.some((p) => p.id === last)) return last
-  return live[0]?.id ?? ''
 }
 

@@ -5,8 +5,9 @@
 // conversation's questions and the viewer's comments go with the words, the reply help's questions,
 // and, to an agent that ended, where the reply should go (resume it, another agent, or keep it).
 // A task's box can also send without the task (a quieter second button, ⇧⌘↵): to an agent's stream,
-// untagged, as its stream's box does.
-import { useLayoutEffect, useRef, useState } from 'react'
+// untagged, as its stream's box does. "/goal …" sets a goal for the agent (goalCommand.ts): a hint
+// says how it reads, Send becomes "Set goal", and "/" at the start offers the slash commands.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Annotation, Answer, Session } from '../api'
 import { useApp } from '../lib/app'
 import { getReplyDraft, updateReplyDraft, useDraftsVersion, useReplyDraft } from '../lib/drafts'
@@ -16,12 +17,13 @@ import { SketchButton } from '../components/Sketch'
 import { useMentions } from '../components/Mentions'
 import { commandOf } from '../components/CommandMessage'
 import { ReplyHelpPanel, useReplyHelp, withReplyHelp } from '../components/ReplyHelp'
-import { IconClose, IconComment, IconExpand, IconPaperclip, IconPlus, IconSketch } from '../components/icons'
+import { IconClose, IconComment, IconExpand, IconGoal, IconPaperclip, IconPlus, IconSketch } from '../components/icons'
 import { Popover } from '../components/ui'
 import { v3, type Task, type V3Message } from './data'
 import { SendKey, TaskChip, TaskPicker, agentHint, clearAnswers, draftedAnswers, openQuestions, useAnswersVersion } from './parts'
 import { useQuoteTarget } from './quote'
 import { PicksChip } from './PicksChip'
+import { SLASH_COMMANDS, dropGoal, goalOf, onStartGoal, slashQuery } from './goalCommand'
 
 /** What the composer sends: the words, the recipient, more tasks it is about, the uploaded files,
  *  the answers that go with the words, the viewer's comments, and where an ended agent's reply goes. */
@@ -102,6 +104,41 @@ export function Composer({
   const io = fileInputHandlers(addFiles, addPastedText)
   const target = toOptions.find((a) => a.id === toId) ?? (sessions ?? []).find((a) => a.id === toId)
   const cmd = commandOf(words.trim())
+  // "/goal …": a goal for the agent, not words (it goes alone, as a command does).
+  const goal = goalOf(words)
+  // Written from a task's view: the task serves the new goal when it is a task serving none yet (as on the server).
+  const aboutTask = about[0] ? tasks?.find((x) => x.id === about[0]!.task_id) : undefined
+  const serves = !!aboutTask && aboutTask.kind !== 'goal' && !aboutTask.parent_id
+  // "/" and part of a command's name: the slash commands that match (Esc hides them for this text).
+  const [slashOff, setSlashOff] = useState<string | null>(null)
+  const [slashAt, setSlashAt] = useState(0)
+  const sq = slashQuery(words)
+  const slash = sq !== null && slashOff !== words ? SLASH_COMMANDS.filter((c) => c.name.startsWith(sq) && c.name !== sq) : []
+  const slashSel = Math.min(slashAt, Math.max(0, slash.length - 1))
+  const applySlash = (name: string) => {
+    setWords(() => `/${name} `)
+    setSlashAt(0)
+    requestAnimationFrame(() => {
+      const el = box.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(el.value.length, el.value.length)
+    })
+  }
+  // ⌘K › Set a goal: "/goal " in front of the words (the main box only, not the Tasks pane's).
+  useEffect(() => {
+    if (compact) return
+    return onStartGoal(() => {
+      updateReplyDraft(draftKey, (d) => ({ ...d, words: goalOf(d.words) ? d.words : '/goal ' + d.words }))
+      requestAnimationFrame(() => {
+        const el = box.current
+        if (!el) return
+        el.focus()
+        const at = /^\/goal ?/i.exec(el.value)?.[0].length ?? 0
+        el.setSelectionRange(at, at)
+      })
+    })
+  }, [compact, draftKey])
 
   // The picked answers of the conversation's questions: the newest message of the recipient's stream
   // with picks goes with the words (one message); the others go first, each on its own.
@@ -127,15 +164,15 @@ export function Composer({
     !!wantHelp,
     helpTask ? { key: 'v3:task:' + helpTask, fetch: () => v3.taskSuggestions(helpTask) } : {},
   )
-  const helpText = cmd || !wantHelp ? '' : help.text
+  const helpText = cmd || goal || !wantHelp ? '' : help.text
 
   const uploading = files.some((f) => f.state === 'uploading')
   const ready = files.some((f) => f.state === 'done')
-  const canSend = (!!words.trim() || ready || !!helpText || (!cmd && (picksCount > 0 || annos.length > 0))) && !uploading && !busy
+  const canSend = (goal ? !!goal.title : !!words.trim() || ready || !!helpText || (!cmd && (picksCount > 0 || annos.length > 0))) && !uploading && !busy
 
   const send = async (opts: { resume?: boolean; forward_to?: string; keep?: boolean; untagged?: boolean } = {}) => {
     if (!canSend) return
-    const plain = !!opts.untagged && !!untagged
+    const plain = !!opts.untagged && !!untagged && !goal
     const dest = plain ? untagged!.to : toId
     const deliver = plain ? untagged!.onSend : onSend
     const destSess = plain ? (sessions ?? []).find((s) => s.id === dest) : target
@@ -151,10 +188,12 @@ export function Composer({
     const w = words.trim()
     const ex = extra
     try {
-      if (cmd) {
-        // A "!command" goes alone: the answers and files stay for the next message.
+      if (cmd || goal) {
+        // A "!command" or a "/goal" goes alone: the answers and files stay for the next message.
         updateReplyDraft(draftKey, (d) => ({ ...d, words: '' }))
+        setExtra([])
         await deliver({ words: w, to: dest, tasks: plain ? [] : ex.map((t) => t.task_id), uploads: [], resume: opts.resume, forward_to: opts.forward_to })
+        if (goal) toast(`Goal set for ${destSess?.name ?? 'the agent'}`)
       } else {
         for (const x of alone) {
           await v3.send(x.m.session_id, { words: '', answers_for: x.m.id, answers: x.answers }, x.m.thread_id)
@@ -289,11 +328,26 @@ export function Composer({
         )}
       </div>
       <ComposeFileTiles files={files} onRemove={remove} onPutBack={putBack} />
+      {goal && (
+        <div className="v-goalhint" data-testid="goal-hint" role="status">
+          <IconGoal size={13} className="v-goal" aria-hidden />
+          <span>
+            <b>Creates a goal</b> for {name}
+            {serves ? ' that this task serves' : ''}
+          </span>
+          <span className="v-goalhint-how" data-testid="goal-hint-how">
+            First line = outcome · “- ” lines = done when
+            {goal.title && (goal.criteria.length > 0 ? ` · ${plural(goal.criteria.length, 'criterion', 'criteria')}` : ` · none yet: ${name} proposes them`)}
+            <span className="v-hide-phone"> · Esc for a plain message</span>
+          </span>
+        </div>
+      )}
       <div className="v-boxwrap">
         <textarea
           ref={box}
           data-testid="composer-text"
           data-composer
+          data-compact={compact || undefined}
           aria-label="Reply"
           rows={isPhone || compact ? 1 : 2}
           value={words}
@@ -311,10 +365,33 @@ export function Composer({
           onKeyDown={(e) => {
             // An IME's Enter confirms the composition: it never sends.
             if (e.nativeEvent.isComposing || e.keyCode === 229) return
+            if (slash.length > 0 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                setSlashAt((slashSel + (e.key === 'ArrowDown' ? 1 : slash.length - 1)) % slash.length)
+                return
+              }
+              if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) {
+                e.preventDefault()
+                applySlash(slash[slashSel]!.name)
+                return
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                setSlashOff(words)
+                return
+              }
+            }
             if (mention.onKeyDown(e)) return
             if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
               e.preventDefault()
               void send({ untagged: e.shiftKey && !!untagged })
+            } else if (e.key === 'Escape' && goal) {
+              // Esc in a "/goal": the words stay, as a plain message.
+              e.preventDefault()
+              e.stopPropagation()
+              setWords((t) => dropGoal(t))
             } else if (e.key === 'Escape') {
               e.stopPropagation()
               ;(e.target as HTMLElement).blur()
@@ -322,6 +399,28 @@ export function Composer({
           }}
         />
         {mention.popup(true)}
+        {slash.length > 0 && (
+          <div role="listbox" aria-label="Commands" data-testid="slash-commands" className="absolute bottom-full left-2 z-10 mb-1 w-[360px] max-w-[calc(100vw-32px)] rounded-[10px] border border-linestrong bg-overlay p-1 shadow-pop">
+            {slash.map((c, i) => (
+              <button
+                key={c.name}
+                type="button"
+                role="option"
+                aria-selected={i === slashSel}
+                data-testid="slash-command"
+                data-command={c.name}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  applySlash(c.name)
+                }}
+                className={'flex min-h-10 w-full flex-col justify-center rounded-[6px] border-0 px-2.5 py-1.5 text-left ' + (i === slashSel ? 'bg-sel' : 'bg-transparent')}
+              >
+                <span className="mono text-[12.5px]">/{c.name}</span>
+                <span className="truncate text-[11.5px] text-subtle">{c.hint}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {cmd && (
         <div className="v-cmdhint" data-testid="command-hint" title={target?.cwd}>
@@ -331,7 +430,7 @@ export function Composer({
       {(picksCount > 0 || annos.length > 0) && (
         <div className="v-chips">
           {picksCount > 0 && (
-            <PicksChip picked={picked} actionsDone={actionsDone} phone={isPhone} title={cmd ? 'A command goes alone: the answers wait for the next message' : 'The picked answers go with Send: show them'} />
+            <PicksChip picked={picked} actionsDone={actionsDone} phone={isPhone} title={cmd || goal ? `A ${goal ? 'goal' : 'command'} goes alone: the answers wait for the next message` : 'The picked answers go with Send: show them'} />
           )}
           {annos.length > 0 && (
             <span className="v-pchip" data-testid="annotations-chip">
@@ -379,7 +478,7 @@ export function Composer({
         <span className="v-sp" />
         {uploading && <span>uploading…</span>}
         {!uploading && words.trim() && !busy && !compact && <span className="v-hide-phone" data-testid="draft-saved">Draft saved</span>}
-        {untagged && (
+        {untagged && !goal && (
           <button
             type="button"
             ref={plainRef}
@@ -394,8 +493,17 @@ export function Composer({
             <SendKey shift />
           </button>
         )}
-        <button type="button" ref={sendRef} className="v-btn pri" data-testid="composer-send" disabled={!canSend} onClick={() => void send()} title={cmd ? 'Run as a command' : 'Send'}>
-          {busy ? (cmd ? 'Running…' : 'Sending…') : cmd ? 'Run' : 'Send'}
+        <button
+          type="button"
+          ref={sendRef}
+          className="v-btn pri"
+          data-testid="composer-send"
+          disabled={!canSend}
+          onClick={() => void send()}
+          aria-label={goal ? 'Set goal' : undefined}
+          title={cmd ? 'Run as a command' : goal ? (goal.title ? `Set the goal for ${name}` : 'Write the outcome after /goal') : 'Send'}
+        >
+          {busy ? (cmd ? 'Running…' : goal ? 'Setting…' : 'Sending…') : cmd ? 'Run' : goal ? 'Set goal' : 'Send'}
           <SendKey />
         </button>
       </div>
