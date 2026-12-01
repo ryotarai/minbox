@@ -1,9 +1,10 @@
 import Foundation
 
 // The sidebar's choices and its filter (a port of web/src/v3/SidebarTree.tsx useSidebarPrefs, byState,
-// shown, recentPage, recentAt). The web keeps them in each browser's layout (localStorage
-// `minbox:layout`, keys v3SbGroup, v3SbDensity, v3SbFilter, v3SbNoRecent, v3SbSort, v3SbNoStrip): there is
-// no server copy, so this app keeps the same keys, with the same values, in its own UserDefaults.
+// shown, recentPage, recentAt). The web keeps them in each browser's layout (keys v3SbGroup, v3SbDensity,
+// v3SbFilter, v3SbNoRecent, v3SbSort, v3SbNoStrip), which is localStorage `minbox:layout` only
+// (web/src/lib/app.tsx readLayout and setLayout: no server endpoint stores it, checked 2026-12-02): there
+// is no server copy to share, so this app keeps the same keys, with the same values, in its UserDefaults.
 //
 // Group by: Agent (each agent with its tasks beneath, the default), Status (the tasks under Needs you /
 // Working / Done · unread / Blocked / Done / Later heads) or None (every task in one list, stored as
