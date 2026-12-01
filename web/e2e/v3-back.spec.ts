@@ -1,5 +1,5 @@
 // The ‹ back control in the headers of a phone and a tablet with the sidebar folded (a desktop has none
-// in the Task view, Agent stream and Search: Esc goes back there): it goes
+// in the Task view and Agent stream: Esc goes back there; Search is a dialog, Esc closes it): it goes
 // to where the person came from in the app — the browser's own back, so button, Esc, browser back
 // and swipe-back walk the same entries — and on a view opened directly (a link, a reload) it replaces
 // that entry with the Agents screen, so a browser back from there leaves the app instead of bouncing.
@@ -151,17 +151,22 @@ test.describe('desktop', () => {
     await expect(view(page)).toHaveAttribute('data-view', 'agents')
   })
 
-  test('Search and Settings: no ‹ in Search (Esc goes back); Settings\' own back', async ({ page, minbox }) => {
+  test('Search and Settings: Search is a dialog over the task (Esc closes it, no history entry); Settings\' own back', async ({ page, minbox }) => {
     const { t } = await setup(minbox)
     await page.goto(minbox.url + `/#v=task&k=${t.id}`)
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
+    const url = page.url()
+    const len = await historyLength(page)
     await page.getByTestId('nav-search').click()
-    await expect(page.getByTestId('search-view')).toBeVisible()
-    await expect(back(page)).toHaveCount(0)
-    await snap(page, 'desktop-search')
-    // Esc in the search box: back.
-    await page.getByTestId('search-input').press('Escape')
+    await expect(page.getByTestId('search-dialog')).toBeVisible()
     await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
+    await snap(page, 'desktop-search')
+    // Esc in the search box: closed, the task as it was, the same address.
+    await page.getByTestId('search-input').press('Escape')
+    await expect(page.getByTestId('search-dialog')).toHaveCount(0)
+    await expect(page.getByTestId('task-title')).toHaveText('Fix the gauge reading')
+    expect(page.url()).toBe(url)
+    expect(await historyLength(page)).toBe(len)
 
     // Settings from the sidebar's foot; a section or two; ‹ leaves Settings (all its sections) in one step.
     await page.getByTestId('open-settings').click()
@@ -232,13 +237,13 @@ test.describe('phone', () => {
     await page.goBack()
     await expect(view(page)).toHaveAttribute('data-view', 'home')
 
-    // The tab roots (Home, Agents) and Search (Home's header button) have no ‹. The browser's back
-    // still walks the tabs visited.
+    // The tab roots (Home, Agents) have no ‹. Search (Home's header button) is a sheet over the tab, with
+    // Cancel; the browser's back still walks the tabs visited.
     await expect(back(page)).toHaveCount(0)
     await page.getByTestId('phone-home').getByTestId('phone-search').tap()
-    await expect(page.getByTestId('search-view')).toBeVisible()
-    await expect(back(page)).toHaveCount(0)
-    await page.goBack()
+    await expect(page.getByTestId('search-dialog')).toBeVisible()
+    await page.getByTestId('search-close').tap()
+    await expect(page.getByTestId('search-dialog')).toHaveCount(0)
     await expect(view(page)).toHaveAttribute('data-view', 'home')
     // Agents tab → Settings → a section → ‹ (leaves Settings) → Agents.
     await page.getByTestId('tab-agents').tap()

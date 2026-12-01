@@ -37,6 +37,12 @@ test('Home · Agents · Chief: Agents is on there and on an agent; a task opens 
   await expect(page.getByTestId('search-input')).toBeVisible()
   await page.getByTestId('search-input').fill('gauge')
   await expect(page.getByTestId('search-task')).toHaveCount(1)
+  // A full-height sheet over the tab; Cancel closes it and the tab is as it was.
+  const sheet = (await page.getByTestId('search-dialog').boundingBox())!
+  expect(sheet.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 1)
+  await page.getByTestId('search-close').tap()
+  await expect(page.getByTestId('search-dialog')).toHaveCount(0)
+  await expect(page.getByTestId('phone-home')).toBeVisible()
   await page.getByTestId('tab-agents').tap()
   await page.getByTestId('agents-view').getByTestId('phone-search').tap()
   await expect(page.getByTestId('search-input')).toBeVisible()

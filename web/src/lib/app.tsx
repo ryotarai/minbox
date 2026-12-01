@@ -262,6 +262,8 @@ export type Overlay =
   | { kind: 'delete-project'; project: Project }
   | { kind: 'project-icon'; project: Project }
   | { kind: 'v3-help' }
+  /** Search (v3/Search.tsx): a floating dialog over any view (an old #v=search link opens it too). */
+  | { kind: 'search' }
   | null
 
 export type AppState = {

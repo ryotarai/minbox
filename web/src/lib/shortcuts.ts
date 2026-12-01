@@ -54,7 +54,9 @@ const nav = (code: string): Combo => (isMac() ? { code, ctrl: true, alt: true } 
 export const SHORTCUTS: Shortcut[] = [
   { id: 'palette', label: 'Quick actions', anywhere: true, def: () => mod('KeyK') },
   { id: 'help', label: 'Keyboard help', def: none },
-  { id: 'search', label: 'Search', def: none },
+  // ⌃⌥F on a Mac (types nothing in a text box; no browser uses it; ⌘⇧F is Chrome's full-screen toolbar),
+  // Ctrl+Shift+F elsewhere (Alt+F opens the browser's menu there). Also from a text box, not in a terminal.
+  { id: 'search', label: 'Search', anywhere: true, def: () => (isMac() ? { code: 'KeyF', ctrl: true, alt: true } : { code: 'KeyF', ctrl: true, shift: true }) },
   { id: 'reply', label: 'Reply: quote the selection, or focus the reply box', def: none },
   { id: 'next-unread', label: 'Next agent with unread messages', def: none },
   { id: 'rename', label: 'Rename the task (also F2)', def: none },

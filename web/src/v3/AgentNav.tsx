@@ -37,7 +37,7 @@ export type Counts = Record<string, { unread: number; needs_you: number; request
 
 type Entry = { id: string; testid: string; label: string; title: string; icon: React.ComponentType<{ size?: number; className?: string }>; active: boolean; run: () => void }
 
-/** Slack and My issues (when connected): screens beside Agents and Search. */
+/** Slack and My issues (when connected): screens beside Agents and Search (a dialog). */
 function useScreenEntries(): Entry[] {
   const { route, navigate } = useApp()
   const linear = useLinearStatus()
@@ -130,7 +130,14 @@ export function SidebarNav({ view, board }: { view: string; board: Board | null 
           <IconAgent size={15} /> Agents
         </button>
   
-        <button type="button" className={'v-sb-item' + (view === 'search' ? ' sel' : '')} data-testid="nav-search" onClick={nav.search}>
+        <button
+          type="button"
+          className="v-sb-item"
+          data-testid="nav-search"
+          aria-haspopup="dialog"
+          title={'Search tasks and messages' + (shortcutLabel('search') ? ` (${shortcutLabel('search')})` : '')}
+          onClick={nav.search}
+        >
           <IconSearch /> Search{' '}
           {shortcutLabel('search') && (
             <span className="v-cnt">
@@ -639,7 +646,7 @@ export function AgentsList({ counts, board = null, onNewAgent, onRename }: { cou
           </button>
           {isPhone && (
             <>
-              <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" onClick={nav.search}>
+              <button type="button" className="v-btn" data-testid="phone-search" aria-label="Search" aria-haspopup="dialog" title="Search tasks and messages" onClick={nav.search}>
                 <IconSearch size={14} />
               </button>
               <button type="button" className="v-btn" data-testid="open-palette" aria-label="Quick actions" onClick={() => setOverlay({ kind: 'palette' })}>

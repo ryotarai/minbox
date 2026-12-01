@@ -24,7 +24,7 @@ test('bare keys do nothing on the home landing and an agent page; typing is unaf
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', a.id)
   expect(page.url()).toBe(url)
   await expect(page.getByTestId('help-dialog')).toHaveCount(0)
-  await expect(page.getByTestId('search-view')).toHaveCount(0)
+  await expect(page.getByTestId('search-dialog')).toHaveCount(0)
   expect((await board(minbox)).tasks.find((x: any) => x.id === t.id)?.status).not.toBe('done')
 
   // An agent's page: no pane opens or folds, the reply box does not take the focus.

@@ -42,7 +42,7 @@ import { openChiefTask } from './chiefRoute'
 import { MinboxEventRow, PromptUpdateRow, isMinboxNotice } from './MinboxEvent'
 
 export function useNav() {
-  const { navigate, sessions, isPhone } = useApp()
+  const { navigate, sessions, isPhone, setOverlay } = useApp()
   return {
     // Away from an agent (after marking it unread, archiving it): a phone's Home tab (the sidebar's list),
     // elsewhere the Agents screen (the sidebar stays beside it).
@@ -58,11 +58,12 @@ export function useNav() {
     },
     agent: (id: string, m?: string) => navigate({ view: 'agent', s: id, m: m ?? null, tab: 'inbox' }, { push: true }),
     agents: () => navigate({ view: 'agents', tab: 'inbox' }, { push: true }),
-    search: () => navigate({ view: 'search', tab: 'inbox' }, { push: true }),
+    // Search is a floating dialog over the view (Search.tsx), not a page.
+    search: () => setOverlay({ kind: 'search' }),
   }
 }
 
-/** The tasks the Board last listed: a link to one opens its agent at once; ‹ names one also from Search or Settings. */
+/** The tasks the Board last listed: a link to one opens its agent at once; ‹ names one also from Settings. */
 const knownTasks = new Map<string, OwnedTask>()
 export function rememberTasks(tasks: BoardTask[]) {
   for (const t of tasks) knownTasks.set(t.id, t)
@@ -98,8 +99,6 @@ export function routeLabel(r: Route | null, tasks: { id: string; title: string }
       return (r.k && (tasks.find((t) => t.id === r.k)?.title ?? knownTasks.get(r.k)?.title)) || (r.s && byId.get(r.s)?.name) || 'Agent'
     case 'agents':
       return 'Agents'
-    case 'search':
-      return 'Search'
     case 'settings':
       return 'Settings'
     case 'issues':
@@ -119,13 +118,13 @@ const AGENTS_TAB: Partial<Route> = { ...HOME, view: 'agents', tab: 'inbox' }
  * ‹ back, at the start of a view's header: to where the person came from in the app (as the
  * browser's back would), or to the Agents screen when the view was opened directly (a link, a reload).
  * It names where it leads; Esc does the same on a keyboard.
- * On a phone a bottom tab's root (Home, Agents, Search) has none: the tabs are how to move between
+ * On a phone a bottom tab's root (Home, Agents) has none: the tabs are how to move between
  * them. A page under the Agents tab (an agent) opened directly goes back to that tab.
  */
 export function BackButton({ tasks = [], fallback }: { tasks?: { id: string; title: string }[]; fallback?: Partial<Route> }) {
   const { goBack, route, isPhone } = useApp()
   const byId = useSessionsById()
-  if (isPhone && (route.view === 'main' || route.view === 'agents' || route.view === 'search')) return null
+  if (isPhone && (route.view === 'main' || route.view === 'agents')) return null
   fallback ??= isPhone && route.view === 'agent' ? AGENTS_TAB : undefined
   // route: re-read history.state when it changes; with a fallback (opened directly), where that leads.
   const to = backTarget()

@@ -93,14 +93,6 @@ test.describe('phone', () => {
     await mark(page)
     await pullOn(page, 'agents-view', 160)
     await expectReloaded(page)
-
-    await page.goto(`${minbox.url}/#v=search`)
-    await expect(page.getByTestId('search-view')).toBeVisible()
-    await mark(page)
-    const results = page.getByTestId('search-view').locator('.v-scroll')
-    const box = (await results.boundingBox())!
-    await pull(page, box.x + box.width / 2, box.y + 20, 160)
-    await expectReloaded(page)
   })
 
   test('installed app: the Agents tab ⋯ menu has Reload', async ({ page, minbox }) => {

@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { V3App } from './v3/V3App'
 import { V3Palette } from './v3/Palette'
+import { SearchDialog } from './v3/Search'
 import { AppProvider, useApp } from './lib/app'
 import { useHotkeys } from './lib/hotkeys'
 import { IssuesScreen } from './components/Issues'
@@ -36,10 +37,23 @@ function Root() {
   }, [route.view, route.s, route.t, navigate])
 
 
+  // Search is a dialog, not a page: an old #v=search link (bookmarks, history) opens it over the home address.
+  useEffect(() => {
+    if (route.view !== 'search') return
+    navigate({ view: 'main', s: null, k: null, m: null }, { push: false })
+    setOverlay({ kind: 'search' })
+  }, [route.view, navigate, setOverlay])
+
   // ⌘K everywhere (also inside a terminal or a text box): the quick actions. Their keys are the ones
   // picked in Settings › Keyboard.
   useHotkeys({
     '#palette': () => setOverlay(overlay?.kind === 'palette' ? null : { kind: 'palette' }),
+    // Search (⌃⌥F / Ctrl+Shift+F by default): from any view, also from a text box; not in a terminal (lib/hotkeys).
+    // Over another dialog it does nothing (the palette lists Search too); again over Search, it closes it.
+    '#search': () => {
+      if (overlay && overlay.kind !== 'search') return false
+      setOverlay(overlay?.kind === 'search' ? null : { kind: 'search' })
+    },
     '#undo': () => undoLast(),
     '#decide': () => {
       if (!settings.decision_mode) return false
@@ -79,6 +93,7 @@ function Root() {
           }}
         />
       )}
+      {overlay?.kind === 'search' && <SearchDialog onClose={close} />}
       {overlay?.kind === 'decide' && <DecisionMode onClose={close} />}
       {overlay?.kind === 'delete-session' && <DeleteSession session={overlay.session} onClose={close} />}
       {overlay?.kind === 'drafts' && <DraftsList onClose={close} />}

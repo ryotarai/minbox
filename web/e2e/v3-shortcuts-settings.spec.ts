@@ -9,6 +9,7 @@ import { expect, test } from './fixtures'
 import { api, openHelp, startAgent } from './v3'
 
 const mac = process.platform === 'darwin'
+const SEARCH_KEY = mac ? '⌃⌥F' : 'Ctrl+Shift+F'
 
 /** SHORTCUT_SHOTS=<dir>: screenshots of the section (light and dark). */
 async function shot(page: Page, name: string) {
@@ -96,18 +97,20 @@ test('a bare key, ⇧ + a key or one another shortcut has is refused; Esc cancel
   await expect(page.getByTestId('keyboard-shortcuts')).toBeVisible()
   const err = (id: string) => row(page, id).getByTestId('shortcut-error')
 
-  // Search has no key by default. A bare key, ⇧ + a key, F2: refused, still recording; Esc cancels.
-  await expect(keyButton(page, 'search')).toHaveText('None')
-  await keyButton(page, 'search').click()
+  // Keyboard help has no key by default. A bare key, ⇧ + a key, F2: refused, still recording; Esc cancels.
+  await expect(keyButton(page, 'help')).toHaveText('None')
+  await keyButton(page, 'help').click()
   for (const k of ['KeyR', 'Slash', 'Shift+KeyR', 'Shift+Slash', 'F2']) {
     await page.keyboard.press(k)
-    await expect(err('search')).toContainText(mac ? 'add ⌘, ⌃ or ⌥' : 'add Ctrl, Alt or Meta')
-    await expect(keyButton(page, 'search')).toHaveText('Press keys…')
+    await expect(err('help')).toContainText(mac ? 'add ⌘, ⌃ or ⌥' : 'add Ctrl, Alt or Meta')
+    await expect(keyButton(page, 'help')).toHaveText('Press keys…')
   }
-  await expect(err('search')).toContainText('single-key shortcuts are off')
+  await expect(err('help')).toContainText('single-key shortcuts are off')
   await page.keyboard.press('Escape')
-  await expect(keyButton(page, 'search')).toHaveText('None')
-  await expect(err('search')).toHaveCount(0)
+  await expect(keyButton(page, 'help')).toHaveText('None')
+  await expect(err('help')).toHaveCount(0)
+  // Search has its key by default: ⌃⌥F on a Mac, Ctrl+Shift+F elsewhere.
+  await expect(keyButton(page, 'search')).toHaveText(SEARCH_KEY)
   await expect(page.getByTestId('settings')).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('minbox:shortcuts'))).toBeNull()
 
@@ -146,14 +149,14 @@ test('a bare key, ⇧ + a key or one another shortcut has is refused; Esc cancel
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await page.keyboard.press('q')
   await page.waitForTimeout(200)
-  await expect(page.getByTestId('search-view')).toHaveCount(0)
+  await expect(page.getByTestId('search-dialog')).toHaveCount(0)
   await page.keyboard.press('Control+KeyQ')
-  await expect(page.getByTestId('search-view')).toBeVisible()
+  await expect(page.getByTestId('search-dialog')).toBeVisible()
 
-  // Reset all: every default back (Search with no key again).
+  // Reset all: every default back (Search on its own key again).
   await page.goto(`${minbox.url}/#v=settings&ss=keyboard`)
   await page.getByTestId('shortcuts-reset-all').click()
-  await expect(keyButton(page, 'search')).toHaveText('None')
+  await expect(keyButton(page, 'search')).toHaveText(SEARCH_KEY)
   await expect(keyButton(page, 'task-switcher')).toHaveText(mac ? '⌃Q' : 'Ctrl+Q')
   await expect(page.getByTestId('shortcuts-reset-all')).toBeDisabled()
 })

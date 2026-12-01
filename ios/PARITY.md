@@ -132,7 +132,7 @@ Subtle behaviour is mirrored exactly; the "Native" column says where it lives.
 | Catch up / Actions pane beside a stream or task when the conversation keeps 480 pt (watched every 30 s while visible and active, refresh, "updated N ago", shown whole unless the pane is short → More / Less, stale / error / unavailable lines) | the split view's `.inspector` (InspectorPane), toggled from the toolbar | done |
 | `/goal` in the reply box (stream and task): the server already makes the goal from the words (first line = outcome, `- ` lines = done when; from a task, the task serves it), so sending works today; missing natively: the slash suggestion on `/`, the "Creates a goal" hint above the words with its criteria count, Send reading "Set goal", and Esc / a clear button dropping the prefix | — | to do (web: Composer.tsx, goalCommand.ts) |
 | Fold all, artifacts grid, Linear bar, fork markers, quote-reply bubble, New task, move a message | — | phases 3, 5, 8 |
-| Search | — | phase 8 |
+| Search (web 2026-12-01: a floating dialog over the current view, no page of its own; a full-height sheet on a phone with Cancel; tasks then messages with the match marked, project chips, ↑/↓ Enter, Esc; a result opens and closes it; its key ⌃⌥F / Ctrl+Shift+F; an old #v=search link opens it over home) | — | needs update (phase 8: build it as a sheet over the current screen, `.searchable` in a sheet, not a pushed page) |
 
 ## Elsewhere
 

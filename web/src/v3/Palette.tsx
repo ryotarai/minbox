@@ -151,7 +151,7 @@ export function V3Palette({ onClose, ctx }: { onClose: () => void; ctx: PaletteC
     act('new-agent', 'New agent', () => ctx.openNewAgent(), { keywords: 'new session create start claude pi opencode folder host' })
     act('all-agents', 'Open Agents', () => (ctx.openAgents ? ctx.openAgents() : go({ view: 'agents', s: null, k: null, m: null, tab: 'inbox' })), { keywords: 'agents sessions list switch pick find all', shortcut: shortcutLabel('all-agents') })
     if (ctx.openChief) act('chief-panel', 'Open Chief panel', ctx.openChief, { keywords: 'chief ask operator float panel bottom bar' })
-    act('search', 'Search tasks and messages', () => go({ view: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })
+    act('search', 'Search tasks and messages', () => setOverlay({ kind: 'search' }), { keywords: 'find', shortcut: shortcutLabel('search') })
     if (linear.available) act('my-issues', 'Open My issues', () => go({ view: 'issues' }), { keywords: 'linear issues assigned' })
     if (slack.available) act('slack', 'Open Slack', () => go({ view: 'slack' }), { keywords: 'slack threads reply personal' })
     act('reload', 'Reload minbox', reloadApp, { keywords: 'refresh reload page app update restart' })

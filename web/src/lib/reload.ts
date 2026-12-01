@@ -1,7 +1,7 @@
 // Reloading the app. The installed home-screen app (display: standalone) has no browser chrome, so no
 // reload button and, on iOS, no pull-to-refresh: the app offers its own. Settings › General (App),
 // Quick actions' "Reload minbox", the phone's ⋯ menu (installed app only), a pull down at the top of
-// the Board, the Agents tab and Search (installed app only), and a toast when the server runs a newer
+// the Board and the Agents tab (installed app only), and a toast when the server runs a newer
 // build than the page.
 import { useEffect, type RefObject } from 'react'
 import { isStandalone } from './push'

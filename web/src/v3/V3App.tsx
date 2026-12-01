@@ -1,6 +1,6 @@
 // minbox v3's screens (docs/v3/usecases.md): the sidebar (its list of agents and tasks, SidebarTree; then
 // Agents, Search; AgentNav), and an agent's stream (a task: selected in its agent's page) / the Agents
-// screen (pick an agent) / Search. There is no Inbox: the home address (#, view main) opens the agent that
+// screen (pick an agent). Search is a floating dialog over any of them (Search.tsx, opened from App.tsx). There is no Inbox: the home address (#, view main) opens the agent that
 // most needs the person (see homeAgent), or the Agents screen with no agent. On a phone: one column with
 // bottom tabs Now (Home: cards for everything waiting on the person, then the tasks in progress;
 // PhoneNow.tsx) · Agents (the sidebar's list, then the agents by project) · Chief; Search is a button on
@@ -28,7 +28,6 @@ import { CATCHUP_MAX, CATCHUP_MIN, CATCHUP_MIN_CONV as MIN_CONV, CATCHUP_W, Catc
 import { AgentsList, SidebarNav, homeAgent, openAgents, setSidebarOpener, useAgentLists } from './AgentNav'
 import { NowHome } from './PhoneNow'
 import { useOpenOnboarding } from './Onboarding'
-import { SearchView } from './Search'
 import { Switcher } from './Switcher'
 import { matches, shortcutLabel, useShortcuts, type ShortcutId } from '../lib/shortcuts'
 import { isTyping } from '../lib/hotkeys'
@@ -101,7 +100,7 @@ export function V3App() {
   // #v=task&k=… (the task page is gone: old links, bookmarks, notifications) is on its way to the task's
   // agent (see the redirect below). home: the phone's Home tab (the sidebar's list); elsewhere on its way
   // to the agent that most needs the person (see the landing below).
-  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : route.view === 'search' ? 'search' : 'home'
+  const view = route.view === 'task' && route.k ? 'task' : route.view === 'agent' && route.s ? 'agent' : route.view === 'agents' ? 'agents' : 'home'
   const byId = useSessionsById()
   const current = view === 'agent' ? sessions?.find((s) => s.id === route.s) : undefined
   // The view has an agent's panes (terminal | shell | files): an agent's page.
@@ -328,10 +327,6 @@ export function V3App() {
       e.preventDefault()
       return setOverlay({ kind: 'v3-help' } as never)
     }
-    if (hit('search')) {
-      e.preventDefault()
-      return nav.search()
-    }
     if (hit('reply')) {
       // With text selected in the messages: quote it into the reply box (as the Reply bubble does).
       const sel = selectedInConversation()
@@ -429,7 +424,6 @@ export function V3App() {
   }
   if (view === 'task') main = <div className="v-empty" data-testid="task-redirect">Opening the task…</div>
   else if (view === 'agent') main = <StreamView id={route.s!} highlight={route.m} tasks={tasks} narrow={streamNarrow} side={sideCtl} sheet={isPhone && route.tab === 'tasks'} actionsPane={!!cuTarget || dock} dock={dock} onOpenAttachment={onOpenAttachment} />
-  else if (view === 'search') main = <SearchView />
   else if (view === 'agents') main = <AgentsList counts={board?.agents ?? {}} board={board} onNewAgent={newAgentIn} onRename={setRenaming} />
   else if (isPhone) main = <NowHome board={board} />
   else main = <div className="v-empty" data-testid="home-redirect" />
@@ -437,7 +431,7 @@ export function V3App() {
   // A viewer pushed on top of the view goes back (no duplicate entry of the view stays behind).
   const closeViewer = () => (history.state?.viewer ? history.back() : app.navigate({ f: null }, { push: false }))
   // Tablet: two panes. On a task or an agent the sidebar folds away (the ☰ in the header shows it again).
-  const showSidebar = !isPhone && (!isTablet || view === 'home' || view === 'search' || view === 'agents' || sbOpen)
+  const showSidebar = !isPhone && (!isTablet || view === 'home' || view === 'agents' || sbOpen)
   const sidebarFolded = isTablet && !showSidebar
   useEffect(() => {
     setSidebarOpener(sidebarFolded ? () => setSbOpen(true) : null)
