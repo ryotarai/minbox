@@ -25,19 +25,65 @@ struct RowContent: View {
     var goal = false
     /// The checklist's progress (a goal: its criteria), drawn as a ring at the end of line 2.
     var progress: (done: Int, all: Int, tone: StateTone)?
+    /// Compact density (the sidebar's): one line, the progress ring on it, no time, no line 2.
+    var compact = false
+    /// Compact: the agent's name after the title, faint (the flat list, where no head names it).
+    var tag = ""
 
     var body: some View {
+        if compact { compactLine } else { rich }
+    }
+
+    private var markView: some View {
+        Group {
+            switch mark {
+            case .symbol(let s, let tone): StatusMark(symbol: s, tone: tone)
+            case .working: WorkRing().frame(width: 18)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(markLabel)
+        .accessibilityIdentifier("row-mark")
+    }
+
+    private var compactLine: some View {
+        HStack(alignment: .center, spacing: 8) {
+            markView
+            if goal {
+                Image(systemName: "scope")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(MB.purple)
+                    .accessibilityLabel("Goal")
+            }
+            Text(inlineMarkdown(title))
+                .font(MBFont.rowTitle.weight(strong ? .semibold : .regular))
+                .foregroundStyle(MB.fg)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if !tag.isEmpty {
+                // A short tag: the title keeps the room (it has the layout priority).
+                Text(tag)
+                    .font(MBFont.meta)
+                    .foregroundStyle(MB.faint)
+                    .lineLimit(1)
+                    .frame(maxWidth: 120, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("row-agent-tag")
+            }
+            Spacer(minLength: 4)
+            if let p = progress {
+                ProgressRing(done: p.done, all: p.all, tone: p.tone, size: 13, goal: goal)
+            }
+        }
+        .padding(.vertical, 6)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+
+    private var rich: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Group {
-                    switch mark {
-                    case .symbol(let s, let tone): StatusMark(symbol: s, tone: tone)
-                    case .working: WorkRing().frame(width: 18)
-                    }
-                }
-                .accessibilityElement()
-                .accessibilityLabel(markLabel)
-                .accessibilityIdentifier("row-mark")
+                markView
                 if goal {
                     Image(systemName: "scope")
                         .font(.caption.weight(.semibold))
@@ -118,6 +164,9 @@ struct TaskRowView: View {
     let task: BoardTask
     let column: TaskColumn
     var agentName = ""
+    var compact = false
+    /// Compact: name the agent after the title (the flat list).
+    var tagAgent = false
 
     var body: some View {
         let unread = TaskState.isUnread(task, column: column)
@@ -134,7 +183,9 @@ struct TaskRowView: View {
             time: column == .needs ? (task.statusAt ?? task.lastActivity) : (task.lastActivity ?? task.updatedAt),
             detail: [agentName, column == .wait && !task.reason.isEmpty ? task.reason : doing].filter { !$0.isEmpty }.joined(separator: " · "),
             goal: task.isGoal,
-            progress: p.map { ($0.done, $0.all, TaskState.word(task, column: column).tone) }
+            progress: p.map { ($0.done, $0.all, TaskState.word(task, column: column).tone) },
+            compact: compact,
+            tag: tagAgent ? agentName : ""
         )
         .accessibilityElement(children: .combine)
     }
@@ -145,6 +196,8 @@ struct TaskRowView: View {
 struct AgentRowView: View {
     let node: AgentNode
     var folded: Bool
+    /// Compact density: the name alone, no second line.
+    var compact = false
     var onFold: (() -> Void)?
 
     var body: some View {
@@ -172,7 +225,7 @@ struct AgentRowView: View {
                         .accessibilityLabel(folded ? "Show tasks" : "Hide tasks")
                     }
                 }
-                let sub = subtitle
+                let sub = compact ? "" : subtitle
                 if !sub.isEmpty {
                     Text(sub)
                         .font(MBFont.rowSub)
