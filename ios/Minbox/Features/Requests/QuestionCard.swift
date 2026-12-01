@@ -167,6 +167,7 @@ struct QuestionCard: View {
             }
             .buttonStyle(LinkActionStyle())
         }
+        SnoozeMenu(request: request)
     }
 
     private var skipLink: some View {

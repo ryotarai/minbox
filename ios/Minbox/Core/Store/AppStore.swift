@@ -61,6 +61,8 @@ final class AppStore {
     /// Requests answered from this app (the dock and the Actions pane move on from them at once,
     /// before the list reloads, and do not call them "Answered elsewhere").
     private(set) var answeredHere: Set<String> = []
+    /// Snoozes and unsnoozes made here, until the server's list says so (at / until nil: back).
+    private(set) var snoozeOverrides: [String: SnoozeOverride] = [:]
     /// Bumped (debounced) when a conversation may have changed: a stream, a task, a request, a read.
     /// Open streams and tasks reload on it (the server's events are invalidations only).
     private(set) var conversationTick = 0
@@ -188,7 +190,13 @@ final class AppStore {
     func reloadProjects() async { await load { self.projects = try await self.service.projects() } }
     func reloadSessions() async { await load { self.sessions = try await self.service.sessions() } }
     func reloadBoard() async { await load { self.board = try await self.service.board(project: "") } }
-    func reloadRequests() async { await load { self.openRequests = try await self.service.openRequests() } }
+    func reloadRequests() async {
+        await load {
+            self.openRequests = try await self.service.openRequests()
+            // The server's list says it now.
+            self.snoozeOverrides = [:]
+        }
+    }
 
     private func load(_ f: @MainActor () async throws -> Void) async {
         do {
@@ -205,7 +213,15 @@ final class AppStore {
     // MARK: - Derived state (the web's taskState.ts / needsYou.ts / PhoneNow.tsx)
 
     /// The requests the counts and Now read: the open requests list, else the Board's.
-    var liveRequests: [AgentRequest] { (openRequests ?? board?.requests ?? []).filter(\.isOpen) }
+    var liveRequests: [AgentRequest] {
+        (openRequests ?? board?.requests ?? []).filter(\.isOpen).map { r in
+            guard let o = snoozeOverrides[r.id] else { return r }
+            var r = r
+            r.laterAt = o.at
+            r.laterUntil = o.until
+            return r
+        }
+    }
 
     /// The open requests waiting on the person, in the order Now lists them: the ones counting down to an
     /// automatic answer first (soonest first), then the newest. Those set aside (Later) are left out.
@@ -398,6 +414,55 @@ final class AppStore {
         nowRequests(now: now).filter { !answeredHere.contains($0.id) }
     }
 
+    /// The open requests to answer, oldest first (the Actions pager's order: the one that has waited
+    /// longest comes first), snoozed and just answered ones left out.
+    func actionRequests(now: Date = .now) -> [AgentRequest] {
+        liveRequests
+            .filter { TaskState.laterOf(at: $0.laterAt, until: $0.laterUntil, now: now) == nil && !answeredHere.contains($0.id) }
+            .sorted { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
+    }
+
+    /// The snoozed requests, soonest back first.
+    func snoozedRequests(now: Date = .now) -> [AgentRequest] {
+        liveRequests
+            .filter { TaskState.laterOf(at: $0.laterAt, until: $0.laterUntil, now: now) != nil }
+            .sorted { ($0.laterUntil ?? .distantFuture) < ($1.laterUntil ?? .distantFuture) }
+    }
+
+    // MARK: - Snooze (web Snooze.tsx)
+
+    /// Snoozes a request until a time: it leaves the Actions and the counts at once (the server follows;
+    /// a failure puts it back), "Snoozed until …" with Undo.
+    func snooze(_ r: AgentRequest, until: Date) async {
+        snoozeOverrides[r.id] = SnoozeOverride(at: .now, until: until)
+        do {
+            try await service.snooze(requestId: r.id, until: until)
+            showToast("Snoozed until \(Snooze.wakeWords(until))", action: ToastAction(label: "Undo", undoSnooze: r.id))
+            await reloadRequests()
+        } catch {
+            snoozeOverrides[r.id] = nil
+            _ = await failure(error)
+        }
+    }
+
+    /// Back in the Actions now.
+    func unsnooze(_ r: AgentRequest, said: Bool = true) async {
+        snoozeOverrides[r.id] = SnoozeOverride(at: nil, until: nil)
+        do {
+            try await service.unsnooze(requestId: r.id)
+            if said { showToast("Back in Actions") }
+            await reloadRequests()
+        } catch {
+            snoozeOverrides[r.id] = nil
+            _ = await failure(error)
+        }
+    }
+
+    func unsnooze(id: String) async {
+        guard let r = (openRequests ?? board?.requests ?? []).first(where: { $0.id == id }) else { return }
+        await unsnooze(r, said: false)
+    }
+
     private func failure(_ error: Error) async -> AnswerOutcome {
         if case APIError.conflict = error {
             await changed()
@@ -443,8 +508,48 @@ final class AppStore {
 /// A toast's action: its label and where it goes ("View" opens the message just sent).
 struct ToastAction: Equatable, Sendable {
     var label: String
-    var route: Route
+    var route: Route?
     var highlight: String?
+    /// Undo a snooze (the request's id).
+    var undoSnooze: String?
+
+    init(label: String, route: Route, highlight: String? = nil) {
+        self.label = label; self.route = route; self.highlight = highlight
+    }
+
+    init(label: String, undoSnooze: String) {
+        self.label = label; self.undoSnooze = undoSnooze
+    }
+}
+
+/// A snooze made here, until the server's list says it.
+struct SnoozeOverride: Equatable, Sendable {
+    var at: Date?
+    var until: Date?
+}
+
+/// Snooze's times and words (web Snooze.tsx).
+enum Snooze {
+    /// Tomorrow at 9:00 (local time).
+    static func tomorrowAt9(_ now: Date = .now, calendar: Calendar = .current) -> Date {
+        let d = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: d) ?? d
+    }
+
+    /// The times the menu offers, from now.
+    static func choices(_ now: Date = .now) -> [(label: String, at: Date)] {
+        [("30 minutes", now.addingTimeInterval(30 * 60)), ("1 hour", now.addingTimeInterval(3600)),
+         ("3 hours", now.addingTimeInterval(3 * 3600)), ("Tomorrow 9:00", tomorrowAt9(now))]
+    }
+
+    /// When it comes back, in a few words: "14:30" today, "Tomorrow 9:00", "Fri 9:00", "Dec 12 9:00".
+    static func wakeWords(_ d: Date, now: Date = .now, calendar: Calendar = .current) -> String {
+        let hm = d.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
+        if calendar.isDate(d, inSameDayAs: now) { return hm }
+        if let tm = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(d, inSameDayAs: tm) { return "Tomorrow \(hm)" }
+        if d.timeIntervalSince(now) < 6 * 86_400 { return "\(d.formatted(.dateTime.weekday(.abbreviated))) \(hm)" }
+        return "\(d.formatted(.dateTime.month(.abbreviated).day())) \(hm)"
+    }
 }
 
 /// VoiceOver announcements from outside a view.

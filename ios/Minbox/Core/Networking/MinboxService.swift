@@ -71,6 +71,12 @@ protocol MinboxService: Sendable {
     func createTask(_ r: NewTaskRequest) async throws -> BoardTask
     /// PUT /api/v3/agents/order {ids}: the person's order of the Agents list, top first.
     func setAgentOrder(_ ids: [String]) async throws
+    /// POST /api/v3/requests/{id}/snooze {until}: hidden from the Actions and the counts until then.
+    func snooze(requestId: String, until: Date) async throws
+    /// DELETE /api/v3/requests/{id}/snooze: back now.
+    func unsnooze(requestId: String) async throws
+    /// GET /api/v3/search?q=&project=: tasks, then messages.
+    func search(_ q: String, project: String) async throws -> SearchResult
     /// The server's events while connected (invalidations: refetch what they name). The stream ends when
     /// the caller's task is cancelled; it reconnects by itself and says so with `.connected`.
     func events() -> AsyncStream<LiveEvent>
@@ -92,6 +98,9 @@ extension MinboxService {
     func treeFile(sessionId: String, path: String) async throws -> TreeFile { throw noFiles }
     func treeRaw(sessionId: String, path: String, download: Bool) async throws -> Data { throw noFiles }
     var pageBaseURL: URL? { nil }
+    func snooze(requestId: String, until: Date) async throws { throw noFiles }
+    func unsnooze(requestId: String) async throws { throw noFiles }
+    func search(_ q: String, project: String) async throws -> SearchResult { SearchResult() }
 }
 
 enum CatchupAction: String, Sendable { case get, watch, refresh }
@@ -174,6 +183,19 @@ struct LiveMinboxService: MinboxService {
 
     func unlater(id: String) async throws {
         let _: Empty = try await client.call("DELETE", "/api/v3/later/\(Self.path(id))", body: nil as Empty?)
+    }
+
+    func snooze(requestId: String, until: Date) async throws {
+        struct Body: Encodable { var until: String }
+        let _: Empty = try await client.post("/api/v3/requests/\(Self.path(requestId))/snooze", Body(until: MBDate.format(until)))
+    }
+
+    func unsnooze(requestId: String) async throws {
+        let _: Empty = try await client.call("DELETE", "/api/v3/requests/\(Self.path(requestId))/snooze", body: nil as Empty?)
+    }
+
+    func search(_ q: String, project: String) async throws -> SearchResult {
+        try await client.get("/api/v3/search", query: ["q": q, "project": project])
     }
 
     func markRead(_ ids: [String]) async throws {
