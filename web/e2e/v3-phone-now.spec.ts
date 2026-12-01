@@ -3,8 +3,9 @@
 //    agents (the first one's answers unfolded under it; a tap on a row unfolds its own; a question
 //    answered by one tap on a choice, with the version it saw; an action Got it), and the tasks set to
 //    Needs you with nothing to answer; more than four fold behind "+N more"; under them the tasks in progress.
-//  - In a task (or a stream) the open request sits in a dock above the reply box; answered, the dock moves
-//    on to the next one waiting, also of another task ("Next · agent › task", a tap opens it).
+//  - In a task (or a stream) the open request sits in a dock above the reply box; answered, the dock shows
+//    no other task's or agent's card: only "N waiting elsewhere ›" (a tap opens Now). v3-dock-scope.spec.ts
+//    has the rest.
 //  - Nothing stale: a request withdrawn shows no more (the "requests" events); an answer to a request
 //    that changed meanwhile (409) reloads and says so.
 //  - There is no answer bar in the conversation; the Catch up shows as a card at its top.
@@ -146,7 +147,7 @@ test('Now: more than four cards fold behind "+N more"; nothing waiting says so',
   await expect(page.getByTestId('now-empty')).toHaveText('Nothing waiting on you')
 })
 
-test('a task: the dock above the reply box answers, then moves on to the next one elsewhere; Skip passes it; no answer bar', async ({ page, minbox }) => {
+test('a task: the dock above the reply box answers, then shows only "N waiting elsewhere" (a tap opens Now); no answer bar', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api-server')
   const b = await startAgent(minbox, 'web-ui')
   const login = await task(minbox, a, 'Login redirect loop')
@@ -179,26 +180,18 @@ test('a task: the dock above the reply box answers, then moves on to the next on
   await cu.getByTestId('phone-catchup-toggle').tap()
   await expect(cu.getByTestId('cu-bullet')).toHaveCount(0)
 
-  // Answered: the dock shows the next one waiting, of another task, answerable here.
+  // Answered: no card of another agent's comes in; one line says what waits elsewhere.
   await dock.locator('[data-testid="cu-choice"][data-label="Redis"]').tap()
-  await expect(dock).toHaveAttribute('data-next', 'true')
   await expect.poll(async () => (await allReqs(minbox)).find((x) => x.id === q.id)?.status).toBe('answered')
-  const first = await dock.getAttribute('data-request')
-  expect([ap.id, ac.id]).toContain(first)
-  const other = first === ap.id ? ac.id : ap.id
-  await expect(dock.getByTestId('dock-jump')).toContainText('web-ui ›')
-  await shot(page, 'task-dock-next')
-  // Skip: the one after it.
-  await dock.getByTestId('dock-skip').tap()
-  await expect(dock).toHaveAttribute('data-request', other)
-  // A tap on "Next · …" opens its task, the dock showing it.
-  const otherTask = other === ap.id ? flaky.id : docs.id
-  await dock.getByTestId('dock-jump').tap()
-  await expect(page.getByTestId('task-column')).toHaveAttribute('data-task', otherTask)
-  await expect(page.getByTestId('action-dock')).toHaveAttribute('data-request', other)
-  await expect(page.getByTestId('action-dock')).not.toHaveAttribute('data-next', 'true')
-  await page.getByTestId('action-dock').getByTestId(other === ap.id ? 'cu-approve' : 'cu-gotit').tap()
-  await expect.poll(async () => (await allReqs(minbox)).find((x) => x.id === other)?.status).toBe('answered')
+  await expect(dock.getByTestId('dock-elsewhere')).toHaveText('2 waiting elsewhere')
+  await expect(dock).not.toHaveAttribute('data-request', /.+/)
+  await expect(dock.locator('.cu-card')).toHaveCount(0)
+  await shot(page, 'task-dock-elsewhere')
+  // A tap on it opens Now, with both of them.
+  await dock.getByTestId('dock-elsewhere').tap()
+  await expect(page.getByTestId('phone-home')).toBeVisible()
+  await expect(page.getByTestId('now-cards').locator(`[data-for-request="${ap.id}"]`)).toBeVisible()
+  await expect(page.getByTestId('now-cards').locator(`[data-for-request="${ac.id}"]`)).toBeVisible()
 })
 
 test('a long approval body in the dock folds to its first line; Details shows it whole (the dock scrolls), Approve stays reachable, the reply box stays', async ({ page, minbox }) => {

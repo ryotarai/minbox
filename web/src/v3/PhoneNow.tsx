@@ -6,10 +6,12 @@
 //    tap answers it); a tap on another row unfolds its own. More than four fold behind "+N more". The
 //    snoozed requests (a card's Snooze, Snooze.tsx) fold under "Snoozed (N)" after them, each with
 //    Unsnooze. Under them, the tasks in progress (To read, Working); the Agents tab has the whole sidebar.
-//  - ActionDock: in an agent's stream or a task, pinned above the reply box, the open request of that
-//    stream or task (answered there). After an answer it moves on to the next one waiting, also of
-//    another task ("Next · agent › task": a tap opens it; Skip passes it). While the person types it
-//    folds to a pill. A link to a request (#r=…, a notification) shows that one.
+//  - ActionDock: in an agent's stream or a task, pinned above the reply box, the open requests of that
+//    agent (a stream) or of that task (a task, as the desktop's Actions pane), never another agent's.
+//    With none left here it shows no card: only "N waiting elsewhere ›" while something waits elsewhere
+//    (a tap opens Now on the phone, else the next one where it is), and nothing when nothing waits
+//    anywhere. It never moves on to another agent's request by itself. While the person types it folds
+//    to a pill. A link to a request (#r=…, a notification) shows that one.
 //  - CatchupCard: the Catch up at the top of the conversation, folding to one line (watched while it
 //    shows, as the desktop's pane: the server writes it only for what is watched).
 // Every card is the pane's (CatchupPane.tsx: QuestionCard, ConfirmCard: answers name the version they
@@ -266,13 +268,13 @@ function useComposerFocus(): boolean {
  *  prefer: a request to show first (a link to it). */
 export function ActionDock({ target, prefer = null }: { target: CatchupTarget; prefer?: string | null }) {
   const app = useApp()
+  const nav = useNav()
   const { list, actions } = useNowRequests()
   const { note, changed } = useChangedNote(actions.reload)
+  // Only this stream's (an agent's) or this task's requests: another agent's never shows here.
   const mine = (r: Request) => (target.kind === 'session' ? r.session_id === target.id : r.task_id === target.id)
   const here = list.filter(mine)
-  // Answered here: the dock moves on to what waits elsewhere (until it is skipped through or empty).
-  const [advanced, setAdvanced] = useState(false)
-  const [skipped, setSkipped] = useState<string[]>([])
+  const away = list.filter((r) => !mine(r))
   const [pin, setPin] = useState<string | null>(prefer)
   useEffect(() => {
     if (prefer) setPin(prefer)
@@ -301,10 +303,7 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
     setPeek(false)
   }, [typing])
   const curIdx = Math.max(0, here.findIndex((r) => r.id === pin))
-  const cur = here[curIdx]
-  const away = list.filter((r) => !mine(r) && !skipped.includes(r.id))
-  const next = !cur && advanced ? away[0] : undefined
-  const r = cur ?? next
+  const r = here[curIdx]
   // Phone: the question's title shows two lines; "More" (only when it is cut) shows the rest.
   const [titleFull, setTitleFull] = useState(false)
   const [titleCut, setTitleCut] = useState(false)
@@ -313,60 +312,52 @@ export function ActionDock({ target, prefer = null }: { target: CatchupTarget; p
     const el = box.current?.querySelector<HTMLElement>('.cu-card.ph:not(.bare) > .cu-title, .cu-card.ph:not(.bare) > .cu-say')
     setTitleCut(!!el && el.scrollHeight > el.clientHeight + 1)
   })
-  if (!r)
-    return note ? (
-      <div className="pd-dock" data-testid="action-dock" data-empty>
-        <div className="cu-note" role="status" data-testid="cu-changed">
-          {note}
-        </div>
+  if (!r) {
+    // Nothing here: no card. What waits elsewhere is one line, opened only on a tap (Now on the
+    // phone, where it all is; a tablet has no Now: the next one, where it is).
+    if (!away.length && !note) return null
+    return (
+      <div className="pd-dock" data-testid="action-dock" data-empty data-away={away.length || undefined}>
+        {away.length > 0 && (
+          <button type="button" className="pd-origin pd-away" data-testid="dock-elsewhere" onClick={() => (app.isPhone ? nav.home() : void openRef(away[0]!.id, app, true))}>
+            <span className="pd-next">{away.length} waiting</span> <span className="pd-origin-t">elsewhere</span>
+            <IconChevronRight size={12} aria-hidden />
+          </button>
+        )}
+        {note && (
+          <div className="cu-note" role="status" data-testid="cu-changed">
+            {note}
+          </div>
+        )}
       </div>
-    ) : null
-  const elsewhere = away.length - (next ? 1 : 0)
+    )
+  }
   if (typing && !peek)
     return (
       <div className="pd-dock pill" data-testid="action-dock" data-folded>
         <button type="button" className="pd-pill" data-testid="dock-pill" onPointerDown={(e) => e.preventDefault()} onClick={() => setPeek(true)}>
-          <span className="t-wait">?</span> {here.length || 1} waiting <IconChevronDown size={12} style={{ transform: 'rotate(180deg)' }} aria-hidden />
+          <span className="t-wait">?</span> {here.length} waiting <IconChevronDown size={12} style={{ transform: 'rotate(180deg)' }} aria-hidden />
         </button>
       </div>
     )
+  // Answered or snoozed here: the next one here, if any (the snooze says its own toast); never another agent's.
   const onAnswered = (s: string) => {
-    setAdvanced(true)
     setPin(null)
     app.toast(s ? `Answered: ${s}` : 'Answered')
   }
-  // Snoozed from the dock: it moves on as after an answer (the snooze says its own toast).
-  const onSnoozed = () => {
-    setAdvanced(true)
-    setPin(null)
-  }
+  const onSnoozed = () => setPin(null)
   return (
-    <div className="pd-dock" ref={box} data-testid="action-dock" data-request={r.id} data-next={next ? 'true' : undefined} data-title-full={titleFull || undefined}>
+    <div className="pd-dock" ref={box} data-testid="action-dock" data-request={r.id} data-title-full={titleFull || undefined}>
       <div className="pd-dockh">
-        {next ? (
-          <>
-            <button type="button" className="pd-origin" data-testid="dock-jump" title="Open it" onClick={() => void openRef(next.id, app, true)}>
-              <span className="pd-next">Next</span>
-              <span className="pd-origin-t">{[agentName(app.sessions, next.session_id), next.task_title].filter(Boolean).join(' › ')}</span>
-              <IconChevronRight size={12} aria-hidden />
-            </button>
-            <button type="button" className="pd-link" data-testid="dock-skip" onClick={() => setSkipped((s) => [...s, next.id])}>
-              Skip
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="pd-needs">Needs you</span>
-            <span className="pd-count" data-testid="dock-count">
-              {here.length > 1 ? `${curIdx + 1} of ${here.length} here` : '1 here'}
-              {elsewhere > 0 ? ` · ${elsewhere} more elsewhere` : ''}
-            </span>
-            {here.length > 1 && (
-              <button type="button" className="pd-link" data-testid="dock-next-here" onClick={() => setPin(here[(curIdx + 1) % here.length]!.id)}>
-                Next <IconChevronRight size={12} aria-hidden />
-              </button>
-            )}
-          </>
+        <span className="pd-needs">Needs you</span>
+        <span className="pd-count" data-testid="dock-count">
+          {here.length > 1 ? `${curIdx + 1} of ${here.length} here` : '1 here'}
+          {away.length > 0 ? ` · ${away.length} more elsewhere` : ''}
+        </span>
+        {here.length > 1 && (
+          <button type="button" className="pd-link" data-testid="dock-next-here" onClick={() => setPin(here[(curIdx + 1) % here.length]!.id)}>
+            Next <IconChevronRight size={12} aria-hidden />
+          </button>
         )}
         {(titleCut || titleFull) && (
           <button type="button" className="pd-link" data-testid="dock-title-more" aria-expanded={titleFull} onClick={() => setTitleFull(!titleFull)}>
