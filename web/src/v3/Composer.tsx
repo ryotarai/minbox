@@ -11,7 +11,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { Annotation, Answer, Session } from '../api'
 import { useApp } from '../lib/app'
 import { getReplyDraft, updateReplyDraft, useDraftsVersion, useReplyDraft } from '../lib/drafts'
-import { ComposeFileTiles, clearFiles, fileInputHandlers, uploadIds, useComposeFiles } from '../lib/uploads'
+import { ComposeFileTiles, clearFiles, fileInputHandlers, pastedText, uploadIds, useComposeFiles } from '../lib/uploads'
 import { isMac, plural } from '../lib/format'
 import { SketchButton } from '../components/Sketch'
 import { useMentions } from '../components/Mentions'
@@ -241,9 +241,16 @@ export function Composer({
   const all = [...about, ...extra]
   const putBack = (f: (typeof files)[number]) => {
     if (!f.pasted) return
-    const at = Math.min(f.pasted.at, words.length)
-    setWords((t) => t.slice(0, at) + f.pasted!.text + t.slice(at))
-    remove(f.key)
+    void pastedText(f)
+      .then((text) => {
+        if (text === null) return
+        setWords((t) => {
+          const at = Math.min(f.pasted!.at, t.length)
+          return t.slice(0, at) + text + t.slice(at)
+        })
+        remove(f.key)
+      })
+      .catch(() => {})
   }
 
   // The box grows with the text (up to a limit); full height fills the column instead.

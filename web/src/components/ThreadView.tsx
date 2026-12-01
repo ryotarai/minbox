@@ -8,7 +8,7 @@ import { agentKindLabel } from '../lib/agents'
 import { proseOf, splitQuestions } from '../lib/markdown'
 import { opensBeside, steppable, threadArtifacts } from '../lib/attachments'
 import { SketchButton } from './Sketch'
-import { ComposeFileTiles, clearFiles, fileInputHandlers, uploadIds, useComposeFiles } from '../lib/uploads'
+import { ComposeFileTiles, clearFiles, fileInputHandlers, pastedText, uploadIds, useComposeFiles } from '../lib/uploads'
 import { AttachmentTiles, ArtifactsGrid } from './AttachmentTiles'
 import { MessageBody } from './MessageBody'
 import { IconAgentKind, IconArchive, IconArrowDown, IconBack, IconCheck, IconChevronRight, IconClaude, IconClose, IconComment, IconExpand, IconFiles, IconFold, IconFork, IconGrid, IconMore, IconPaperclip, IconPlus, IconReply, IconSend, IconShell, IconSketch, IconTasks, IconTerminal, IconThumb, IconUnfold } from './icons'
@@ -1483,9 +1483,16 @@ function ReplyBox({
   const io = fileInputHandlers(addFiles, addPastedText)
   const putBack = (f: (typeof files)[number]) => {
     if (!f.pasted) return
-    const at = Math.min(f.pasted.at, words.length)
-    updateReplyDraft(thread.id, (d) => ({ ...d, words: d.words.slice(0, at) + f.pasted!.text + d.words.slice(at) }))
-    removeFile(f.key)
+    void pastedText(f)
+      .then((text) => {
+        if (text === null) return
+        updateReplyDraft(thread.id, (d) => {
+          const at = Math.min(f.pasted!.at, d.words.length)
+          return { ...d, words: d.words.slice(0, at) + text + d.words.slice(at) }
+        })
+        removeFile(f.key)
+      })
+      .catch(() => {})
   }
   const fullButton = (
     <IconButton

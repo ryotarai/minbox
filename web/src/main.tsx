@@ -8,9 +8,11 @@ import { AppErrorBoundary, TestCrashProbe } from './components/CrashScreen'
 import { installViewportReset } from './lib/viewport'
 import { installViewportDebug } from './lib/viewportDebug'
 import { installDuoBandFix } from './lib/duoBandFix'
+import { installStorageGuard } from './lib/storage'
 import { crashInfo, installGlobalCrashHandlers, reportCrash, showStaticCrash, watchEmptyRoot } from './lib/crash'
 
 installGlobalCrashHandlers()
+installStorageGuard()
 blockPageZoom()
 installViewportReset()
 installViewportDebug()

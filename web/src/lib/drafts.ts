@@ -34,8 +34,13 @@ function changed() {
   version++
   for (const l of listeners) l()
 }
+// The drafts being written in this tab, so typing works even when localStorage refuses the write
+// (a full origin): storage is the copy across reloads and tabs, this is the copy the page reads.
+const mem = new Map<string, ReplyDraft>()
 window.addEventListener('storage', (e) => {
-  if (e.key?.startsWith('minbox:')) changed()
+  if (e.key?.startsWith(REPLY)) mem.delete(e.key.slice(REPLY.length))
+  if (e.key === null) mem.clear()
+  if (e.key === null || e.key.startsWith('minbox:')) changed()
 })
 
 export function emptyReplyDraft(): ReplyDraft {
@@ -43,6 +48,8 @@ export function emptyReplyDraft(): ReplyDraft {
 }
 
 export function getReplyDraft(threadId: string): ReplyDraft {
+  const m = mem.get(threadId)
+  if (m) return m
   try {
     const v = localStorage.getItem(REPLY + threadId)
     if (v) return { ...emptyReplyDraft(), ...JSON.parse(v) }
@@ -57,8 +64,16 @@ export function replyDraftIsEmpty(d: ReplyDraft): boolean {
 }
 
 export function setReplyDraft(threadId: string, d: ReplyDraft) {
-  if (replyDraftIsEmpty(d)) localStorage.removeItem(REPLY + threadId)
-  else localStorage.setItem(REPLY + threadId, JSON.stringify({ ...d, updated: Date.now() }))
+  const empty = replyDraftIsEmpty(d)
+  const v = { ...d, updated: Date.now() }
+  if (empty) mem.delete(threadId)
+  else mem.set(threadId, v)
+  try {
+    if (empty) localStorage.removeItem(REPLY + threadId)
+    else localStorage.setItem(REPLY + threadId, JSON.stringify(v))
+  } catch {
+    /* storage off or full: the draft stays in memory */
+  }
   changed()
 }
 
@@ -67,18 +82,27 @@ export function updateReplyDraft(threadId: string, fn: (d: ReplyDraft) => ReplyD
 }
 
 export function clearReplyDraft(threadId: string) {
-  localStorage.removeItem(REPLY + threadId)
+  mem.delete(threadId)
+  try {
+    localStorage.removeItem(REPLY + threadId)
+  } catch {
+    /* storage off */
+  }
   changed()
 }
 
 /** Thread ids with a reply draft. */
 export function replyDraftThreads(): string[] {
-  const out: string[] = []
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i)
-    if (k?.startsWith(REPLY)) out.push(k.slice(REPLY.length))
+  const out = new Set(mem.keys())
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k?.startsWith(REPLY)) out.add(k.slice(REPLY.length))
+    }
+  } catch {
+    /* storage off */
   }
-  return out
+  return [...out]
 }
 
 /** Re-renders when any draft changes. */
