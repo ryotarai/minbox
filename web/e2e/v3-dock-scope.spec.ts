@@ -1,4 +1,4 @@
-// The answer dock's scope (PhoneNow.tsx ActionDock): in an agent's stream only that agent's open
+// The answer dock's scope (CatchupPane.tsx ActionsDock, the dock host): in an agent's stream only that agent's open
 // requests, in a task only that task's (as the desktop's Actions pane), never another agent's card.
 //  - With none left here the dock shows no card, only "N waiting elsewhere ›" while something waits
 //    elsewhere; a tap on it (and only a tap) opens Now. After answering the last one here nothing moves on.
@@ -107,7 +107,7 @@ for (const vp of [
       const dock = page.getByTestId('action-dock')
       await expect(dock).toHaveAttribute('data-request', q1.id)
       await expect(dock.getByTestId('dock-count')).toHaveText('1 here · 2 more elsewhere')
-      await expect(dock.getByTestId('dock-next-here')).toHaveCount(0)
+      await expect(dock.getByTestId('cu-next')).toHaveCount(0)
       await shot(page, `${vp.name}-task-mine`)
       await dock.locator('[data-testid="cu-choice"][data-label="Duo"]').tap()
       await expect.poll(() => status(minbox, q1.id), { timeout: 10_000 }).toBe('answered')

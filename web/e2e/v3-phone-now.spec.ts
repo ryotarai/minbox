@@ -171,13 +171,13 @@ test('a task: the dock above the reply box answers, then shows only "N waiting e
   await expect(page.getByTestId('request-tray')).toHaveCount(0)
   await expect(page.getByTestId('answer-bar')).toHaveCount(0)
   // The Catch up card at the top: one line until tapped (then its points), folding again.
-  const cu = page.getByTestId('phone-catchup')
+  const cu = page.getByTestId('catchup-line')
   await expect(cu.getByTestId('cu-bullet')).toHaveCount(0)
-  await expect(cu.getByTestId('phone-catchup-line')).toContainText('Loop comes from the cookie')
+  await expect(cu.getByTestId('catchup-line-text')).toContainText('Loop comes from the cookie')
   await shot(page, 'task-dock')
-  await cu.getByTestId('phone-catchup-toggle').tap()
+  await cu.getByTestId('catchup-line-toggle').tap()
   await expect(cu.getByTestId('cu-bullet')).toHaveCount(2)
-  await cu.getByTestId('phone-catchup-toggle').tap()
+  await cu.getByTestId('catchup-line-toggle').tap()
   await expect(cu.getByTestId('cu-bullet')).toHaveCount(0)
 
   // Answered: no card of another agent's comes in; one line says what waits elsewhere.
@@ -287,7 +287,7 @@ test('an auto question counts down on the card and in the dock; Wait for me stop
   // Typing: a pill; a tap on it brings the card back.
   await page.getByTestId('task-composer').locator('textarea').tap()
   await expect(dock.getByTestId('dock-pill')).toBeVisible()
-  await expect(dock.getByTestId('cu-question')).toHaveCount(0)
+  await expect(dock.getByTestId('cu-question')).toBeHidden()
   await dock.getByTestId('dock-pill').tap()
   await expect(dock.getByTestId('cu-question')).toBeVisible()
   await dock.getByTestId('cu-wait').tap()

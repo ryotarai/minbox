@@ -30,7 +30,7 @@ import { MenuItem, MenuSep, Popover, type MenuAt } from '../components/ui'
 import { SidebarButton } from './AgentNav'
 import './taskhead.css'
 import { DayDivider, flatLayout, reactions } from './flatRows'
-import { ActionDock, CatchupCard } from './PhoneNow'
+import { ActionsDock, CatchupLine } from './CatchupPane'
 
 export function TaskView({
   id,
@@ -373,7 +373,7 @@ export function TaskView({
         {/* Outside its agent's page: the task's agents that wait in their terminals (an agent's own page shows its own above). */}
         {!home && <StuckAgentBanners ids={t.agents.map((a) => a.session_id)} />}
         <RequestSplit reqs={d?.requests ?? []} off={actionsPane}>
-        {dock && <CatchupCard key={t.id} target={{ kind: 'task', id: t.id }} />}
+        {dock && <CatchupLine key={t.id} target={{ kind: 'task', id: t.id }} />}
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div className="v-scroll" data-scroll={'task-' + id} ref={scroller} data-quote-box onScroll={follow.onScroll}>
@@ -476,7 +476,7 @@ export function TaskView({
           </div>
         </div>
         <RequestTray sessionId={'task:' + t.id} reqs={(d?.requests ?? []).filter((r) => !actionsPane || r.status !== 'open')} phone={isPhoneWidth()} alone={actionsPane} />
-        {dock && <ActionDock key={t.id} target={{ kind: 'task', id: t.id }} prefer={reveal} />}
+        {dock && <ActionsDock key={t.id} scope={{ kind: 'task', id: t.id }} prefer={reveal} />}
         <Composer
           testid="task-composer"
           toId={toId}

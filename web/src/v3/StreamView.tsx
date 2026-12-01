@@ -34,7 +34,7 @@ import { ChiefNotice } from './Chief'
 import { StaleAgentBanner } from './StaleAgent'
 import { StuckAgentBanner } from './StuckAgent'
 import { keyHint } from '../lib/shortcuts'
-import { ActionDock, CatchupCard } from './PhoneNow'
+import { ActionsDock, CatchupLine } from './CatchupPane'
 
 /** The agent's side panes as V3App fits them: the ones showing (in order) and their widths, and the
  *  actions on them (see useSidePanes). */
@@ -82,7 +82,7 @@ export function StreamView({
    *  bar here (a command still running keeps its Stop in the tray). */
   actionsPane?: boolean
   /** Phone (and a tablet too narrow for the pane): the Catch up card at the top of the conversation and
-   *  the dock of open requests above the reply box (PhoneNow.tsx), in place of the pane. */
+   *  the dock of open requests above the reply box (CatchupPane.tsx: ActionsDock), in place of the pane. */
   dock?: boolean
   onOpenAttachment: (a: Attachment, m: V3Message) => void
 }) {
@@ -317,7 +317,7 @@ export function StreamView({
           </div>
         ) : (
         <RequestSplit reqs={s?.requests ?? []} off={actionsPane}>
-        {dock && !panel && <CatchupCard key={id} target={{ kind: 'session', id }} />}
+        {dock && !panel && <CatchupLine key={id} target={{ kind: 'session', id }} />}
         <div className="v-convwrap v-flatwrap">
           <NewPill n={follow.unseen} onClick={follow.toBottom} onDismiss={follow.dismiss} />
           <div
@@ -428,7 +428,7 @@ export function StreamView({
           </div>
         </div>
         <RequestTray sessionId={id} reqs={(s?.requests ?? []).filter((r) => !actionsPane || r.status !== 'open')} phone={isPhone} alone={actionsPane} />
-        {dock && !panel && <ActionDock key={id} target={{ kind: 'session', id }} />}
+        {dock && !panel && <ActionsDock key={id} scope={{ kind: 'session', id }} />}
         <Composer
           toId={id}
           toOptions={[sess]}

@@ -6,25 +6,18 @@
 //    tap answers it); a tap on another row unfolds its own. More than four fold behind "+N more". The
 //    snoozed requests (a card's Snooze, Snooze.tsx) fold under "Snoozed (N)" after them, each with
 //    Unsnooze. Under them, the tasks in progress (To read, Working); the Agents tab has the whole sidebar.
-//  - ActionDock: in an agent's stream or a task, pinned above the reply box, the open requests of that
-//    agent (a stream) or of that task (a task, as the desktop's Actions pane), never another agent's.
-//    With none left here it shows no card: only "N waiting elsewhere ›" while something waits elsewhere
-//    (a tap opens Now on the phone, else the next one where it is), and nothing when nothing waits
-//    anywhere. It never moves on to another agent's request by itself. While the person types it folds
-//    to a pill. A link to a request (#r=…, a notification) shows that one.
-//  - CatchupCard: the Catch up at the top of the conversation, folding to one line (watched while it
-//    shows, as the desktop's pane: the server writes it only for what is watched).
+// The dock and the Catch up line are CatchupPane.tsx's (ActionsDock, CatchupLine).
 // Every card is the pane's (CatchupPane.tsx: QuestionCard, ConfirmCard: answers name the version they
 // saw; a 409 reloads and says so; an auto question counts down with "Wait for me"). The list is always
 // the server's open requests (useOpenActions: reloaded on the "requests" events), so nothing stale stays.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { useApp } from '../lib/app'
 import { usePullToRefresh } from '../lib/reload'
-import { IconChevronDown, IconChevronRight, IconCommand, IconRefresh, IconSearch } from '../components/icons'
+import { IconChevronRight, IconCommand, IconSearch } from '../components/icons'
 import { ago, standing, type Board, type BoardTask } from './data'
 import { useOpenActions } from './openActions'
 import { autoAtMs, type Request } from './requestData'
-import { BoldText, ConfirmCard, QuestionCard, TaskLink, useCatchup, useChangedNote, type CatchupTarget } from './CatchupPane'
+import { ConfirmCard, QuestionCard, TaskLink, useChangedNote } from './CatchupPane'
 import { columnOf, laterOf, needsYouOf, useTaskStateOverrides } from './taskState'
 import { needsYouTitle, needsYouWords } from './needsYou'
 import { NoAgents, useAgentLists } from './AgentNav'
@@ -71,11 +64,11 @@ function OpenLink({ r }: { r: Request }) {
 }
 
 /** A request as a card (the dock: its head and title; under a Now row: bare), the phone's look (big answers). */
-export function RequestCard({ r, onDone, onConflict, onAnswered, onSnoozed, bare = false, compact = false }: { r: Request; onDone: () => void; onConflict: () => void; onAnswered?: (said: string) => void; onSnoozed?: () => void; bare?: boolean; compact?: boolean }) {
+export function RequestCard({ r, onDone, onConflict, onAnswered, onSnoozed, bare = false }: { r: Request; onDone: () => void; onConflict: () => void; onAnswered?: (said: string) => void; onSnoozed?: () => void; bare?: boolean }) {
   return r.kind === 'question' ? (
-    <QuestionCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} onAnswered={onAnswered} onSnoozed={onSnoozed} />
+    <QuestionCard r={r} onDone={onDone} onConflict={onConflict} compact bare={bare} onAnswered={onAnswered} onSnoozed={onSnoozed} />
   ) : (
-    <ConfirmCard r={r} onDone={onDone} onConflict={onConflict} phone bare={bare} compact={compact} onAnswered={onAnswered} onSnoozed={onSnoozed} />
+    <ConfirmCard r={r} onDone={onDone} onConflict={onConflict} bare={bare} compact onAnswered={onAnswered} onSnoozed={onSnoozed} />
   )
 }
 
@@ -247,191 +240,5 @@ export function NowHome({ board }: { board: Board | null }) {
         )}
       </div>
     </div>
-  )
-}
-
-/** Whether the person is typing in a reply box (the dock folds to a pill then). */
-function useComposerFocus(): boolean {
-  const [on, setOn] = useState(false)
-  useEffect(() => {
-    const check = () => setOn(!!(document.activeElement as HTMLElement | null)?.matches?.('textarea[data-composer]'))
-    const later = () => setTimeout(check, 0)
-    document.addEventListener('focusin', check)
-    document.addEventListener('focusout', later)
-    return () => {
-      document.removeEventListener('focusin', check)
-      document.removeEventListener('focusout', later)
-    }
-  }, [])
-  return on
-}
-
-/** The dock above the reply box (see the top of this file). target: the stream's agent, or the task;
- *  prefer: a request to show first (a link to it). */
-export function ActionDock({ target, prefer = null }: { target: CatchupTarget; prefer?: string | null }) {
-  const app = useApp()
-  const nav = useNav()
-  const { list, actions } = useNowRequests()
-  const { note, changed } = useChangedNote(actions.reload)
-  // Only this stream's (an agent's) or this task's requests: another agent's never shows here.
-  const mine = (r: Request) => (target.kind === 'session' ? r.session_id === target.id : r.task_id === target.id)
-  const here = list.filter(mine)
-  const away = list.filter((r) => !mine(r))
-  const [pin, setPin] = useState<string | null>(prefer)
-  useEffect(() => {
-    if (prefer) setPin(prefer)
-  }, [prefer])
-  const box = useRef<HTMLDivElement>(null)
-  // The history's "Open" on an asking message (and #r= links): that request here, flashed.
-  useEffect(() => {
-    const on = (e: Event) => {
-      const id = (e as CustomEvent<string>).detail
-      setPin(id)
-      setPeek(true)
-      requestAnimationFrame(() => {
-        const el = box.current?.querySelector<HTMLElement>(`[data-request="${CSS.escape(id)}"] .cu-card, .cu-card[data-request="${CSS.escape(id)}"]`)
-        if (!el) return
-        el.classList.remove('cu-flash')
-        void el.offsetWidth
-        el.classList.add('cu-flash')
-      })
-    }
-    window.addEventListener('minbox:reveal-request', on)
-    return () => window.removeEventListener('minbox:reveal-request', on)
-  }, [])
-  const typing = useComposerFocus()
-  const [peek, setPeek] = useState(false)
-  useEffect(() => {
-    setPeek(false)
-  }, [typing])
-  const curIdx = Math.max(0, here.findIndex((r) => r.id === pin))
-  const r = here[curIdx]
-  // Phone: the question's title shows two lines; "More" (only when it is cut) shows the rest.
-  const [titleFull, setTitleFull] = useState(false)
-  const [titleCut, setTitleCut] = useState(false)
-  useEffect(() => setTitleFull(false), [r?.id])
-  useLayoutEffect(() => {
-    const el = box.current?.querySelector<HTMLElement>('.cu-card.ph:not(.bare) > .cu-title, .cu-card.ph:not(.bare) > .cu-say')
-    setTitleCut(!!el && el.scrollHeight > el.clientHeight + 1)
-  })
-  if (!r) {
-    // Nothing here: no card. What waits elsewhere is one line, opened only on a tap (Now on the
-    // phone, where it all is; a tablet has no Now: the next one, where it is).
-    if (!away.length && !note) return null
-    return (
-      <div className="pd-dock" data-testid="action-dock" data-empty data-away={away.length || undefined}>
-        {away.length > 0 && (
-          <button type="button" className="pd-origin pd-away" data-testid="dock-elsewhere" onClick={() => (app.isPhone ? nav.home() : void openRef(away[0]!.id, app, true))}>
-            <span className="pd-next">{away.length} waiting</span> <span className="pd-origin-t">elsewhere</span>
-            <IconChevronRight size={12} aria-hidden />
-          </button>
-        )}
-        {note && (
-          <div className="cu-note" role="status" data-testid="cu-changed">
-            {note}
-          </div>
-        )}
-      </div>
-    )
-  }
-  if (typing && !peek)
-    return (
-      <div className="pd-dock pill" data-testid="action-dock" data-folded>
-        <button type="button" className="pd-pill" data-testid="dock-pill" onPointerDown={(e) => e.preventDefault()} onClick={() => setPeek(true)}>
-          <span className="t-wait">?</span> {here.length} waiting <IconChevronDown size={12} style={{ transform: 'rotate(180deg)' }} aria-hidden />
-        </button>
-      </div>
-    )
-  // Answered or snoozed here: the next one here, if any (the snooze says its own toast); never another agent's.
-  const onAnswered = (s: string) => {
-    setPin(null)
-    app.toast(s ? `Answered: ${s}` : 'Answered')
-  }
-  const onSnoozed = () => setPin(null)
-  return (
-    <div className="pd-dock" ref={box} data-testid="action-dock" data-request={r.id} data-title-full={titleFull || undefined}>
-      <div className="pd-dockh">
-        <span className="pd-needs">Needs you</span>
-        <span className="pd-count" data-testid="dock-count">
-          {here.length > 1 ? `${curIdx + 1} of ${here.length} here` : '1 here'}
-          {away.length > 0 ? ` · ${away.length} more elsewhere` : ''}
-        </span>
-        {here.length > 1 && (
-          <button type="button" className="pd-link" data-testid="dock-next-here" onClick={() => setPin(here[(curIdx + 1) % here.length]!.id)}>
-            Next <IconChevronRight size={12} aria-hidden />
-          </button>
-        )}
-        {(titleCut || titleFull) && (
-          <button type="button" className="pd-link" data-testid="dock-title-more" aria-expanded={titleFull} onClick={() => setTitleFull(!titleFull)}>
-            {titleFull ? 'Less' : 'More'}
-          </button>
-        )}
-      </div>
-      {note && (
-        <div className="cu-note" role="status" data-testid="cu-changed">
-          {note}
-        </div>
-      )}
-      <RequestCard key={r.id + ':' + (r.version ?? 0)} r={r} compact onDone={actions.reload} onConflict={changed} onAnswered={onAnswered} onSnoozed={onSnoozed} />
-    </div>
-  )
-}
-
-const CU_KEY = 'minbox:v3-phone-catchup'
-
-/** The Catch up at the top of the conversation (phone): folded to its first line (the default), or its bullets. */
-export function CatchupCard({ target }: { target: CatchupTarget }) {
-  const { st, refresh } = useCatchup(target)
-  // Folded to one line until the person opens it (and then as they last left it): the conversation and
-  // the dock keep the screen.
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(CU_KEY) === 'open'
-    } catch {
-      return false
-    }
-  })
-  const toggle = () => {
-    setOpen(!open)
-    try {
-      localStorage.setItem(CU_KEY, open ? 'folded' : 'open')
-    } catch {
-      /* storage off */
-    }
-  }
-  const bullets = st?.bullets ?? []
-  const status = st?.status
-  if (!bullets.length || status === 'unavailable') return null
-  const when = st?.updated_at ? ago(st.updated_at) : ''
-  return (
-    <section className={'pd-cu' + (open ? ' open' : '')} data-testid="phone-catchup" data-status={status} aria-label="Catch up">
-      <div className="pd-cuh">
-        <button type="button" className="pd-cut" data-testid="phone-catchup-toggle" aria-expanded={open} onClick={toggle}>
-          <span className="pd-cul">CATCH UP</span>
-          {!open && (
-            <span className="pd-cuone" data-testid="phone-catchup-line">
-              <BoldText text={bullets[0]!} />
-            </span>
-          )}
-          {open && when && <span className="pd-cuw">{when === 'now' ? 'just now' : when + ' ago'}</span>}
-          {status === 'generating' && <span className="cu-spin" role="status" aria-label="Writing the catch-up" />}
-          <IconChevronDown size={14} className={'pd-cuchev' + (open ? ' open' : '')} aria-hidden />
-        </button>
-        {open && (
-          <button type="button" className="cu-iconbtn" data-testid="phone-catchup-refresh" aria-label="Refresh the catch-up" disabled={status === 'generating'} onClick={refresh}>
-            <IconRefresh size={12} />
-          </button>
-        )}
-      </div>
-      {open && (
-        <ul className={'cu-bullets' + (status === 'stale' || status === 'generating' ? ' old' : '')} data-testid="cu-bullets">
-          {bullets.map((b, i) => (
-            <li key={i} data-testid="cu-bullet">
-              <BoldText text={b} />
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   )
 }

@@ -132,7 +132,7 @@ for (const vp of [
       const dock = page.getByTestId('action-dock')
       await expect(dock).toHaveAttribute('data-request', q.id)
       await expect(dock.getByTestId('dock-count')).toHaveText('1 here · 18 more elsewhere')
-      await expect(page.getByTestId('phone-catchup')).toBeVisible()
+      await expect(page.getByTestId('catchup-line')).toBeVisible()
       if (vp.width === 375) await shot(page, 'task-dock')
 
       // Type: nothing above 17px.
@@ -162,14 +162,14 @@ for (const vp of [
       await expect(card.getByTestId('task-checklist')).toBeHidden()
 
       // The Catch up: one line until tapped.
-      const cu = page.getByTestId('phone-catchup')
+      const cu = page.getByTestId('catchup-line')
       await expect(cu.getByTestId('cu-bullet')).toHaveCount(0)
-      await expect(cu.getByTestId('phone-catchup-line')).toBeVisible()
+      await expect(cu.getByTestId('catchup-line-text')).toBeVisible()
       expect((await cu.boundingBox())!.height).toBeLessThanOrEqual(48)
-      await cu.getByTestId('phone-catchup-toggle').tap()
+      await cu.getByTestId('catchup-line-toggle').tap()
       await expect(cu.getByTestId('cu-bullet')).toHaveCount(4)
       if (vp.width === 375) await shot(page, 'catchup-open')
-      await cu.getByTestId('phone-catchup-toggle').tap()
+      await cu.getByTestId('catchup-line-toggle').tap()
       await expect(cu.getByTestId('cu-bullet')).toHaveCount(0)
 
       // The dock: its title at 15px at most, the first choice whole and above the composer, which shows,

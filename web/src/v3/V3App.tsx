@@ -174,7 +174,7 @@ export function V3App() {
   // sidebar and the conversation, while the conversation keeps its room beside it (and the docked side
   // panes theirs: with no room for both, the pane goes first and the answer bar is back in the conversation).
   // A tablet too when there is room for it beside its Tasks pane; else (and on a phone) the dock above
-  // the reply box answers them, under a Catch up card (PhoneNow.tsx). Never the old answer bar.
+  // the reply box answers them, under a Catch up line (CatchupPane.tsx: the dock host). Never the old answer bar.
   // Its width: dragged on its edge (kept in the layout), CATCHUP_W by default.
   const cuW = clamp(layout.v3CatchupW ?? CATCHUP_W, CATCHUP_MIN, CATCHUP_MAX)
   const cuRoom = winW - sbShownW - fileSpace - cuW - MIN_CONV - (agentPanes ? sideOpen.reduce((n, p) => n + wantW(p), 0) : 0) - (isTablet ? tasksSpace : 0)
