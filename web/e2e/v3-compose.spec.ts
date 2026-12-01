@@ -171,7 +171,8 @@ test.describe('phone', () => {
     await expect(row).toBeVisible()
     const nm = (await row.boundingBox())!
     const se = (await sb.getByTestId('nav-search').boundingBox())!
-    expect(nm.y).toBeLessThan(se.y)
+    // On a phone the bottom block is one line of icons: before = left of it (or above, when it wraps).
+    expect(nm.y < se.y || (nm.y === se.y && nm.x < se.x)).toBe(true)
     await row.click()
     const sheet = page.getByTestId('compose-dialog').locator('.v-dialog')
     await expect(sheet).toBeVisible()

@@ -255,7 +255,8 @@ test.describe('phone', () => {
     // The home (the sidebar) has the entry, before Settings at its foot.
     const a = (await page.getByTestId('my-issues').boundingBox())!
     const b = (await page.getByTestId('sidebar').getByTestId('open-settings').boundingBox())!
-    expect(a.y).toBeLessThan(b.y)
+    // On a phone the bottom block is one line of icons: before = left of it (or above, when it wraps).
+    expect(a.y < b.y || (a.y === b.y && a.x < b.x)).toBe(true)
     await page.getByTestId('my-issues').tap()
     await expect(page.getByTestId('issues-screen')).toHaveAttribute('data-screen', 'list')
     await expect(page.getByTestId('issue-row')).toHaveCount(3)
