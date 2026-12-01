@@ -3,7 +3,7 @@
 // the tasks set to needs you; a working task with an open question stays in Working, and the question is
 // answered in the Actions pane. A row opens its task; a task marked done moves to Done.
 import { test, expect } from './fixtures'
-import { agentReply, board, openAsks, say, shot, startAgent, taskNamed } from './v3'
+import { agentReply, board, groupBy, openAsks, say, shot, startAgent, taskNamed } from './v3'
 
 // These drive the request tray above the composer (the pane on the right is the default on a wide window).
 test.use({ requestsPlace: 'bottom' })
@@ -20,7 +20,7 @@ test('triage in the sidebar: a working task with a question stays in Working; it
 
   await page.goto(minbox.url)
   const sidebar = page.getByTestId('sidebar')
-  await sidebar.locator('[data-testid="sb-group"] [data-value="status"]').click()
+  await groupBy(page, 'status')
   // The Done group shows with Done checked in the filter.
   await sidebar.getByTestId('sb-filter').click()
   await page.getByTestId('sb-filter-done').check()

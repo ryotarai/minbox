@@ -14,6 +14,16 @@ export type Agent = { id: string; name: string; project_id: string }
 export const sidebarRecentOff = (page: Page) =>
   page.addInitScript(() => localStorage.getItem('minbox:layout') === null && localStorage.setItem('minbox:layout', JSON.stringify({ v3SbNoRecent: true })))
 
+/** Picks the sidebar's Group by in its filter menu ('agent', 'status', or 'all': None, the flat list),
+ *  then closes the menu. root: the sidebar (default) or what holds its filter button (the phone's tree). */
+export async function groupBy(page: Page, value: 'agent' | 'status' | 'all', root: Locator = page.getByTestId('sidebar')) {
+  await root.getByTestId('sb-filter').click()
+  await page.getByTestId('sb-group-' + value).check()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('sb-filter-menu')).toBeHidden()
+  await expect(root.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', value)
+}
+
 async function api(m: Minbox, method: string, path: string, body?: unknown): Promise<any> {
   const r = await fetch(m.url + path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
   const text = await r.text()

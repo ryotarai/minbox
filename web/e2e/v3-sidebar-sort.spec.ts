@@ -7,7 +7,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, startAgent, type Agent } from './v3'
+import { api, groupBy, startAgent, type Agent } from './v3'
 
 const shots = process.env.SIDEBAR_SORT_SHOTS
 
@@ -74,7 +74,7 @@ test('each order sorts the tasks within the agent (Agent view) and within each h
     await expect.poll(() => titles(page), { message: id }).toEqual(AGENT[id])
   }
   await page.keyboard.press('Escape')
-  await pick(page, 'sb-group', 'status').click()
+  await groupBy(page, 'status')
   await expect(sb(page).locator('[data-testid="sb-status-group"][data-col="needs"] [data-testid="sb-task"]')).toHaveCount(1)
   for (const id of Object.keys(WORKING)) {
     await choose(page, id)
@@ -92,7 +92,7 @@ test('the order is kept across a reload; Show all keeps it, Reset to default res
   // The badge counts the states shown, not the order; the button says both.
   await expect(count).toHaveText('4')
   await expect(sb(page).getByTestId('sb-filter')).not.toHaveClass(/\bon\b/)
-  await expect(sb(page).getByTestId('sb-filter')).toHaveAttribute('aria-label', 'Filter and sort tasks: Needs you, Working, Unread, any status, Recent, any status; sorted by Title A–Z')
+  await expect(sb(page).getByTestId('sb-filter')).toHaveAttribute('aria-label', 'Filter, group and sort tasks: Needs you, Working, Unread, any status, Recent, any status; grouped by Agent; sorted by Title A–Z')
   await page.reload()
   await expect.poll(() => titles(page)).toEqual(AGENT.title)
   await open(page)
@@ -118,8 +118,11 @@ test('the order from the keyboard: one Tab stop, the arrow keys move the choice'
   await page.keyboard.press('Enter')
   const group = page.getByRole('radiogroup', { name: 'Sort tasks' })
   await expect(group).toBeVisible()
-  // Tab from the last checkbox lands on the checked radio (one stop for the group).
+  // Tab from the last checkbox lands on Group by's checked radio, the next Tab on Sort tasks' (one stop
+  // for each group).
   await page.getByTestId('sb-filter-later').focus()
+  await page.keyboard.press('Tab')
+  await expect(page.getByTestId('sb-group-agent')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(page.getByTestId('sb-sort-status')).toBeFocused()
   await page.keyboard.press('ArrowDown')

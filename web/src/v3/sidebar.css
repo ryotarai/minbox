@@ -1,7 +1,7 @@
-/* The sidebar's list (SidebarTree.tsx): the view switch, agent rows with their tasks, status headings,
+/* The sidebar's list (SidebarTree.tsx): the row above it (summary, density, the filter menu), agent rows with their tasks, status headings,
    open requests. */
 .sb-tree-wrap { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; }
-.sb-switch { flex: none; padding: 4px 8px 4px; display: flex; flex-direction: column; gap: 6px; }
+.sb-switch { flex: none; padding: 4px 8px 2px; }
 .sb-seg { display: flex; padding: 2px; border-radius: 7px; background: var(--mb-chip); gap: 2px; }
 .sb-seg > button { flex: 1; border: 0; background: none; border-radius: 5px; height: 24px; padding: 0 6px; font-size: 12px; color: var(--mb-subtle); white-space: nowrap; }
 .sb-seg > button:hover { color: var(--mb-fg); }
@@ -20,7 +20,7 @@
 .sb-fopt input { margin: 0; accent-color: var(--mb-work); }
 /* Unread and Later are not statuses: apart from the four, below a little space. */
 .sb-fopt.sep { margin-top: 6px; }
-/* The order of the tasks: a choice of another kind, so more space above it and its name (a heading
+/* Group by and the order of the tasks: choices of another kind, so more space above it and its name (a heading
    reads closer to what it names than to what is above it). */
 .sb-fsort { margin-top: 12px; }
 .sb-fhead { height: 20px; display: flex; align-items: center; padding: 0 8px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--mb-subtle); }

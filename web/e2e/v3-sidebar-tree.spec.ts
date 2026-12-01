@@ -5,7 +5,7 @@
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, asAgent, sidebarRecentOff, startAgent, type Agent } from './v3'
+import { api, asAgent, groupBy, sidebarRecentOff, startAgent, type Agent } from './v3'
 
 const shots = process.env.SIDEBAR_TREE_SHOTS
 
@@ -49,10 +49,10 @@ const taskRow = (page: Page, id: string) => sb(page).locator(`[data-testid="sb-t
 const agentRow = (page: Page, id: string) => sb(page).locator(`[data-testid="sb-agent"][data-session="${id}"]`)
 const pick = (page: Page, group: string, value: string) => sb(page).getByTestId(group).locator(`button[data-value="${value}"]`)
 
-test('the switch: Agent × Rich by default; grouping and density are kept across a reload', async ({ page, minbox }) => {
+test('Agent × Rich by default; grouping and density are kept across a reload', async ({ page, minbox }) => {
   await seed(minbox)
   await page.goto(minbox.url)
-  await expect(pick(page, 'sb-group', 'agent')).toHaveAttribute('aria-checked', 'true')
+  await expect(sb(page).getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'agent')
   await expect(pick(page, 'sb-density', 'rich')).toHaveAttribute('aria-checked', 'true')
   const summary = sb(page).getByTestId('sb-summary')
   // One unit for what needs the person (needsYou.ts), its breakdown in the title; unread done tasks beside it.
@@ -71,15 +71,15 @@ test('the switch: Agent × Rich by default; grouping and density are kept across
     const f = (await sb(page).getByTestId('sb-filter').boundingBox())!
     expect(Math.abs(f.y + f.height / 2 - (box.y + box.height / 2))).toBeLessThanOrEqual(3)
   }
-  await pick(page, 'sb-group', 'status').click()
+  await groupBy(page, 'status')
   await pick(page, 'sb-density', 'compact').click()
   await expect(sb(page).getByTestId('sb-status-group').first()).toBeVisible()
   await page.reload()
-  await expect(pick(page, 'sb-group', 'status')).toHaveAttribute('aria-checked', 'true')
+  await expect(sb(page).getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'status')
   await expect(pick(page, 'sb-density', 'compact')).toHaveAttribute('aria-checked', 'true')
   await expect(sb(page).getByTestId('sb-agent')).toHaveCount(0)
   // Independent: back to Agent, still Compact.
-  await pick(page, 'sb-group', 'agent').click()
+  await groupBy(page, 'agent')
   await expect(pick(page, 'sb-density', 'compact')).toHaveAttribute('aria-checked', 'true')
   await expect(sb(page).getByTestId('sb-agent').first()).toBeVisible()
 })
@@ -142,7 +142,7 @@ test('Agent view: agents in the person\'s order (before any, most recently activ
 test('Status view: Needs you, Working, Done · unread open; Blocked and Done folded; a fold is kept', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
-  await pick(page, 'sb-group', 'status').click()
+  await groupBy(page, 'status')
   // Everything shown, so every heading is there.
   await sb(page).getByTestId('sb-filter').click()
   await page.getByTestId('sb-filter-all').click()
@@ -176,8 +176,8 @@ test('Compact is one line; Rich adds "agent · doing now" (no agent in Agent vie
   await expect(page.getByTestId('stream-view')).toHaveAttribute('data-session', s.busy.id)
   await expect(work.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', '1 of 3 steps')
   await expect(work.locator('.sb-chip')).toHaveCount(0)
-  // Status view: the agent's name first.
-  await pick(page, 'sb-group', 'status').click()
+  // Grouped by Status: the agent's name first.
+  await groupBy(page, 'status')
   await expect(work.getByTestId('sb-task-sub')).toContainText('busy · Adding the backoff')
   await shot(page, 'status-rich')
   // Compact: one line (state icon, title, note), no second line.
@@ -186,7 +186,7 @@ test('Compact is one line; Rich adds "agent · doing now" (no agent in Agent vie
   await expect(work.getByTestId('sb-task-ring')).toHaveAttribute('aria-label', '1 of 3 steps')
   const h = (await work.boundingBox())!.height
   expect(h).toBeLessThan(30)
-  await pick(page, 'sb-group', 'agent').click()
+  await groupBy(page, 'agent')
   await shot(page, 'agent-compact')
 })
 
@@ -227,9 +227,11 @@ test('the filter: Needs you, Working, Unread and Recent by default; its count; R
   await expect(box('done')).not.toBeChecked()
   await expect(box('waiting')).not.toBeChecked()
   await page.keyboard.press('Escape')
-  // The same filter in every view (no Actions view any more: Agent | Status | All).
-  await expect(sb(page).getByTestId('sb-group').locator('button')).toHaveText(['Agent', 'Status', 'All'])
-  await pick(page, 'sb-group', 'all').click()
+  // The same filter whatever the grouping (Group by: Agent | Status | None, in the same menu).
+  await btn.click()
+  await expect(page.getByTestId('sb-group').locator('.sb-fopt')).toHaveText(['Agent', 'Status', 'None'])
+  await page.keyboard.press('Escape')
+  await groupBy(page, 'all')
   await expect(sb(page).getByTestId('sb-filter')).toBeVisible()
   await expect(btn.getByTestId('sb-filter-count')).toHaveText('4')
 })
@@ -259,13 +261,14 @@ test('selection: the open agent\'s row, or the open task\'s; the Agents row only
   await expect(sb(page).locator('[data-testid="sb-agent"][aria-current="true"], [data-testid="sb-task"][aria-current="true"]')).toHaveCount(0)
 })
 
-test('the sidebar\'s order: the switch and the list, then Inbox, Agents, Search at the bottom, then Quick actions and Settings; no Chief row', async ({ page, minbox }) => {
+test('the sidebar\'s order: the summary row and the list, then Inbox, Agents, Search at the bottom, then Quick actions and Settings; no Chief row', async ({ page, minbox }) => {
   await seed(minbox)
   await page.goto(minbox.url)
   await expect(sb(page).getByTestId('sb-agent').first()).toBeVisible()
   await expect(sb(page).getByTestId('nav-chief')).toHaveCount(0)
   const y = async (id: string) => (await sb(page).getByTestId(id).first().boundingBox())!.y
-  expect(await y('sb-group')).toBeLessThan(await y('sb-density'))
+  // No view switch above the list: the summary row comes first.
+  await expect(sb(page).getByTestId('sb-group')).toHaveCount(0)
   expect(await y('sb-density')).toBeLessThan(await y('sb-tree'))
   expect(await y('sb-tree')).toBeLessThan(await y('nav-agents'))
   expect(await y('nav-agents')).toBeLessThan(await y('nav-search'))

@@ -8,7 +8,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, asAgent, sidebarRecentOff, startAgent, type Agent } from './v3'
+import { api, asAgent, groupBy, sidebarRecentOff, startAgent, type Agent } from './v3'
 
 const shots = process.env.SIDEBAR_ALL_SHOTS
 
@@ -60,17 +60,24 @@ const openFilter = async (page: Page) => {
   await expect(page.getByTestId('sb-filter-menu')).toBeVisible()
 }
 
-test('All: one flat list, no headings; each row names its agent (Rich and Compact); kept across a reload', async ({ page, minbox }) => {
+test('Group by None: one flat list, no headings; each row names its agent (Rich and Compact); kept across a reload', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.setViewportSize({ width: 1400, height: 860 })
   await page.goto(minbox.url)
-  // The switch: Agent | Status | All, Agent by default.
-  const seg = sb(page).getByTestId('sb-group')
-  await expect(seg.getByRole('radio')).toHaveText(['Agent', 'Status', 'All'])
-  await expect(pick(page, 'sb-group', 'agent')).toHaveAttribute('aria-checked', 'true')
-  await pick(page, 'sb-group', 'all').click()
-  await expect(pick(page, 'sb-group', 'all')).toHaveAttribute('aria-checked', 'true')
+  // No view switch above the list: Group by is in the filter menu (Agent | Status | None, Agent by
+  // default), above Sort tasks.
+  await expect(sb(page).getByRole('radiogroup', { name: 'List' })).toHaveCount(0)
+  await openFilter(page)
+  const groups = page.getByRole('radiogroup', { name: 'Group by' })
+  await expect(groups.locator('.sb-fopt')).toHaveText(['Agent', 'Status', 'None'])
+  await expect(page.getByTestId('sb-group-agent')).toBeChecked()
+  const [gb0, sb0] = [await groups.boundingBox(), await page.getByRole('radiogroup', { name: 'Sort tasks' }).boundingBox()]
+  expect(gb0!.y + gb0!.height).toBeLessThanOrEqual(sb0!.y)
+  await page.getByTestId('sb-group-all').check()
+  await page.keyboard.press('Escape')
   await expect(sb(page).getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
+  // The filter button says how the list is grouped.
+  await expect(sb(page).getByTestId('sb-filter')).toHaveAttribute('aria-label', /; grouped by None; /)
   await expect(sb(page).getByTestId('sb-tree')).toHaveAttribute('aria-label', 'Tasks')
   // No agent rows, no status heads: the tasks of both agents, interleaved (Status order: Needs you,
   // Done · unread, then Working, most recent first). Blocked is hidden by the default filter.
@@ -116,9 +123,12 @@ test('All: one flat list, no headings; each row names its agent (Rich and Compac
   const gb = (await row(s.alpha.id).getByTestId('sb-task-agent').boundingBox())!
   expect(gb.x + gb.width).toBeLessThanOrEqual(rb.x + rb.width + 0.5)
   expect(gb.width).toBeLessThanOrEqual(rb.width * 0.34 + 1)
-  // Kept across a reload (view and density).
+  // Kept across a reload (grouping and density).
   await page.reload()
-  await expect(pick(page, 'sb-group', 'all')).toHaveAttribute('aria-checked', 'true')
+  await expect(sb(page).getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
+  await openFilter(page)
+  await expect(page.getByTestId('sb-group-all')).toBeChecked()
+  await page.keyboard.press('Escape')
   await expect(pick(page, 'sb-density', 'compact')).toHaveAttribute('aria-checked', 'true')
   await expect(rows(page)).toHaveCount(4)
   // The selected row: the open task's, the only filled one.
@@ -128,11 +138,11 @@ test('All: one flat list, no headings; each row names its agent (Rich and Compac
   await expect(sb(page).locator('[data-testid="sb-all"] [aria-current="true"]')).toHaveCount(1)
 })
 
-test('All: the filter and Sort tasks apply; the open task stays listed', async ({ page, minbox }) => {
+test('Group by None: the filter and Sort tasks apply; Reset to default groups by Agent again; the open task stays listed', async ({ page, minbox }) => {
   const s = await seed(minbox)
   // The Agents screen: no stream open, so no row is kept by the looked-at rule (useLookedAt).
   await page.goto(minbox.url + '/#v=agents')
-  await pick(page, 'sb-group', 'all').click()
+  await groupBy(page, 'all')
   await expect.poll(() => titles(page)).toEqual(['Delta', 'Echo', 'Bravo', 'alpha'])
   await openFilter(page)
   // Working and Unread off: only what needs the person.
@@ -150,10 +160,18 @@ test('All: the filter and Sort tasks apply; the open task stays listed', async (
   await expect.poll(() => titles(page)).toEqual(['alpha', 'Bravo', 'Charlie', 'Delta', 'Echo'])
   await page.getByTestId('sb-sort-newest').check()
   await expect.poll(() => titles(page)).toEqual(['Echo', 'Delta', 'Charlie', 'Bravo', 'alpha'])
-  // Reset to default: the default filter and Status.
+  // Reset to default: the default filter, Status order, and grouped by Agent.
   await page.getByTestId('sb-filter-reset').click()
-  // The default has Recent on: the week's blocked Charlie is listed inline in All too (Status order).
+  await expect(page.getByTestId('sb-group-agent')).toBeChecked()
+  await expect(page.getByTestId('sb-sort-status')).toBeChecked()
+  await expect(sb(page).getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'agent')
+  await expect(sb(page).getByTestId('sb-filter')).not.toHaveClass(/\bon\b/)
+  // None again: the default has Recent on, so the week's blocked Charlie is listed inline too (Status order).
+  await page.getByTestId('sb-group-all').check()
   await expect.poll(() => titles(page)).toEqual(['Delta', 'Echo', 'Bravo', 'alpha', 'Charlie'])
+  // Not the default list: the filter button is lit (its count stays the states').
+  await expect(sb(page).getByTestId('sb-filter')).toHaveClass(/\bon\b/)
+  await expect(sb(page).getByTestId('sb-filter-count')).toHaveText('4')
   await expect(sb(page).getByTestId('sb-recent')).toHaveCount(0)
   await page.keyboard.press('Escape')
   // The open task stays listed though the filter would hide it now (a blocked one, opened by link).
@@ -161,7 +179,7 @@ test('All: the filter and Sort tasks apply; the open task stays listed', async (
   await expect(sb(page).locator(`[data-testid="sb-all"] [data-testid="sb-task"][data-task="${s.charlie.id}"]`)).toHaveAttribute('aria-current', 'true')
 })
 
-test('All: Chief\'s tasks are not listed; what it waits on is in the summary', async ({ page, minbox }) => {
+test('Group by None: Chief\'s tasks are not listed; what it waits on is in the summary', async ({ page, minbox }) => {
   const w = await startAgent(minbox, 'worker')
   await task(minbox, w, 'Worker task')
   await api(minbox, 'POST', '/api/chief/start', {})
@@ -176,44 +194,67 @@ test('All: Chief\'s tasks are not listed; what it waits on is in the summary', a
   const t = await api(minbox, 'POST', '/api/v3/tasks', { project_id: chief.project_id, title: 'Chief asks something', session_id: chief.id })
   await api(minbox, 'PATCH', `/api/v3/tasks/${t.id}`, { status: 'needs_you' })
   await page.goto(minbox.url)
-  await pick(page, 'sb-group', 'all').click()
+  await groupBy(page, 'all')
   await expect.poll(() => titles(page)).toEqual(['Worker task'])
   await expect(sb(page).getByTestId('sb-summary')).toHaveAttribute('title', /1 from Chief\)/)
 })
 
-test('a stored "actions" view (the Actions view, gone) opens as All', async ({ page, minbox }) => {
+test('a stored view keeps its grouping: "actions" (the Actions view, gone) and "all" open as None', async ({ page, minbox }) => {
   await seed(minbox)
   await page.goto(minbox.url)
-  await expect(pick(page, 'sb-group', 'agent')).toHaveAttribute('aria-checked', 'true')
+  const wrap = sb(page).getByTestId('sb-tree-wrap')
+  await expect(wrap).toHaveAttribute('data-group', 'agent')
   await page.evaluate(() => {
     const l = JSON.parse(localStorage.getItem('minbox:layout') ?? '{}')
     localStorage.setItem('minbox:layout', JSON.stringify({ ...l, v3SbGroup: 'actions' }))
   })
   await page.reload()
-  await expect(pick(page, 'sb-group', 'all')).toHaveAttribute('aria-checked', 'true')
-  await expect(sb(page).getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
-  await expect(sb(page).getByTestId('sb-group').getByRole('radio', { checked: true })).toHaveCount(1)
+  await expect(wrap).toHaveAttribute('data-group', 'all')
+  await openFilter(page)
+  await expect(page.getByTestId('sb-group-all')).toBeChecked()
+  await expect(page.getByTestId('sb-group').getByRole('radio', { checked: true })).toHaveCount(1)
+  await page.keyboard.press('Escape')
   await expect(rows(page)).toHaveCount(4)
+  // The All view's value, stored before Group by existed, is None.
+  await page.evaluate(() => {
+    const l = JSON.parse(localStorage.getItem('minbox:layout') ?? '{}')
+    localStorage.setItem('minbox:layout', JSON.stringify({ ...l, v3SbGroup: 'all' }))
+  })
+  await page.reload()
+  await expect(wrap).toHaveAttribute('data-group', 'all')
+  // So is Status's.
+  await page.evaluate(() => {
+    const l = JSON.parse(localStorage.getItem('minbox:layout') ?? '{}')
+    localStorage.setItem('minbox:layout', JSON.stringify({ ...l, v3SbGroup: 'status' }))
+  })
+  await page.reload()
+  await expect(wrap).toHaveAttribute('data-group', 'status')
   // An unknown value reads as Agent.
   await page.evaluate(() => {
     const l = JSON.parse(localStorage.getItem('minbox:layout') ?? '{}')
     localStorage.setItem('minbox:layout', JSON.stringify({ ...l, v3SbGroup: 'nonsense' }))
   })
   await page.reload()
-  await expect(pick(page, 'sb-group', 'agent')).toHaveAttribute('aria-checked', 'true')
-  // Picking a view stores it as itself.
-  await pick(page, 'sb-group', 'all').click()
+  await expect(wrap).toHaveAttribute('data-group', 'agent')
+  // Picking None stores it on the same key, as the All view did.
+  await groupBy(page, 'all')
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('minbox:layout')!).v3SbGroup)).toBe('all')
 })
 
-test('All from the keyboard: the switch, then Tab through the rows, Enter opens one; Shift+F10 its menu', async ({ page, minbox }) => {
+test('Group by from the keyboard: the arrow keys pick None, then Tab through the rows, Enter opens one; Shift+F10 its menu', async ({ page, minbox }) => {
   const s = await seed(minbox)
   await page.goto(minbox.url)
-  const all = pick(page, 'sb-group', 'all')
-  await all.focus()
+  await sb(page).getByTestId('sb-filter').focus()
   await page.keyboard.press('Enter')
-  await expect(all).toHaveAttribute('aria-checked', 'true')
-  await expect(all).toBeFocused()
+  await page.getByTestId('sb-group-agent').focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId('sb-group-status')).toBeChecked()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByTestId('sb-group-all')).toBeChecked()
+  await expect(page.getByTestId('sb-group-all')).toBeFocused()
+  await expect(sb(page).getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('sb-filter-menu')).toBeHidden()
   // Into the list: the rows are the tab stops, in list order.
   const first = rows(page).first()
   await first.focus()
@@ -236,13 +277,12 @@ test('All from the keyboard: the switch, then Tab through the rows, Enter opens 
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
-  test('the Agents tab: All lists every task with its agent, nothing sideways; kept', async ({ page, minbox }) => {
+  test('the Agents tab: Group by None lists every task with its agent, nothing sideways; kept', async ({ page, minbox }) => {
     const s = await seed(minbox)
     await page.goto(minbox.url)
     await page.getByTestId('tab-agents').tap()
     const tree = page.getByTestId('phone-agents-tree')
-    await tree.locator('[data-testid="sb-group"] [data-value="all"]').tap()
-    await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
+    await groupBy(page, 'all', tree)
     const list = tree.getByTestId('sb-all').getByTestId('sb-task')
     await expect(list).toHaveCount(4)
     await expect(tree.getByTestId('sb-agent')).toHaveCount(0)
@@ -265,6 +305,6 @@ test.describe('phone', () => {
     // Kept.
     await page.reload()
     await page.getByTestId('tab-agents').tap()
-    await expect(tree.locator('[data-testid="sb-group"] [data-value="all"]')).toHaveAttribute('aria-checked', 'true')
+    await expect(tree.getByTestId('sb-tree-wrap')).toHaveAttribute('data-group', 'all')
   })
 })

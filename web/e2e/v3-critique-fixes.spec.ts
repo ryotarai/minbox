@@ -15,7 +15,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, Route } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, asAgent, startAgent, type Agent } from './v3'
+import { api, asAgent, groupBy, startAgent, type Agent } from './v3'
 
 const SHOTS = process.env.CRITIQUE_SHOTS
 async function shot(page: Page, name: string, themes: ('light' | 'dark')[] = ['light', 'dark']) {
@@ -88,8 +88,8 @@ test('one unit: a task with two questions plus a Needs-you task with none is 3 e
   await page.goto(minbox.url + `/#v=agent&s=${a.id}&k=${t1.id}`)
   await expect(page.getByTestId('catchup-pane')).toHaveAttribute('data-target', t1.id)
   await expect(page.getByTestId('cu-actions-count')).toHaveText('2')
-  // The All view's summary: the same 3.
-  await page.getByTestId('sb-group').locator('[data-value="all"]').click()
+  // Grouped by None (the flat list), the summary: the same 3.
+  await groupBy(page, 'all')
   await expect(page.getByTestId('sb-summary').getByTestId('sb-summary-needs')).toHaveAttribute('data-n', '3')
   // The phone: the Now tab's badge and its line.
   await page.setViewportSize({ width: 390, height: 844 })
@@ -141,7 +141,7 @@ test('four status names; Blocked is coral; the right-hand note is the checklist,
   const opts = await page.getByTestId('sb-filter-menu').locator('.sb-fopt > span:last-child').allTextContents()
   expect(opts.slice(0, 4)).toEqual(words)
   await page.keyboard.press('Escape')
-  await page.getByTestId('sb-group').locator('[data-value="status"]').click()
+  await groupBy(page, 'status')
   for (const h of await page.getByTestId('sb-status-head').allTextContents()) expect(h.replace(/ · \d+$/, '')).toMatch(/^(Needs you|Working|Blocked|Done|Done · unread|Later)$/)
   await expect(page.locator('body')).not.toContainText('Waiting on others')
 })
@@ -349,6 +349,6 @@ test('contrast: every text role reaches 4.5:1 on bg, surface and a selected row 
     return out
   })
   expect(small).toEqual([])
-  for (const id of ['sb-density', 'sb-group']) for (const b of await page.getByTestId(id).locator('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(24)
+  for (const id of ['sb-density']) for (const b of await page.getByTestId(id).locator('button').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(24)
   expect((await page.getByTestId('sb-filter').boundingBox())!.height).toBeGreaterThanOrEqual(24)
 })

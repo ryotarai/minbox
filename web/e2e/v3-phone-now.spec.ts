@@ -14,7 +14,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page, Route } from '@playwright/test'
 import { expect, test, type Minbox } from './fixtures'
-import { api, asAgent, startAgent, type Agent } from './v3'
+import { api, asAgent, groupBy, startAgent, type Agent } from './v3'
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
 
@@ -295,18 +295,18 @@ test('an auto question counts down on the card and in the dock; Wait for me stop
   expect((await allReqs(minbox)).find((x) => x.id === q.id)).toMatchObject({ auto_stopped: true, status: 'open' })
 })
 
-test('Agents tab: the sidebar list (Agent / Status / Actions) above the agents by project', async ({ page, minbox }) => {
+test('Agents tab: the sidebar list (grouped by Agent, Status or None) above the agents by project', async ({ page, minbox }) => {
   const a = await startAgent(minbox, 'api-server')
   const t = await task(minbox, a, 'Login redirect loop')
   await ask(minbox, a, t.id, [{ kind: 'question', title: 'Which store?', choices: [{ label: 'Redis' }, { label: 'Postgres' }] }])
   await page.goto(minbox.url)
   await page.getByTestId('tab-agents').tap()
   const tree = page.getByTestId('phone-agents-tree')
-  await expect(tree.getByTestId('sb-group')).toBeVisible()
+  await expect(tree.getByTestId('sb-filter')).toBeVisible()
   await expect(tree.locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toBeVisible()
   await expect(page.getByTestId('agents-by-project')).toBeVisible()
   await expect(page.locator(`[data-testid="agent-row"][data-session="${a.id}"]`)).toHaveCount(1)
   await shot(page, 'agents-tab')
-  await tree.getByTestId('sb-group').locator('[data-value="all"]').tap()
+  await groupBy(page, 'all', tree)
   await expect(tree.getByTestId('sb-all').locator(`[data-testid="sb-task"][data-task="${t.id}"]`)).toBeVisible()
 })
