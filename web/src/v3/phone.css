@@ -51,6 +51,9 @@
 .pd-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd-dock.pill { padding: 6px 14px; flex-direction: row; }
 .pd-dock[data-empty] { padding-top: 10px; }
+/* Nothing here, something elsewhere: no card, one line ("N waiting elsewhere ›"), opened only on a tap. */
+.v-app .pd-dock[data-away] { padding-top: 0; padding-bottom: 0; }
+.v-app .pd-away { min-height: 40px; font-size: 13px; }
 .v-app .pd-pill { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: color-mix(in srgb, var(--mb-wait) 16%, var(--mb-dock)); color: var(--mb-fg); font-size: 13px; font-weight: 600; }
 /* The title: two lines (the head's More shows the rest). */
 .pd-dock .cu-card.ph:not(.bare) > :is(.cu-title, .cu-say) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; white-space: normal; }
