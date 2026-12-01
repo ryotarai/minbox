@@ -253,7 +253,8 @@ struct HomeView: View {
             .safeAreaInset(edge: .top, spacing: 0) { ConnectionNotes() }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !nav.reordering {
-                    AnswerDock(scope: .all, maxHeight: AnswerDock.maxHeight(screen: height))
+                    // A short screen (a folded Duo on its side) keeps some of the list above it.
+                    AnswerDock(scope: .all, maxHeight: height < 500 ? max(150, height * 0.35) : AnswerDock.maxHeight(screen: height))
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
@@ -431,7 +432,14 @@ struct RegularShell: View {
 
     @ViewBuilder private var detail: some View {
         switch nav.selection {
-        case .home, nil: RegularHome()
+        case .home, nil:
+            if nav.sidebarPlacement == .drawer {
+                // No sidebar beside it (an unfolded Duo in portrait: the web's phone width): the home is the
+                // sidebar itself, as on a phone.
+                HomeView(showSettings: $showSettings)
+            } else {
+                RegularHome()
+            }
         case .route(.chief): ChiefView()
         case .route(.agent(let id)): StreamScreen(sessionId: id).id(id)
         case .route(.task(let id)): TaskScreen(taskId: id).id(id)
