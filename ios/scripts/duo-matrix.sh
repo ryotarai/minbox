@@ -7,8 +7,14 @@
 #
 #   scripts/duo-matrix.sh <out dir> <iphone duo udid> [folded|unfolded|both]
 #
-# Rotation is automated: each screen is launched with `-MinboxOrientation landscape` for the landscape
-# postures. Folding is not: no simctl command, XCUIDevice API or CoreSimulator CLI folds the simulator
+# Rotation is automated while folded: each screen is launched with `-MinboxOrientation landscape` for
+# folded landscape. Unfolded it is not: the inner display runs apps in a resizable window, which refuses
+# a programmatic rotation ("The current windowing mode does not allow for programmatic changes to
+# interface orientation"), so the unfolded half shoots the posture the device is in, read from the inner
+# display's shape (2007×2853 portrait, 2853×2007 landscape), and the other posture needs a Duo turned the
+# other way in Device Hub. The owner keeps two open: mbx-duo-unfold (portrait) and mbx-duo-unfold-land
+# (landscape); run 'unfolded' on each with the same <out> (index.txt is appended to). Folding is not
+# automated either: no simctl command, XCUIDevice API or CoreSimulator CLI folds the simulator
 # (`simctl io … screenConfig power` only blanks a framebuffer; checked on Xcode 27.2), and Device Hub
 # has no scripting dictionary. So before the unfolded half the script waits for a person to unfold the
 # device in Device Hub (the device's fold button). It notices the unfold by itself: the inner display
@@ -100,7 +106,8 @@ shoot() { # <posture> <display> <landscape 0|1>
   done
 }
 
-: >"$out/index.txt"
+# A run of the unfolded half alone adds to the index (the other posture comes from another Duo).
+[ "$which" = unfolded ] || : >"$out/index.txt"
 if [ "$which" != unfolded ]; then
   echo "Folded (outer display). The Duo boots folded; if it is open, fold it in Device Hub first."
   shoot folded-portrait 1 0
@@ -142,9 +149,18 @@ if [ "$which" != folded ]; then
   if [ "${UNFOLD_TIMEOUT:-3600}" = 0 ] && [ -z "$tty" ]; then
     echo "UNFOLD_TIMEOUT=0 and no terminal: skipping the unfolded postures." >&2
   elif wait_unfold; then
-    shoot unfolded-portrait 3 0
-    shoot unfolded-landscape 3 1
-    echo "Fold it again in Device Hub when you are done (the next run starts folded)."
+    f=$out/.inner-shape.png
+    xcrun simctl io "$udid" screenshot --display=3 "$f" >/dev/null 2>&1
+    w=$(sips -g pixelWidth "$f" | awk '/pixelWidth/ {print $2}')
+    h=$(sips -g pixelHeight "$f" | awk '/pixelHeight/ {print $2}')
+    rm -f "$f"
+    if [ "$w" -gt "$h" ]; then
+      shoot unfolded-landscape 3 0
+      echo "Unfolded landscape done; unfolded portrait needs a Duo held upright in Device Hub (mbx-duo-unfold)."
+    else
+      shoot unfolded-portrait 3 0
+      echo "Unfolded portrait done; unfolded landscape needs a Duo turned in Device Hub (mbx-duo-unfold-land)."
+    fi
   else
     echo "The iPhone Duo was not unfolded within ${UNFOLD_TIMEOUT:-3600}s: no unfolded postures. Unfold it in Device Hub and run again with 'unfolded'." >&2
   fi

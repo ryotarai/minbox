@@ -166,6 +166,15 @@ regular width gets a NavigationSplitView (sidebar: Now, Chief, agents and their 
 place (tab, pushed pages, sidebar selection, folded agents) lives in `Navigator`, outside the views, so
 it carries over when the width class changes.
 
+Within regular width the sidebar follows the web's tablet rule (`Navigator.placement`, web
+`TABLET_SIDEBAR_ROOM`): it is 236 pt wide and stays beside the content while 700 pt are left beside it,
+counted on the window's whole width (an iPad in landscape, the unfolded iPhone Duo in landscape at
+951 pt); a window of 700 pt or more that is narrower than that (a portrait iPad) keeps it beside Now,
+Agents and Chief and folds it into a ☰ drawer over an agent's or a task's page; narrower still (the
+unfolded Duo in portrait, 669 pt) it is always the drawer, and Agents shows the agents list itself in
+the detail. Beside uses the balanced split style, the drawer the prominent-detail one (the sidebar over
+the detail). There is no back button: the sidebar or its drawer is the navigation.
+
 ### iPhone Duo
 
 The iPhone Duo's outer display is iPhone-like (≈466×678 pt portrait: compact/regular; 678×466 landscape:
@@ -178,7 +187,14 @@ split view. Rules the app follows:
   back/cancel is `.cancellationAction`, Send/Done pinned trailing. The reply box and the answer dock
   sit under the conversation in the screen's own layout (a VStack below the list, so the list ends above
   them and keeps its end in view as they grow), never in a hand-built bar.
-- Safe areas are left/right asymmetric (the side rail): never assume symmetric insets.
+- Safe areas are left/right asymmetric (the side rail): never assume symmetric insets. Measured on the
+  inner display: portrait top 82, bottom 34; landscape right 84 (the camera and the rail), bottom 34,
+  left 0. Backgrounds run under them; content that scrolls sideways (code lines, a picked line's tint,
+  a tool row) is clipped at the pane's sides (`SidesClip`) so nothing runs under the rail.
+- The hinge's position is not available: UIKit's `UIHinge` / `UIHingeInteraction` (iOS 27.1) report
+  only its status and angle, and no display-feature geometry exists, so splits cannot be aligned to
+  it. The layout does not put a split on the center line: the sidebar is 236 pt at the leading edge
+  and side panes take the trailing side; text and rows still run across the middle.
 - Folding is a size/trait change, not a new scene: state stays in observable models (`Navigator`,
   `AppStore`, `DraftStore`, the stream / task models in AppStore's cache) so the selected task, drafts and
   the loaded pages survive fold/unfold and
@@ -190,7 +206,12 @@ split view. Rules the app follows:
 screens around it) on the iPhone Duo folded portrait, folded landscape, unfolded portrait and unfolded
 landscape. `scripts/duo-matrix.sh <out> <duo udid>` shoots every screen in all four into
 `<out>/<posture>/` (the outer display while folded, the inner one while open; rotation through
-`-MinboxOrientation landscape`). Folding cannot be scripted (no simctl command, XCUIDevice API or
+`-MinboxOrientation landscape` while folded). Unfolded, the system runs apps in a resizable window that
+refuses a programmatic rotation ("The current windowing mode does not allow for programmatic changes
+to interface orientation"; `UIRequiresFullScreen~iphone` would allow it, but then the app followed the
+simulated device's orientation and flipped between launches), so the unfolded half shoots the
+posture the device is in (it reads the inner display's shape: 2007×2853 portrait, 2853×2007
+landscape) and the other one needs a Duo turned the other way in Device Hub. Folding cannot be scripted (no simctl command, XCUIDevice API or
 Device Hub scripting; `simctl io … screenConfig power` only blanks a framebuffer), so the script shoots
 the folded half, then waits (up to `UNFOLD_TIMEOUT`, default 3600 s) for you to unfold the device in
 Device Hub: it polls the inner display until it is no longer a black frame, so it also runs unattended;
@@ -204,3 +225,11 @@ one (`scripts/sim-shot.sh` takes `SHOT_DISPLAY`). It boots folded; folding, unfo
 only in Xcode's Device Hub (no `simctl` command), so check there: tabs while folded, the split view open,
 the side-rail toolbars, and that the open stream or task, its scroll position and the reply box's draft
 survive a fold and an unfold.
+
+Standing simulators (kept unfolded by the owner in Device Hub; never fold or rotate them, other
+sessions use them too): `mbx-duo-unfold` (85CECAD0-4C61-4498-8B1B-DA6ACB7A8942), unfolded and
+portrait, and `mbx-duo-unfold-land` (928B1692-CF07-48EE-9606-EA2994FE0403), unfolded and turned to
+landscape. `scripts/duo-matrix.sh <out> <udid> unfolded` runs on either without waiting (they are
+already open) and fills `unfolded-portrait/` from the first and `unfolded-landscape/` from the second;
+give both runs the same `<out>` for the whole unfolded half. For the folded postures use a Duo of your
+own (it boots folded).

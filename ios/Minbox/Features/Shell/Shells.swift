@@ -4,8 +4,9 @@ import UIKit
 // The two shells. Structure follows the width class only (never the device, the orientation or the
 // screen): compact width (an iPhone, an iPhone Duo folded, an iPad's narrow Split View window) gets
 // bottom tabs, Now · Agents · Chief, one stack each; regular width (an iPad, an iPhone Duo unfolded,
-// ~951 pt) gets a sidebar (Now, Chief, the agents and their tasks) beside the detail. Both read the
-// same Navigator, so the place survives a fold, a rotation or a window resize.
+// 669 × 951 pt) gets a sidebar (Now, Chief, the agents and their tasks) beside the detail where 700 pt
+// are left beside it, else behind ☰ as a drawer (Navigator.placement). Both read the same Navigator, so
+// the place survives a fold, a rotation or a window resize. There is no back button anywhere.
 
 struct MainShell: View {
     let model: AppModel
@@ -18,7 +19,7 @@ struct MainShell: View {
         self.model = model
         let tab = AppTab(rawValue: model.options.tab ?? "") ?? .now
         let nav = Navigator(tab: tab)
-        if model.options.sidebarHidden { nav.columns = .detailOnly }
+        if model.options.sidebarHidden { nav.sidebarHidden = true }
         if model.options.inspectorOff { nav.inspector = false }
         if let d = model.options.detail {
             nav.paths[tab] = [d.hasPrefix("tsk_") ? .task(d) : .agent(d)]
@@ -81,6 +82,7 @@ struct MainShell: View {
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { nav.windowWidth = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing } action: { nav.fullWidth = $0 }
         .alert("Could not send", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -124,6 +126,10 @@ extension MainShell {
         Task {
             // A landscape launch rotates the window first: a cover presented before it would stay upright.
             if o.landscape { try? await Task.sleep(for: .seconds(1.5)) }
+            // Once the window is measured (pane or cover is decided by its width), and the shell has
+            // settled: a cover presented during the first layout passes was sometimes dropped.
+            for _ in 0..<30 where nav.fullWidth == 0 { try? await Task.sleep(for: .milliseconds(100)) }
+            try? await Task.sleep(for: .milliseconds(400))
             let messages: [StreamMessage]
             if d.hasPrefix("tsk_") {
                 let m = store.taskModel(d)
@@ -267,7 +273,7 @@ struct RegularShell: View {
             .reorderMode(nav.reordering)
             .refreshable { await store.refreshAll() }
             .navigationTitle("minbox")
-            .navigationSplitViewColumnWidth(min: 280, ideal: 320, max: 400)
+            .navigationSplitViewColumnWidth(min: Navigator.sidebarWidth, ideal: Navigator.sidebarWidth, max: 320)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { NewGoalButton() }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -332,6 +338,8 @@ struct RegularShell: View {
                 if !same { nav.closeFiles() }
             }
         }
+        // Beside: the columns side by side; the drawer: the sidebar over the detail (☰ brings it).
+        .navigationSplitViewStyle(SidebarPlacementStyle(placement: nav.sidebarPlacement))
         .tint(MB.fg)
     }
 
@@ -345,7 +353,12 @@ struct RegularShell: View {
         switch nav.selection {
         case .tab(.now), nil: NowView()
         case .tab(.agents):
-            ContentUnavailableView("Pick an agent", systemImage: "terminal", description: Text("Its tasks and what waits on you show here."))
+            if nav.sidebarPlacement == .drawer {
+                // No sidebar beside it: the Agents list itself (the web's phone home), not an empty pick.
+                AgentsView()
+            } else {
+                ContentUnavailableView("Pick an agent", systemImage: "terminal", description: Text("Its tasks and what waits on you show here."))
+            }
         case .tab(.chief): ChiefView()
         case .route(.agent(let id)): StreamScreen(sessionId: id).id(id)
         case .route(.task(let id)): TaskScreen(taskId: id).id(id)
@@ -382,6 +395,19 @@ extension View {
             case .agent(let id): StreamScreen(sessionId: id)
             case .task(let id): TaskScreen(taskId: id)
             }
+        }
+    }
+}
+
+/// The split view's style for the sidebar's placement: side by side (balanced) where it stays beside,
+/// over the detail (prominent detail: the ☰ drawer) where it does not.
+struct SidebarPlacementStyle: NavigationSplitViewStyle {
+    let placement: Navigator.SidebarPlacement
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        switch placement {
+        case .beside: BalancedNavigationSplitViewStyle().makeBody(configuration: configuration)
+        case .drawer: ProminentDetailNavigationSplitViewStyle().makeBody(configuration: configuration)
         }
     }
 }
