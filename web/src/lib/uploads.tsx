@@ -34,10 +34,19 @@ export type ComposeFile = {
   upload_id?: string
   /** A local preview of an image. */
   preview?: string
-  /** A long paste turned into a file: where it was and how it began. */
   /** A drawing made in the sketcher (client only): kept so it can be edited before it is sent. */
   sketch?: Scene
-  pasted?: { at: number; lead: string; preview: string; text: string; time: number }
+  /** A long paste turned into a file: where it was and how it began. `text` is kept in memory only
+   * (it can be megabytes); after a reload pastedText fetches it back from the upload. */
+  pasted?: { at: number; lead: string; preview: string; text?: string; time: number }
+}
+
+/** The whole text of a long paste: from memory, else from its upload on the server. */
+export async function pastedText(f: ComposeFile): Promise<string | null> {
+  if (!f.pasted) return null
+  if (f.pasted.text !== undefined) return f.pasted.text
+  if (!f.upload_id) return null
+  return (await api.uploadText(f.upload_id)).text
 }
 
 function stamp(d = new Date()): string {
@@ -84,9 +93,17 @@ function load(id: string): ComposeFile[] {
 }
 function save(id: string, files: ComposeFile[]) {
   stores.set(id, files)
-  const keep = files.filter((f) => f.state === 'done').map(({ preview: _p, sketch: _s, ...f }) => f)
-  if (keep.length) localStorage.setItem(KEY + id, JSON.stringify(keep))
-  else localStorage.removeItem(KEY + id)
+  // Only references go to localStorage (names, sizes, upload ids): never previews, drawings or
+  // pasted texts, which are unbounded and live on the server already.
+  const keep = files
+    .filter((f) => f.state === 'done')
+    .map(({ preview: _p, sketch: _s, ...f }) => (f.pasted ? { ...f, pasted: { ...f.pasted, text: undefined } } : f))
+  try {
+    if (keep.length) localStorage.setItem(KEY + id, JSON.stringify(keep))
+    else localStorage.removeItem(KEY + id)
+  } catch {
+    /* storage off or full: the list stays in memory */
+  }
   for (const l of listeners) l()
 }
 
